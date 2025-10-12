@@ -1,142 +1,157 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from "next/server";
 import {
   WebsiteBookingRequest,
   WebsiteBookingResponse,
   BookingValidationError,
-} from '@/types/website-booking';
+} from "@/types/website-booking";
 
 // Configuração para export estático
-export const dynamic = 'force-static';
+export const dynamic = "force-static";
 
 // Função para validar os dados de entrada
-function validateBookingData(data: any): {
+function validateBookingData(data: unknown): {
   isValid: boolean;
   errors: BookingValidationError[];
 } {
   const errors: BookingValidationError[] = [];
 
-  // Validar estrutura básica
-  if (!data.client || typeof data.client !== 'object') {
+  // Type guard para verificar se data é um objeto
+  if (!data || typeof data !== "object") {
     errors.push({
-      field: 'client',
-      message: 'Informações do cliente são obrigatórias',
-      code: 'MISSING_CLIENT_DATA',
+      field: "data",
+      message: "Dados inválidos",
+      code: "INVALID_DATA",
+    });
+    return { isValid: false, errors };
+  }
+
+  // Type assertion após validação
+  const bookingData = data as Record<string, unknown>;
+
+  // Validar estrutura básica
+  if (!bookingData.client || typeof bookingData.client !== "object") {
+    errors.push({
+      field: "client",
+      message: "Informações do cliente são obrigatórias",
+      code: "MISSING_CLIENT_DATA",
     });
   }
 
-  if (!data.appointment || typeof data.appointment !== 'object') {
+  if (!bookingData.appointment || typeof bookingData.appointment !== "object") {
     errors.push({
-      field: 'appointment',
-      message: 'Informações do agendamento são obrigatórias',
-      code: 'MISSING_APPOINTMENT_DATA',
+      field: "appointment",
+      message: "Informações do agendamento são obrigatórias",
+      code: "MISSING_APPOINTMENT_DATA",
     });
   }
 
   // Validar dados do cliente
-  if (data.client) {
+  if (bookingData.client) {
+    const client = bookingData.client as Record<string, unknown>;
     if (
-      !data.client.name ||
-      typeof data.client.name !== 'string' ||
-      data.client.name.trim().length < 2
+      !client.name ||
+      typeof client.name !== "string" ||
+      client.name.trim().length < 2
     ) {
       errors.push({
-        field: 'client.name',
+        field: "client.name",
         message:
-          'Nome do cliente é obrigatório e deve ter pelo menos 2 caracteres',
-        code: 'INVALID_CLIENT_NAME',
+          "Nome do cliente é obrigatório e deve ter pelo menos 2 caracteres",
+        code: "INVALID_CLIENT_NAME",
       });
     }
 
     if (
-      !data.client.email ||
-      typeof data.client.email !== 'string' ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.client.email)
+      !client.email ||
+      typeof client.email !== "string" ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(client.email)
     ) {
       errors.push({
-        field: 'client.email',
-        message: 'Email válido é obrigatório',
-        code: 'INVALID_CLIENT_EMAIL',
+        field: "client.email",
+        message: "Email válido é obrigatório",
+        code: "INVALID_CLIENT_EMAIL",
       });
     }
 
     if (
-      !data.client.phone ||
-      typeof data.client.phone !== 'string' ||
-      data.client.phone.trim().length < 10
+      !client.phone ||
+      typeof client.phone !== "string" ||
+      client.phone.trim().length < 10
     ) {
       errors.push({
-        field: 'client.phone',
-        message: 'Telefone válido é obrigatório',
-        code: 'INVALID_CLIENT_PHONE',
+        field: "client.phone",
+        message: "Telefone válido é obrigatório",
+        code: "INVALID_CLIENT_PHONE",
       });
     }
   }
 
   // Validar dados do agendamento
-  if (data.appointment) {
-    if (!data.appointment.date || typeof data.appointment.date !== 'string') {
+  if (bookingData.appointment) {
+    const appointment = bookingData.appointment as Record<string, unknown>;
+    if (!appointment.date || typeof appointment.date !== "string") {
       errors.push({
-        field: 'appointment.date',
-        message: 'Data do agendamento é obrigatória',
-        code: 'MISSING_APPOINTMENT_DATE',
+        field: "appointment.date",
+        message: "Data do agendamento é obrigatória",
+        code: "MISSING_APPOINTMENT_DATE",
       });
     } else {
-      const appointmentDate = new Date(data.appointment.date);
+      const appointmentDate = new Date(appointment.date as string);
       const now = new Date();
 
       if (isNaN(appointmentDate.getTime())) {
         errors.push({
-          field: 'appointment.date',
-          message: 'Data do agendamento inválida',
-          code: 'INVALID_APPOINTMENT_DATE',
+          field: "appointment.date",
+          message: "Data do agendamento inválida",
+          code: "INVALID_APPOINTMENT_DATE",
         });
       } else if (appointmentDate < now) {
         errors.push({
-          field: 'appointment.date',
-          message: 'Data do agendamento não pode ser no passado',
-          code: 'PAST_APPOINTMENT_DATE',
+          field: "appointment.date",
+          message: "Data do agendamento não pode ser no passado",
+          code: "PAST_APPOINTMENT_DATE",
         });
       }
     }
 
     if (
-      !data.appointment.time ||
-      typeof data.appointment.time !== 'string' ||
-      !/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(data.appointment.time)
+      !appointment.time ||
+      typeof appointment.time !== "string" ||
+      !/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(appointment.time)
     ) {
       errors.push({
-        field: 'appointment.time',
-        message: 'Horário do agendamento é obrigatório (formato HH:MM)',
-        code: 'INVALID_APPOINTMENT_TIME',
+        field: "appointment.time",
+        message: "Horário do agendamento é obrigatório (formato HH:MM)",
+        code: "INVALID_APPOINTMENT_TIME",
       });
     }
 
     if (
-      !data.appointment.type ||
+      !appointment.type ||
       ![
-        'initial_consultation',
-        'follow_up',
-        'case_analysis',
-        'document_review',
-      ].includes(data.appointment.type)
+        "initial_consultation",
+        "follow_up",
+        "case_analysis",
+        "document_review",
+      ].includes(appointment.type as string)
     ) {
       errors.push({
-        field: 'appointment.type',
-        message: 'Tipo de agendamento inválido',
-        code: 'INVALID_APPOINTMENT_TYPE',
+        field: "appointment.type",
+        message: "Tipo de agendamento inválido",
+        code: "INVALID_APPOINTMENT_TYPE",
       });
     }
 
     if (
-      !data.appointment.location ||
-      !['office', 'online', 'client_location'].includes(
-        data.appointment.location
+      !appointment.location ||
+      !["office", "online", "client_location"].includes(
+        appointment.location as string,
       )
     ) {
       errors.push({
-        field: 'appointment.location',
-        message: 'Local do agendamento inválido',
-        code: 'INVALID_APPOINTMENT_LOCATION',
+        field: "appointment.location",
+        message: "Local do agendamento inválido",
+        code: "INVALID_APPOINTMENT_LOCATION",
       });
     }
   }
@@ -149,7 +164,7 @@ function validateBookingData(data: any): {
 
 // Função para processar o agendamento
 async function processBooking(
-  bookingData: WebsiteBookingRequest
+  bookingData: WebsiteBookingRequest,
 ): Promise<WebsiteBookingResponse> {
   try {
     // 1. Criar cliente no CRM
@@ -157,47 +172,47 @@ async function processBooking(
       name: bookingData.client.name,
       email: bookingData.client.email,
       phone: bookingData.client.phone,
-      document: bookingData.client.document || '',
-      document_type: bookingData.client.document_type || 'cpf',
-      crm_status: 'novo' as const,
-      source: 'website',
+      document: bookingData.client.document || "",
+      document_type: bookingData.client.document_type || "cpf",
+      crm_status: "novo" as const,
+      source: "website",
       created_at: new Date().toISOString(),
     };
 
     // Simular criação do cliente (substituir por chamada real da API)
     const clientId = `client-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
-    console.log('Cliente criado:', { clientId, clientData });
+    console.log("Cliente criado:", { clientId, clientData });
 
     // 2. Criar evento no calendário
     const appointmentDate = new Date(
-      `${bookingData.appointment.date}T${bookingData.appointment.time}`
+      `${bookingData.appointment.date}T${bookingData.appointment.time}`,
     );
     const endDate = new Date(
-      appointmentDate.getTime() + bookingData.appointment.duration * 60000
+      appointmentDate.getTime() + bookingData.appointment.duration * 60000,
     );
 
     const calendarEvent = {
       id: `event-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      title: `${bookingData.appointment.type.replace('_', ' ')} - ${bookingData.client.name}`,
-      description: `Agendamento via website\n\nCliente: ${bookingData.client.name}\nEmail: ${bookingData.client.email}\nTelefone: ${bookingData.client.phone}\n\n${bookingData.case_info ? `Tipo de caso: ${bookingData.case_info.case_type}\nDescrição: ${bookingData.case_info.description}\nUrgência: ${bookingData.case_info.urgency}` : ''}\n\n${bookingData.appointment.notes || ''}`,
+      title: `${bookingData.appointment.type.replace("_", " ")} - ${bookingData.client.name}`,
+      description: `Agendamento via website\n\nCliente: ${bookingData.client.name}\nEmail: ${bookingData.client.email}\nTelefone: ${bookingData.client.phone}\n\n${bookingData.case_info ? `Tipo de caso: ${bookingData.case_info.case_type}\nDescrição: ${bookingData.case_info.description}\nUrgência: ${bookingData.case_info.urgency}` : ""}\n\n${bookingData.appointment.notes || ""}`,
       start: appointmentDate,
       end: endDate,
-      type: 'atendimento' as const,
-      priority: bookingData.case_info?.urgency || ('media' as const),
+      type: "atendimento" as const,
+      priority: bookingData.case_info?.urgency || ("media" as const),
       client_id: clientId,
       location:
-        bookingData.appointment.location === 'office'
-          ? 'Escritório'
-          : bookingData.appointment.location === 'online'
-            ? 'Online'
-            : 'Local do cliente',
+        bookingData.appointment.location === "office"
+          ? "Escritório"
+          : bookingData.appointment.location === "online"
+            ? "Online"
+            : "Local do cliente",
       is_all_day: false,
       reminder_minutes: 30, // 30 minutos antes
-      status: 'agendado' as const,
+      status: "agendado" as const,
       created_from_website: true,
       metadata: {
-        source: 'website',
+        source: "website",
         appointment_type: bookingData.appointment.type,
         case_type: bookingData.case_info?.case_type,
         urgency: bookingData.case_info?.urgency,
@@ -206,7 +221,7 @@ async function processBooking(
       },
     };
 
-    console.log('Evento criado:', calendarEvent);
+    console.log("Evento criado:", calendarEvent);
 
     // 3. Criar registro de processamento
     const processedBooking = {
@@ -214,34 +229,34 @@ async function processBooking(
       client_id: clientId,
       appointment_id: calendarEvent.id,
       calendar_event_id: calendarEvent.id,
-      crm_status: 'novo',
+      crm_status: "novo",
       created_at: new Date().toISOString(),
       processed_at: new Date().toISOString(),
-      status: 'processed' as const,
+      status: "processed" as const,
     };
 
-    console.log('Agendamento processado:', processedBooking);
+    console.log("Agendamento processado:", processedBooking);
 
     return {
       success: true,
       message:
-        'Agendamento criado com sucesso! Você receberá um email de confirmação.',
+        "Agendamento criado com sucesso! Você receberá um email de confirmação.",
       data: {
         client_id: clientId,
         appointment_id: calendarEvent.id,
         calendar_event_id: calendarEvent.id,
-        crm_status: 'novo',
+        crm_status: "novo",
       },
     };
   } catch (error) {
-    console.error('Erro ao processar agendamento:', error);
+    console.error("Erro ao processar agendamento:", error);
 
     return {
       success: false,
-      message: 'Erro interno do servidor ao processar o agendamento',
+      message: "Erro interno do servidor ao processar o agendamento",
       error: {
-        code: 'PROCESSING_ERROR',
-        details: error instanceof Error ? error.message : 'Erro desconhecido',
+        code: "PROCESSING_ERROR",
+        details: error instanceof Error ? error.message : "Erro desconhecido",
       },
     };
   }
@@ -250,33 +265,33 @@ async function processBooking(
 export async function POST(request: NextRequest) {
   try {
     // Verificar se é uma requisição válida
-    if (request.method !== 'POST') {
+    if (request.method !== "POST") {
       return NextResponse.json(
         {
           success: false,
-          message: 'Método não permitido',
+          message: "Método não permitido",
           error: {
-            code: 'METHOD_NOT_ALLOWED',
-            details: 'Apenas requisições POST são aceitas',
+            code: "METHOD_NOT_ALLOWED",
+            details: "Apenas requisições POST são aceitas",
           },
         },
-        { status: 405 }
+        { status: 405 },
       );
     }
 
     // Verificar Content-Type
-    const contentType = request.headers.get('content-type');
-    if (!contentType || !contentType.includes('application/json')) {
+    const contentType = request.headers.get("content-type");
+    if (!contentType || !contentType.includes("application/json")) {
       return NextResponse.json(
         {
           success: false,
-          message: 'Content-Type inválido',
+          message: "Content-Type inválido",
           error: {
-            code: 'INVALID_CONTENT_TYPE',
-            details: 'Content-Type deve ser application/json',
+            code: "INVALID_CONTENT_TYPE",
+            details: "Content-Type deve ser application/json",
           },
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -284,17 +299,17 @@ export async function POST(request: NextRequest) {
     let bookingData: WebsiteBookingRequest;
     try {
       bookingData = await request.json();
-    } catch (_error) {
+    } catch {
       return NextResponse.json(
         {
           success: false,
-          message: 'JSON inválido',
+          message: "JSON inválido",
           error: {
-            code: 'INVALID_JSON',
-            details: 'Formato JSON inválido',
+            code: "INVALID_JSON",
+            details: "Formato JSON inválido",
           },
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -304,13 +319,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         {
           success: false,
-          message: 'Dados de agendamento inválidos',
+          message: "Dados de agendamento inválidos",
           error: {
-            code: 'VALIDATION_ERROR',
+            code: "VALIDATION_ERROR",
             details: validation.errors,
           },
         },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -323,18 +338,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(result, { status: 500 });
     }
   } catch (error) {
-    console.error('Erro na API de agendamento:', error);
+    console.error("Erro na API de agendamento:", error);
 
     return NextResponse.json(
       {
         success: false,
-        message: 'Erro interno do servidor',
+        message: "Erro interno do servidor",
         error: {
-          code: 'INTERNAL_SERVER_ERROR',
-          details: error instanceof Error ? error.message : 'Erro desconhecido',
+          code: "INTERNAL_SERVER_ERROR",
+          details: error instanceof Error ? error.message : "Erro desconhecido",
         },
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
@@ -343,11 +358,11 @@ export async function POST(request: NextRequest) {
 export async function GET() {
   return NextResponse.json({
     success: true,
-    message: 'API de agendamento funcionando',
-    version: '1.0.0',
+    message: "API de agendamento funcionando",
+    version: "1.0.0",
     endpoints: {
-      POST: '/api/website/booking - Criar novo agendamento',
-      GET: '/api/website/booking - Status da API',
+      POST: "/api/website/booking - Criar novo agendamento",
+      GET: "/api/website/booking - Status da API",
     },
   });
 }

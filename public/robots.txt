@@ -8,8 +8,6 @@ Disallow: /api/
 Disallow: /admin/
 Disallow: /_dashboard_temp/
 Disallow: /_login_temp/
-
-# URLs antigas removidas (404) - não indexar
 Disallow: /adultizacao-digital
 Disallow: /acordos-extrajudiciais
 Disallow: /entenda-seus-direitos

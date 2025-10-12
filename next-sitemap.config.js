@@ -1,85 +1,85 @@
 /** @type {import('next-sitemap').IConfig} */
 module.exports = {
-  siteUrl: 'https://karinepaulinoadvocacia.com.br',
+  siteUrl: "https://karinepaulinoadvocacia.com.br",
   generateRobotsTxt: true,
   generateIndexSitemap: false,
   exclude: [
-    '/dashboard/*',
-    '/login',
-    '/erp',
-    '/_dashboard_temp/*',
-    '/_login_temp/*',
-    '/api/*',
-    '/admin/*',
+    "/dashboard/*",
+    "/login",
+    "/erp",
+    "/_dashboard_temp/*",
+    "/_login_temp/*",
+    "/api/*",
+    "/admin/*",
     // URLs antigas removidas (404) - não incluir no sitemap
-    '/adultizacao-digital',
-    '/acordos-extrajudiciais',
-    '/entenda-seus-direitos',
-    '/servicosgeral/*',
-    '/ganhar-dinheiro-com-blog-juridico',
-    '/advogado-familiarista-caxias-do-sul',
-    '/como-surgiu-a-lei-maria-da-penha',
-    '/blog/*.html',
+    "/adultizacao-digital",
+    "/acordos-extrajudiciais",
+    "/entenda-seus-direitos",
+    "/servicosgeral/*",
+    "/ganhar-dinheiro-com-blog-juridico",
+    "/advogado-familiarista-caxias-do-sul",
+    "/como-surgiu-a-lei-maria-da-penha",
+    "/blog/*.html",
   ],
   robotsTxtOptions: {
     policies: [
       {
-        userAgent: '*',
-        allow: '/',
+        userAgent: "*",
+        allow: "/",
         disallow: [
-          '/dashboard/',
-          '/login',
-          '/erp',
-          '/api/',
-          '/admin/',
-          '/_dashboard_temp/',
-          '/_login_temp/',
+          "/dashboard/",
+          "/login",
+          "/erp",
+          "/api/",
+          "/admin/",
+          "/_dashboard_temp/",
+          "/_login_temp/",
           // URLs antigas removidas (404)
-          '/adultizacao-digital',
-          '/acordos-extrajudiciais',
-          '/entenda-seus-direitos',
-          '/servicosgeral/',
-          '/ganhar-dinheiro-com-blog-juridico',
-          '/advogado-familiarista-caxias-do-sul',
-          '/como-surgiu-a-lei-maria-da-penha',
-          '/blog/*.html',
+          "/adultizacao-digital",
+          "/acordos-extrajudiciais",
+          "/entenda-seus-direitos",
+          "/servicosgeral/",
+          "/ganhar-dinheiro-com-blog-juridico",
+          "/advogado-familiarista-caxias-do-sul",
+          "/como-surgiu-a-lei-maria-da-penha",
+          "/blog/*.html",
         ],
       },
     ],
-    additionalSitemaps: ['https://karinepaulinoadvocacia.com.br/sitemap.xml'],
+    additionalSitemaps: ["https://karinepaulinoadvocacia.com.br/sitemap.xml"],
   },
-  changefreq: 'weekly',
+  changefreq: "weekly",
   priority: 0.7,
   sitemapSize: 7000,
   transform: async (config, path) => {
     // Configurar prioridades específicas para diferentes tipos de páginas
     let priority = 0.7;
-    let changefreq = 'weekly';
+    let changefreq = "weekly";
 
     // Página inicial - máxima prioridade
-    if (path === '/') {
+    if (path === "/") {
       priority = 1.0;
-      changefreq = 'daily';
+      changefreq = "daily";
     }
     // Páginas de serviços - alta prioridade
-    else if (path.startsWith('/servicos/')) {
+    else if (path.startsWith("/servicos/")) {
       priority = 0.9;
-      changefreq = 'weekly';
+      changefreq = "weekly";
     }
     // Blog - alta prioridade para SEO
-    else if (path.startsWith('/blog/')) {
+    else if (path.startsWith("/blog/")) {
       priority = 0.8;
-      changefreq = 'weekly';
+      changefreq = "weekly";
     }
     // Páginas principais
-    else if (['/contato', '/quem-somos', '/agendamento'].includes(path)) {
+    else if (["/contato", "/quem-somos", "/agendamento"].includes(path)) {
       priority = 0.8;
-      changefreq = 'weekly';
+      changefreq = "weekly";
     }
     // Políticas - menor prioridade
-    else if (path.startsWith('/politicas/')) {
+    else if (path.startsWith("/politicas/")) {
       priority = 0.4;
-      changefreq = 'monthly';
+      changefreq = "monthly";
     }
 
     return {
@@ -89,58 +89,58 @@ module.exports = {
       lastmod: new Date().toISOString(),
     };
   },
-  additionalPaths: async config => {
+  additionalPaths: async (config) => {
     const result = [];
 
     // Adicionar páginas específicas de serviços
     const servicePaths = [
       // Direito do Trabalho
-      '/servicos/trabalho',
-      '/servicos/acidente-trabalho',
-      '/servicos/assedio',
-      '/servicos/assedio-moral-sexual',
-      '/servicos/consultoria-empresas',
-      '/servicos/contratos',
-      '/servicos/elaboracao-rescisao-contratual',
-      '/servicos/verbas-rescisorias',
+      "/servicos/trabalho",
+      "/servicos/acidente-trabalho",
+      "/servicos/assedio",
+      "/servicos/assedio-moral-sexual",
+      "/servicos/consultoria-empresas",
+      "/servicos/contratos",
+      "/servicos/elaboracao-rescisao-contratual",
+      "/servicos/verbas-rescisorias",
 
       // Direito de Família
-      '/servicos/familia',
-      '/servicos/divorcio',
-      '/servicos/guarda-convivencia',
-      '/servicos/regulamentacao-visitas',
+      "/servicos/familia",
+      "/servicos/divorcio",
+      "/servicos/guarda-convivencia",
+      "/servicos/regulamentacao-visitas",
 
       // Direito Previdenciário
-      '/servicos/previdenciario',
-      '/servicos/aposentadorias',
-      '/servicos/auxilio-doenca',
-      '/servicos/bpc-loas',
-      '/servicos/acao-contra-inss',
+      "/servicos/previdenciario",
+      "/servicos/aposentadorias",
+      "/servicos/auxilio-doenca",
+      "/servicos/bpc-loas",
+      "/servicos/acao-contra-inss",
 
       // Direito Civil
-      '/servicos/civel',
-      '/servicos/cobranca-dividas',
-      '/servicos/indenizacao-danos',
-      '/servicos/negativacao-indevida',
+      "/servicos/civel",
+      "/servicos/cobranca-dividas",
+      "/servicos/indenizacao-danos",
+      "/servicos/negativacao-indevida",
 
       // Direito Penal
-      '/servicos/penal',
-      '/servicos/defesa-criminal',
-      '/servicos/habeas-corpus',
-      '/servicos/execucao-penal',
-      '/servicos/medidas-protetivas',
+      "/servicos/penal",
+      "/servicos/defesa-criminal",
+      "/servicos/habeas-corpus",
+      "/servicos/execucao-penal",
+      "/servicos/medidas-protetivas",
 
       // Direito Empresarial
-      '/servicos/empresarial',
+      "/servicos/empresarial",
 
       // Direito Criminal
-      '/servicos/criminal',
+      "/servicos/criminal",
     ];
 
-    servicePaths.forEach(path => {
+    servicePaths.forEach((path) => {
       result.push({
         loc: path,
-        changefreq: 'weekly',
+        changefreq: "weekly",
         priority: 0.9,
         lastmod: new Date().toISOString(),
       });

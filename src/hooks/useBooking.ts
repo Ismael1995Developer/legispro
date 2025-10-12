@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react';
-import { Lawyer, LawyerSpecialization, BookingRequest } from '@/types/lawyers';
+import { useState, useEffect } from "react";
+import { Lawyer, LawyerSpecialization, BookingRequest } from "@/types/lawyers";
 
 interface UseBookingReturn {
   lawyers: Lawyer[];
@@ -10,9 +10,9 @@ interface UseBookingReturn {
   selectedSpecialization: LawyerSpecialization | null;
   setSelectedLawyer: (lawyer: Lawyer | null) => void;
   setSelectedSpecialization: (
-    specialization: LawyerSpecialization | null
+    specialization: LawyerSpecialization | null,
   ) => void;
-  submitBooking: (bookingData: BookingRequest) => Promise<any>;
+  submitBooking: (bookingData: BookingRequest) => Promise<unknown>;
   clearSelection: () => void;
 }
 
@@ -38,8 +38,8 @@ export function useBooking(): UseBookingReturn {
 
       // Buscar advogados e especializações em paralelo
       const [lawyersResponse, specializationsResponse] = await Promise.all([
-        fetch('/api/lawyers?is_active=true'),
-        fetch('/api/specializations?is_active=true'),
+        fetch("/api/lawyers?is_active=true"),
+        fetch("/api/specializations?is_active=true"),
       ]);
 
       const [lawyersData, specializationsData] = await Promise.all([
@@ -50,17 +50,17 @@ export function useBooking(): UseBookingReturn {
       if (lawyersData.success) {
         setLawyers(lawyersData.data.lawyers);
       } else {
-        throw new Error('Erro ao carregar advogados');
+        throw new Error("Erro ao carregar advogados");
       }
 
       if (specializationsData.success) {
         setSpecializations(specializationsData.data.specializations);
       } else {
-        throw new Error('Erro ao carregar especializações');
+        throw new Error("Erro ao carregar especializações");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Erro desconhecido');
-      console.error('Erro ao carregar dados:', err);
+      setError(err instanceof Error ? err.message : "Erro desconhecido");
+      console.error("Erro ao carregar dados:", err);
     } finally {
       setLoading(false);
     }
@@ -68,10 +68,10 @@ export function useBooking(): UseBookingReturn {
 
   const submitBooking = async (bookingData: BookingRequest) => {
     try {
-      const response = await fetch('/api/lawyers', {
-        method: 'POST',
+      const response = await fetch("/api/lawyers", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify(bookingData),
       });
@@ -79,12 +79,12 @@ export function useBooking(): UseBookingReturn {
       const result = await response.json();
 
       if (!result.success) {
-        throw new Error(result.error || 'Erro ao enviar solicitação');
+        throw new Error(result.error || "Erro ao enviar solicitação");
       }
 
       return result.data;
     } catch (err) {
-      console.error('Erro ao enviar agendamento:', err);
+      console.error("Erro ao enviar agendamento:", err);
       throw err;
     }
   };

@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { CalendarIcon } from '@heroicons/react/24/outline';
+import { useState } from "react";
+import { CalendarIcon } from "@heroicons/react/24/outline";
 
 interface CalendarPickerProps {
   selectedDate: string;
@@ -16,7 +16,7 @@ export default function CalendarPicker({
   onDateSelect,
   minDate = new Date(),
   maxDate,
-  className = '',
+  className = "",
 }: CalendarPickerProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
@@ -85,7 +85,7 @@ export default function CalendarPicker({
       const date = new Date(
         currentMonth.getFullYear(),
         currentMonth.getMonth(),
-        day
+        day,
       );
       days.push(date);
     }
@@ -96,42 +96,42 @@ export default function CalendarPicker({
   // Navegar para o mês anterior
   const goToPreviousMonth = () => {
     setCurrentMonth(
-      prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
+      (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1),
     );
   };
 
   // Navegar para o próximo mês
   const goToNextMonth = () => {
     setCurrentMonth(
-      prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
+      (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1),
     );
   };
 
   // Selecionar data
   const handleDateClick = (date: Date) => {
     if (isDateAvailable(date)) {
-      const dateString = date.toISOString().split('T')[0];
+      const dateString = date.toISOString().split("T")[0];
       onDateSelect(dateString);
     }
   };
 
   // Nomes dos dias da semana
-  const weekDays = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  const weekDays = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
   // Nomes dos meses
   const monthNames = [
-    'Janeiro',
-    'Fevereiro',
-    'Março',
-    'Abril',
-    'Maio',
-    'Junho',
-    'Julho',
-    'Agosto',
-    'Setembro',
-    'Outubro',
-    'Novembro',
-    'Dezembro',
+    "Janeiro",
+    "Fevereiro",
+    "Março",
+    "Abril",
+    "Maio",
+    "Junho",
+    "Julho",
+    "Agosto",
+    "Setembro",
+    "Outubro",
+    "Novembro",
+    "Dezembro",
   ];
 
   const days = generateDays();
@@ -140,68 +140,68 @@ export default function CalendarPicker({
     <div
       className={`bg-white rounded-lg shadow-md p-4 sm:p-6 w-full max-w-full ${className}`}
     >
-      <div className='flex items-center mb-4'>
-        <CalendarIcon className='w-5 h-5 text-red-600 mr-2 flex-shrink-0' />
-        <h3 className='text-base sm:text-lg font-semibold text-gray-900 truncate'>
+      <div className="flex items-center mb-4">
+        <CalendarIcon className="w-5 h-5 text-red-600 mr-2 flex-shrink-0" />
+        <h3 className="text-base sm:text-lg font-semibold text-gray-900 truncate">
           Selecione a Data
         </h3>
       </div>
 
-      <div className='space-y-4'>
+      <div className="space-y-4">
         {/* Header do calendário */}
-        <div className='flex items-center justify-between'>
+        <div className="flex items-center justify-between">
           <button
             onClick={goToPreviousMonth}
-            className='p-2 hover:bg-gray-100 rounded-full transition-colors flex-shrink-0'
+            className="p-2 hover:bg-gray-100 rounded-full transition-colors flex-shrink-0"
             disabled={currentMonth <= minDate}
           >
             <svg
-              className='w-4 h-4 sm:w-5 sm:h-5 text-gray-600'
-              fill='none'
-              stroke='currentColor'
-              viewBox='0 0 24 24'
+              className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
             >
               <path
-                strokeLinecap='round'
-                strokeLinejoin='round'
+                strokeLinecap="round"
+                strokeLinejoin="round"
                 strokeWidth={2}
-                d='M15 19l-7-7 7-7'
+                d="M15 19l-7-7 7-7"
               />
             </svg>
           </button>
 
-          <h4 className='text-sm sm:text-lg font-semibold text-gray-900 text-center px-2 truncate'>
+          <h4 className="text-sm sm:text-lg font-semibold text-gray-900 text-center px-2 truncate">
             {monthNames[currentMonth.getMonth()]} {currentMonth.getFullYear()}
           </h4>
 
           <button
             onClick={goToNextMonth}
-            className='p-2 hover:bg-gray-100 rounded-full transition-colors flex-shrink-0'
+            className="p-2 hover:bg-gray-100 rounded-full transition-colors flex-shrink-0"
             disabled={maxDate && currentMonth >= maxDate}
           >
             <svg
-              className='w-4 h-4 sm:w-5 sm:h-5 text-gray-600'
-              fill='none'
-              stroke='currentColor'
-              viewBox='0 0 24 24'
+              className="w-4 h-4 sm:w-5 sm:h-5 text-gray-600"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
             >
               <path
-                strokeLinecap='round'
-                strokeLinejoin='round'
+                strokeLinecap="round"
+                strokeLinejoin="round"
                 strokeWidth={2}
-                d='M9 5l7 7-7 7'
+                d="M9 5l7 7-7 7"
               />
             </svg>
           </button>
         </div>
 
         {/* Grid do calendário */}
-        <div className='grid grid-cols-7 gap-1 w-full'>
+        <div className="grid grid-cols-7 gap-1 w-full">
           {/* Cabeçalho dos dias da semana */}
-          {weekDays.map(day => (
+          {weekDays.map((day) => (
             <div
               key={day}
-              className='text-center text-xs sm:text-sm font-medium text-gray-500 py-2'
+              className="text-center text-xs sm:text-sm font-medium text-gray-500 py-2"
             >
               {day}
             </div>
@@ -210,7 +210,7 @@ export default function CalendarPicker({
           {/* Dias do mês */}
           {days.map((date, index) => {
             if (!date) {
-              return <div key={index} className='h-8 sm:h-10' />;
+              return <div key={index} className="h-8 sm:h-10" />;
             }
 
             const isAvailable = isDateAvailable(date);
@@ -222,7 +222,7 @@ export default function CalendarPicker({
                 key={index}
                 onClick={() => handleDateClick(date)}
                 onMouseEnter={() =>
-                  setHoveredDate(date.toISOString().split('T')[0])
+                  setHoveredDate(date.toISOString().split("T")[0])
                 }
                 onMouseLeave={() => setHoveredDate(null)}
                 disabled={!isAvailable}
@@ -231,11 +231,11 @@ export default function CalendarPicker({
                   ${
                     isAvailable
                       ? isSelected
-                        ? 'bg-red-600 text-white shadow-md'
+                        ? "bg-red-600 text-white shadow-md"
                         : isHovered
-                          ? 'bg-red-50 text-red-600 border border-red-200'
-                          : 'text-gray-700 hover:bg-gray-100'
-                      : 'text-gray-300 cursor-not-allowed'
+                          ? "bg-red-50 text-red-600 border border-red-200"
+                          : "text-gray-700 hover:bg-gray-100"
+                      : "text-gray-300 cursor-not-allowed"
                   }
                 `}
               >
@@ -247,10 +247,10 @@ export default function CalendarPicker({
 
         {/* Data selecionada */}
         {selectedDate && (
-          <div className='text-center text-xs sm:text-sm text-gray-600 bg-gray-50 rounded-lg py-2 px-2'>
-            <span className='block sm:inline'>Data selecionada: </span>
-            <span className='font-medium'>
-              {new Date(selectedDate).toLocaleDateString('pt-BR')}
+          <div className="text-center text-xs sm:text-sm text-gray-600 bg-gray-50 rounded-lg py-2 px-2">
+            <span className="block sm:inline">Data selecionada: </span>
+            <span className="font-medium">
+              {new Date(selectedDate).toLocaleDateString("pt-BR")}
             </span>
           </div>
         )}

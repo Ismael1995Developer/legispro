@@ -204,21 +204,21 @@
 
     <script>
       // Adicionar status visual aos links
-      document.addEventListener('DOMContentLoaded', function () {
-        const links = document.querySelectorAll('.test-link');
+      document.addEventListener("DOMContentLoaded", function () {
+        const links = document.querySelectorAll(".test-link");
 
-        links.forEach(link => {
-          link.addEventListener('click', function (e) {
-            const url = this.getAttribute('href');
-            console.log('Testando URL:', url);
+        links.forEach((link) => {
+          link.addEventListener("click", function (e) {
+            const url = this.getAttribute("href");
+            console.log("Testando URL:", url);
 
             // Adicionar indicador visual
             this.innerHTML += ' <span class="status info">Testando...</span>';
 
             // Simular teste (em produção, isso seria feito pelo servidor)
             setTimeout(() => {
-              this.innerHTML = this.innerHTML.replace('Testando...', 'OK');
-              this.querySelector('.status').className = 'status success';
+              this.innerHTML = this.innerHTML.replace("Testando...", "OK");
+              this.querySelector(".status").className = "status success";
             }, 1000);
           });
         });

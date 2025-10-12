@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { useState, useRef, useEffect } from 'react';
-import Image from 'next/image';
+import { useState, useRef, useEffect } from "react";
+import Image from "next/image";
 
 interface LazyImageProps {
   src: string;
@@ -20,7 +20,7 @@ export default function LazyImage({
   alt,
   width,
   height,
-  className = '',
+  className = "",
   priority = false,
   fill = false,
   sizes,
@@ -42,8 +42,8 @@ export default function LazyImage({
       },
       {
         threshold: 0.1,
-        rootMargin: '50px',
-      }
+        rootMargin: "50px",
+      },
     );
 
     if (imgRef.current) {
@@ -63,7 +63,7 @@ export default function LazyImage({
           height={height}
           fill={fill}
           className={`transition-opacity duration-300 ${
-            isLoaded ? 'opacity-100' : 'opacity-0'
+            isLoaded ? "opacity-100" : "opacity-0"
           }`}
           onLoad={() => setIsLoaded(true)}
           priority={priority}
@@ -73,7 +73,7 @@ export default function LazyImage({
       ) : (
         <div
           className={`bg-gray-200 animate-pulse ${
-            fill ? 'absolute inset-0' : ''
+            fill ? "absolute inset-0" : ""
           }`}
           style={
             !fill && width && height

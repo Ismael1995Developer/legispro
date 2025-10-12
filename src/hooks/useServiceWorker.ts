@@ -1,48 +1,48 @@
-'use client';
+"use client";
 
-import { useEffect } from 'react';
-import { logger } from '@/lib/logger';
+import { useEffect } from "react";
+import { logger } from "@/lib/logger";
 
 export function useServiceWorker() {
   useEffect(() => {
     // Service Worker apenas em produção
     if (
-      process.env.NODE_ENV !== 'production' ||
-      typeof window === 'undefined' ||
-      !('serviceWorker' in navigator)
+      process.env.NODE_ENV !== "production" ||
+      typeof window === "undefined" ||
+      !("serviceWorker" in navigator)
     ) {
       return;
     }
 
     // Registrar Service Worker
     navigator.serviceWorker
-      .register('/sw.js')
-      .then(registration => {
-        logger.info('Service Worker registrado', {
-          component: 'ServiceWorker',
+      .register("/sw.js")
+      .then((registration) => {
+        logger.info("Service Worker registrado", {
+          component: "ServiceWorker",
           data: { scope: registration.scope },
         });
 
         // Verificar atualizações
-        registration.addEventListener('updatefound', () => {
+        registration.addEventListener("updatefound", () => {
           const newWorker = registration.installing;
 
-          newWorker?.addEventListener('statechange', () => {
+          newWorker?.addEventListener("statechange", () => {
             if (
-              newWorker.state === 'installed' &&
+              newWorker.state === "installed" &&
               navigator.serviceWorker.controller
             ) {
               // Nova versão disponível
-              logger.info('Nova versão do Service Worker disponível', {
-                component: 'ServiceWorker',
+              logger.info("Nova versão do Service Worker disponível", {
+                component: "ServiceWorker",
               });
             }
           });
         });
       })
-      .catch(error => {
-        logger.error('Erro ao registrar Service Worker', {
-          component: 'ServiceWorker',
+      .catch((error) => {
+        logger.error("Erro ao registrar Service Worker", {
+          component: "ServiceWorker",
           data: error,
         });
       });

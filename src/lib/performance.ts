@@ -5,7 +5,7 @@
 // Debounce function para otimizar eventos
 export function debounce<T extends (...args: unknown[]) => unknown>(
   func: T,
-  wait: number
+  wait: number,
 ): (...args: Parameters<T>) => void {
   let timeout: NodeJS.Timeout | null = null;
 
@@ -23,7 +23,7 @@ export function debounce<T extends (...args: unknown[]) => unknown>(
 // Throttle function para limitar execuções
 export function throttle<T extends (...args: unknown[]) => unknown>(
   func: T,
-  limit: number
+  limit: number,
 ): (...args: Parameters<T>) => void {
   let inThrottle: boolean;
 
@@ -38,7 +38,7 @@ export function throttle<T extends (...args: unknown[]) => unknown>(
 
 // Lazy load de componentes pesados
 export const lazyLoad = async (
-  importFn: () => Promise<{ default: React.ComponentType<unknown> }>
+  importFn: () => Promise<{ default: React.ComponentType<unknown> }>,
 ) => {
   const loadedModule = await importFn();
   return loadedModule.default;
@@ -46,15 +46,15 @@ export const lazyLoad = async (
 
 // Preload de recursos críticos
 export const preloadResource = (href: string, as: string) => {
-  if (typeof window === 'undefined') return;
+  if (typeof window === "undefined") return;
 
-  const link = document.createElement('link');
-  link.rel = 'preload';
+  const link = document.createElement("link");
+  link.rel = "preload";
   link.href = href;
   link.as = as;
 
-  if (as === 'font') {
-    link.crossOrigin = 'anonymous';
+  if (as === "font") {
+    link.crossOrigin = "anonymous";
   }
 
   document.head.appendChild(link);
@@ -62,10 +62,10 @@ export const preloadResource = (href: string, as: string) => {
 
 // Prefetch de páginas
 export const prefetchPage = (href: string) => {
-  if (typeof window === 'undefined') return;
+  if (typeof window === "undefined") return;
 
-  const link = document.createElement('link');
-  link.rel = 'prefetch';
+  const link = document.createElement("link");
+  link.rel = "prefetch";
   link.href = href;
   document.head.appendChild(link);
 };
@@ -73,14 +73,14 @@ export const prefetchPage = (href: string) => {
 // Intersection Observer para lazy loading
 export const createIntersectionObserver = (
   callback: IntersectionObserverCallback,
-  options?: IntersectionObserverInit
+  options?: IntersectionObserverInit,
 ) => {
-  if (typeof window === 'undefined' || !('IntersectionObserver' in window)) {
+  if (typeof window === "undefined" || !("IntersectionObserver" in window)) {
     return null;
   }
 
   return new IntersectionObserver(callback, {
-    rootMargin: '50px',
+    rootMargin: "50px",
     threshold: 0.01,
     ...options,
   });
@@ -105,7 +105,7 @@ export const reportWebVitals = (metric: {
   value: number;
   label: string;
 }) => {
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NODE_ENV !== "production") {
     // Em desenvolvimento, apenas log no console
     console.log(metric);
     return;
@@ -113,9 +113,9 @@ export const reportWebVitals = (metric: {
 
   // Em produção, enviar para analytics
   if (window.gtag) {
-    window.gtag('event', metric.name, {
+    window.gtag("event", metric.name, {
       value: Math.round(
-        metric.name === 'CLS' ? metric.value * 1000 : metric.value
+        metric.name === "CLS" ? metric.value * 1000 : metric.value,
       ),
       event_label: metric.id,
       non_interaction: true,
@@ -125,19 +125,19 @@ export const reportWebVitals = (metric: {
 
 // Limpar cache do browser programaticamente (para debugging)
 export const clearBrowserCache = () => {
-  if (typeof window === 'undefined') return;
+  if (typeof window === "undefined") return;
 
   // Service Worker
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations().then(registrations => {
-      registrations.forEach(registration => registration.unregister());
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.getRegistrations().then((registrations) => {
+      registrations.forEach((registration) => registration.unregister());
     });
   }
 
   // Cache Storage
-  if ('caches' in window) {
-    caches.keys().then(names => {
-      names.forEach(name => caches.delete(name));
+  if ("caches" in window) {
+    caches.keys().then((names) => {
+      names.forEach((name) => caches.delete(name));
     });
   }
 
@@ -147,8 +147,8 @@ export const clearBrowserCache = () => {
 };
 
 // Verificar performance do device
-export const getDevicePerformance = (): 'high' | 'medium' | 'low' => {
-  if (typeof window === 'undefined') return 'high';
+export const getDevicePerformance = (): "high" | "medium" | "low" => {
+  if (typeof window === "undefined") return "high";
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const nav = navigator as any;
@@ -157,37 +157,37 @@ export const getDevicePerformance = (): 'high' | 'medium' | 'low' => {
 
   if (connection) {
     const effectiveType = connection.effectiveType;
-    if (effectiveType === '4g') return 'high';
-    if (effectiveType === '3g') return 'medium';
-    return 'low';
+    if (effectiveType === "4g") return "high";
+    if (effectiveType === "3g") return "medium";
+    return "low";
   }
 
   // Fallback: verificar device memory
   const memory = nav.deviceMemory;
   if (memory) {
-    if (memory >= 8) return 'high';
-    if (memory >= 4) return 'medium';
-    return 'low';
+    if (memory >= 8) return "high";
+    if (memory >= 4) return "medium";
+    return "low";
   }
 
-  return 'high';
+  return "high";
 };
 
 // Reduce motion para acessibilidade
 export const shouldReduceMotion = (): boolean => {
-  if (typeof window === 'undefined') return false;
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 };
 
 // Optimistic UI update helper
 export const optimisticUpdate = <T>(
   currentData: T,
   updateFn: (data: T) => T,
-  onRevert?: () => void
+  onRevert?: () => void,
 ): T => {
   try {
     return updateFn(currentData);
-  } catch (_error) {
+  } catch {
     onRevert?.();
     return currentData;
   }

@@ -1,5 +1,5 @@
-import type { NextConfig } from 'next';
-import createMDX from '@next/mdx';
+import type { NextConfig } from "next";
+import createMDX from "@next/mdx";
 
 const nextConfig: NextConfig = {
   // Configuração otimizada para Vercel
@@ -20,11 +20,11 @@ const nextConfig: NextConfig = {
   // Experimental features para melhor performance
   experimental: {
     optimizePackageImports: [
-      'framer-motion',
-      'lucide-react',
-      '@radix-ui/react-icons',
-      '@heroicons/react',
-      'recharts',
+      "framer-motion",
+      "lucide-react",
+      "@radix-ui/react-icons",
+      "@heroicons/react",
+      "recharts",
     ],
     staleTimes: {
       dynamic: 0,
@@ -35,16 +35,16 @@ const nextConfig: NextConfig = {
   // Otimizações de JavaScript
   compiler: {
     removeConsole:
-      process.env.NODE_ENV === 'production'
+      process.env.NODE_ENV === "production"
         ? {
-            exclude: ['error', 'warn'],
+            exclude: ["error", "warn"],
           }
         : false,
   },
 
   // Configurações de imagem otimizadas para Vercel
   images: {
-    formats: ['image/webp', 'image/avif'],
+    formats: ["image/webp", "image/avif"],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
     minimumCacheTTL: 31536000, // 1 ano
@@ -52,8 +52,8 @@ const nextConfig: NextConfig = {
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     remotePatterns: [
       {
-        protocol: 'https',
-        hostname: '**',
+        protocol: "https",
+        hostname: "**",
       },
     ],
   },
@@ -63,60 +63,60 @@ const nextConfig: NextConfig = {
     return [
       // Redirect de URLs com .html para versões sem .html
       {
-        source: '/blog/direitos-fundamentais-cidadao.html',
-        destination: '/blog/direitos-fundamentais-cidadao',
+        source: "/blog/direitos-fundamentais-cidadao.html",
+        destination: "/blog/direitos-fundamentais-cidadao",
         permanent: true, // 301 redirect
       },
       {
-        source: '/blog/defesa-criminal-processo.html',
-        destination: '/blog/defesa-criminal-processo',
+        source: "/blog/defesa-criminal-processo.html",
+        destination: "/blog/defesa-criminal-processo",
         permanent: true,
       },
       {
-        source: '/blog/:slug*.html',
-        destination: '/blog/:slug*',
+        source: "/blog/:slug*.html",
+        destination: "/blog/:slug*",
         permanent: true,
       },
       // Redirect de URLs antigas para páginas corretas
       {
-        source: '/entenda-seus-direitos',
-        destination: '/blog',
+        source: "/entenda-seus-direitos",
+        destination: "/blog",
         permanent: true,
       },
       {
-        source: '/servicosgeral/direito-civil',
-        destination: '/servicos/civel',
+        source: "/servicosgeral/direito-civil",
+        destination: "/servicos/civel",
         permanent: true,
       },
       {
-        source: '/servicosgeral/:path*',
-        destination: '/servicos',
+        source: "/servicosgeral/:path*",
+        destination: "/servicos",
         permanent: true,
       },
       {
-        source: '/advogado-familiarista-caxias-do-sul',
-        destination: '/servicos/familia',
+        source: "/advogado-familiarista-caxias-do-sul",
+        destination: "/servicos/familia",
         permanent: true,
       },
       {
-        source: '/como-surgiu-a-lei-maria-da-penha',
-        destination: '/blog/lei-maria-da-penha',
+        source: "/como-surgiu-a-lei-maria-da-penha",
+        destination: "/blog/lei-maria-da-penha",
         permanent: true,
       },
       // URLs de blog/marketing que não existem - redirecionar para blog
       {
-        source: '/adultizacao-digital',
-        destination: '/blog',
+        source: "/adultizacao-digital",
+        destination: "/blog",
         permanent: true,
       },
       {
-        source: '/acordos-extrajudiciais',
-        destination: '/servicos',
+        source: "/acordos-extrajudiciais",
+        destination: "/servicos",
         permanent: true,
       },
       {
-        source: '/ganhar-dinheiro-com-blog-juridico',
-        destination: '/blog',
+        source: "/ganhar-dinheiro-com-blog-juridico",
+        destination: "/blog",
         permanent: true,
       },
     ];
@@ -126,30 +126,30 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        source: '/:path*',
+        source: "/:path*",
         headers: [
-          { key: 'X-DNS-Prefetch-Control', value: 'on' },
-          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
-          { key: 'X-Content-Type-Options', value: 'nosniff' },
-          { key: 'X-XSS-Protection', value: '1; mode=block' },
-          { key: 'Referrer-Policy', value: 'origin-when-cross-origin' },
+          { key: "X-DNS-Prefetch-Control", value: "on" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-XSS-Protection", value: "1; mode=block" },
+          { key: "Referrer-Policy", value: "origin-when-cross-origin" },
         ],
       },
       {
-        source: '/fonts/:path*',
+        source: "/fonts/:path*",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
       {
-        source: '/images/:path*',
+        source: "/images/:path*",
         headers: [
           {
-            key: 'Cache-Control',
-            value: 'public, max-age=31536000, immutable',
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
           },
         ],
       },
@@ -175,14 +175,14 @@ const nextConfig: NextConfig = {
   },
 
   // Configuração do MDX
-  pageExtensions: ['js', 'jsx', 'mdx', 'ts', 'tsx'],
+  pageExtensions: ["js", "jsx", "mdx", "ts", "tsx"],
 };
 
 const withMDX = createMDX({
   options: {
     remarkPlugins: [],
     rehypePlugins: [],
-    providerImportSource: '@mdx-js/react',
+    providerImportSource: "@mdx-js/react",
   },
 });
 

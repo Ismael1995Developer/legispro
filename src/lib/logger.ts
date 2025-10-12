@@ -3,7 +3,7 @@
  * Em produção, logs são desabilitados automaticamente pelo Next.js compiler
  */
 
-type LogLevel = 'info' | 'warn' | 'error' | 'debug';
+type LogLevel = "info" | "warn" | "error" | "debug";
 
 interface LogOptions {
   component?: string;
@@ -12,16 +12,16 @@ interface LogOptions {
 }
 
 class Logger {
-  private isDev = process.env.NODE_ENV === 'development';
+  private isDev = process.env.NODE_ENV === "development";
 
   private formatMessage(
     level: LogLevel,
     message: string,
-    options?: LogOptions
+    options?: LogOptions,
   ): string {
     const timestamp = new Date().toISOString();
-    const component = options?.component ? `[${options.component}]` : '';
-    const action = options?.action ? `{${options.action}}` : '';
+    const component = options?.component ? `[${options.component}]` : "";
+    const action = options?.action ? `{${options.action}}` : "";
 
     return `[${timestamp}] [${level.toUpperCase()}] ${component}${action} ${message}`;
   }
@@ -29,32 +29,32 @@ class Logger {
   info(message: string, options?: LogOptions): void {
     if (!this.isDev) return;
     console.info(
-      this.formatMessage('info', message, options),
-      options?.data || ''
+      this.formatMessage("info", message, options),
+      options?.data || "",
     );
   }
 
   warn(message: string, options?: LogOptions): void {
     if (!this.isDev) return;
     console.warn(
-      this.formatMessage('warn', message, options),
-      options?.data || ''
+      this.formatMessage("warn", message, options),
+      options?.data || "",
     );
   }
 
   error(message: string, options?: LogOptions): void {
     // Erros sempre são logados, mesmo em produção
     console.error(
-      this.formatMessage('error', message, options),
-      options?.data || ''
+      this.formatMessage("error", message, options),
+      options?.data || "",
     );
   }
 
   debug(message: string, options?: LogOptions): void {
     if (!this.isDev) return;
     console.debug(
-      this.formatMessage('debug', message, options),
-      options?.data || ''
+      this.formatMessage("debug", message, options),
+      options?.data || "",
     );
   }
 
@@ -85,7 +85,7 @@ export const logger = new Logger();
 
 // Performance monitor
 export const measurePerformance = (label: string, fn: () => void) => {
-  if (process.env.NODE_ENV !== 'development') {
+  if (process.env.NODE_ENV !== "development") {
     fn();
     return;
   }
@@ -99,9 +99,9 @@ export const measurePerformance = (label: string, fn: () => void) => {
 // Async performance monitor
 export const measurePerformanceAsync = async <T>(
   label: string,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
 ): Promise<T> => {
-  if (process.env.NODE_ENV !== 'development') {
+  if (process.env.NODE_ENV !== "development") {
     return await fn();
   }
 

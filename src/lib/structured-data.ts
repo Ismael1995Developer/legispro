@@ -1,240 +1,240 @@
 // Structured Data para SEO avançado
 export interface StructuredDataProps {
   type:
-    | 'organization'
-    | 'person'
-    | 'professionalService'
-    | 'legalService'
-    | 'faq'
-    | 'breadcrumb'
-    | 'article'
-    | 'service';
-  data: any;
+    | "organization"
+    | "person"
+    | "professionalService"
+    | "legalService"
+    | "faq"
+    | "breadcrumb"
+    | "article"
+    | "service";
+  data: unknown;
 }
 
 // Dados da organização/escritório
 export const organizationData = {
-  '@context': 'https://schema.org',
-  '@type': 'LegalService',
-  name: 'Dra. Karine Paulino - Advogada',
-  alternateName: 'Escritório Dra. Karine Paulino',
+  "@context": "https://schema.org",
+  "@type": "LegalService",
+  name: "Dra. Karine Paulino - Advogada",
+  alternateName: "Escritório Dra. Karine Paulino",
   description:
-    'Advocacia atuante em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes.',
-  url: 'https://karinepaulino.com.br',
-  logo: 'https://karinepaulino.com.br/images/logokarinepaulino.svg',
-  image: 'https://karinepaulino.com.br/images/logokarinepaulino.svg',
-  telephone: '+55-54-9214-3922',
-  email: 'advkarinecorreia@gmail.com',
+    "Advocacia atuante em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes.",
+  url: "https://karinepaulino.com.br",
+  logo: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
+  image: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
+  telephone: "+55-54-9214-3922",
+  email: "advkarinecorreia@gmail.com",
   address: {
-    '@type': 'PostalAddress',
+    "@type": "PostalAddress",
     streetAddress:
-      'Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS',
-    addressLocality: 'Caxias do Sul',
-    addressRegion: 'RS',
-    postalCode: '95095-180',
-    addressCountry: 'BR',
+      "Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS",
+    addressLocality: "Caxias do Sul",
+    addressRegion: "RS",
+    postalCode: "95095-180",
+    addressCountry: "BR",
   },
   geo: {
-    '@type': 'GeoCoordinates',
+    "@type": "GeoCoordinates",
     latitude: -29.1634,
     longitude: -51.1796,
   },
-  openingHours: ['Mo-Fr 08:00-18:00', 'Sa 08:00-12:00'],
-  priceRange: '$$',
-  currenciesAccepted: 'BRL',
-  paymentAccepted: 'Cash, Credit Card, Bank Transfer',
+  openingHours: ["Mo-Fr 08:00-18:00", "Sa 08:00-12:00"],
+  priceRange: "$$",
+  currenciesAccepted: "BRL",
+  paymentAccepted: "Cash, Credit Card, Bank Transfer",
   areaServed: [
     {
-      '@type': 'City',
-      name: 'Caxias do Sul',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Caxias do Sul",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'São Marcos',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "São Marcos",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'Bento Gonçalves',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Bento Gonçalves",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'Flores da Cunha',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Flores da Cunha",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'Bom Princípio',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Bom Princípio",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'Feliz',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Feliz",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'Viamão',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Viamão",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'Canoas',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Canoas",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'Novo Hamburgo',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Novo Hamburgo",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'City',
-      name: 'Gramado',
-      addressRegion: 'RS',
-      addressCountry: 'BR',
+      "@type": "City",
+      name: "Gramado",
+      addressRegion: "RS",
+      addressCountry: "BR",
     },
     {
-      '@type': 'State',
-      name: 'Rio Grande do Sul',
-      addressCountry: 'BR',
+      "@type": "State",
+      name: "Rio Grande do Sul",
+      addressCountry: "BR",
     },
   ],
   serviceType: [
-    'Direito do Trabalho',
-    'Direito de Família',
-    'Direito Criminal',
-    'Direito Previdenciário',
-    'Direito Civil',
-    'Direito Empresarial',
+    "Direito do Trabalho",
+    "Direito de Família",
+    "Direito Criminal",
+    "Direito Previdenciário",
+    "Direito Civil",
+    "Direito Empresarial",
   ],
   hasOfferCatalog: {
-    '@type': 'OfferCatalog',
-    name: 'Serviços Jurídicos',
+    "@type": "OfferCatalog",
+    name: "Serviços Jurídicos",
     itemListElement: [
       {
-        '@type': 'Offer',
+        "@type": "Offer",
         itemOffered: {
-          '@type': 'Service',
-          name: 'Direito do Trabalho',
-          description: 'Advocacia atuante em questões trabalhistas',
+          "@type": "Service",
+          name: "Direito do Trabalho",
+          description: "Advocacia atuante em questões trabalhistas",
         },
       },
       {
-        '@type': 'Offer',
+        "@type": "Offer",
         itemOffered: {
-          '@type': 'Service',
-          name: 'Direito de Família',
-          description: 'Advocacia atuante em questões familiares',
+          "@type": "Service",
+          name: "Direito de Família",
+          description: "Advocacia atuante em questões familiares",
         },
       },
       {
-        '@type': 'Offer',
+        "@type": "Offer",
         itemOffered: {
-          '@type': 'Service',
-          name: 'Direito Criminal',
-          description: 'Advocacia atuante em direito criminal',
+          "@type": "Service",
+          name: "Direito Criminal",
+          description: "Advocacia atuante em direito criminal",
         },
       },
     ],
   },
   sameAs: [
-    'https://www.instagram.com/karinepaulino',
-    'https://www.linkedin.com/in/karinepaulino',
-    'https://www.facebook.com/karinepaulino',
+    "https://www.instagram.com/karinepaulino",
+    "https://www.linkedin.com/in/karinepaulino",
+    "https://www.facebook.com/karinepaulino",
   ],
-  foundingDate: '2021-01-01',
-  numberOfEmployees: '1-10',
-  legalName: 'Karine Paulino Advocacia',
-  taxID: '00.000.000/0001-00',
-  vatID: '00.000.000/0001-00',
+  foundingDate: "2021-01-01",
+  numberOfEmployees: "1-10",
+  legalName: "Karine Paulino Advocacia",
+  taxID: "00.000.000/0001-00",
+  vatID: "00.000.000/0001-00",
 };
 
 // Dados da pessoa/advogada
 export const personData = {
-  '@context': 'https://schema.org',
-  '@type': 'Person',
-  '@id': 'https://karinepaulino.com.br/#person',
-  name: 'Dra. Karine Paulino',
-  alternateName: 'Karine Paulino',
-  givenName: 'Karine',
-  familyName: 'Paulino',
-  honorificPrefix: 'Dra.',
-  jobTitle: 'Advogada',
+  "@context": "https://schema.org",
+  "@type": "Person",
+  "@id": "https://karinepaulino.com.br/#person",
+  name: "Dra. Karine Paulino",
+  alternateName: "Karine Paulino",
+  givenName: "Karine",
+  familyName: "Paulino",
+  honorificPrefix: "Dra.",
+  jobTitle: "Advogada",
   description:
-    'Advogada atuante em Direito do Trabalho, Família e Criminal. OAB/RS 137.760',
-  url: 'https://karinepaulino.com.br',
-  image: 'https://karinepaulino.com.br/images/logokarinepaulino.svg',
-  telephone: '+55-54-9214-3922',
-  email: 'advkarinecorreia@gmail.com',
+    "Advogada atuante em Direito do Trabalho, Família e Criminal. OAB/RS 137.760",
+  url: "https://karinepaulino.com.br",
+  image: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
+  telephone: "+55-54-9214-3922",
+  email: "advkarinecorreia@gmail.com",
   address: {
-    '@type': 'PostalAddress',
+    "@type": "PostalAddress",
     streetAddress:
-      'Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS',
-    addressLocality: 'Caxias do Sul',
-    addressRegion: 'RS',
-    postalCode: '95095-180',
-    addressCountry: 'BR',
+      "Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS",
+    addressLocality: "Caxias do Sul",
+    addressRegion: "RS",
+    postalCode: "95095-180",
+    addressCountry: "BR",
   },
   worksFor: {
-    '@type': 'LegalService',
-    name: 'Dra. Karine Paulino - Advogada',
+    "@type": "LegalService",
+    name: "Dra. Karine Paulino - Advogada",
   },
   hasCredential: [
     {
-      '@type': 'EducationalOccupationalCredential',
-      name: 'OAB/RS 137.760',
-      credentialCategory: 'Professional License',
+      "@type": "EducationalOccupationalCredential",
+      name: "OAB/RS 137.760",
+      credentialCategory: "Professional License",
       recognizedBy: {
-        '@type': 'Organization',
-        name: 'Ordem dos Advogados do Brasil - Seção RS',
+        "@type": "Organization",
+        name: "Ordem dos Advogados do Brasil - Seção RS",
       },
     },
   ],
   knowsAbout: [
-    'Direito do Trabalho',
-    'Direito de Família',
-    'Direito Criminal',
-    'Direito Previdenciário',
-    'Direito Civil',
-    'Direito Empresarial',
-    'Advocacia',
-    'Consultoria Jurídica',
+    "Direito do Trabalho",
+    "Direito de Família",
+    "Direito Criminal",
+    "Direito Previdenciário",
+    "Direito Civil",
+    "Direito Empresarial",
+    "Advocacia",
+    "Consultoria Jurídica",
   ],
   alumniOf: {
-    '@type': 'CollegeOrUniversity',
-    name: 'Universidade de Caxias do Sul',
+    "@type": "CollegeOrUniversity",
+    name: "Universidade de Caxias do Sul",
   },
   sameAs: [
-    'https://www.instagram.com/advkarinepaulino/',
-    'https://www.linkedin.com/in/karine-alves-paulino-6062121b6/',
-    'https://www.facebook.com/profile.php?id=61578531631856',
+    "https://www.instagram.com/advkarinepaulino/",
+    "https://www.linkedin.com/in/karine-alves-paulino-6062121b6/",
+    "https://www.facebook.com/profile.php?id=61578531631856",
   ],
-  gender: 'Female',
-  nationality: 'Brazilian',
+  gender: "Female",
+  nationality: "Brazilian",
 };
 
 // FAQ Structured Data
 export const generateFAQData = (
-  faqs: Array<{ question: string; answer: string }>
+  faqs: Array<{ question: string; answer: string }>,
 ) => ({
-  '@context': 'https://schema.org',
-  '@type': 'FAQPage',
-  mainEntity: faqs.map(faq => ({
-    '@type': 'Question',
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: faqs.map((faq) => ({
+    "@type": "Question",
     name: faq.question,
     acceptedAnswer: {
-      '@type': 'Answer',
+      "@type": "Answer",
       text: faq.answer,
     },
   })),
@@ -242,12 +242,12 @@ export const generateFAQData = (
 
 // Breadcrumb Structured Data
 export const generateBreadcrumbData = (
-  items: Array<{ name: string; url: string }>
+  items: Array<{ name: string; url: string }>,
 ) => ({
-  '@context': 'https://schema.org',
-  '@type': 'BreadcrumbList',
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
   itemListElement: items.map((item, index) => ({
-    '@type': 'ListItem',
+    "@type": "ListItem",
     position: index + 1,
     name: item.name,
     item: item.url,
@@ -272,32 +272,32 @@ export const generateArticleData = ({
   image: string;
   url: string;
 }) => ({
-  '@context': 'https://schema.org',
-  '@type': 'Article',
+  "@context": "https://schema.org",
+  "@type": "Article",
   headline,
   description,
   author: {
-    '@type': 'Person',
+    "@type": "Person",
     name: author,
   },
   publisher: {
-    '@type': 'Organization',
-    name: 'Dra. Karine Paulino - Advogada',
+    "@type": "Organization",
+    name: "Dra. Karine Paulino - Advogada",
     logo: {
-      '@type': 'ImageObject',
-      url: 'https://karinepaulino.com.br/images/logokarinepaulino.svg',
+      "@type": "ImageObject",
+      url: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
     },
   },
   datePublished,
   dateModified,
   image: {
-    '@type': 'ImageObject',
+    "@type": "ImageObject",
     url: image,
   },
   url,
   mainEntityOfPage: {
-    '@type': 'WebPage',
-    '@id': url,
+    "@type": "WebPage",
+    "@id": url,
   },
 });
 
@@ -315,98 +315,98 @@ export const generateServiceData = ({
   provider: string;
   areaServed: string[];
   serviceType: string;
-  offers?: any;
+  offers?: Record<string, unknown>;
 }) => ({
-  '@context': 'https://schema.org',
-  '@type': 'Service',
+  "@context": "https://schema.org",
+  "@type": "Service",
   name,
   description,
   provider: {
-    '@type': 'LegalService',
+    "@type": "LegalService",
     name: provider,
   },
-  areaServed: areaServed.map(area => ({
-    '@type': 'City',
+  areaServed: areaServed.map((area) => ({
+    "@type": "City",
     name: area,
-    addressRegion: 'RS',
-    addressCountry: 'BR',
+    addressRegion: "RS",
+    addressCountry: "BR",
   })),
   serviceType,
   offers: offers || {
-    '@type': 'Offer',
-    availability: 'https://schema.org/InStock',
-    priceCurrency: 'BRL',
+    "@type": "Offer",
+    availability: "https://schema.org/InStock",
+    priceCurrency: "BRL",
   },
 });
 
 // Local Business Structured Data
 export const localBusinessData = {
-  '@context': 'https://schema.org',
-  '@type': 'LegalService',
-  '@id': 'https://karinepaulino.com.br/#business',
-  name: 'Dra. Karine Paulino - Advogada',
-  image: 'https://karinepaulino.com.br/images/logokarinepaulino.svg',
-  telephone: '+55-54-9214-3922',
-  email: 'advkarinecorreia@gmail.com',
-  url: 'https://karinepaulino.com.br',
+  "@context": "https://schema.org",
+  "@type": "LegalService",
+  "@id": "https://karinepaulino.com.br/#business",
+  name: "Dra. Karine Paulino - Advogada",
+  image: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
+  telephone: "+55-54-9214-3922",
+  email: "advkarinecorreia@gmail.com",
+  url: "https://karinepaulino.com.br",
   address: {
-    '@type': 'PostalAddress',
+    "@type": "PostalAddress",
     streetAddress:
-      'Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS',
-    addressLocality: 'Caxias do Sul',
-    addressRegion: 'RS',
-    postalCode: '95095-180',
-    addressCountry: 'BR',
+      "Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS",
+    addressLocality: "Caxias do Sul",
+    addressRegion: "RS",
+    postalCode: "95095-180",
+    addressCountry: "BR",
   },
   geo: {
-    '@type': 'GeoCoordinates',
+    "@type": "GeoCoordinates",
     latitude: -29.1634,
     longitude: -51.1796,
   },
   openingHoursSpecification: [
     {
-      '@type': 'OpeningHoursSpecification',
-      dayOfWeek: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
-      opens: '09:00',
-      closes: '18:00',
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+      opens: "09:00",
+      closes: "18:00",
     },
     {
-      '@type': 'OpeningHoursSpecification',
-      dayOfWeek: 'Saturday',
-      opens: '08:00',
-      closes: '12:00',
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: "Saturday",
+      opens: "08:00",
+      closes: "12:00",
     },
   ],
-  priceRange: '$$',
-  paymentAccepted: 'Cash, Credit Card, Bank Transfer',
-  currenciesAccepted: 'BRL',
+  priceRange: "$$",
+  paymentAccepted: "Cash, Credit Card, Bank Transfer",
+  currenciesAccepted: "BRL",
   areaServed: {
-    '@type': 'State',
-    name: 'Rio Grande do Sul',
-    addressCountry: 'BR',
+    "@type": "State",
+    name: "Rio Grande do Sul",
+    addressCountry: "BR",
   },
 };
 
 // WebSite Structured Data
 export const websiteData = {
-  '@context': 'https://schema.org',
-  '@type': 'WebSite',
-  '@id': 'https://karinepaulino.com.br/#website',
-  url: 'https://karinepaulino.com.br',
-  name: 'Dra. Karine Paulino - Advogada',
-  description: 'Advocacia atuante em Direito do Trabalho, Família e Criminal',
+  "@context": "https://schema.org",
+  "@type": "WebSite",
+  "@id": "https://karinepaulino.com.br/#website",
+  url: "https://karinepaulino.com.br",
+  name: "Dra. Karine Paulino - Advogada",
+  description: "Advocacia atuante em Direito do Trabalho, Família e Criminal",
   publisher: {
-    '@id': 'https://karinepaulino.com.br/#organization',
+    "@id": "https://karinepaulino.com.br/#organization",
   },
   potentialAction: {
-    '@type': 'SearchAction',
+    "@type": "SearchAction",
     target: {
-      '@type': 'EntryPoint',
-      urlTemplate: 'https://karinepaulino.com.br/blog?q={search_term_string}',
+      "@type": "EntryPoint",
+      urlTemplate: "https://karinepaulino.com.br/blog?q={search_term_string}",
     },
-    'query-input': 'required name=search_term_string',
+    "query-input": "required name=search_term_string",
   },
-  inLanguage: 'pt-BR',
+  inLanguage: "pt-BR",
 };
 
 // WebPage Structured Data
@@ -422,25 +422,25 @@ export const generateWebPageData = ({
   description: string;
   url: string;
   isPartOf: string;
-  about?: any;
-  mainEntity?: any;
+  about?: Record<string, unknown>;
+  mainEntity?: Record<string, unknown>;
 }) => ({
-  '@context': 'https://schema.org',
-  '@type': 'WebPage',
-  '@id': url,
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "@id": url,
   name,
   description,
   url,
   isPartOf: {
-    '@id': isPartOf,
+    "@id": isPartOf,
   },
   about: about || {
-    '@type': 'Thing',
-    name: 'Advocacia',
+    "@type": "Thing",
+    name: "Advocacia",
   },
   mainEntity: mainEntity || {
-    '@type': 'LegalService',
-    name: 'Dra. Karine Paulino - Advogada',
+    "@type": "LegalService",
+    name: "Dra. Karine Paulino - Advogada",
   },
-  inLanguage: 'pt-BR',
+  inLanguage: "pt-BR",
 });

@@ -1,36 +1,36 @@
 // Configurações centralizadas da Dra. Karine Paulino
 export const LAWYER_CONFIG = {
   // Dados pessoais
-  name: 'Dra. Karine Paulino',
-  fullName: 'Karine Alves Paulino',
-  oabNumber: '137.760',
-  oabState: 'RS',
+  name: "Dra. Karine Paulino",
+  fullName: "Karine Alves Paulino",
+  oabNumber: "137.760",
+  oabState: "RS",
 
   // Data de fundação do escritório (ajuste conforme necessário)
-  foundingDate: '2022-01-01', // Formato YYYY-MM-DD
+  foundingDate: "2022-01-01", // Formato YYYY-MM-DD
 
   // Contato
-  phone: '(54) 9214-3922',
-  whatsapp: '555492143922',
-  email: 'advkarinecorreia@gmail.com',
+  phone: "(54) 9214-3922",
+  whatsapp: "555492143922",
+  email: "advkarinecorreia@gmail.com",
 
   // Endereço
-  address: 'Rua Henrique Leonardi, 645, Bairro Esplanada, Caxias do Sul - RS',
+  address: "Rua Henrique Leonardi, 645, Bairro Esplanada, Caxias do Sul - RS",
 
   // Especializações
   specializations: [
-    'Direito do Trabalho',
-    'Direito de Família',
-    'Direito Criminal',
+    "Direito do Trabalho",
+    "Direito de Família",
+    "Direito Criminal",
   ],
 
   // Formação
-  education: 'Universidade da FSG (Centro Universitário da Serra Gaúcha)',
+  education: "Universidade da FSG (Centro Universitário da Serra Gaúcha)",
 
   // Redes sociais
   socialMedia: {
-    linkedin: 'https://www.linkedin.com/in/karine-paulino',
-    instagram: 'https://www.instagram.com/karinepaulinoadv',
+    linkedin: "https://www.linkedin.com/in/karine-paulino",
+    instagram: "https://www.instagram.com/karinepaulinoadv",
   },
 };
 
@@ -56,5 +56,5 @@ export function getExperienceYears(): number {
 // Função para formatar experiência
 export function getFormattedExperience(showPlus: boolean = true): string {
   const years = getExperienceYears();
-  return `${years}${showPlus ? '+' : ''}`;
+  return `${years}${showPlus ? "+" : ""}`;
 }

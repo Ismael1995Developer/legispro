@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef } from "react";
 
 interface UseLazyLoadOptions {
   threshold?: number;
@@ -8,7 +8,7 @@ interface UseLazyLoadOptions {
 
 export function useLazyLoad({
   threshold = 0.1,
-  rootMargin = '0px',
+  rootMargin = "0px",
   triggerOnce = true,
 }: UseLazyLoadOptions = {}) {
   const [isVisible, setIsVisible] = useState(false);
@@ -33,7 +33,7 @@ export function useLazyLoad({
       {
         threshold,
         rootMargin,
-      }
+      },
     );
 
     if (elementRef.current) {

@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { useState } from 'react';
-import { useCookieConsent } from '@/hooks/useCookieConsent';
-import Link from 'next/link';
+import { useState } from "react";
+import { useCookieConsent } from "@/hooks/useCookieConsent";
+import Link from "next/link";
 
 export default function CookieManager() {
   const { preferences, resetConsent } = useCookieConsent();
@@ -16,89 +16,89 @@ export default function CookieManager() {
   };
 
   return (
-    <div className='relative'>
+    <div className="relative">
       <button
         onClick={() => setShowManager(!showManager)}
-        className='text-sm text-white hover:text-gray-100 transition-colors duration-200 bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded-md border border-gray-600 min-h-[44px] flex items-center justify-center'
-        aria-label='Abrir gerenciador de cookies'
+        className="text-sm text-white hover:text-gray-100 transition-colors duration-200 bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded-md border border-gray-600 min-h-[44px] flex items-center justify-center"
+        aria-label="Abrir gerenciador de cookies"
         aria-expanded={showManager}
-        aria-haspopup='true'
+        aria-haspopup="true"
       >
         Gerenciar Cookies
       </button>
 
       {showManager && (
-        <div className='absolute bottom-full right-0 mb-2 w-80 bg-white rounded-lg shadow-xl border-2 border-gray-300 p-5 z-50'>
-          <div className='space-y-4'>
-            <div className='flex items-center justify-between'>
-              <h3 className='text-base font-bold text-gray-900'>
+        <div className="absolute bottom-full right-0 mb-2 w-80 bg-white rounded-lg shadow-xl border-2 border-gray-300 p-5 z-50">
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-gray-900">
                 Configurações de Cookies
               </h3>
               <button
                 onClick={() => setShowManager(false)}
-                className='text-gray-800 hover:text-gray-900 hover:bg-gray-100 p-1 rounded-full transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center'
-                aria-label='Fechar gerenciador de cookies'
+                className="text-gray-800 hover:text-gray-900 hover:bg-gray-100 p-1 rounded-full transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                aria-label="Fechar gerenciador de cookies"
               >
-                <span className='text-lg font-bold'>×</span>
+                <span className="text-lg font-bold">×</span>
               </button>
             </div>
 
-            <div className='space-y-3'>
-              <div className='flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg'>
-                <span className='text-sm font-medium text-gray-900'>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg">
+                <span className="text-sm font-medium text-gray-900">
                   Analytics:
                 </span>
                 <span
                   className={`px-3 py-1 rounded-full text-sm font-semibold ${
                     preferences.analytics
-                      ? 'bg-green-500 text-white'
-                      : 'bg-red-500 text-white'
+                      ? "bg-green-500 text-white"
+                      : "bg-red-500 text-white"
                   }`}
                 >
-                  {preferences.analytics ? 'Ativo' : 'Inativo'}
+                  {preferences.analytics ? "Ativo" : "Inativo"}
                 </span>
               </div>
-              <div className='flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg'>
-                <span className='text-sm font-medium text-gray-900'>
+              <div className="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg">
+                <span className="text-sm font-medium text-gray-900">
                   Marketing:
                 </span>
                 <span
                   className={`px-3 py-1 rounded-full text-sm font-semibold ${
                     preferences.marketing
-                      ? 'bg-green-500 text-white'
-                      : 'bg-red-500 text-white'
+                      ? "bg-green-500 text-white"
+                      : "bg-red-500 text-white"
                   }`}
                 >
-                  {preferences.marketing ? 'Ativo' : 'Inativo'}
+                  {preferences.marketing ? "Ativo" : "Inativo"}
                 </span>
               </div>
-              <div className='flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg'>
-                <span className='text-sm font-medium text-gray-900'>
+              <div className="flex items-center justify-between py-2 px-3 bg-gray-50 rounded-lg">
+                <span className="text-sm font-medium text-gray-900">
                   Funcionais:
                 </span>
                 <span
                   className={`px-3 py-1 rounded-full text-sm font-semibold ${
                     preferences.functional
-                      ? 'bg-green-500 text-white'
-                      : 'bg-red-500 text-white'
+                      ? "bg-green-500 text-white"
+                      : "bg-red-500 text-white"
                   }`}
                 >
-                  {preferences.functional ? 'Ativo' : 'Inativo'}
+                  {preferences.functional ? "Ativo" : "Inativo"}
                 </span>
               </div>
             </div>
 
-            <div className='pt-3 border-t-2 border-gray-300 space-y-3'>
+            <div className="pt-3 border-t-2 border-gray-300 space-y-3">
               <Link
-                href='/politicas/cookie'
-                className='block text-sm text-blue-700 hover:text-blue-900 hover:underline font-medium'
+                href="/politicas/cookie"
+                className="block text-sm text-blue-700 hover:text-blue-900 hover:underline font-medium"
               >
                 Política de Cookies
               </Link>
               <button
                 onClick={handleResetConsent}
-                className='text-sm text-gray-800 hover:text-gray-900 hover:underline font-medium min-h-[44px] flex items-center justify-center'
-                aria-label='Alterar preferências de cookies'
+                className="text-sm text-gray-800 hover:text-gray-900 hover:underline font-medium min-h-[44px] flex items-center justify-center"
+                aria-label="Alterar preferências de cookies"
               >
                 Alterar Preferências
               </button>

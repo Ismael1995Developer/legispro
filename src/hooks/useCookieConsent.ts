@@ -1,6 +1,6 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
 
 export interface CookiePreferences {
   necessary: boolean;
@@ -21,7 +21,7 @@ export function useCookieConsent() {
 
   useEffect(() => {
     // Verificar se há consentimento salvo
-    const savedConsent = localStorage.getItem('cookie-consent');
+    const savedConsent = localStorage.getItem("cookie-consent");
     if (savedConsent) {
       const savedPreferences = JSON.parse(savedConsent);
       setPreferences(savedPreferences);
@@ -37,7 +37,7 @@ export function useCookieConsent() {
       necessary: true, // Sempre true
     };
     setPreferences(updatedPreferences);
-    localStorage.setItem('cookie-consent', JSON.stringify(updatedPreferences));
+    localStorage.setItem("cookie-consent", JSON.stringify(updatedPreferences));
     setHasConsent(true);
   };
 
@@ -62,7 +62,7 @@ export function useCookieConsent() {
   };
 
   const resetConsent = () => {
-    localStorage.removeItem('cookie-consent');
+    localStorage.removeItem("cookie-consent");
     setPreferences({
       necessary: true,
       analytics: false,

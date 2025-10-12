@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { clsx } from 'clsx';
+import React, { useState, useEffect } from "react";
+import { clsx } from "clsx";
 
 interface CurrencyInputProps {
   label?: string;
@@ -21,18 +21,18 @@ export function CurrencyInput({
   id,
   value = 0,
   onChange,
-  placeholder = 'R$ 0,00',
+  placeholder = "R$ 0,00",
   disabled = false,
 }: CurrencyInputProps) {
-  const [displayValue, setDisplayValue] = useState('');
+  const [displayValue, setDisplayValue] = useState("");
   const inputId =
     id || `currency-input-${Math.random().toString(36).substr(2, 9)}`;
 
   // Formatar valor para exibição
   const formatCurrency = (amount: number): string => {
-    return new Intl.NumberFormat('pt-BR', {
-      style: 'currency',
-      currency: 'BRL',
+    return new Intl.NumberFormat("pt-BR", {
+      style: "currency",
+      currency: "BRL",
       minimumFractionDigits: 2,
     }).format(amount);
   };
@@ -40,8 +40,8 @@ export function CurrencyInput({
   // Converter string formatada para número
   const parseCurrency = (formatted: string): number => {
     const cleaned = formatted
-      .replace(/[^\d,]/g, '') // Remove tudo exceto dígitos e vírgula
-      .replace(',', '.'); // Substitui vírgula por ponto
+      .replace(/[^\d,]/g, "") // Remove tudo exceto dígitos e vírgula
+      .replace(",", "."); // Substitui vírgula por ponto
 
     const parsed = parseFloat(cleaned);
     return isNaN(parsed) ? 0 : parsed;
@@ -58,17 +58,17 @@ export function CurrencyInput({
     const inputValue = e.target.value;
 
     // Se o campo estiver vazio, definir como zero
-    if (inputValue === '' || inputValue === 'R$ ') {
-      setDisplayValue('R$ 0,00');
+    if (inputValue === "" || inputValue === "R$ ") {
+      setDisplayValue("R$ 0,00");
       onChange?.(0);
       return;
     }
 
     // Remover formatação existente para trabalhar apenas com números
-    const numbersOnly = inputValue.replace(/\D/g, '');
+    const numbersOnly = inputValue.replace(/\D/g, "");
 
-    if (numbersOnly === '') {
-      setDisplayValue('R$ 0,00');
+    if (numbersOnly === "") {
+      setDisplayValue("R$ 0,00");
       onChange?.(0);
       return;
     }
@@ -87,20 +87,20 @@ export function CurrencyInput({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // Permitir teclas de navegação e controle
     const allowedKeys = [
-      'Backspace',
-      'Delete',
-      'Tab',
-      'Escape',
-      'Enter',
-      'ArrowLeft',
-      'ArrowRight',
-      'ArrowUp',
-      'ArrowDown',
-      'Home',
-      'End',
-      'Control',
-      'Meta',
-      'Alt',
+      "Backspace",
+      "Delete",
+      "Tab",
+      "Escape",
+      "Enter",
+      "ArrowLeft",
+      "ArrowRight",
+      "ArrowUp",
+      "ArrowDown",
+      "Home",
+      "End",
+      "Control",
+      "Meta",
+      "Alt",
     ];
 
     if (allowedKeys.includes(e.key)) {
@@ -125,20 +125,20 @@ export function CurrencyInput({
   };
 
   return (
-    <div className='w-full'>
+    <div className="w-full">
       {label && (
         <label
           htmlFor={inputId}
-          className='block text-sm font-medium text-gray-700 mb-1'
+          className="block text-sm font-medium text-gray-700 mb-1"
         >
           {label}
-          {required && <span className='text-red-500 ml-1'>*</span>}
+          {required && <span className="text-red-500 ml-1">*</span>}
         </label>
       )}
-      <div className='relative'>
+      <div className="relative">
         <input
           id={inputId}
-          type='text'
+          type="text"
           value={displayValue}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
@@ -147,14 +147,14 @@ export function CurrencyInput({
           placeholder={placeholder}
           disabled={disabled}
           className={clsx(
-            'w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors',
-            error && 'border-red-500 focus:ring-red-500 focus:border-red-500',
-            disabled && 'bg-gray-50 text-gray-500 cursor-not-allowed',
-            className
+            "w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors",
+            error && "border-red-500 focus:ring-red-500 focus:border-red-500",
+            disabled && "bg-gray-50 text-gray-500 cursor-not-allowed",
+            className,
           )}
         />
       </div>
-      {error && <p className='mt-1 text-sm text-red-600'>{error}</p>}
+      {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
     </div>
   );
 }

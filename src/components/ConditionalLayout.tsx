@@ -1,4 +1,4 @@
-import Layout from '@/components/Layout';
+import Layout from "@/components/Layout";
 
 interface ConditionalLayoutProps {
   children: React.ReactNode;

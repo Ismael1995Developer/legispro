@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* Importar estilos de acessibilidade */
-@import '../styles/accessibility.css';
+@import "../styles/accessibility.css";
 
 @layer base {
   :root {
@@ -75,16 +75,16 @@ body {
   background: #ffffff;
   color: #171717;
   font-family:
-    'Lato',
+    "Lato",
     ui-sans-serif,
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
-    'Segoe UI',
+    "Segoe UI",
     Roboto,
-    'Helvetica Neue',
+    "Helvetica Neue",
     Arial,
-    'Noto Sans',
+    "Noto Sans",
     sans-serif;
   line-height: 1.6;
   font-weight: 400;
@@ -182,7 +182,7 @@ p {
 }
 
 /* Reset apenas para botões sem classes específicas */
-button:not([class*='bg-']):not([class*='border-']) {
+button:not([class*="bg-"]):not([class*="border-"]) {
   cursor: pointer;
   transition: all 0.2s ease;
 }
@@ -591,8 +591,8 @@ img {
   }
 
   /* Correção específica para botões de cookies */
-  button[aria-label*='Gerenciar Cookies'],
-  button[aria-label*='gerenciador de cookies'] {
+  button[aria-label*="Gerenciar Cookies"],
+  button[aria-label*="gerenciador de cookies"] {
     color: #374151 !important;
     background-color: rgba(255, 255, 255, 0.1) !important;
     border: 1px solid rgba(255, 255, 255, 0.2) !important;
@@ -601,8 +601,8 @@ img {
     font-weight: 500 !important;
   }
 
-  button[aria-label*='Gerenciar Cookies']:hover,
-  button[aria-label*='gerenciador de cookies']:hover {
+  button[aria-label*="Gerenciar Cookies"]:hover,
+  button[aria-label*="gerenciador de cookies"]:hover {
     background-color: rgba(255, 255, 255, 0.2) !important;
     color: #1f2937 !important;
   }
@@ -633,11 +633,11 @@ img {
   }
 
   /* Melhorar contraste em elementos com fundo vermelho escuro */
-  [style*='background-color: #8B0000'] {
+  [style*="background-color: #8B0000"] {
     background-color: #8b0000 !important;
   }
 
-  [style*='background-color: #940202'] {
+  [style*="background-color: #940202"] {
     background-color: #8b0000 !important;
   }
 
@@ -793,16 +793,16 @@ html {
 /* Garantir que as fontes locais sejam aplicadas */
 * {
   font-family:
-    'Lato',
+    "Lato",
     ui-sans-serif,
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
-    'Segoe UI',
+    "Segoe UI",
     Roboto,
-    'Helvetica Neue',
+    "Helvetica Neue",
     Arial,
-    'Noto Sans',
+    "Noto Sans",
     sans-serif !important;
 }
 
@@ -839,8 +839,8 @@ a {
 /* Garantir que botões não tenham font-weight excessivo */
 .btn,
 .button,
-button[class*='bg-'],
-button[class*='border-'] {
+button[class*="bg-"],
+button[class*="border-"] {
   font-weight: 400 !important;
 }
 
@@ -852,7 +852,7 @@ h4,
 h5,
 h6 {
   font-family:
-    'Nunito', 'Lato', ui-sans-serif, system-ui, sans-serif !important;
+    "Nunito", "Lato", ui-sans-serif, system-ui, sans-serif !important;
   font-weight: 600 !important;
 }
 
@@ -860,30 +860,30 @@ h6 {
 .font-serif,
 .prose {
   font-family:
-    'Lora', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif !important;
+    "Lora", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif !important;
 }
 
 /* Garantir que o Tailwind use as fontes corretas */
 .font-sans {
   font-family:
-    'Lato',
+    "Lato",
     ui-sans-serif,
     system-ui,
     -apple-system,
     BlinkMacSystemFont,
-    'Segoe UI',
+    "Segoe UI",
     Roboto,
-    'Helvetica Neue',
+    "Helvetica Neue",
     Arial,
-    'Noto Sans',
+    "Noto Sans",
     sans-serif !important;
 }
 
 .font-serif {
   font-family:
-    'Lora', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif !important;
+    "Lora", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif !important;
 }
 
 .font-display {
-  font-family: 'Nunito', ui-sans-serif, system-ui, sans-serif !important;
+  font-family: "Nunito", ui-sans-serif, system-ui, sans-serif !important;
 }

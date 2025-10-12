@@ -142,7 +142,7 @@ src/
 ### API Client
 
 ```typescript
-import { clientsApi, processesApi, documentsApi } from '@/lib/api';
+import { clientsApi, processesApi, documentsApi } from "@/lib/api";
 
 // Buscar clientes
 const clients = await clientsApi.getAll();
@@ -157,9 +157,9 @@ const document = await documentsApi.generate(config);
 ### Hooks Utilitários
 
 ```typescript
-import { useApi, useApiMutation } from '@/hooks/useApi';
-import { usePagination } from '@/hooks/usePagination';
-import { useDashboardStats } from '@/hooks/useDashboardStats';
+import { useApi, useApiMutation } from "@/hooks/useApi";
+import { usePagination } from "@/hooks/usePagination";
+import { useDashboardStats } from "@/hooks/useDashboardStats";
 ```
 
 ## 🛡️ Tratamento de Erros

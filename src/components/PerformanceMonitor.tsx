@@ -1,17 +1,17 @@
-'use client';
+"use client";
 
-import { useEffect } from 'react';
-import { logger } from '@/lib/logger';
+import { useEffect } from "react";
+import { logger } from "@/lib/logger";
 
 export default function PerformanceMonitor() {
   useEffect(() => {
-    if (process.env.NODE_ENV !== 'production') return;
+    if (process.env.NODE_ENV !== "production") return;
 
     // Monitorar Web Vitals
-    if ('PerformanceObserver' in window) {
+    if ("PerformanceObserver" in window) {
       try {
         // LCP - Largest Contentful Paint
-        const lcpObserver = new PerformanceObserver(list => {
+        const lcpObserver = new PerformanceObserver((list) => {
           const entries = list.getEntries();
           const lastEntry = entries[entries.length - 1] as PerformanceEntry & {
             renderTime: number;
@@ -21,9 +21,9 @@ export default function PerformanceMonitor() {
           const lcp = lastEntry.renderTime || lastEntry.loadTime;
 
           if (window.gtag) {
-            window.gtag('event', 'LCP', {
+            window.gtag("event", "LCP", {
               value: Math.round(lcp),
-              metric_id: 'lcp',
+              metric_id: "lcp",
               metric_value: lcp,
               metric_delta: lcp,
             });
@@ -31,14 +31,14 @@ export default function PerformanceMonitor() {
         });
 
         lcpObserver.observe({
-          type: 'largest-contentful-paint',
+          type: "largest-contentful-paint",
           buffered: true,
         });
 
         // FID - First Input Delay
-        const fidObserver = new PerformanceObserver(list => {
+        const fidObserver = new PerformanceObserver((list) => {
           const entries = list.getEntries();
-          entries.forEach(entry => {
+          entries.forEach((entry) => {
             const fid =
               (
                 entry as PerformanceEntry & {
@@ -48,9 +48,9 @@ export default function PerformanceMonitor() {
               ).processingStart - entry.startTime;
 
             if (window.gtag) {
-              window.gtag('event', 'FID', {
+              window.gtag("event", "FID", {
                 value: Math.round(fid),
-                metric_id: 'fid',
+                metric_id: "fid",
                 metric_value: fid,
                 metric_delta: fid,
               });
@@ -58,13 +58,13 @@ export default function PerformanceMonitor() {
           });
         });
 
-        fidObserver.observe({ type: 'first-input', buffered: true });
+        fidObserver.observe({ type: "first-input", buffered: true });
 
         // CLS - Cumulative Layout Shift
         let clsValue = 0;
-        const clsObserver = new PerformanceObserver(list => {
+        const clsObserver = new PerformanceObserver((list) => {
           const entries = list.getEntries();
-          entries.forEach(entry => {
+          entries.forEach((entry) => {
             if (
               !(entry as PerformanceEntry & { hadRecentInput?: boolean })
                 .hadRecentInput
@@ -74,19 +74,19 @@ export default function PerformanceMonitor() {
           });
 
           if (window.gtag) {
-            window.gtag('event', 'CLS', {
+            window.gtag("event", "CLS", {
               value: Math.round(clsValue * 1000),
-              metric_id: 'cls',
+              metric_id: "cls",
               metric_value: clsValue,
               metric_delta: clsValue,
             });
           }
         });
 
-        clsObserver.observe({ type: 'layout-shift', buffered: true });
+        clsObserver.observe({ type: "layout-shift", buffered: true });
       } catch (error) {
-        logger.error('Erro ao monitorar Web Vitals', {
-          component: 'PerformanceMonitor',
+        logger.error("Erro ao monitorar Web Vitals", {
+          component: "PerformanceMonitor",
           data: error,
         });
       }
@@ -94,8 +94,8 @@ export default function PerformanceMonitor() {
 
     // Reportar erros não tratados
     const handleError = (event: ErrorEvent) => {
-      logger.error('Erro não tratado', {
-        component: 'GlobalErrorHandler',
+      logger.error("Erro não tratado", {
+        component: "GlobalErrorHandler",
         data: {
           message: event.message,
           filename: event.filename,
@@ -105,11 +105,11 @@ export default function PerformanceMonitor() {
       });
     };
 
-    window.addEventListener('error', handleError);
+    window.addEventListener("error", handleError);
 
     // Cleanup
     return () => {
-      window.removeEventListener('error', handleError);
+      window.removeEventListener("error", handleError);
     };
   }, []);
 

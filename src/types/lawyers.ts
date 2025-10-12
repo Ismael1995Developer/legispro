@@ -52,10 +52,10 @@ export interface BookingRequest {
   preferred_date: string;
   preferred_time: string;
   case_description: string;
-  urgency_level: 'low' | 'medium' | 'high';
+  urgency_level: "low" | "medium" | "high";
   estimated_duration: number; // in minutes
   notes?: string;
-  consultation_type: 'presencial' | 'online';
+  consultation_type: "presencial" | "online";
   additional_notes?: string;
   status: string;
   created_at: string;

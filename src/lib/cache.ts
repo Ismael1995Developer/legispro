@@ -25,29 +25,29 @@ export const CACHE_TIMES = {
 // Headers de cache otimizados
 export const getCacheHeaders = (
   maxAge: number,
-  staleWhileRevalidate = true
+  staleWhileRevalidate = true,
 ) => {
   const swr = staleWhileRevalidate
     ? `, stale-while-revalidate=${maxAge * 2}`
-    : '';
+    : "";
 
   return {
-    'Cache-Control': `public, max-age=${maxAge}, s-maxage=${maxAge}${swr}`,
-    'CDN-Cache-Control': `public, max-age=${maxAge}`,
-    'Vercel-CDN-Cache-Control': `public, max-age=${maxAge}, stale-while-revalidate=${maxAge * 10}`,
+    "Cache-Control": `public, max-age=${maxAge}, s-maxage=${maxAge}${swr}`,
+    "CDN-Cache-Control": `public, max-age=${maxAge}`,
+    "Vercel-CDN-Cache-Control": `public, max-age=${maxAge}, stale-while-revalidate=${maxAge * 10}`,
   };
 };
 
 // Headers para assets estáticos (imutáveis)
 export const IMMUTABLE_CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=31536000, immutable',
-  'CDN-Cache-Control': 'public, max-age=31536000, immutable',
+  "Cache-Control": "public, max-age=31536000, immutable",
+  "CDN-Cache-Control": "public, max-age=31536000, immutable",
 };
 
 // Fetch com cache otimizado
 export const fetchWithCache = async (
   url: string,
-  options?: RequestInit & { revalidate?: number }
+  options?: RequestInit & { revalidate?: number },
 ) => {
   const revalidate = options?.revalidate ?? CACHE_TIMES.API_DEFAULT;
 
@@ -62,8 +62,8 @@ export const fetchWithCache = async (
 
 // Cache keys para revalidação on-demand
 export const CACHE_TAGS = {
-  BLOG_POSTS: 'blog-posts',
-  SERVICES: 'services',
-  LAWYERS: 'lawyers',
-  TESTIMONIALS: 'testimonials',
+  BLOG_POSTS: "blog-posts",
+  SERVICES: "services",
+  LAWYERS: "lawyers",
+  TESTIMONIALS: "testimonials",
 } as const;

@@ -1,10 +1,10 @@
-declare module '*.mdx' {
+declare module "*.mdx" {
   let MDXComponent: (props: Record<string, unknown>) => JSX.Element;
   export default MDXComponent;
 }
 
-declare module '@mdx-js/react' {
-  import { ComponentType, ReactNode } from 'react';
+declare module "@mdx-js/react" {
+  import { ComponentType, ReactNode } from "react";
 
   export interface MDXProps {
     children: ReactNode;

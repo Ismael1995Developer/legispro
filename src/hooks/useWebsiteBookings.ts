@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
 import {
   WebsiteBookingRequest,
   ProcessedBooking,
-} from '@/types/website-booking';
+} from "@/types/website-booking";
 
 export function useWebsiteBookings() {
   const [bookings, setBookings] = useState<ProcessedBooking[]>([]);
@@ -13,42 +13,42 @@ export function useWebsiteBookings() {
   useEffect(() => {
     const mockBookings: ProcessedBooking[] = [
       {
-        id: 'booking-1',
-        client_id: 'client-1',
-        appointment_id: 'appointment-1',
-        calendar_event_id: 'event-1',
-        crm_status: 'novo',
+        id: "booking-1",
+        client_id: "client-1",
+        appointment_id: "appointment-1",
+        calendar_event_id: "event-1",
+        crm_status: "novo",
         created_at: new Date(
-          Date.now() - 2 * 24 * 60 * 60 * 1000
+          Date.now() - 2 * 24 * 60 * 60 * 1000,
         ).toISOString(), // 2 dias atrás
         processed_at: new Date(
-          Date.now() - 2 * 24 * 60 * 60 * 1000
+          Date.now() - 2 * 24 * 60 * 60 * 1000,
         ).toISOString(),
-        status: 'processed',
+        status: "processed",
       },
       {
-        id: 'booking-2',
-        client_id: 'client-2',
-        appointment_id: 'appointment-2',
-        calendar_event_id: 'event-2',
-        crm_status: 'novo',
+        id: "booking-2",
+        client_id: "client-2",
+        appointment_id: "appointment-2",
+        calendar_event_id: "event-2",
+        crm_status: "novo",
         created_at: new Date(
-          Date.now() - 1 * 24 * 60 * 60 * 1000
+          Date.now() - 1 * 24 * 60 * 60 * 1000,
         ).toISOString(), // 1 dia atrás
         processed_at: new Date(
-          Date.now() - 1 * 24 * 60 * 60 * 1000
+          Date.now() - 1 * 24 * 60 * 60 * 1000,
         ).toISOString(),
-        status: 'processed',
+        status: "processed",
       },
       {
-        id: 'booking-3',
-        client_id: 'client-3',
-        appointment_id: 'appointment-3',
-        calendar_event_id: 'event-3',
-        crm_status: 'novo',
+        id: "booking-3",
+        client_id: "client-3",
+        appointment_id: "appointment-3",
+        calendar_event_id: "event-3",
+        crm_status: "novo",
         created_at: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(), // 3 horas atrás
         processed_at: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
-        status: 'processed',
+        status: "processed",
       },
     ];
 
@@ -56,16 +56,16 @@ export function useWebsiteBookings() {
   }, []);
 
   const createBooking = async (
-    bookingData: WebsiteBookingRequest
+    bookingData: WebsiteBookingRequest,
   ): Promise<ProcessedBooking> => {
     setLoading(true);
     setError(null);
 
     try {
-      const response = await fetch('/api/website/booking', {
-        method: 'POST',
+      const response = await fetch("/api/website/booking", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify(bookingData),
       });
@@ -73,11 +73,11 @@ export function useWebsiteBookings() {
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.message || 'Erro ao criar agendamento');
+        throw new Error(result.message || "Erro ao criar agendamento");
       }
 
       if (!result.success) {
-        throw new Error(result.message || 'Falha ao processar agendamento');
+        throw new Error(result.message || "Falha ao processar agendamento");
       }
 
       // Criar objeto ProcessedBooking
@@ -89,16 +89,16 @@ export function useWebsiteBookings() {
         crm_status: result.data.crm_status,
         created_at: new Date().toISOString(),
         processed_at: new Date().toISOString(),
-        status: 'processed',
+        status: "processed",
       };
 
       // Adicionar à lista local
-      setBookings(prev => [newBooking, ...prev]);
+      setBookings((prev) => [newBooking, ...prev]);
 
       return newBooking;
     } catch (error) {
       const errorMessage =
-        error instanceof Error ? error.message : 'Erro desconhecido';
+        error instanceof Error ? error.message : "Erro desconhecido";
       setError(errorMessage);
       throw error;
     } finally {
@@ -107,39 +107,39 @@ export function useWebsiteBookings() {
   };
 
   const getBookingById = (id: string): ProcessedBooking | undefined => {
-    return bookings.find(booking => booking.id === id);
+    return bookings.find((booking) => booking.id === id);
   };
 
   const getBookingsByStatus = (
-    status: 'pending' | 'processed' | 'failed'
+    status: "pending" | "processed" | "failed",
   ): ProcessedBooking[] => {
-    return bookings.filter(booking => booking.status === status);
+    return bookings.filter((booking) => booking.status === status);
   };
 
   const getRecentBookings = (hours: number = 24): ProcessedBooking[] => {
     const cutoffTime = new Date(Date.now() - hours * 60 * 60 * 1000);
     return bookings.filter(
-      booking => new Date(booking.created_at) >= cutoffTime
+      (booking) => new Date(booking.created_at) >= cutoffTime,
     );
   };
 
   const getBookingStatistics = () => {
     const total = bookings.length;
-    const processed = bookings.filter(b => b.status === 'processed').length;
-    const pending = bookings.filter(b => b.status === 'pending').length;
-    const failed = bookings.filter(b => b.status === 'failed').length;
+    const processed = bookings.filter((b) => b.status === "processed").length;
+    const pending = bookings.filter((b) => b.status === "pending").length;
+    const failed = bookings.filter((b) => b.status === "failed").length;
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
     const todayBookings = bookings.filter(
-      b => new Date(b.created_at) >= today
+      (b) => new Date(b.created_at) >= today,
     ).length;
 
     const thisWeek = new Date();
     thisWeek.setDate(thisWeek.getDate() - thisWeek.getDay());
     thisWeek.setHours(0, 0, 0, 0);
     const weekBookings = bookings.filter(
-      b => new Date(b.created_at) >= thisWeek
+      (b) => new Date(b.created_at) >= thisWeek,
     ).length;
 
     return {
@@ -159,7 +159,7 @@ export function useWebsiteBookings() {
 
     try {
       // Simular refresh - em produção, faria uma chamada para a API
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 1000));
 
       // Aqui você faria uma chamada real para buscar os agendamentos
       // const response = await fetch('/api/website/bookings');
@@ -169,7 +169,7 @@ export function useWebsiteBookings() {
       const errorMessage =
         error instanceof Error
           ? error.message
-          : 'Erro ao atualizar agendamentos';
+          : "Erro ao atualizar agendamentos";
       setError(errorMessage);
     } finally {
       setLoading(false);

@@ -1,5 +1,5 @@
-import React, { forwardRef } from 'react';
-import { clsx } from 'clsx';
+import React, { forwardRef } from "react";
+import { clsx } from "clsx";
 
 export interface MaskedInputProps {
   label?: string;
@@ -20,21 +20,21 @@ export interface MaskedInputProps {
 
 // Função para aplicar máscara
 const applyMask = (value: string, mask: string): string => {
-  if (!mask) return value || '';
-  if (!value) return '';
+  if (!mask) return value || "";
+  if (!value) return "";
 
   // Remove todos os caracteres não numéricos
-  const cleanValue = value.replace(/\D/g, '');
+  const cleanValue = value.replace(/\D/g, "");
 
   // Se não há números, retorna string vazia
-  if (!cleanValue) return '';
+  if (!cleanValue) return "";
 
-  let maskedValue = '';
+  let maskedValue = "";
   let valueIndex = 0;
 
   // Aplica a máscara caractere por caractere
   for (let i = 0; i < mask.length && valueIndex < cleanValue.length; i++) {
-    if (mask[i] === '9') {
+    if (mask[i] === "9") {
       // Substitui '9' por um dígito
       maskedValue += cleanValue[valueIndex];
       valueIndex++;
@@ -49,7 +49,7 @@ const applyMask = (value: string, mask: string): string => {
 
 // Função para remover máscara (disponível para uso futuro)
 export const removeMask = (value: string): string => {
-  return value.replace(/\D/g, '');
+  return value.replace(/\D/g, "");
 };
 
 export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
@@ -62,14 +62,14 @@ export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
       id,
       placeholder,
       mask,
-      value = '',
+      value = "",
       onChange,
       onBlur,
       name,
       disabled = false,
       ...props
     },
-    ref
+    ref,
   ) => {
     const inputId =
       id || `masked-input-${Math.random().toString(36).substr(2, 9)}`;
@@ -99,53 +99,53 @@ export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
     const displayValue = mask && value ? applyMask(value, mask) : value;
 
     return (
-      <div className='w-full'>
+      <div className="w-full">
         {label && (
           <label
             htmlFor={inputId}
-            className='block text-sm font-medium text-gray-700 mb-1'
+            className="block text-sm font-medium text-gray-700 mb-1"
           >
             {label}
-            {required && <span className='text-red-500 ml-1'>*</span>}
+            {required && <span className="text-red-500 ml-1">*</span>}
           </label>
         )}
         <input
           ref={ref}
           id={inputId}
           name={name}
-          type='text'
+          type="text"
           value={displayValue}
           onChange={handleChange}
           onBlur={onBlur}
           placeholder={placeholder}
           disabled={disabled}
           className={clsx(
-            'w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors',
-            error && 'border-red-500 focus:ring-red-500 focus:border-red-500',
-            disabled && 'bg-gray-50 text-gray-500 cursor-not-allowed',
-            className
+            "w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors",
+            error && "border-red-500 focus:ring-red-500 focus:border-red-500",
+            disabled && "bg-gray-50 text-gray-500 cursor-not-allowed",
+            className,
           )}
           {...props}
         />
-        {error && <p className='mt-1 text-sm text-red-600'>{error}</p>}
+        {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
       </div>
     );
-  }
+  },
 );
 
-MaskedInput.displayName = 'MaskedInput';
+MaskedInput.displayName = "MaskedInput";
 
 // Máscaras pré-definidas
 export const masks = {
-  cpf: '999.999.999-99',
-  cnpj: '99.999.999/9999-99',
-  phone: '(99) 9999-9999',
-  cellphone: '(99) 99999-9999',
-  cep: '99999-999',
-  rg: '99.999.999-9',
-  cnh: '999999999999',
-  oab: '999999',
-  process_number: '9999999-99.9999.9.99.9999',
-  date: '99/99/9999',
-  time: '99:99',
+  cpf: "999.999.999-99",
+  cnpj: "99.999.999/9999-99",
+  phone: "(99) 9999-9999",
+  cellphone: "(99) 99999-9999",
+  cep: "99999-999",
+  rg: "99.999.999-9",
+  cnh: "999999999999",
+  oab: "999999",
+  process_number: "9999999-99.9999.9.99.9999",
+  date: "99/99/9999",
+  time: "99:99",
 };

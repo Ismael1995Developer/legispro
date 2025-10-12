@@ -1,11 +1,11 @@
-import { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import Image from 'next/image';
-import Link from 'next/link';
-import { getPostBySlug, getAllPosts } from '@/lib/mdx';
-import BlogSidebar from '@/components/BlogSidebar';
-import { MDXRemote } from 'next-mdx-remote/rsc';
-import { generateSEOMetadata } from '@/components/SEO';
+import { Metadata } from "next";
+import { notFound } from "next/navigation";
+import Image from "next/image";
+import Link from "next/link";
+import { getPostBySlug, getAllPosts } from "@/lib/mdx";
+import BlogSidebar from "@/components/BlogSidebar";
+import { MDXRemote } from "next-mdx-remote/rsc";
+import { generateSEOMetadata } from "@/components/SEO";
 
 interface BlogPostPageProps {
   params: Promise<{
@@ -15,7 +15,7 @@ interface BlogPostPageProps {
 
 export async function generateStaticParams() {
   const posts = getAllPosts();
-  return posts.map(post => ({
+  return posts.map((post) => ({
     slug: post.slug,
   }));
 }
@@ -28,7 +28,7 @@ export async function generateMetadata({
 
   if (!post) {
     return {
-      title: 'Post não encontrado',
+      title: "Post não encontrado",
     };
   }
 
@@ -37,7 +37,7 @@ export async function generateMetadata({
     description: post.excerpt,
     keywords: post.tags || [],
     canonical: `/blog/${slug}`,
-    ogType: 'article',
+    ogType: "article",
     articleAuthor: post.author,
     articlePublishedTime: post.date,
     ogImage: post.image,
@@ -53,26 +53,26 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   }
 
   return (
-    <div className='min-h-screen bg-gray-50'>
+    <div className="min-h-screen bg-gray-50">
       {/* Hero Section */}
-      <section className='bg-gradient-to-r from-primary-dark via-primary to-primary-light text-white py-20'>
-        <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'>
-          <div className='text-center'>
-            <div className='mb-4'>
-              <span className='bg-secondary text-primary-dark px-4 py-2 rounded-full text-sm font-semibold'>
+      <section className="bg-gradient-to-r from-primary-dark via-primary to-primary-light text-white py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <div className="mb-4">
+              <span className="bg-secondary text-primary-dark px-4 py-2 rounded-full text-sm font-semibold">
                 {post.category}
               </span>
             </div>
-            <h1 className='text-4xl md:text-5xl font-bold mb-6'>
+            <h1 className="text-4xl md:text-5xl font-bold mb-6">
               {post.title}
             </h1>
-            <p className='text-xl text-neutral-light max-w-3xl mx-auto mb-6'>
+            <p className="text-xl text-neutral-light max-w-3xl mx-auto mb-6">
               {post.excerpt}
             </p>
-            <div className='flex items-center justify-center space-x-6 text-sm text-neutral-light'>
+            <div className="flex items-center justify-center space-x-6 text-sm text-neutral-light">
               <span>Por {post.author}</span>
               <span>•</span>
-              <span>{new Date(post.date).toLocaleDateString('pt-BR')}</span>
+              <span>{new Date(post.date).toLocaleDateString("pt-BR")}</span>
               <span>•</span>
               <span>{post.readTime} de leitura</span>
             </div>
@@ -81,54 +81,54 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       </section>
 
       {/* Breadcrumb */}
-      <section className='py-4 bg-white border-b'>
-        <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'>
-          <nav className='flex items-center space-x-2 text-sm'>
-            <Link href='/' className='text-gray-500 hover:text-primary'>
+      <section className="py-4 bg-white border-b">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <nav className="flex items-center space-x-2 text-sm">
+            <Link href="/" className="text-gray-500 hover:text-primary">
               Início
             </Link>
-            <span className='text-gray-400'>/</span>
-            <Link href='/blog' className='text-gray-500 hover:text-primary'>
+            <span className="text-gray-400">/</span>
+            <Link href="/blog" className="text-gray-500 hover:text-primary">
               Blog
             </Link>
-            <span className='text-gray-400'>/</span>
-            <span className='text-gray-900'>{post.title}</span>
+            <span className="text-gray-400">/</span>
+            <span className="text-gray-900">{post.title}</span>
           </nav>
         </div>
       </section>
 
       {/* Article Content */}
-      <section className='py-16'>
-        <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'>
-          <div className='grid grid-cols-1 lg:grid-cols-4 gap-8'>
+      <section className="py-16">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
             {/* Article */}
-            <article className='lg:col-span-3'>
-              <div className='bg-white rounded-xl shadow-lg overflow-hidden'>
-                <div className='relative h-64 md:h-96'>
+            <article className="lg:col-span-3">
+              <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+                <div className="relative h-64 md:h-96">
                   <Image
                     src={post.image}
                     alt={post.title}
                     fill
-                    className='object-cover'
+                    className="object-cover"
                   />
                 </div>
-                <div className='p-8 md:p-12'>
-                  <div className='prose prose-lg max-w-none'>
+                <div className="p-8 md:p-12">
+                  <div className="prose prose-lg max-w-none">
                     <MDXRemote source={post.content} />
                   </div>
                 </div>
               </div>
 
               {/* Tags */}
-              <div className='mt-8 bg-white rounded-xl shadow-lg p-6'>
-                <h3 className='text-lg font-semibold text-gray-900 mb-4'>
+              <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
+                <h3 className="text-lg font-semibold text-gray-900 mb-4">
                   Tags
                 </h3>
-                <div className='flex flex-wrap gap-2'>
-                  {post.tags.map(tag => (
+                <div className="flex flex-wrap gap-2">
+                  {post.tags.map((tag) => (
                     <span
                       key={tag}
-                      className='bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-sm hover:bg-primary hover:text-white transition-colors duration-200 cursor-pointer'
+                      className="bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-sm hover:bg-primary hover:text-white transition-colors duration-200 cursor-pointer"
                     >
                       #{tag}
                     </span>
@@ -137,17 +137,17 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
               </div>
 
               {/* Author Bio */}
-              <div className='mt-8 bg-white rounded-xl shadow-lg p-6'>
-                <div className='flex items-start space-x-4'>
-                  <div className='w-16 h-16 bg-primary rounded-full flex items-center justify-center'>
-                    <span className='text-white font-bold text-lg'>KP</span>
+              <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
+                <div className="flex items-start space-x-4">
+                  <div className="w-16 h-16 bg-primary rounded-full flex items-center justify-center">
+                    <span className="text-white font-bold text-lg">KP</span>
                   </div>
                   <div>
-                    <h3 className='text-lg font-semibold text-gray-900 mb-2'>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-2">
                       {post.author}
                     </h3>
-                    <p className='text-gray-600 text-sm mb-2'>OAB/RS 137.760</p>
-                    <p className='text-gray-600 text-sm'>
+                    <p className="text-gray-600 text-sm mb-2">OAB/RS 137.760</p>
+                    <p className="text-gray-600 text-sm">
                       Advogada atuante em Direito do Trabalho, Família e Penal.
                       Mais de 1 ano de experiência defendendo os direitos dos
                       clientes com ética e dedicação.
@@ -158,7 +158,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             </article>
 
             {/* Sidebar */}
-            <div className='lg:col-span-1'>
+            <div className="lg:col-span-1">
               <BlogSidebar />
             </div>
           </div>
@@ -166,43 +166,45 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       </section>
 
       {/* Related Posts */}
-      <section className='py-16 bg-neutral-cream'>
-        <div className='max-w-7xl mx-auto px-4 sm:px-6 lg:px-8'>
-          <h2 className='text-3xl font-bold text-primary-dark mb-8 text-center'>
+      <section className="py-16 bg-neutral-cream">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 className="text-3xl font-bold text-primary-dark mb-8 text-center">
             Artigos Relacionados
           </h2>
-          <div className='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8'>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             {getAllPosts()
-              .filter(p => p.slug !== post.slug && p.category === post.category)
+              .filter(
+                (p) => p.slug !== post.slug && p.category === post.category,
+              )
               .slice(0, 3)
-              .map(relatedPost => (
+              .map((relatedPost) => (
                 <article
                   key={relatedPost.slug}
-                  className='bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow duration-300'
+                  className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow duration-300"
                 >
-                  <div className='relative h-48'>
+                  <div className="relative h-48">
                     <Image
                       src={relatedPost.image}
                       alt={relatedPost.title}
                       fill
-                      className='object-cover'
+                      className="object-cover"
                     />
-                    <div className='absolute top-4 left-4'>
-                      <span className='bg-primary text-white px-3 py-1 rounded-full text-sm font-semibold'>
+                    <div className="absolute top-4 left-4">
+                      <span className="bg-primary text-white px-3 py-1 rounded-full text-sm font-semibold">
                         {relatedPost.category}
                       </span>
                     </div>
                   </div>
-                  <div className='p-6'>
-                    <h3 className='text-lg font-bold text-gray-900 mb-3 line-clamp-2'>
+                  <div className="p-6">
+                    <h3 className="text-lg font-bold text-gray-900 mb-3 line-clamp-2">
                       {relatedPost.title}
                     </h3>
-                    <p className='text-gray-600 mb-4 line-clamp-3 text-sm'>
+                    <p className="text-gray-600 mb-4 line-clamp-3 text-sm">
                       {relatedPost.excerpt}
                     </p>
                     <Link
                       href={`/blog/${relatedPost.slug}`}
-                      className='text-primary font-semibold hover:text-primary-dark transition-colors duration-200 text-sm'
+                      className="text-primary font-semibold hover:text-primary-dark transition-colors duration-200 text-sm"
                     >
                       Ler mais →
                     </Link>

@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { useState, useEffect, useCallback } from 'react';
-import Link from 'next/link';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useEffect, useCallback } from "react";
+import Link from "next/link";
+import { motion, AnimatePresence } from "framer-motion";
 
 interface CookiePreferences {
   necessary: boolean;
@@ -35,8 +35,8 @@ export default function CookieBanner() {
 
   useEffect(() => {
     // Verificar se o usuário já deu consentimento
-    if (typeof window !== 'undefined') {
-      const consent = localStorage.getItem('cookie-consent');
+    if (typeof window !== "undefined") {
+      const consent = localStorage.getItem("cookie-consent");
       if (!consent) {
         setShowBanner(true);
       } else {
@@ -50,7 +50,7 @@ export default function CookieBanner() {
 
   const loadGoogleAnalytics = () => {
     // Carregar Google Analytics
-    const script = document.createElement('script');
+    const script = document.createElement("script");
     script.async = true;
     script.src = `https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GA_ID}`;
     document.head.appendChild(script);
@@ -60,21 +60,21 @@ export default function CookieBanner() {
     function gtag(...args: unknown[]) {
       window.dataLayer.push(args);
     }
-    gtag('js', new Date());
-    gtag('config', process.env.NEXT_PUBLIC_GA_ID, {
+    gtag("js", new Date());
+    gtag("config", process.env.NEXT_PUBLIC_GA_ID, {
       anonymize_ip: true,
-      cookie_flags: 'SameSite=None;Secure',
+      cookie_flags: "SameSite=None;Secure",
     });
   };
 
   const loadMarketingScripts = () => {
     // Carregar scripts de marketing (Facebook Pixel, etc.)
-    console.log('Marketing scripts loaded');
+    console.log("Marketing scripts loaded");
   };
 
   const loadFunctionalScripts = () => {
     // Carregar scripts funcionais
-    console.log('Functional scripts loaded');
+    console.log("Functional scripts loaded");
   };
 
   const handleAcceptAll = () => {
@@ -85,8 +85,8 @@ export default function CookieBanner() {
       functional: true,
     };
     setPreferences(allAccepted);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cookie-consent', JSON.stringify(allAccepted));
+    if (typeof window !== "undefined") {
+      localStorage.setItem("cookie-consent", JSON.stringify(allAccepted));
     }
     setShowBanner(false);
     loadScripts(allAccepted);
@@ -100,16 +100,16 @@ export default function CookieBanner() {
       functional: false,
     };
     setPreferences(onlyNecessary);
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cookie-consent', JSON.stringify(onlyNecessary));
+    if (typeof window !== "undefined") {
+      localStorage.setItem("cookie-consent", JSON.stringify(onlyNecessary));
     }
     setShowBanner(false);
     loadScripts(onlyNecessary);
   };
 
   const handleSavePreferences = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('cookie-consent', JSON.stringify(preferences));
+    if (typeof window !== "undefined") {
+      localStorage.setItem("cookie-consent", JSON.stringify(preferences));
     }
     setShowBanner(false);
     setShowPreferences(false);
@@ -117,8 +117,8 @@ export default function CookieBanner() {
   };
 
   const handlePreferenceChange = (key: keyof CookiePreferences) => {
-    if (key === 'necessary') return; // Não pode ser alterado
-    setPreferences(prev => ({
+    if (key === "necessary") return; // Não pode ser alterado
+    setPreferences((prev) => ({
       ...prev,
       [key]: !prev[key],
     }));
@@ -132,27 +132,27 @@ export default function CookieBanner() {
         initial={{ y: 100, opacity: 0 }}
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 100, opacity: 0 }}
-        transition={{ duration: 0.3, ease: 'easeOut' }}
-        className='fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-200 shadow-2xl'
-        role='dialog'
-        aria-label='Configuração de Cookies'
-        aria-modal='false'
+        transition={{ duration: 0.3, ease: "easeOut" }}
+        className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-gray-200 shadow-2xl"
+        role="dialog"
+        aria-label="Configuração de Cookies"
+        aria-modal="false"
       >
-        <div className='max-w-7xl mx-auto p-4 sm:p-6'>
+        <div className="max-w-7xl mx-auto p-4 sm:p-6">
           {!showPreferences ? (
             // Banner principal
-            <div className='flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4'>
-              <div className='flex-1'>
-                <h3 className='text-lg font-semibold text-gray-900 mb-2'>
+            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
+              <div className="flex-1">
+                <h3 className="text-lg font-semibold text-gray-900 mb-2">
                   🍪 Uso de Cookies
                 </h3>
-                <p className='text-sm text-gray-600 leading-relaxed'>
+                <p className="text-sm text-gray-600 leading-relaxed">
                   Utilizamos cookies para melhorar sua experiência, analisar o
                   tráfego do site e personalizar conteúdo. Ao continuar
-                  navegando, você concorda com nossa{' '}
+                  navegando, você concorda com nossa{" "}
                   <Link
-                    href='/politicas/cookie'
-                    className='text-primary hover:underline'
+                    href="/politicas/cookie"
+                    className="text-primary hover:underline"
                   >
                     Política de Cookies
                   </Link>
@@ -160,25 +160,25 @@ export default function CookieBanner() {
                 </p>
               </div>
 
-              <div className='flex flex-col sm:flex-row gap-3 w-full lg:w-auto'>
+              <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto">
                 <button
                   onClick={() => setShowPreferences(true)}
-                  className='px-4 py-2 text-sm text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors duration-200 min-h-[44px] flex items-center justify-center'
-                  aria-label='Personalizar configurações de cookies'
+                  className="px-4 py-2 text-sm text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors duration-200 min-h-[44px] flex items-center justify-center"
+                  aria-label="Personalizar configurações de cookies"
                 >
                   Personalizar
                 </button>
                 <button
                   onClick={handleRejectAll}
-                  className='px-4 py-2 text-sm text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors duration-200 min-h-[44px] flex items-center justify-center'
-                  aria-label='Rejeitar todos os cookies não essenciais'
+                  className="px-4 py-2 text-sm text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors duration-200 min-h-[44px] flex items-center justify-center"
+                  aria-label="Rejeitar todos os cookies não essenciais"
                 >
                   Rejeitar Todos
                 </button>
                 <button
                   onClick={handleAcceptAll}
-                  className='px-4 py-2 text-sm text-white bg-primary rounded-lg hover:bg-primary-dark transition-colors duration-200 min-h-[44px] flex items-center justify-center'
-                  aria-label='Aceitar todos os tipos de cookies'
+                  className="px-4 py-2 text-sm text-white bg-primary rounded-lg hover:bg-primary-dark transition-colors duration-200 min-h-[44px] flex items-center justify-center"
+                  aria-label="Aceitar todos os tipos de cookies"
                 >
                   Aceitar Todos
                 </button>
@@ -186,145 +186,145 @@ export default function CookieBanner() {
             </div>
           ) : (
             // Painel de preferências
-            <div className='space-y-6'>
-              <div className='flex items-center justify-between'>
-                <h3 className='text-lg font-semibold text-gray-900'>
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-gray-900">
                   Configurações de Cookies
                 </h3>
                 <button
                   onClick={() => setShowPreferences(false)}
-                  className='text-gray-400 hover:text-gray-600'
-                  aria-label='Fechar configurações de cookies'
+                  className="text-gray-400 hover:text-gray-600"
+                  aria-label="Fechar configurações de cookies"
                 >
                   ✕
                 </button>
               </div>
 
-              <div className='space-y-4'>
+              <div className="space-y-4">
                 {/* Cookies Necessários */}
-                <div className='flex items-center justify-between p-4 bg-gray-50 rounded-lg'>
+                <div className="flex items-center justify-between p-4 bg-gray-50 rounded-lg">
                   <div>
-                    <h4 className='font-medium text-gray-900'>
+                    <h4 className="font-medium text-gray-900">
                       Cookies Necessários
                     </h4>
-                    <p className='text-sm text-gray-600'>
+                    <p className="text-sm text-gray-600">
                       Essenciais para o funcionamento básico do site
                     </p>
                   </div>
-                  <div className='flex items-center'>
-                    <div className='w-10 h-6 bg-primary rounded-full flex items-center justify-end px-1'>
-                      <div className='w-4 h-4 bg-white rounded-full'></div>
+                  <div className="flex items-center">
+                    <div className="w-10 h-6 bg-primary rounded-full flex items-center justify-end px-1">
+                      <div className="w-4 h-4 bg-white rounded-full"></div>
                     </div>
-                    <span className='ml-2 text-sm text-gray-500'>
+                    <span className="ml-2 text-sm text-gray-500">
                       Sempre ativo
                     </span>
                   </div>
                 </div>
 
                 {/* Cookies de Analytics */}
-                <div className='flex items-center justify-between p-4 border border-gray-200 rounded-lg'>
+                <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
                   <div>
-                    <h4 className='font-medium text-gray-900'>
+                    <h4 className="font-medium text-gray-900">
                       Cookies de Analytics
                     </h4>
-                    <p className='text-sm text-gray-600'>
+                    <p className="text-sm text-gray-600">
                       Ajudam a entender como os visitantes interagem com o site
                     </p>
                   </div>
                   <button
-                    onClick={() => handlePreferenceChange('analytics')}
+                    onClick={() => handlePreferenceChange("analytics")}
                     className={`w-10 h-6 rounded-full flex items-center px-1 transition-colors duration-200 ${
-                      preferences.analytics ? 'bg-primary' : 'bg-gray-300'
+                      preferences.analytics ? "bg-primary" : "bg-gray-300"
                     }`}
-                    aria-label={`${preferences.analytics ? 'Desabilitar' : 'Habilitar'} cookies de analytics`}
+                    aria-label={`${preferences.analytics ? "Desabilitar" : "Habilitar"} cookies de analytics`}
                     aria-pressed={preferences.analytics}
                   >
                     <div
                       className={`w-4 h-4 bg-white rounded-full transition-transform duration-200 ${
                         preferences.analytics
-                          ? 'translate-x-4'
-                          : 'translate-x-0'
+                          ? "translate-x-4"
+                          : "translate-x-0"
                       }`}
                     ></div>
                   </button>
                 </div>
 
                 {/* Cookies de Marketing */}
-                <div className='flex items-center justify-between p-4 border border-gray-200 rounded-lg'>
+                <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
                   <div>
-                    <h4 className='font-medium text-gray-900'>
+                    <h4 className="font-medium text-gray-900">
                       Cookies de Marketing
                     </h4>
-                    <p className='text-sm text-gray-600'>
+                    <p className="text-sm text-gray-600">
                       Usados para exibir anúncios relevantes e medir campanhas
                     </p>
                   </div>
                   <button
-                    onClick={() => handlePreferenceChange('marketing')}
+                    onClick={() => handlePreferenceChange("marketing")}
                     className={`w-10 h-6 rounded-full flex items-center px-1 transition-colors duration-200 ${
-                      preferences.marketing ? 'bg-primary' : 'bg-gray-300'
+                      preferences.marketing ? "bg-primary" : "bg-gray-300"
                     }`}
-                    aria-label={`${preferences.marketing ? 'Desabilitar' : 'Habilitar'} cookies de marketing`}
+                    aria-label={`${preferences.marketing ? "Desabilitar" : "Habilitar"} cookies de marketing`}
                     aria-pressed={preferences.marketing}
                   >
                     <div
                       className={`w-4 h-4 bg-white rounded-full transition-transform duration-200 ${
                         preferences.marketing
-                          ? 'translate-x-4'
-                          : 'translate-x-0'
+                          ? "translate-x-4"
+                          : "translate-x-0"
                       }`}
                     ></div>
                   </button>
                 </div>
 
                 {/* Cookies Funcionais */}
-                <div className='flex items-center justify-between p-4 border border-gray-200 rounded-lg'>
+                <div className="flex items-center justify-between p-4 border border-gray-200 rounded-lg">
                   <div>
-                    <h4 className='font-medium text-gray-900'>
+                    <h4 className="font-medium text-gray-900">
                       Cookies Funcionais
                     </h4>
-                    <p className='text-sm text-gray-600'>
+                    <p className="text-sm text-gray-600">
                       Permitem funcionalidades aprimoradas e personalização
                     </p>
                   </div>
                   <button
-                    onClick={() => handlePreferenceChange('functional')}
+                    onClick={() => handlePreferenceChange("functional")}
                     className={`w-10 h-6 rounded-full flex items-center px-1 transition-colors duration-200 ${
-                      preferences.functional ? 'bg-primary' : 'bg-gray-300'
+                      preferences.functional ? "bg-primary" : "bg-gray-300"
                     }`}
-                    aria-label={`${preferences.functional ? 'Desabilitar' : 'Habilitar'} cookies funcionais`}
+                    aria-label={`${preferences.functional ? "Desabilitar" : "Habilitar"} cookies funcionais`}
                     aria-pressed={preferences.functional}
                   >
                     <div
                       className={`w-4 h-4 bg-white rounded-full transition-transform duration-200 ${
                         preferences.functional
-                          ? 'translate-x-4'
-                          : 'translate-x-0'
+                          ? "translate-x-4"
+                          : "translate-x-0"
                       }`}
                     ></div>
                   </button>
                 </div>
               </div>
 
-              <div className='flex flex-col sm:flex-row gap-3 pt-4 border-t border-gray-200'>
+              <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t border-gray-200">
                 <button
                   onClick={handleRejectAll}
-                  className='px-6 py-2 text-sm text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors duration-200 min-h-[44px] flex items-center justify-center'
-                  aria-label='Rejeitar todos os cookies não essenciais'
+                  className="px-6 py-2 text-sm text-gray-800 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors duration-200 min-h-[44px] flex items-center justify-center"
+                  aria-label="Rejeitar todos os cookies não essenciais"
                 >
                   Rejeitar Todos
                 </button>
                 <button
                   onClick={handleAcceptAll}
-                  className='px-6 py-2 text-sm text-white bg-gray-600 rounded-lg hover:bg-gray-700 transition-colors duration-200 min-h-[44px] flex items-center justify-center'
-                  aria-label='Aceitar todos os tipos de cookies'
+                  className="px-6 py-2 text-sm text-white bg-gray-600 rounded-lg hover:bg-gray-700 transition-colors duration-200 min-h-[44px] flex items-center justify-center"
+                  aria-label="Aceitar todos os tipos de cookies"
                 >
                   Aceitar Todos
                 </button>
                 <button
                   onClick={handleSavePreferences}
-                  className='px-6 py-2 text-sm text-white bg-primary rounded-lg hover:bg-primary-dark transition-colors duration-200 min-h-[44px] flex items-center justify-center'
-                  aria-label='Salvar configurações de cookies selecionadas'
+                  className="px-6 py-2 text-sm text-white bg-primary rounded-lg hover:bg-primary-dark transition-colors duration-200 min-h-[44px] flex items-center justify-center"
+                  aria-label="Salvar configurações de cookies selecionadas"
                 >
                   Salvar Preferências
                 </button>

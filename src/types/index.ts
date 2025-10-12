@@ -38,12 +38,12 @@ export interface BookingRequest {
   preferred_date: string;
   preferred_time: string;
   case_description: string;
-  urgency_level: 'low' | 'medium' | 'high';
+  urgency_level: "low" | "medium" | "high";
   estimated_duration: number;
   notes?: string;
-  consultation_type: 'presencial' | 'online';
+  consultation_type: "presencial" | "online";
   additional_notes?: string;
-  status: 'pending' | 'confirmed' | 'cancelled' | 'completed';
+  status: "pending" | "confirmed" | "cancelled" | "completed";
   created_at: string;
   updated_at: string;
 }

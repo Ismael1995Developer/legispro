@@ -1,8 +1,8 @@
-import React from 'react';
-import { MaskedInput, MaskedInputProps, masks } from './MaskedInput';
+import React from "react";
+import { MaskedInput, MaskedInputProps, masks } from "./MaskedInput";
 
 interface MaskedInputRHFProps
-  extends Omit<MaskedInputProps, 'value' | 'onChange' | 'onBlur'> {
+  extends Omit<MaskedInputProps, "value" | "onChange" | "onBlur"> {
   // Props específicas do React Hook Form
   name?: string;
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -18,7 +18,7 @@ export const MaskedInputRHF = React.forwardRef<
     <MaskedInput
       {...props}
       name={name}
-      value={value || ''}
+      value={value || ""}
       onChange={onChange}
       onBlur={onBlur}
       ref={ref}
@@ -26,7 +26,7 @@ export const MaskedInputRHF = React.forwardRef<
   );
 });
 
-MaskedInputRHF.displayName = 'MaskedInputRHF';
+MaskedInputRHF.displayName = "MaskedInputRHF";
 
 // Re-exportar as máscaras
 export { masks };

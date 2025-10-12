@@ -5,24 +5,24 @@
  * Mantém apenas console.error e console.warn
  */
 
-const fs = require('fs');
-const path = require('path');
-const glob = require('glob');
+const fs = require("fs");
+const path = require("path");
+const glob = require("glob");
 
-console.log('🧹 Removendo console.logs desnecessários...\n');
+console.log("🧹 Removendo console.logs desnecessários...\n");
 
-const srcDir = path.join(process.cwd(), 'src');
-const files = glob.sync('**/*.{ts,tsx,js,jsx}', {
+const srcDir = path.join(process.cwd(), "src");
+const files = glob.sync("**/*.{ts,tsx,js,jsx}", {
   cwd: srcDir,
   absolute: true,
-  ignore: ['**/node_modules/**', '**/*.test.*', '**/*.spec.*'],
+  ignore: ["**/node_modules/**", "**/*.test.*", "**/*.spec.*"],
 });
 
 let totalRemoved = 0;
 let filesModified = 0;
 
-files.forEach(file => {
-  const content = fs.readFileSync(file, 'utf8');
+files.forEach((file) => {
+  const content = fs.readFileSync(file, "utf8");
   let modified = content;
   let removedInFile = 0;
 
@@ -31,7 +31,7 @@ files.forEach(file => {
   const matches = content.match(logRegex);
   if (matches) {
     removedInFile += matches.length;
-    modified = modified.replace(logRegex, '');
+    modified = modified.replace(logRegex, "");
   }
 
   // Remover console.info
@@ -39,7 +39,7 @@ files.forEach(file => {
   const infoMatches = content.match(infoRegex);
   if (infoMatches) {
     removedInFile += infoMatches.length;
-    modified = modified.replace(infoRegex, '');
+    modified = modified.replace(infoRegex, "");
   }
 
   // Remover console.debug
@@ -47,20 +47,20 @@ files.forEach(file => {
   const debugMatches = content.match(debugRegex);
   if (debugMatches) {
     removedInFile += debugMatches.length;
-    modified = modified.replace(debugRegex, '');
+    modified = modified.replace(debugRegex, "");
   }
 
   // Remover linhas vazias duplicadas
-  modified = modified.replace(/\n\n\n+/g, '\n\n');
+  modified = modified.replace(/\n\n\n+/g, "\n\n");
 
   if (removedInFile > 0) {
-    fs.writeFileSync(file, modified, 'utf8');
+    fs.writeFileSync(file, modified, "utf8");
     filesModified++;
     totalRemoved += removedInFile;
 
     const relativePath = path.relative(process.cwd(), file);
     console.log(
-      `✅ ${relativePath} - ${removedInFile} console.log(s) removido(s)`
+      `✅ ${relativePath} - ${removedInFile} console.log(s) removido(s)`,
     );
   }
 });
@@ -73,8 +73,8 @@ console.log(`   Console.logs removidos: ${totalRemoved}`);
 if (totalRemoved > 0) {
   console.log(`\n✨ ${totalRemoved} console.logs removidos com sucesso!`);
   console.log(
-    '⚠️  console.error e console.warn foram mantidos para debugging\n'
+    "⚠️  console.error e console.warn foram mantidos para debugging\n",
   );
 } else {
-  console.log('\n✅ Nenhum console.log encontrado. Código limpo!\n');
+  console.log("\n✅ Nenhum console.log encontrado. Código limpo!\n");
 }

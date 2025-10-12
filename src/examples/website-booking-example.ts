@@ -1,37 +1,37 @@
 // Exemplo de como o website pode enviar dados de agendamento para o ERP
 // Este arquivo serve como documentação e exemplo de implementação
 
-import { WebsiteBookingRequest } from '@/types/website-booking';
+import { WebsiteBookingRequest } from "@/types/website-booking";
 
 // Exemplo de dados que o website enviaria
 const exampleBookingData: WebsiteBookingRequest = {
   client: {
-    name: 'João Silva',
-    email: 'joao.silva@email.com',
-    phone: '(11) 99999-9999',
-    document: '123.456.789-00',
-    document_type: 'cpf',
+    name: "João Silva",
+    email: "joao.silva@email.com",
+    phone: "(11) 99999-9999",
+    document: "123.456.789-00",
+    document_type: "cpf",
   },
   appointment: {
-    date: '2024-02-15',
-    time: '14:30',
+    date: "2024-02-15",
+    time: "14:30",
     duration: 60,
-    type: 'initial_consultation',
-    location: 'office',
-    notes: 'Cliente interessado em consulta sobre direito trabalhista',
+    type: "initial_consultation",
+    location: "office",
+    notes: "Cliente interessado em consulta sobre direito trabalhista",
   },
   case_info: {
-    case_type: 'trabalhista',
-    description: 'Problemas com rescisão de contrato de trabalho',
-    urgency: 'media',
+    case_type: "trabalhista",
+    description: "Problemas com rescisão de contrato de trabalho",
+    urgency: "media",
     has_documents: true,
-    documents_description: 'Possui carteira de trabalho e contrato',
+    documents_description: "Possui carteira de trabalho e contrato",
   },
   metadata: {
-    source: 'website',
-    ip_address: '192.168.1.100',
-    user_agent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-    referrer: 'https://www.google.com',
+    source: "website",
+    ip_address: "192.168.1.100",
+    user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+    referrer: "https://www.google.com",
     timestamp: new Date().toISOString(),
   },
 };
@@ -39,10 +39,10 @@ const exampleBookingData: WebsiteBookingRequest = {
 // Função para enviar dados do website para o ERP
 export async function sendBookingToERP(bookingData: WebsiteBookingRequest) {
   try {
-    const response = await fetch('/api/website/booking', {
-      method: 'POST',
+    const response = await fetch("/api/website/booking", {
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: JSON.stringify(bookingData),
     });
@@ -50,16 +50,16 @@ export async function sendBookingToERP(bookingData: WebsiteBookingRequest) {
     const result = await response.json();
 
     if (!response.ok) {
-      throw new Error(result.message || 'Erro ao enviar agendamento');
+      throw new Error(result.message || "Erro ao enviar agendamento");
     }
 
     if (!result.success) {
-      throw new Error(result.message || 'Falha ao processar agendamento');
+      throw new Error(result.message || "Falha ao processar agendamento");
     }
 
     return result;
   } catch (error) {
-    console.error('Erro ao enviar agendamento:', error);
+    console.error("Erro ao enviar agendamento:", error);
     throw error;
   }
 }
@@ -69,36 +69,52 @@ export function handleWebsiteBookingForm(formData: FormData) {
   // Converter dados do formulário para o formato esperado
   const bookingData: WebsiteBookingRequest = {
     client: {
-      name: formData.get('client_name') as string,
-      email: formData.get('client_email') as string,
-      phone: formData.get('client_phone') as string,
-      document: (formData.get('client_document') as string) || undefined,
+      name: formData.get("client_name") as string,
+      email: formData.get("client_email") as string,
+      phone: formData.get("client_phone") as string,
+      document: (formData.get("client_document") as string) || undefined,
       document_type:
-        (formData.get('client_document_type') as 'cpf' | 'cnpj') || 'cpf',
+        (formData.get("client_document_type") as "cpf" | "cnpj") || "cpf",
     },
     appointment: {
-      date: formData.get('appointment_date') as string,
-      time: formData.get('appointment_time') as string,
-      duration: parseInt(formData.get('appointment_duration') as string) || 60,
-      type: (formData.get('appointment_type') as any) || 'initial_consultation',
-      location: (formData.get('appointment_location') as any) || 'office',
-      notes: (formData.get('appointment_notes') as string) || undefined,
+      date: formData.get("appointment_date") as string,
+      time: formData.get("appointment_time") as string,
+      duration: parseInt(formData.get("appointment_duration") as string) || 60,
+      type: ((formData.get("appointment_type") as string) ||
+        "initial_consultation") as
+        | "initial_consultation"
+        | "follow_up"
+        | "case_analysis"
+        | "document_review",
+      location: ((formData.get("appointment_location") as string) ||
+        "office") as "office" | "online" | "client_location",
+      notes: (formData.get("appointment_notes") as string) || undefined,
     },
-    case_info: formData.get('case_type')
+    case_info: formData.get("case_type")
       ? {
-          case_type: formData.get('case_type') as any,
-          description: formData.get('case_description') as string,
-          urgency: (formData.get('case_urgency') as any) || 'media',
-          has_documents: formData.get('has_documents') === 'true',
+          case_type: formData.get("case_type") as string as
+            | "trabalhista"
+            | "familia"
+            | "criminal"
+            | "civil"
+            | "tributario"
+            | "outros",
+          description: formData.get("case_description") as string,
+          urgency: ((formData.get("case_urgency") as string) || "media") as
+            | "baixa"
+            | "media"
+            | "alta"
+            | "urgente",
+          has_documents: formData.get("has_documents") === "true",
           documents_description:
-            (formData.get('documents_description') as string) || undefined,
+            (formData.get("documents_description") as string) || undefined,
         }
       : undefined,
     metadata: {
-      source: 'website',
-      ip_address: (formData.get('ip_address') as string) || undefined,
-      user_agent: (formData.get('user_agent') as string) || undefined,
-      referrer: (formData.get('referrer') as string) || undefined,
+      source: "website",
+      ip_address: (formData.get("ip_address") as string) || undefined,
+      user_agent: (formData.get("user_agent") as string) || undefined,
+      referrer: (formData.get("referrer") as string) || undefined,
       timestamp: new Date().toISOString(),
     },
   };
@@ -107,40 +123,53 @@ export function handleWebsiteBookingForm(formData: FormData) {
 }
 
 // Exemplo de validação no frontend do website
-export function validateBookingForm(data: any): {
+export function validateBookingForm(data: Record<string, unknown>): {
   isValid: boolean;
   errors: string[];
 } {
   const errors: string[] = [];
 
-  if (!data.client?.name || data.client.name.trim().length < 2) {
-    errors.push('Nome é obrigatório e deve ter pelo menos 2 caracteres');
+  // Type guards
+  const client = data.client as Record<string, unknown> | undefined;
+  const appointment = data.appointment as Record<string, unknown> | undefined;
+
+  if (
+    !client?.name ||
+    typeof client.name !== "string" ||
+    client.name.trim().length < 2
+  ) {
+    errors.push("Nome é obrigatório e deve ter pelo menos 2 caracteres");
   }
 
   if (
-    !data.client?.email ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.client.email)
+    !client?.email ||
+    typeof client.email !== "string" ||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(client.email)
   ) {
-    errors.push('Email válido é obrigatório');
+    errors.push("Email válido é obrigatório");
   }
 
-  if (!data.client?.phone || data.client.phone.trim().length < 10) {
-    errors.push('Telefone válido é obrigatório');
+  if (
+    !client?.phone ||
+    typeof client.phone !== "string" ||
+    client.phone.trim().length < 10
+  ) {
+    errors.push("Telefone válido é obrigatório");
   }
 
-  if (!data.appointment?.date) {
-    errors.push('Data do agendamento é obrigatória');
+  if (!appointment?.date || typeof appointment.date !== "string") {
+    errors.push("Data do agendamento é obrigatória");
   }
 
-  if (!data.appointment?.time) {
-    errors.push('Horário do agendamento é obrigatório');
+  if (!appointment?.time || typeof appointment.time !== "string") {
+    errors.push("Horário do agendamento é obrigatório");
   }
 
-  const appointmentDate = new Date(
-    `${data.appointment?.date}T${data.appointment?.time}`
-  );
-  if (appointmentDate < new Date()) {
-    errors.push('Data do agendamento não pode ser no passado');
+  if (appointment?.date && appointment?.time) {
+    const appointmentDate = new Date(`${appointment.date}T${appointment.time}`);
+    if (appointmentDate < new Date()) {
+      errors.push("Data do agendamento não pode ser no passado");
+    }
   }
 
   return {
@@ -284,10 +313,12 @@ async function getClientIP() {
 </script>
 `;
 
-export default {
+const websiteBookingExamples = {
   exampleBookingData,
   sendBookingToERP,
   handleWebsiteBookingForm,
   validateBookingForm,
   exampleHTMLForm,
 };
+
+export default websiteBookingExamples;

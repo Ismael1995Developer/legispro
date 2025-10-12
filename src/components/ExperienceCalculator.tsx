@@ -1,7 +1,7 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from 'react';
-import { LAWYER_CONFIG } from '@/config/lawyer';
+import { useState, useEffect } from "react";
+import { LAWYER_CONFIG } from "@/config/lawyer";
 
 interface ExperienceCalculatorProps {
   foundingDate: string; // Data de fundação no formato YYYY-MM-DD
@@ -9,18 +9,18 @@ interface ExperienceCalculatorProps {
   showPlus?: boolean; // Se deve mostrar o "+" após o número
   textColor?: string;
   backgroundColor?: string;
-  size?: 'sm' | 'md' | 'lg';
-  variant?: 'box' | 'text' | 'inline';
+  size?: "sm" | "md" | "lg";
+  variant?: "box" | "text" | "inline";
 }
 
 export default function ExperienceCalculator({
   foundingDate,
-  className = '',
+  className = "",
   showPlus = true,
-  textColor = 'text-white',
-  backgroundColor = 'bg-red-600',
-  size = 'md',
-  variant = 'box',
+  textColor = "text-white",
+  backgroundColor = "bg-red-600",
+  size = "md",
+  variant = "box",
 }: ExperienceCalculatorProps) {
   const [years, setYears] = useState(0);
 
@@ -48,43 +48,43 @@ export default function ExperienceCalculator({
 
   const getSizeClasses = () => {
     switch (size) {
-      case 'sm':
+      case "sm":
         return {
-          container: 'px-2 py-1',
-          number: 'text-lg',
-          text: 'text-xs',
+          container: "px-2 py-1",
+          number: "text-lg",
+          text: "text-xs",
         };
-      case 'lg':
+      case "lg":
         return {
-          container: 'px-6 py-3',
-          number: 'text-3xl',
-          text: 'text-sm',
+          container: "px-6 py-3",
+          number: "text-3xl",
+          text: "text-sm",
         };
       default: // md
         return {
-          container: 'px-4 py-2',
-          number: 'text-2xl',
-          text: 'text-sm',
+          container: "px-4 py-2",
+          number: "text-2xl",
+          text: "text-sm",
         };
     }
   };
 
   const sizeClasses = getSizeClasses();
 
-  if (variant === 'text') {
+  if (variant === "text") {
     return (
       <span className={`${className}`}>
         {years}
-        {showPlus && '+'}
+        {showPlus && "+"}
       </span>
     );
   }
 
-  if (variant === 'inline') {
+  if (variant === "inline") {
     return (
       <span className={`${className} ${textColor}`}>
         {years}
-        {showPlus && '+'}
+        {showPlus && "+"}
       </span>
     );
   }
@@ -94,10 +94,10 @@ export default function ExperienceCalculator({
     <div
       className={`${backgroundColor} ${sizeClasses.container} rounded-lg ${className}`}
     >
-      <div className='flex items-center space-x-2'>
+      <div className="flex items-center space-x-2">
         <span className={`${sizeClasses.number} font-bold ${textColor}`}>
           {years}
-          {showPlus && '+'}
+          {showPlus && "+"}
         </span>
         <span className={`${sizeClasses.text} ${textColor} font-medium`}>
           Anos de Experiência
@@ -137,18 +137,18 @@ export function useExperience(foundingDate: string) {
 
 // Componente específico para o escritório da Dra. Karine Paulino
 export function KarinePaulinoExperience({
-  className = '',
-  variant = 'box',
-  size = 'md',
-}: Omit<ExperienceCalculatorProps, 'foundingDate'>) {
+  className = "",
+  variant = "box",
+  size = "md",
+}: Omit<ExperienceCalculatorProps, "foundingDate">) {
   return (
     <ExperienceCalculator
       foundingDate={LAWYER_CONFIG.foundingDate}
       className={className}
       variant={variant}
       size={size}
-      backgroundColor='bg-red-600'
-      textColor='text-white'
+      backgroundColor="bg-red-600"
+      textColor="text-white"
       showPlus={true}
     />
   );

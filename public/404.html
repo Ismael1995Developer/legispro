@@ -35,7 +35,7 @@
       }
 
       body {
-        font-family: 'Inter', sans-serif;
+        font-family: "Inter", sans-serif;
         background: linear-gradient(
           135deg,
           var(--primary-dark),
@@ -158,19 +158,19 @@
     <script>
       // Redirecionamento automático após 30 segundos
       setTimeout(function () {
-        window.location.href = '/';
+        window.location.href = "/";
       }, 30000);
 
       // Contador regressivo
       let countdown = 30;
-      const countdownElement = document.createElement('div');
-      countdownElement.className = 'mt-4 text-sm text-neutral-light';
+      const countdownElement = document.createElement("div");
+      countdownElement.className = "mt-4 text-sm text-neutral-light";
       countdownElement.innerHTML = `Redirecionamento automático em <span id="countdown">${countdown}</span> segundos...`;
-      document.querySelector('.max-w-2xl').appendChild(countdownElement);
+      document.querySelector(".max-w-2xl").appendChild(countdownElement);
 
       const countdownInterval = setInterval(function () {
         countdown--;
-        document.getElementById('countdown').textContent = countdown;
+        document.getElementById("countdown").textContent = countdown;
         if (countdown <= 0) {
           clearInterval(countdownInterval);
         }

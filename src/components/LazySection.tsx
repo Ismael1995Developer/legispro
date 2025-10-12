@@ -1,23 +1,23 @@
-'use client';
+"use client";
 
-import { useState, useRef, useEffect, ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { useState, useRef, useEffect, ReactNode } from "react";
+import { motion } from "framer-motion";
 
 interface LazySectionProps {
   children: ReactNode;
   className?: string;
   threshold?: number;
   rootMargin?: string;
-  animation?: 'fadeIn' | 'slideUp' | 'slideLeft' | 'slideRight' | 'scale';
+  animation?: "fadeIn" | "slideUp" | "slideLeft" | "slideRight" | "scale";
   delay?: number;
 }
 
 export default function LazySection({
   children,
-  className = '',
+  className = "",
   threshold = 0.1,
-  rootMargin = '0px',
-  animation = 'fadeIn',
+  rootMargin = "0px",
+  animation = "fadeIn",
   delay = 0,
 }: LazySectionProps) {
   const [isVisible, setIsVisible] = useState(false);
@@ -34,7 +34,7 @@ export default function LazySection({
       {
         threshold,
         rootMargin,
-      }
+      },
     );
 
     if (sectionRef.current) {
@@ -52,25 +52,25 @@ export default function LazySection({
     };
 
     switch (animation) {
-      case 'slideUp':
+      case "slideUp":
         return {
           ...baseProps,
           initial: { opacity: 0, y: 50 },
           animate: isVisible ? { opacity: 1, y: 0 } : { opacity: 0, y: 50 },
         };
-      case 'slideLeft':
+      case "slideLeft":
         return {
           ...baseProps,
           initial: { opacity: 0, x: -50 },
           animate: isVisible ? { opacity: 1, x: 0 } : { opacity: 0, x: -50 },
         };
-      case 'slideRight':
+      case "slideRight":
         return {
           ...baseProps,
           initial: { opacity: 0, x: 50 },
           animate: isVisible ? { opacity: 1, x: 0 } : { opacity: 0, x: 50 },
         };
-      case 'scale':
+      case "scale":
         return {
           ...baseProps,
           initial: { opacity: 0, scale: 0.9 },

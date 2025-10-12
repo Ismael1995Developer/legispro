@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect } from "react";
 
 export interface DeviceInfo {
   isMobile: boolean;
@@ -28,7 +28,7 @@ export function useDevice(): DeviceInfo {
         isMobile: width < 768,
         isTablet: width >= 768 && width < 1024,
         isDesktop: width >= 1024,
-        isTouch: 'ontouchstart' in window || navigator.maxTouchPoints > 0,
+        isTouch: "ontouchstart" in window || navigator.maxTouchPoints > 0,
         screenWidth: width,
         screenHeight: height,
       });
@@ -38,10 +38,10 @@ export function useDevice(): DeviceInfo {
     updateDeviceInfo();
 
     // Atualizar no resize
-    window.addEventListener('resize', updateDeviceInfo);
+    window.addEventListener("resize", updateDeviceInfo);
 
     return () => {
-      window.removeEventListener('resize', updateDeviceInfo);
+      window.removeEventListener("resize", updateDeviceInfo);
     };
   }, []);
 
@@ -50,7 +50,7 @@ export function useDevice(): DeviceInfo {
 
 // Hook para breakpoints específicos
 export function useBreakpoint(
-  breakpoint: 'sm' | 'md' | 'lg' | 'xl' | '2xl'
+  breakpoint: "sm" | "md" | "lg" | "xl" | "2xl",
 ): boolean {
   const [matches, setMatches] = useState(false);
 
@@ -60,11 +60,11 @@ export function useBreakpoint(
       md: 768,
       lg: 1024,
       xl: 1280,
-      '2xl': 1536,
+      "2xl": 1536,
     };
 
     const mediaQuery = window.matchMedia(
-      `(min-width: ${breakpoints[breakpoint]}px)`
+      `(min-width: ${breakpoints[breakpoint]}px)`,
     );
 
     const updateMatches = (e: MediaQueryListEvent) => {
@@ -72,10 +72,10 @@ export function useBreakpoint(
     };
 
     setMatches(mediaQuery.matches);
-    mediaQuery.addEventListener('change', updateMatches);
+    mediaQuery.addEventListener("change", updateMatches);
 
     return () => {
-      mediaQuery.removeEventListener('change', updateMatches);
+      mediaQuery.removeEventListener("change", updateMatches);
     };
   }, [breakpoint]);
 

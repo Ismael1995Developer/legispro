@@ -1,7 +1,7 @@
 // Serviço de API para comunicação com o backend ERP
-import { env } from '@/lib/env';
+import { env } from "@/lib/env";
 
-export interface ApiResponse<T = any> {
+export interface ApiResponse<T = unknown> {
   success: boolean;
   message?: string;
   data?: T;
@@ -31,22 +31,22 @@ class ApiService {
   private baseURL: string;
 
   constructor() {
-    this.baseURL = env.API_URL || 'http://localhost:3001';
+    this.baseURL = env.API_URL || "http://localhost:3001";
   }
 
   private async request<T>(
     endpoint: string,
-    options: RequestInit = {}
+    options: RequestInit = {},
   ): Promise<ApiResponse<T>> {
     try {
       const url = `${this.baseURL}/api${endpoint}`;
 
-      console.log(`🌐 API Request: ${options.method || 'GET'} ${url}`);
+      console.log(`🌐 API Request: ${options.method || "GET"} ${url}`);
 
       const response = await fetch(url, {
         ...options,
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
           ...options.headers,
         },
       });
@@ -57,36 +57,36 @@ class ApiService {
         console.error(`❌ API Error (${response.status}):`, data);
         return {
           success: false,
-          error: data.message || 'Erro na requisição',
+          error: data.message || "Erro na requisição",
           message: data.message,
         };
       }
 
-      console.log('✅ API Success:', data);
+      console.log("✅ API Success:", data);
       return data;
     } catch (error) {
-      console.error('❌ API Request Failed:', error);
+      console.error("❌ API Request Failed:", error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Erro desconhecido',
-        message: 'Erro ao conectar com o servidor',
+        error: error instanceof Error ? error.message : "Erro desconhecido",
+        message: "Erro ao conectar com o servidor",
       };
     }
   }
 
   // Autenticação
   async login(
-    credentials: LoginCredentials
+    credentials: LoginCredentials,
   ): Promise<ApiResponse<LoginResponse>> {
-    return this.request<LoginResponse>('/auth/login', {
-      method: 'POST',
+    return this.request<LoginResponse>("/auth/login", {
+      method: "POST",
       body: JSON.stringify(credentials),
     });
   }
 
   async logout(token: string): Promise<ApiResponse> {
-    return this.request('/auth/logout', {
-      method: 'POST',
+    return this.request("/auth/logout", {
+      method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -94,8 +94,8 @@ class ApiService {
   }
 
   async getProfile(token: string): Promise<ApiResponse> {
-    return this.request('/auth/profile', {
-      method: 'GET',
+    return this.request("/auth/profile", {
+      method: "GET",
       headers: {
         Authorization: `Bearer ${token}`,
       },
@@ -103,16 +103,16 @@ class ApiService {
   }
 
   async refreshToken(refreshToken: string): Promise<ApiResponse> {
-    return this.request('/auth/refresh', {
-      method: 'POST',
+    return this.request("/auth/refresh", {
+      method: "POST",
       body: JSON.stringify({ refreshToken }),
     });
   }
 
   // Health check
   async healthCheck(): Promise<ApiResponse> {
-    return this.request('/health', {
-      method: 'GET',
+    return this.request("/health", {
+      method: "GET",
     });
   }
 }

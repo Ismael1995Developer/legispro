@@ -5,7 +5,7 @@ export interface WebsiteBookingRequest {
     email: string;
     phone: string;
     document?: string; // CPF ou CNPJ
-    document_type?: 'cpf' | 'cnpj';
+    document_type?: "cpf" | "cnpj";
   };
 
   // Informações do agendamento
@@ -14,32 +14,32 @@ export interface WebsiteBookingRequest {
     time: string; // HH:MM format
     duration: number; // minutes
     type:
-      | 'initial_consultation'
-      | 'follow_up'
-      | 'case_analysis'
-      | 'document_review';
-    location: 'office' | 'online' | 'client_location';
+      | "initial_consultation"
+      | "follow_up"
+      | "case_analysis"
+      | "document_review";
+    location: "office" | "online" | "client_location";
     notes?: string;
   };
 
   // Informações do caso (opcional)
   case_info?: {
     case_type:
-      | 'trabalhista'
-      | 'criminal'
-      | 'civil'
-      | 'familia'
-      | 'tributario'
-      | 'outros';
+      | "trabalhista"
+      | "criminal"
+      | "civil"
+      | "familia"
+      | "tributario"
+      | "outros";
     description: string;
-    urgency: 'baixa' | 'media' | 'alta' | 'urgente';
+    urgency: "baixa" | "media" | "alta" | "urgente";
     has_documents: boolean;
     documents_description?: string;
   };
 
   // Metadados
   metadata: {
-    source: 'website';
+    source: "website";
     ip_address?: string;
     user_agent?: string;
     referrer?: string;
@@ -73,9 +73,9 @@ export interface ProcessedBooking {
   client_id: string;
   appointment_id: string;
   calendar_event_id: string;
-  crm_status: 'novo';
+  crm_status: "novo";
   created_at: string;
   processed_at: string;
-  status: 'pending' | 'processed' | 'failed';
+  status: "pending" | "processed" | "failed";
   error_message?: string;
 }

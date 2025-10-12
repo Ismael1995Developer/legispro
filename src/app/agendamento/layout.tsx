@@ -1,19 +1,19 @@
-import { Metadata } from 'next';
-import { generateSEOMetadata } from '@/components/SEO';
+import { Metadata } from "next";
+import { generateSEOMetadata } from "@/components/SEO";
 
 export const metadata: Metadata = generateSEOMetadata({
-  title: 'Agendar Consulta - Dra. Karine Paulino | Consulta Online',
+  title: "Agendar Consulta - Dra. Karine Paulino | Consulta Online",
   description:
-    'Agende sua consulta jurídica com a Dra. Karine Paulino. atuante em Direito do Trabalho, Família e Criminal. Atendimento online e presencial.',
+    "Agende sua consulta jurídica com a Dra. Karine Paulino. atuante em Direito do Trabalho, Família e Criminal. Atendimento online e presencial.",
   keywords: [
-    'agendar consulta',
-    'consulta jurídica',
-    'advogada online',
-    'Dra. Karine Paulino',
-    'consulta jurídica',
-    'agendamento online',
+    "agendar consulta",
+    "consulta jurídica",
+    "advogada online",
+    "Dra. Karine Paulino",
+    "consulta jurídica",
+    "agendamento online",
   ],
-  canonical: '/agendamento',
+  canonical: "/agendamento",
 });
 
 export default function AgendamentoLayout({

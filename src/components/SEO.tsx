@@ -1,6 +1,6 @@
-import { Metadata } from 'next';
-import { calculateExperience } from '@/hooks/useExperienceCalculation';
-import { env } from '@/config/env';
+import { Metadata } from "next";
+import { calculateExperience } from "@/hooks/useExperienceCalculation";
+import { env } from "@/config/env";
 
 interface SEOProps {
   title?: string;
@@ -8,7 +8,7 @@ interface SEOProps {
   keywords?: string[];
   canonical?: string;
   ogImage?: string;
-  ogType?: 'website' | 'article';
+  ogType?: "website" | "article";
   articleAuthor?: string;
   articlePublishedTime?: string;
   articleModifiedTime?: string;
@@ -16,74 +16,74 @@ interface SEOProps {
 }
 
 export function generateSEOMetadata({
-  title = 'Dra. Karine Paulino - Advogada',
-  description = `Advogada em Direito do Trabalho com ${calculateExperience('2021-09-01')}+ anos de experiência. Atendimento personalizado e soluções jurídicas eficazes.`,
+  title = "Dra. Karine Paulino - Advogada",
+  description = `Advogada em Direito do Trabalho com ${calculateExperience("2021-09-01")}+ anos de experiência. Atendimento personalizado e soluções jurídicas eficazes.`,
   keywords = [],
   canonical,
-  ogImage = '/Logo-tranparente-e-circular.webp',
-  ogType = 'website',
-  articleAuthor = 'Dra. Karine Paulino',
+  ogImage = "/Logo-tranparente-e-circular.webp",
+  ogType = "website",
+  articleAuthor = "Dra. Karine Paulino",
   articlePublishedTime,
   articleModifiedTime,
   noIndex = false,
 }: SEOProps = {}): Metadata {
   const baseKeywords = [
     // Localização
-    'advogada caxias do sul',
-    'advogado caxias do sul',
-    'escritório advocacia caxias do sul',
-    'advogada rio grande do sul',
-    'advogada são marcos',
-    'advogada bento gonçalves',
-    'advogada flores da cunha',
+    "advogada caxias do sul",
+    "advogado caxias do sul",
+    "escritório advocacia caxias do sul",
+    "advogada rio grande do sul",
+    "advogada são marcos",
+    "advogada bento gonçalves",
+    "advogada flores da cunha",
 
     // Especialidades principais
-    'advogada direito trabalho',
-    'advogada direito família',
-    'advogada direito previdenciário',
-    'advogada direito civil',
-    'advogada direito penal',
-    'advogada direito criminal',
+    "advogada direito trabalho",
+    "advogada direito família",
+    "advogada direito previdenciário",
+    "advogada direito civil",
+    "advogada direito penal",
+    "advogada direito criminal",
 
     // Serviços específicos
-    'rescisão contrato trabalho',
-    'acidente trabalho advogada',
-    'assédio moral trabalho',
-    'verbas rescisórias',
-    'divórcio consensual',
-    'guarda compartilhada',
-    'pensão alimentícia',
-    'aposentadoria inss',
-    'auxílio doença',
-    'bpc loas',
-    'negativação indevida',
-    'danos morais',
-    'defesa criminal',
-    'habeas corpus',
-    'medidas protetivas',
+    "rescisão contrato trabalho",
+    "acidente trabalho advogada",
+    "assédio moral trabalho",
+    "verbas rescisórias",
+    "divórcio consensual",
+    "guarda compartilhada",
+    "pensão alimentícia",
+    "aposentadoria inss",
+    "auxílio doença",
+    "bpc loas",
+    "negativação indevida",
+    "danos morais",
+    "defesa criminal",
+    "habeas corpus",
+    "medidas protetivas",
 
     // Atendimento
-    'consulta jurídica online',
-    'advogada whatsapp',
-    'atendimento jurídico 24h',
-    'consultoria jurídica',
+    "consulta jurídica online",
+    "advogada whatsapp",
+    "atendimento jurídico 24h",
+    "consultoria jurídica",
 
     // Identificação profissional
-    'karine paulino advogada',
-    'oab rs 137760',
-    'dra karine paulino',
-    'Viamão',
-    'Porto Alegre',
-    'Canoas',
-    'Novo Hamburgo',
-    'Gramado',
-    'Santa Maria',
-    'São Leopoldo',
-    'Pelotas',
-    'Santa Cruz do Sul',
-    'Jaguarão',
-    'consulta jurídica',
-    'Dra. Karine Paulino',
+    "karine paulino advogada",
+    "oab rs 137760",
+    "dra karine paulino",
+    "Viamão",
+    "Porto Alegre",
+    "Canoas",
+    "Novo Hamburgo",
+    "Gramado",
+    "Santa Maria",
+    "São Leopoldo",
+    "Pelotas",
+    "Santa Cruz do Sul",
+    "Jaguarão",
+    "consulta jurídica",
+    "Dra. Karine Paulino",
   ];
 
   const allKeywords = [...baseKeywords, ...keywords];
@@ -92,9 +92,9 @@ export function generateSEOMetadata({
     title,
     description,
     keywords: allKeywords,
-    authors: [{ name: 'Dra. Karine Paulino' }],
-    creator: 'Dra. Karine Paulino',
-    publisher: 'Dra. Karine Paulino - Advogada',
+    authors: [{ name: "Dra. Karine Paulino" }],
+    creator: "Dra. Karine Paulino",
+    publisher: "Dra. Karine Paulino - Advogada",
     robots: noIndex
       ? { index: false, follow: false }
       : {
@@ -103,9 +103,9 @@ export function generateSEOMetadata({
           googleBot: {
             index: true,
             follow: true,
-            'max-video-preview': -1,
-            'max-image-preview': 'large',
-            'max-snippet': -1,
+            "max-video-preview": -1,
+            "max-image-preview": "large",
+            "max-snippet": -1,
           },
         },
     alternates: {
@@ -113,9 +113,9 @@ export function generateSEOMetadata({
     },
     openGraph: {
       type: ogType,
-      locale: 'pt_BR',
+      locale: "pt_BR",
       url: canonical ? `${env.SITE_URL}${canonical}` : env.SITE_URL,
-      siteName: 'Dra. Karine Paulino - Advogada',
+      siteName: "Dra. Karine Paulino - Advogada",
       title,
       description,
       images: [
@@ -126,7 +126,7 @@ export function generateSEOMetadata({
           alt: title,
         },
       ],
-      ...(ogType === 'article' && {
+      ...(ogType === "article" && {
         article: {
           authors: [articleAuthor],
           ...(articlePublishedTime && { publishedTime: articlePublishedTime }),
@@ -135,7 +135,7 @@ export function generateSEOMetadata({
       }),
     },
     twitter: {
-      card: 'summary_large_image',
+      card: "summary_large_image",
       title,
       description,
       images: [`${env.SITE_URL}${ogImage}`],
@@ -150,54 +150,54 @@ export function generateStructuredData({
   title,
   description,
   canonical,
-  ogType = 'website',
-  articleAuthor = 'Dra. Karine Paulino',
+  ogType = "website",
+  articleAuthor = "Dra. Karine Paulino",
   articlePublishedTime,
   articleModifiedTime,
 }: SEOProps = {}) {
   const baseStructuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'Person',
-    name: 'Dra. Karine Paulino',
-    jobTitle: 'Advogada',
-    description: `Advogada em Direito do Trabalho com ${calculateExperience('2021-09-01')}+ anos de experiência`,
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: "Dra. Karine Paulino",
+    jobTitle: "Advogada",
+    description: `Advogada em Direito do Trabalho com ${calculateExperience("2021-09-01")}+ anos de experiência`,
     url: env.SITE_URL,
     sameAs: [
-      'https://www.linkedin.com/in/karine-paulino',
-      'https://www.instagram.com/karinepaulinoadv',
+      "https://www.linkedin.com/in/karine-paulino",
+      "https://www.instagram.com/karinepaulinoadv",
     ],
     address: {
-      '@type': 'PostalAddress',
-      addressLocality: 'São Paulo',
-      addressRegion: 'SP',
-      addressCountry: 'BR',
+      "@type": "PostalAddress",
+      addressLocality: "São Paulo",
+      addressRegion: "SP",
+      addressCountry: "BR",
     },
-    telephone: '+55-11-99999-9999',
-    email: 'contato@karinepaulinoadvocacia.com.br',
+    telephone: "+55-11-99999-9999",
+    email: "contato@karinepaulinoadvocacia.com.br",
     image: `${env.SITE_URL}/Logo-tranparente-e-circular.webp`,
     logo: `${env.SITE_URL}/images/logokarinepaulino.svg`,
     memberOf: {
-      '@type': 'Organization',
-      name: 'OAB/RS',
-      identifier: '137.760',
+      "@type": "Organization",
+      name: "OAB/RS",
+      identifier: "137.760",
     },
   };
 
-  if (ogType === 'article') {
+  if (ogType === "article") {
     return {
-      '@context': 'https://schema.org',
-      '@type': 'Article',
+      "@context": "https://schema.org",
+      "@type": "Article",
       headline: title,
       description,
       author: {
-        '@type': 'Person',
+        "@type": "Person",
         name: articleAuthor,
       },
       publisher: {
-        '@type': 'Person',
-        name: 'Dra. Karine Paulino',
+        "@type": "Person",
+        name: "Dra. Karine Paulino",
         logo: {
-          '@type': 'ImageObject',
+          "@type": "ImageObject",
           url: `${env.SITE_URL}/images/logokarinepaulino.svg`,
         },
       },
@@ -206,8 +206,8 @@ export function generateStructuredData({
       url: canonical ? `${env.SITE_URL}${canonical}` : env.SITE_URL,
       image: `${env.SITE_URL}/Logo-tranparente-e-circular.webp`,
       mainEntityOfPage: {
-        '@type': 'WebPage',
-        '@id': canonical ? `${env.SITE_URL}${canonical}` : env.SITE_URL,
+        "@type": "WebPage",
+        "@id": canonical ? `${env.SITE_URL}${canonical}` : env.SITE_URL,
       },
     };
   }

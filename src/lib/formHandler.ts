@@ -5,7 +5,7 @@ export interface AppointmentData {
   name: string;
   email: string;
   phone: string;
-  type: 'presencial' | 'online';
+  type: "presencial" | "online";
   area: string;
   description: string;
   preferredDate: string;
@@ -14,18 +14,18 @@ export interface AppointmentData {
 }
 
 export async function submitAppointment(
-  data: AppointmentData
+  data: AppointmentData,
 ): Promise<{ success: boolean; error?: string }> {
   try {
     // Enviar para o webhook do Make
     const webhookUrl =
-      'https://hook.us2.make.com/74uys39s2xm562nxch84tvhxr8ch5j2q';
+      "https://hook.us2.make.com/74uys39s2xm562nxch84tvhxr8ch5j2q";
 
     const response = await fetch(webhookUrl, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        'User-Agent': 'Advogada-Karine-Website/1.0',
+        "Content-Type": "application/json",
+        "User-Agent": "Advogada-Karine-Website/1.0",
       },
       body: JSON.stringify({
         name: data.name,
@@ -38,7 +38,7 @@ export async function submitAppointment(
         preferredTime: data.preferredTime,
         lgpdConsent: data.lgpdConsent,
         timestamp: new Date().toISOString(),
-        source: 'website-static',
+        source: "website-static",
       }),
     });
 
@@ -51,10 +51,10 @@ export async function submitAppointment(
 
     return { success: true };
   } catch (error) {
-    console.error('Erro ao enviar agendamento:', error);
+    console.error("Erro ao enviar agendamento:", error);
     return {
       success: false,
-      error: error instanceof Error ? error.message : 'Erro desconhecido',
+      error: error instanceof Error ? error.message : "Erro desconhecido",
     };
   }
 }
@@ -62,42 +62,42 @@ export async function submitAppointment(
 // Função para enviar email usando EmailJS
 async function sendEmailNotification(data: AppointmentData) {
   // Configurações do EmailJS - SUBSTITUA PELAS SUAS CONFIGURAÇÕES
-  const serviceId = 'service_ejtmhnu'; // Service ID do EmailJS
-  const templateId = 'karine paulino'; // Substitua pelo seu Template ID
-  const publicKey = 'RKfyseCr2ciskuPTY'; // Substitua pela sua Public Key
+  const serviceId = "service_ejtmhnu"; // Service ID do EmailJS
+  const templateId = "karine paulino"; // Substitua pelo seu Template ID
+  const publicKey = "RKfyseCr2ciskuPTY"; // Substitua pela sua Public Key
 
   const formattedDate = new Date(data.preferredDate).toLocaleDateString(
-    'pt-BR',
+    "pt-BR",
     {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    }
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    },
   );
 
   const emailData = {
-    to_email: 'advkarinecorreia@gmail.com',
+    to_email: "advkarinecorreia@gmail.com",
     from_name: data.name,
     from_email: data.email,
     phone: data.phone,
     appointment_type:
-      data.type === 'presencial' ? 'Consulta Presencial' : 'Consulta Online',
+      data.type === "presencial" ? "Consulta Presencial" : "Consulta Online",
     area: data.area,
     description: data.description,
     preferred_date: data.preferredDate,
     preferred_time: data.preferredTime,
     formatted_date: formattedDate,
-    timestamp: new Date().toLocaleString('pt-BR'),
+    timestamp: new Date().toLocaleString("pt-BR"),
   };
 
   try {
     const response = await fetch(
       `https://api.emailjs.com/api/v1.0/email/send`,
       {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
         },
         body: JSON.stringify({
           service_id: serviceId,
@@ -105,17 +105,17 @@ async function sendEmailNotification(data: AppointmentData) {
           user_id: publicKey,
           template_params: emailData,
         }),
-      }
+      },
     );
 
     if (!response.ok) {
       console.warn(
-        'Falha ao enviar email via EmailJS, mas webhook foi enviado com sucesso'
+        "Falha ao enviar email via EmailJS, mas webhook foi enviado com sucesso",
       );
     } else {
-      console.log('Email enviado com sucesso via EmailJS');
+      console.log("Email enviado com sucesso via EmailJS");
     }
   } catch (error) {
-    console.warn('Erro ao enviar email via EmailJS:', error);
+    console.warn("Erro ao enviar email via EmailJS:", error);
   }
 }

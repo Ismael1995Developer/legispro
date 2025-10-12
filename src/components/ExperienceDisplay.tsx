@@ -1,20 +1,20 @@
-'use client';
+"use client";
 
 interface ExperienceDisplayProps {
-  variant?: 'hero' | 'about' | 'about-home' | 'inline';
+  variant?: "hero" | "about" | "about-home" | "inline";
   showLabel?: boolean;
   showFounded?: boolean;
   className?: string;
 }
 
 export default function ExperienceDisplay({
-  variant = 'hero',
+  variant = "hero",
   showLabel = true,
   showFounded = false,
-  className = '',
+  className = "",
 }: ExperienceDisplayProps) {
   // Data de fundação do escritório
-  const foundedDate = 'janeiro de 2022';
+  const foundedDate = "janeiro de 2022";
   const foundedYear = 2022;
   const foundedMonth = 1; // janeiro = 1 (1-indexed)
 
@@ -36,44 +36,44 @@ export default function ExperienceDisplay({
 
   const getVariantStyles = () => {
     switch (variant) {
-      case 'hero':
+      case "hero":
         return {
-          number: 'text-xl sm:text-2xl md:text-3xl font-bold text-white mb-1',
+          number: "text-xl sm:text-2xl md:text-3xl font-bold text-white mb-1",
           label:
-            'text-[10px] leading-[1.3] sm:text-sm font-medium text-white px-1',
+            "text-[10px] leading-[1.3] sm:text-sm font-medium text-white px-1",
           container:
-            'text-center bg-black/40 backdrop-blur-sm rounded-lg p-3 sm:p-4 border border-white/10 flex flex-col items-center justify-center min-h-[75px] sm:min-h-[85px] w-full',
+            "text-center bg-black/40 backdrop-blur-sm rounded-lg p-3 sm:p-4 border border-white/10 flex flex-col items-center justify-center min-h-[75px] sm:min-h-[85px] w-full",
         };
-      case 'about':
+      case "about":
         return {
-          number: 'text-2xl font-bold text-primary-dark mb-2',
-          label: 'text-xs sm:text-sm text-gray-800',
-          container: 'text-center',
+          number: "text-2xl font-bold text-primary-dark mb-2",
+          label: "text-xs sm:text-sm text-gray-800",
+          container: "text-center",
         };
-      case 'about-home':
+      case "about-home":
         return {
-          number: 'text-2xl font-bold text-white mb-2',
-          label: 'text-xs sm:text-sm text-white',
-          container: 'text-center',
+          number: "text-2xl font-bold text-white mb-2",
+          label: "text-xs sm:text-sm text-white",
+          container: "text-center",
         };
-      case 'inline':
+      case "inline":
         return {
-          number: 'font-bold text-primary-dark',
-          label: 'text-sm',
-          container: 'inline',
+          number: "font-bold text-primary-dark",
+          label: "text-sm",
+          container: "inline",
         };
       default:
         return {
-          number: 'text-xl font-bold',
-          label: 'text-sm',
-          container: 'text-center',
+          number: "text-xl font-bold",
+          label: "text-sm",
+          container: "text-center",
         };
     }
   };
 
   const styles = getVariantStyles();
 
-  if (variant === 'inline') {
+  if (variant === "inline") {
     return (
       <span className={`${styles.container} ${className}`}>
         <span className={styles.number}>{yearsOfExperience}+</span>
@@ -89,7 +89,7 @@ export default function ExperienceDisplay({
       <div className={styles.number}>{yearsOfExperience}+</div>
       {showLabel && <div className={styles.label}>Anos de Experiência</div>}
       {showFounded && (
-        <div className='text-xs text-gray-700 mt-1'>
+        <div className="text-xs text-gray-700 mt-1">
           Fundado em {foundedDate}
         </div>
       )}
