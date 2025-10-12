@@ -7,8 +7,8 @@ export default function LoginRedirectPage() {
     // Redirecionar para o ERP Frontend
     const erpUrl =
       process.env.NEXT_PUBLIC_ERP_FRONTEND_URL ||
-      "https://erp-frontend.vercel.app";
-    window.location.href = `${erpUrl}/login`;
+      "https://erp-juridico.vercel.app";
+    window.location.href = erpUrl;
   }, []);
 
   return (
@@ -27,7 +27,7 @@ export default function LoginRedirectPage() {
             <a
               href={
                 process.env.NEXT_PUBLIC_ERP_FRONTEND_URL ||
-                "https://erp-frontend.vercel.app/login"
+                "https://erp-juridico.vercel.app"
               }
               className="text-blue-600 hover:text-blue-800 underline"
             >

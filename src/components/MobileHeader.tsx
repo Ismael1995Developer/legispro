@@ -19,7 +19,7 @@ export default function MobileHeader({
       <a
         href={
           process.env.NEXT_PUBLIC_ERP_FRONTEND_URL ||
-          "https://erp-frontend.vercel.app/login"
+          "https://erp-juridico.vercel.app"
         }
         className="text-gray-700 hover:text-primary-dark transition-colors duration-200 p-1.5 flex-shrink-0 min-h-[44px] min-w-[44px] flex items-center justify-center"
         title="Acessar Sistema ERP"
