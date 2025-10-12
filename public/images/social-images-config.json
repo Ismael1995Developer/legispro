@@ -1,0 +1,30 @@
+{
+  "socialImages": {
+    "default": {
+      "filename": "social-share-1200x630.webp",
+      "width": 1200,
+      "height": 630,
+      "description": "Imagem padrão para compartilhamento social"
+    },
+    "specializations": {
+      "trabalhista": {
+        "filename": "social-trabalhista-1200x630.webp",
+        "width": 1200,
+        "height": 630,
+        "description": "Imagem para Direito Trabalhista"
+      },
+      "familia": {
+        "filename": "social-familia-1200x630.webp",
+        "width": 1200,
+        "height": 630,
+        "description": "Imagem para Direito de Família"
+      },
+      "criminal": {
+        "filename": "social-criminal-1200x630.webp",
+        "width": 1200,
+        "height": 630,
+        "description": "Imagem para Direito Criminal"
+      }
+    }
+  }
+}

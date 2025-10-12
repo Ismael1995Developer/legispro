@@ -1,0 +1,133 @@
+/** @type {import('next-sitemap').IConfig} */
+module.exports = {
+  siteUrl: 'https://karinepaulinoadvocacia.com.br',
+  generateRobotsTxt: true,
+  generateIndexSitemap: false,
+  exclude: [
+    '/dashboard/*',
+    '/login',
+    '/erp',
+    '/_dashboard_temp/*',
+    '/_login_temp/*',
+    '/api/*',
+    '/admin/*',
+  ],
+  robotsTxtOptions: {
+    policies: [
+      {
+        userAgent: '*',
+        allow: '/',
+        disallow: [
+          '/dashboard/',
+          '/login',
+          '/erp',
+          '/api/',
+          '/admin/',
+          '/_dashboard_temp/',
+          '/_login_temp/',
+        ],
+      },
+    ],
+    additionalSitemaps: ['https://karinepaulinoadvocacia.com.br/sitemap.xml'],
+  },
+  changefreq: 'weekly',
+  priority: 0.7,
+  sitemapSize: 7000,
+  transform: async (config, path) => {
+    // Configurar prioridades específicas para diferentes tipos de páginas
+    let priority = 0.7;
+    let changefreq = 'weekly';
+
+    // Página inicial - máxima prioridade
+    if (path === '/') {
+      priority = 1.0;
+      changefreq = 'daily';
+    }
+    // Páginas de serviços - alta prioridade
+    else if (path.startsWith('/servicos/')) {
+      priority = 0.9;
+      changefreq = 'weekly';
+    }
+    // Blog - alta prioridade para SEO
+    else if (path.startsWith('/blog/')) {
+      priority = 0.8;
+      changefreq = 'weekly';
+    }
+    // Páginas principais
+    else if (['/contato', '/quem-somos', '/agendamento'].includes(path)) {
+      priority = 0.8;
+      changefreq = 'weekly';
+    }
+    // Políticas - menor prioridade
+    else if (path.startsWith('/politicas/')) {
+      priority = 0.4;
+      changefreq = 'monthly';
+    }
+
+    return {
+      loc: path,
+      changefreq,
+      priority,
+      lastmod: new Date().toISOString(),
+    };
+  },
+  additionalPaths: async config => {
+    const result = [];
+
+    // Adicionar páginas específicas de serviços
+    const servicePaths = [
+      // Direito do Trabalho
+      '/servicos/trabalho',
+      '/servicos/acidente-trabalho',
+      '/servicos/assedio',
+      '/servicos/assedio-moral-sexual',
+      '/servicos/consultoria-empresas',
+      '/servicos/contratos',
+      '/servicos/elaboracao-rescisao-contratual',
+      '/servicos/verbas-rescisorias',
+
+      // Direito de Família
+      '/servicos/familia',
+      '/servicos/divorcio',
+      '/servicos/guarda-convivencia',
+      '/servicos/regulamentacao-visitas',
+
+      // Direito Previdenciário
+      '/servicos/previdenciario',
+      '/servicos/aposentadorias',
+      '/servicos/auxilio-doenca',
+      '/servicos/bpc-loas',
+      '/servicos/acao-contra-inss',
+
+      // Direito Civil
+      '/servicos/civel',
+      '/servicos/cobranca-dividas',
+      '/servicos/indenizacao-danos',
+      '/servicos/negativacao-indevida',
+
+      // Direito Penal
+      '/servicos/penal',
+      '/servicos/defesa-criminal',
+      '/servicos/habeas-corpus',
+      '/servicos/execucao-penal',
+      '/servicos/medidas-protetivas',
+
+      // Direito Empresarial
+      '/servicos/empresarial',
+
+      // Direito Criminal
+      '/servicos/criminal',
+    ];
+
+    servicePaths.forEach(path => {
+      result.push({
+        loc: path,
+        changefreq: 'weekly',
+        priority: 0.9,
+        lastmod: new Date().toISOString(),
+      });
+    });
+
+    return result;
+  },
+};

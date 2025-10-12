@@ -1,0 +1,17 @@
+# Browserslist para navegadores modernos
+# Evita polyfills desnecessários para APIs ES6+
+
+# Navegadores modernos com suporte completo a ES6+
+> 1%
+last 2 versions
+not dead
+not IE 11
+not IE_Mob 11
+
+# Navegadores específicos com suporte a APIs modernas (ES2020+)
+Chrome >= 80
+Firefox >= 80
+Safari >= 14
+Edge >= 80
+iOS >= 14
+Android >= 8

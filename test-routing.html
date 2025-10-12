@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Teste de Roteamento - Website</title>
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 20px;
+        background: #f5f5f5;
+      }
+      .container {
+        background: white;
+        padding: 30px;
+        border-radius: 10px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+      }
+      h1 {
+        color: #2c3e50;
+        text-align: center;
+        margin-bottom: 30px;
+      }
+      .test-section {
+        margin: 20px 0;
+        padding: 15px;
+        border: 1px solid #ddd;
+        border-radius: 5px;
+      }
+      .test-section h3 {
+        color: #34495e;
+        margin-top: 0;
+      }
+      .test-link {
+        display: block;
+        padding: 10px;
+        margin: 5px 0;
+        background: #3498db;
+        color: white;
+        text-decoration: none;
+        border-radius: 5px;
+        transition: background 0.3s;
+      }
+      .test-link:hover {
+        background: #2980b9;
+      }
+      .status {
+        padding: 5px 10px;
+        border-radius: 3px;
+        font-size: 12px;
+        margin-left: 10px;
+      }
+      .success {
+        background: #27ae60;
+        color: white;
+      }
+      .error {
+        background: #e74c3c;
+        color: white;
+      }
+      .info {
+        background: #3498db;
+        color: white;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🔍 Teste de Roteamento - Website</h1>
+
+      <div class="test-section">
+        <h3>🏠 Páginas Principais</h3>
+        <a href="/" class="test-link">Home (/)</a>
+        <a href="/servicos" class="test-link">Serviços (/servicos)</a>
+        <a href="/blog" class="test-link">Blog (/blog)</a>
+        <a href="/contato" class="test-link">Contato (/contato)</a>
+        <a href="/quem-somos" class="test-link">Quem Somos (/quem-somos)</a>
+      </div>
+
+      <div class="test-section">
+        <h3>👨‍👩‍👧‍👦 Serviços - Família</h3>
+        <a href="/servicos/familia" class="test-link"
+          >Família (/servicos/familia)</a
+        >
+        <a href="/servicos/familia/divorcio" class="test-link"
+          >Divórcio (/servicos/familia/divorcio)</a
+        >
+        <a href="/servicos/familia/guarda-convivencia" class="test-link"
+          >Guarda e Convivência (/servicos/familia/guarda-convivencia)</a
+        >
+        <a href="/servicos/familia/regulamentacao-visitas" class="test-link"
+          >Regulamentação de Visitas
+          (/servicos/familia/regulamentacao-visitas)</a
+        >
+      </div>
+
+      <div class="test-section">
+        <h3>⚖️ Serviços - Cível</h3>
+        <a href="/servicos/civel" class="test-link">Cível (/servicos/civel)</a>
+        <a href="/servicos/civel/cobranca-dividas" class="test-link"
+          >Cobrança de Dívidas (/servicos/civel/cobranca-dividas)</a
+        >
+        <a href="/servicos/civel/indenizacao-danos" class="test-link"
+          >Indenização por Danos (/servicos/civel/indenizacao-danos)</a
+        >
+        <a href="/servicos/civel/negativacao-indevida" class="test-link"
+          >Negativação Indevida (/servicos/civel/negativacao-indevida)</a
+        >
+      </div>
+
+      <div class="test-section">
+        <h3>🔒 Serviços - Penal</h3>
+        <a href="/servicos/penal" class="test-link">Penal (/servicos/penal)</a>
+        <a href="/servicos/penal/defesa-criminal" class="test-link"
+          >Defesa Criminal (/servicos/penal/defesa-criminal)</a
+        >
+        <a href="/servicos/penal/execucao-penal" class="test-link"
+          >Execução Penal (/servicos/penal/execucao-penal)</a
+        >
+        <a href="/servicos/penal/habeas-corpus" class="test-link"
+          >Habeas Corpus (/servicos/penal/habeas-corpus)</a
+        >
+        <a href="/servicos/penal/medidas-protetivas" class="test-link"
+          >Medidas Protetivas (/servicos/penal/medidas-protetivas)</a
+        >
+      </div>
+
+      <div class="test-section">
+        <h3>💼 Serviços - Trabalho</h3>
+        <a href="/servicos/trabalho" class="test-link"
+          >Trabalho (/servicos/trabalho)</a
+        >
+        <a href="/servicos/trabalho/acidente-trabalho" class="test-link"
+          >Acidente de Trabalho (/servicos/trabalho/acidente-trabalho)</a
+        >
+        <a href="/servicos/trabalho/assedio" class="test-link"
+          >Assédio (/servicos/trabalho/assedio)</a
+        >
+        <a href="/servicos/trabalho/contratos" class="test-link"
+          >Contratos (/servicos/trabalho/contratos)</a
+        >
+      </div>
+
+      <div class="test-section">
+        <h3>📝 Blog</h3>
+        <a href="/blog/lei-maria-da-penha" class="test-link"
+          >Lei Maria da Penha (/blog/lei-maria-da-penha)</a
+        >
+        <a href="/blog/divorcio-consensual" class="test-link"
+          >Divórcio Consensual (/blog/divorcio-consensual)</a
+        >
+        <a href="/blog/direito-trabalhista-basico" class="test-link"
+          >Direito Trabalhista Básico (/blog/direito-trabalhista-basico)</a
+        >
+      </div>
+
+      <div class="test-section">
+        <h3>📋 Políticas</h3>
+        <a href="/politicas/privacidade" class="test-link"
+          >Política de Privacidade (/politicas/privacidade)</a
+        >
+        <a href="/politicas/termos" class="test-link"
+          >Termos de Uso (/politicas/termos)</a
+        >
+        <a href="/politicas/cookie" class="test-link"
+          >Política de Cookies (/politicas/cookie)</a
+        >
+      </div>
+
+      <div class="test-section">
+        <h3>ℹ️ Instruções de Teste</h3>
+        <p><strong>1.</strong> Clique em cada link acima</p>
+        <p><strong>2.</strong> Verifique se a página carrega corretamente</p>
+        <p><strong>3.</strong> Verifique se o conteúdo está correto</p>
+        <p>
+          <strong>4.</strong> Verifique se não há redirecionamento para a home
+        </p>
+        <p>
+          <strong>5.</strong> Teste tanto com barra final quanto sem:
+          <code>/servicos/familia/divorcio</code> e
+          <code>/servicos/familia/divorcio/</code>
+        </p>
+      </div>
+
+      <div class="test-section">
+        <h3>🔧 Troubleshooting</h3>
+        <p><strong>Se uma página não carregar:</strong></p>
+        <ul>
+          <li>Verifique se o arquivo HTML existe na pasta build</li>
+          <li>Verifique se o .htaccess foi enviado corretamente</li>
+          <li>Verifique se as regras de redirecionamento estão corretas</li>
+        </ul>
+
+        <p><strong>Se redirecionar para home:</strong></p>
+        <ul>
+          <li>Verifique se a regra específica existe no .htaccess</li>
+          <li>Verifique se a ordem das regras está correta</li>
+          <li>Teste a regra manualmente no painel do Hostinger</li>
+        </ul>
+      </div>
+    </div>
+
+    <script>
+      // Adicionar status visual aos links
+      document.addEventListener('DOMContentLoaded', function () {
+        const links = document.querySelectorAll('.test-link');
+
+        links.forEach(link => {
+          link.addEventListener('click', function (e) {
+            const url = this.getAttribute('href');
+            console.log('Testando URL:', url);
+
+            // Adicionar indicador visual
+            this.innerHTML += ' <span class="status info">Testando...</span>';
+
+            // Simular teste (em produção, isso seria feito pelo servidor)
+            setTimeout(() => {
+              this.innerHTML = this.innerHTML.replace('Testando...', 'OK');
+              this.querySelector('.status').className = 'status success';
+            }, 1000);
+          });
+        });
+      });
+    </script>
+  </body>
+</html>

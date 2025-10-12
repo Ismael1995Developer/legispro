@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Página Não Encontrada - 404 | Dra. Karine Paulino</title>
+    <meta
+      name="description"
+      content="A página que você está procurando não foi encontrada. Retorne à página inicial ou entre em contato conosco."
+    />
+    <meta name="robots" content="noindex, follow" />
+
+    <!-- Preconnect para performance -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
+    <!-- Google Fonts -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Custom CSS -->
+    <style>
+      :root {
+        --primary: #940202;
+        --primary-dark: #6d0202;
+        --primary-light: #b80202;
+        --secondary: #caa93d;
+        --secondary-dark: #b8941f;
+        --neutral-light: #f5f5f5;
+      }
+
+      body {
+        font-family: 'Inter', sans-serif;
+        background: linear-gradient(
+          135deg,
+          var(--primary-dark),
+          var(--primary),
+          var(--primary-light)
+        );
+      }
+
+      .btn-primary {
+        background-color: var(--secondary);
+        color: var(--primary-dark);
+        padding: 1rem 2rem;
+        border-radius: 0.5rem;
+        font-weight: bold;
+        text-decoration: none;
+        display: inline-block;
+        transition: all 0.2s ease;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      }
+
+      .btn-primary:hover {
+        background-color: var(--secondary-dark);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
+      }
+
+      .btn-secondary {
+        border: 2px solid white;
+        color: white;
+        padding: 1rem 2rem;
+        border-radius: 0.5rem;
+        font-weight: bold;
+        text-decoration: none;
+        display: inline-block;
+        transition: all 0.2s ease;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+      }
+
+      .btn-secondary:hover {
+        background-color: white;
+        color: var(--primary-dark);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 8px rgba(0, 0, 0, 0.15);
+      }
+
+      .link-hover {
+        color: white;
+        text-decoration: none;
+        transition: color 0.2s ease;
+        padding: 0.5rem 0;
+      }
+
+      .link-hover:hover {
+        color: var(--secondary);
+      }
+    </style>
+  </head>
+  <body class="min-h-screen flex items-center justify-center px-4">
+    <div class="max-w-2xl mx-auto text-center">
+      <!-- Logo -->
+      <div class="mb-8">
+        <img
+          src="/logo-tranparente-e-circular.webp"
+          alt="Dra. Karine Paulino - Advogada"
+          width="120"
+          height="120"
+          class="mx-auto mb-4"
+          loading="eager"
+        />
+        <h1 class="text-2xl font-bold text-white mb-2">Dra. Karine Paulino</h1>
+        <p class="text-neutral-light text-sm">OAB/RS 137.760</p>
+      </div>
+
+      <!-- Erro 404 -->
+      <div class="mb-8">
+        <h2 class="text-8xl font-bold text-yellow-400 mb-4">404</h2>
+        <h3 class="text-3xl font-bold text-white mb-4">
+          Página Não Encontrada
+        </h3>
+        <p class="text-lg text-neutral-light mb-6 leading-relaxed">
+          A página que você está procurando não existe ou foi movida. Não se
+          preocupe, estamos aqui para ajudar!
+        </p>
+      </div>
+
+      <!-- Botões de Ação -->
+      <div
+        class="space-y-4 sm:space-y-0 sm:space-x-4 sm:flex sm:justify-center"
+      >
+        <a href="/" class="btn-primary"> Voltar ao Início </a>
+
+        <a href="/contato" class="btn-secondary"> Entrar em Contato </a>
+      </div>
+
+      <!-- Links Úteis -->
+      <div class="mt-12 pt-8 border-t border-white/20">
+        <p class="text-neutral-light mb-4">Ou acesse uma dessas páginas:</p>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <a href="/servicos" class="link-hover"> → Nossos Serviços </a>
+          <a href="/quem-somos" class="link-hover"> → Quem Somos </a>
+          <a href="/blog" class="link-hover"> → Entenda Seus Direitos </a>
+          <a href="/agendamento" class="link-hover"> → Agendar Consulta </a>
+        </div>
+      </div>
+
+      <!-- Informações de Contato -->
+      <div class="mt-12 pt-8 border-t border-white/20">
+        <p class="text-neutral-light text-sm mb-2">
+          Precisa de ajuda? Entre em contato:
+        </p>
+        <div class="space-y-2 text-sm text-white">
+          <p>📞 WhatsApp: (54) 99999-9999</p>
+          <p>📧 Email: contato@karinepaulinoadvocacia.com.br</p>
+          <p>📍 Caxias do Sul - RS</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Script para redirecionamento automático após 30 segundos -->
+    <script>
+      // Redirecionamento automático após 30 segundos
+      setTimeout(function () {
+        window.location.href = '/';
+      }, 30000);
+
+      // Contador regressivo
+      let countdown = 30;
+      const countdownElement = document.createElement('div');
+      countdownElement.className = 'mt-4 text-sm text-neutral-light';
+      countdownElement.innerHTML = `Redirecionamento automático em <span id="countdown">${countdown}</span> segundos...`;
+      document.querySelector('.max-w-2xl').appendChild(countdownElement);
+
+      const countdownInterval = setInterval(function () {
+        countdown--;
+        document.getElementById('countdown').textContent = countdown;
+        if (countdown <= 0) {
+          clearInterval(countdownInterval);
+        }
+      }, 1000);
+    </script>
+  </body>
+</html>

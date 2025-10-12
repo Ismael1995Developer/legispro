@@ -1,0 +1,889 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Importar estilos de acessibilidade */
+@import '../styles/accessibility.css';
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222.2 84% 4.9%;
+    --card: 0 0% 100%;
+    --card-foreground: 222.2 84% 4.9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222.2 84% 4.9%;
+    --primary: 222.2 47.4% 11.2%;
+    --primary-foreground: 210 40% 98%;
+    --secondary: 210 40% 96%;
+    --secondary-foreground: 222.2 47.4% 11.2%;
+    --muted: 210 40% 96%;
+    --muted-foreground: 215.4 16.3% 46.9%;
+    --accent: 210 40% 96%;
+    --accent-foreground: 222.2 47.4% 11.2%;
+    --destructive: 0 84.2% 60.2%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 214.3 31.8% 91.4%;
+    --input: 214.3 31.8% 91.4%;
+    --ring: 222.2 84% 4.9%;
+    --radius: 0.5rem;
+  }
+
+  .dark {
+    --background: 222.2 84% 4.9%;
+    --foreground: 210 40% 98%;
+    --card: 222.2 84% 4.9%;
+    --card-foreground: 210 40% 98%;
+    --popover: 222.2 84% 4.9%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 210 40% 98%;
+    --primary-foreground: 222.2 47.4% 11.2%;
+    --secondary: 217.2 32.6% 17.5%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 217.2 32.6% 17.5%;
+    --muted-foreground: 215 20.2% 65.1%;
+    --accent: 217.2 32.6% 17.5%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 62.8% 30.6%;
+    --destructive-foreground: 210 40% 98%;
+    --border: 217.2 32.6% 17.5%;
+    --input: 217.2 32.6% 17.5%;
+    --ring: 212.7 26.8% 83.9%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background: #ffffff;
+  color: #171717;
+  font-family:
+    'Lato',
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    'Noto Sans',
+    sans-serif;
+  line-height: 1.6;
+  font-weight: 400;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #8b0000;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #6b0000;
+}
+
+/* Scrollbar personalizado para menu mobile */
+.scrollbar-thin {
+  scrollbar-width: thin;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 6px;
+}
+
+.scrollbar-thumb-gray-300::-webkit-scrollbar-thumb {
+  background: #d1d5db;
+  border-radius: 3px;
+}
+
+.scrollbar-track-gray-100::-webkit-scrollbar-track {
+  background: #f3f4f6;
+}
+
+/* Focus styles for accessibility */
+*:focus {
+  outline: 2px solid #8b0000;
+  outline-offset: 2px;
+}
+
+/* Focus styles for better accessibility */
+*:focus-visible {
+  outline: 2px solid #8b0000;
+  outline-offset: 2px;
+}
+
+/* Smooth transitions */
+* {
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+/* Typography improvements */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 700;
+  line-height: 1.2;
+  margin-bottom: 0.5em;
+}
+
+p {
+  margin-bottom: 1em;
+}
+
+/* Button base styles - mais específico para não interferir com componentes */
+.btn {
+  cursor: pointer;
+  border: none;
+  border-radius: 0.5rem;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-block;
+  text-align: center;
+  transition: all 0.2s ease;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* Reset apenas para botões sem classes específicas */
+button:not([class*='bg-']):not([class*='border-']) {
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* Form styles */
+input,
+textarea,
+select {
+  border: 1px solid #d1d5db;
+  border-radius: 0.375rem;
+  padding: 0.75rem;
+  font-size: 1rem;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: #8b0000;
+  box-shadow: 0 0 0 3px rgba(139, 0, 0, 0.1);
+}
+
+/* Utility classes */
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 1rem;
+}
+
+.text-gradient {
+  background: linear-gradient(135deg, #8b0000, #d4af37);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* Animation keyframes */
+@keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in-up {
+  animation: fadeInUp 0.6s ease-out;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.6s ease-out;
+}
+
+/* Otimizações de performance para reduzir reflow */
+.hero-section {
+  contain: layout style paint;
+  will-change: auto;
+}
+
+.service-card {
+  contain: layout style;
+  will-change: auto;
+}
+
+.button {
+  contain: layout style;
+  will-change: auto;
+}
+
+/* Evitar reflows em animações */
+.animate-transform {
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  perspective: 1000px;
+}
+
+/* Otimizar scroll */
+.scroll-container {
+  contain: layout style paint;
+  overflow-anchor: none;
+}
+
+/* Otimizações de vídeo */
+video {
+  contain: layout style paint;
+  will-change: auto;
+}
+
+/* Otimizações de imagens */
+img {
+  max-width: 100%;
+  height: auto;
+  loading: lazy;
+}
+
+/* Correções de responsividade mobile */
+@media (max-width: 768px) {
+  /* Prevenir scroll horizontal */
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100vw;
+  }
+
+  /* Container principal */
+  .container {
+    max-width: 100vw;
+    padding: 0 1rem;
+    margin: 0;
+  }
+
+  /* Hero section mobile */
+  .hero-section {
+    contain: layout style paint;
+    padding: 1rem;
+    min-height: auto;
+  }
+
+  /* Service cards mobile */
+  .service-card {
+    contain: layout style;
+    margin: 0.5rem;
+    max-width: calc(100vw - 2rem);
+  }
+
+  /* Exceção para header mobile - manter em linha */
+  .mobile-header-flex {
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+
+  /* Container do header - sempre em linha */
+  .header-container {
+    flex-direction: row !important;
+    align-items: center !important;
+  }
+
+  /* Texto responsivo */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    word-wrap: break-word;
+    hyphens: auto;
+  }
+
+  /* Imagens responsivas */
+  img {
+    max-width: 100%;
+    height: auto;
+    object-fit: cover;
+  }
+
+  /* Botões responsivos */
+  .btn {
+    width: 100%;
+    max-width: 300px;
+    margin: 0.5rem 0;
+  }
+
+  /* Formulários responsivos */
+  input,
+  textarea,
+  select {
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* Cards responsivos */
+  .card {
+    margin: 0.5rem;
+    max-width: calc(100vw - 2rem);
+  }
+
+  /* Navegação mobile */
+  .nav {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .nav-link {
+    width: 100%;
+    text-align: center;
+    padding: 0.75rem;
+  }
+
+  /* Sidebar mobile */
+  .sidebar {
+    width: 100vw;
+    max-width: 100vw;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 50;
+  }
+
+  /* Modal mobile */
+  .modal {
+    width: 100vw;
+    height: 100vh;
+    max-width: 100vw;
+    max-height: 100vh;
+  }
+
+  /* Table responsivo */
+  .table {
+    display: block;
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+
+  /* Lista responsiva */
+  .list {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  /* Espaçamentos mobile */
+  .p-4 {
+    padding: 1rem;
+  }
+  .p-6 {
+    padding: 1.5rem;
+  }
+  .p-8 {
+    padding: 2rem;
+  }
+  .px-4 {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+  .px-6 {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+  .px-8 {
+    padding-left: 2rem;
+    padding-right: 2rem;
+  }
+  .py-4 {
+    padding-top: 1rem;
+    padding-bottom: 1rem;
+  }
+  .py-6 {
+    padding-top: 1.5rem;
+    padding-bottom: 1.5rem;
+  }
+  .py-8 {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+  }
+
+  .m-4 {
+    margin: 1rem;
+  }
+  .m-6 {
+    margin: 1.5rem;
+  }
+  .m-8 {
+    margin: 2rem;
+  }
+  .mx-4 {
+    margin-left: 1rem;
+    margin-right: 1rem;
+  }
+  .mx-6 {
+    margin-left: 1.5rem;
+    margin-right: 1.5rem;
+  }
+  .mx-8 {
+    margin-left: 2rem;
+    margin-right: 2rem;
+  }
+  .my-4 {
+    margin-top: 1rem;
+    margin-bottom: 1rem;
+  }
+  .my-6 {
+    margin-top: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .my-8 {
+    margin-top: 2rem;
+    margin-bottom: 2rem;
+  }
+}
+
+/* Redução de tamanhos de fonte para melhor legibilidade */
+@layer base {
+  /* Títulos principais reduzidos */
+  h1 {
+    @apply text-2xl sm:text-3xl md:text-4xl lg:text-5xl;
+  }
+
+  h2 {
+    @apply text-xl sm:text-2xl md:text-3xl lg:text-4xl;
+  }
+
+  h3 {
+    @apply text-lg sm:text-xl md:text-2xl lg:text-3xl;
+  }
+
+  h4 {
+    @apply text-base sm:text-lg md:text-xl lg:text-2xl;
+  }
+
+  h5 {
+    @apply text-sm sm:text-base md:text-lg lg:text-xl;
+  }
+
+  h6 {
+    @apply text-xs sm:text-sm md:text-base lg:text-lg;
+  }
+
+  /* Textos reduzidos */
+  p {
+    @apply text-sm sm:text-base;
+  }
+
+  /* Botões com tamanhos reduzidos */
+  .btn {
+    @apply text-sm px-4 py-2;
+  }
+
+  .btn-lg {
+    @apply text-base px-6 py-3;
+  }
+
+  .btn-sm {
+    @apply text-xs px-3 py-1.5;
+  }
+
+  /* Cards com texto menor */
+  .card-title {
+    @apply text-lg sm:text-xl;
+  }
+
+  .card-text {
+    @apply text-sm sm:text-base;
+  }
+
+  /* Navegação com texto menor */
+  .nav-link {
+    @apply text-sm sm:text-base;
+  }
+
+  /* Estatísticas com tamanhos reduzidos */
+  .stat-number {
+    @apply text-2xl sm:text-3xl md:text-4xl lg:text-5xl;
+  }
+
+  .stat-label {
+    @apply text-xs sm:text-sm md:text-base;
+  }
+
+  /* Classes para melhor contraste - Corrigidas para WCAG AA */
+  .text-high-contrast {
+    @apply text-white drop-shadow-lg;
+  }
+
+  .text-high-contrast-dark {
+    @apply text-gray-900;
+  }
+
+  .bg-high-contrast {
+    @apply bg-primary-dark/95;
+  }
+
+  .border-high-contrast {
+    @apply border-secondary/50;
+  }
+
+  /* Correções de contraste para acessibilidade */
+  .text-gray-500 {
+    color: #4b5563 !important; /* Melhor contraste que #6b7280 */
+  }
+
+  .text-gray-400 {
+    color: #374151 !important; /* Melhor contraste que #9ca3af */
+  }
+
+  /* Correção específica para textos pequenos no header */
+  .text-xs.text-gray-400 {
+    color: #4b5563 !important; /* Melhor contraste para textos pequenos */
+  }
+
+  .text-xs.font-semibold {
+    color: #374151 !important; /* Melhor contraste para textos semibold pequenos */
+  }
+
+  /* Correção específica para botões de cookies */
+  button[aria-label*='Gerenciar Cookies'],
+  button[aria-label*='gerenciador de cookies'] {
+    color: #374151 !important;
+    background-color: rgba(255, 255, 255, 0.1) !important;
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    padding: 0.5rem 1rem !important;
+    border-radius: 0.375rem !important;
+    font-weight: 500 !important;
+  }
+
+  button[aria-label*='Gerenciar Cookies']:hover,
+  button[aria-label*='gerenciador de cookies']:hover {
+    background-color: rgba(255, 255, 255, 0.2) !important;
+    color: #1f2937 !important;
+  }
+
+  /* Melhorar contraste do text-primary-dark */
+  .text-primary-dark {
+    color: #1f2937 !important; /* Cor mais escura para melhor contraste */
+  }
+
+  /* Garantir contraste adequado em spans com font-bold */
+  span.font-bold.text-primary-dark {
+    color: #111827 !important; /* Contraste máximo */
+  }
+
+  /* Melhorar contraste em textos sobre fundos escuros */
+  .text-white {
+    color: #ffffff !important;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8) !important;
+  }
+
+  /* Garantir contraste mínimo em overlays */
+  .bg-black\/90 {
+    background-color: rgba(0, 0, 0, 0.95) !important;
+  }
+
+  .bg-black\/95 {
+    background-color: rgba(0, 0, 0, 0.98) !important;
+  }
+
+  /* Melhorar contraste em elementos com fundo vermelho escuro */
+  [style*='background-color: #8B0000'] {
+    background-color: #8b0000 !important;
+  }
+
+  [style*='background-color: #940202'] {
+    background-color: #8b0000 !important;
+  }
+
+  /* Melhorar contraste em spans coloridos */
+  .inline-flex.items-center.px-1\.5.py-0\.5 {
+    background-color: rgba(0, 0, 0, 0.1) !important;
+    color: #1f2937 !important;
+    text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8) !important;
+  }
+
+  /* Melhorar contraste em textos sobre fundos claros */
+  .text-gray-400 {
+    color: #374151 !important;
+  }
+
+  .text-gray-500 {
+    color: #4b5563 !important;
+  }
+
+  /* Garantir contraste mínimo em progresso */
+  .font-medium.text-xs {
+    color: #1f2937 !important;
+  }
+
+  .text-red-600 {
+    @apply text-red-700; /* Melhor contraste que #dc2626 */
+  }
+
+  .text-purple-600 {
+    @apply text-purple-700; /* Melhor contraste que #7c3aed */
+  }
+
+  .text-orange-600 {
+    @apply text-orange-700; /* Melhor contraste que #ea580c */
+  }
+
+  .text-cyan-600 {
+    @apply text-cyan-700; /* Melhor contraste que #0891b2 */
+  }
+
+  /* Backgrounds com melhor contraste */
+  .bg-gray-50 {
+    @apply bg-gray-100; /* Melhor contraste para texto */
+  }
+
+  .bg-red-50 {
+    @apply bg-red-100; /* Melhor contraste para texto vermelho */
+  }
+
+  .bg-purple-50 {
+    @apply bg-purple-100; /* Melhor contraste para texto roxo */
+  }
+
+  .bg-orange-50 {
+    @apply bg-orange-100; /* Melhor contraste para texto laranja */
+  }
+
+  .bg-cyan-50 {
+    @apply bg-cyan-100; /* Melhor contraste para texto ciano */
+  }
+
+  /* Correção específica para texto escuro sobre fundo preto */
+  .text-dark-on-black {
+    @apply text-white; /* Força texto branco sobre fundo preto */
+  }
+
+  /* Garantir contraste mínimo em todos os textos */
+  .text-gray-600 {
+    @apply text-gray-800; /* Contraste melhorado */
+  }
+
+  .text-gray-700 {
+    @apply text-gray-900; /* Contraste máximo */
+  }
+}
+
+/* Menu mobile simplificado - sem animações complexas */
+
+/* Garantir que o header apareça corretamente em todas as páginas */
+header {
+  position: sticky !important;
+  top: 0 !important;
+  z-index: 50 !important;
+  background: white !important;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1) !important;
+  width: 100% !important;
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  min-height: 80px !important;
+}
+
+/* Garantir que o submenu tenha z-index alto */
+header .group:hover .absolute {
+  z-index: 9999 !important;
+}
+
+/* Remover altura mínima forçada */
+.min-h-screen {
+  min-height: auto;
+}
+
+/* Garantir que o container principal não sobreponha o header */
+.container {
+  margin-top: 0 !important;
+  padding-top: 2rem !important;
+}
+
+/* Remover espaçamentos extras do footer */
+footer {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Garantir que não há espaçamentos extras abaixo do DeveloperBanner */
+footer > div:last-child {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Remover espaçamentos extras do DeveloperBanner */
+.bg-gradient-to-r.from-gray-800.to-gray-900 {
+  margin-bottom: 0 !important;
+  padding-bottom: 0.75rem !important; /* Reduzir padding inferior */
+}
+
+/* Garantir que o body não tenha margens extras */
+body {
+  margin-bottom: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+/* Garantir que html não tenha espaços extras */
+html {
+  margin: 0 !important;
+  padding: 0 !important;
+  height: auto !important;
+  min-height: auto !important;
+}
+
+/* Garantir que a página não estenda além do necessário */
+#__next {
+  min-height: auto !important;
+  height: auto !important;
+}
+
+/* Remover espaços extras do container principal */
+.flex.flex-col {
+  min-height: auto !important;
+  height: auto !important;
+}
+
+/* Garantir que as fontes locais sejam aplicadas */
+* {
+  font-family:
+    'Lato',
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    'Noto Sans',
+    sans-serif !important;
+}
+
+/* Normalizar font-weight para evitar bold excessivo */
+p,
+span,
+div,
+a,
+input,
+textarea,
+label {
+  font-weight: 400 !important;
+}
+
+/* Botões com font-weight normal */
+button {
+  font-weight: 400 !important;
+}
+
+/* Links com font-weight normal */
+a {
+  font-weight: 400 !important;
+}
+
+/* Apenas títulos e elementos específicos com font-weight maior */
+.font-semibold {
+  font-weight: 500 !important;
+}
+
+.font-bold {
+  font-weight: 600 !important;
+}
+
+/* Garantir que botões não tenham font-weight excessivo */
+.btn,
+.button,
+button[class*='bg-'],
+button[class*='border-'] {
+  font-weight: 400 !important;
+}
+
+/* Fontes específicas para títulos */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family:
+    'Nunito', 'Lato', ui-sans-serif, system-ui, sans-serif !important;
+  font-weight: 600 !important;
+}
+
+/* Fontes serif para elementos específicos */
+.font-serif,
+.prose {
+  font-family:
+    'Lora', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif !important;
+}
+
+/* Garantir que o Tailwind use as fontes corretas */
+.font-sans {
+  font-family:
+    'Lato',
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    'Noto Sans',
+    sans-serif !important;
+}
+
+.font-serif {
+  font-family:
+    'Lora', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif !important;
+}
+
+.font-display {
+  font-family: 'Nunito', ui-sans-serif, system-ui, sans-serif !important;
+}

@@ -1,0 +1,132 @@
+import {
+  organizationData,
+  personData,
+  generateFAQData,
+  generateBreadcrumbData,
+  generateArticleData,
+  generateServiceData,
+  localBusinessData,
+  websiteData,
+  generateWebPageData,
+} from '@/lib/structured-data';
+
+interface ArticleData {
+  title: string;
+  excerpt: string;
+  image: string;
+  date: string;
+  category: string;
+  tags?: string[];
+  wordCount?: number;
+  readTime: string;
+  slug: string;
+}
+
+interface FAQData {
+  question: string;
+  answer: string;
+}
+
+interface BreadcrumbItem {
+  name: string;
+  url: string;
+}
+
+interface ExtendedStructuredDataProps {
+  type:
+    | 'organization'
+    | 'person'
+    | 'article'
+    | 'faq'
+    | 'breadcrumb'
+    | 'service'
+    | 'localBusiness'
+    | 'website'
+    | 'webPage';
+  data:
+    | ArticleData
+    | { faqs: FAQData[] }
+    | { items: BreadcrumbItem[] }
+    | Record<string, never>;
+}
+
+export default function StructuredData({
+  type,
+  data,
+}: ExtendedStructuredDataProps) {
+  const getStructuredData = () => {
+    switch (type) {
+      case 'organization':
+        return organizationData;
+
+      case 'person':
+        return personData;
+
+      case 'article':
+        const articleData = data as ArticleData;
+        return generateArticleData({
+          headline: articleData.title,
+          description: articleData.excerpt,
+          author: 'Dra. Karine Paulino',
+          datePublished: articleData.date,
+          dateModified: articleData.date,
+          image: articleData.image,
+          url: `https://karinepaulino.com.br/blog/${articleData.slug}`,
+        });
+
+      case 'faq':
+        const faqData = data as { faqs: FAQData[] };
+        return generateFAQData(faqData.faqs);
+
+      case 'breadcrumb':
+        const breadcrumbData = data as { items: BreadcrumbItem[] };
+        return generateBreadcrumbData(breadcrumbData.items);
+
+      case 'service':
+        const serviceData = data as any;
+        return generateServiceData({
+          name: serviceData.name || 'Serviços Jurídicos',
+          description: serviceData.description || 'Advocacia especializada',
+          provider: 'Dra. Karine Paulino - Advogada',
+          areaServed: serviceData.areaServed || [
+            'Caxias do Sul',
+            'Porto Alegre',
+            'Rio Grande do Sul',
+          ],
+          serviceType: serviceData.serviceType || 'Advocacia',
+          offers: serviceData.offers,
+        });
+
+      case 'localBusiness':
+        return localBusinessData;
+
+      case 'website':
+        return websiteData;
+
+      case 'webPage':
+        const webPageData = data as any;
+        return generateWebPageData({
+          name: webPageData.name || 'Dra. Karine Paulino - Advogada',
+          description: webPageData.description || 'Advocacia especializada',
+          url: webPageData.url || 'https://karinepaulino.com.br',
+          isPartOf: 'https://karinepaulino.com.br/#website',
+          about: webPageData.about,
+          mainEntity: webPageData.mainEntity,
+        });
+
+      default:
+        return {};
+    }
+  };
+
+  const structuredData = getStructuredData();
+
+  return (
+    <script
+      type='application/ld+json'
+      dangerouslySetInnerHTML={{
+        __html: JSON.stringify(structuredData),
+      }}
+    />
+  );
+}

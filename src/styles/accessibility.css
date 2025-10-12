@@ -1,0 +1,67 @@
+/* Cores com melhor contraste para acessibilidade */
+
+/* Substituir text-gray-500 por text-gray-600 em fundos claros */
+.text-accessible-gray {
+  color: #4b5563; /* text-gray-600 - contraste 7.59:1 */
+}
+
+.text-accessible-gray-dark {
+  color: #374151; /* text-gray-700 - contraste 10.73:1 */
+}
+
+/* Para textos menores que precisam de mais contraste */
+.text-accessible-small {
+  color: #374151; /* text-gray-700 */
+  font-weight: 500; /* Adicionar peso para melhorar legibilidade */
+}
+
+/* Estados de hover com contraste adequado */
+.hover-accessible-gray:hover {
+  color: #1f2937; /* text-gray-800 */
+}
+
+/* Para placeholders e textos secundários */
+.text-accessible-muted {
+  color: #4b5563; /* text-gray-600 */
+}
+
+/* Garantir contraste em botões secundários */
+.btn-accessible-secondary {
+  background-color: #e5e7eb; /* bg-gray-200 */
+  color: #1f2937; /* text-gray-800 */
+  border: 1px solid #d1d5db; /* border-gray-300 */
+}
+
+.btn-accessible-secondary:hover {
+  background-color: #d1d5db; /* bg-gray-300 */
+  color: #111827; /* text-gray-900 */
+}
+
+/* Para textos em cards com fundo cinza */
+.card-text-accessible {
+  color: #374151; /* text-gray-700 */
+}
+
+/* Estados de foco com contraste adequado */
+.focus-accessible:focus {
+  outline: 2px solid #1d4ed8; /* blue-700 - melhor contraste */
+  outline-offset: 2px;
+}
+
+/* Cores com contraste adequado para textos em fundos azuis claros */
+.text-blue-accessible {
+  color: #1e40af; /* blue-800 - contraste 4.5:1+ em fundos claros */
+}
+
+.bg-blue-accessible {
+  background-color: #dbeafe; /* blue-100 - melhor contraste */
+}
+
+/* Para elementos com texto azul em fundo azul claro */
+.text-blue-on-blue-bg {
+  color: #1e3a8a; /* blue-900 - contraste adequado */
+}
+
+.bg-blue-light-accessible {
+  background-color: #f0f9ff; /* blue-50 com melhor contraste */
+}
