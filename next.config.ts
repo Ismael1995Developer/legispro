@@ -58,6 +58,70 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  // Redirects para URLs antigas e correções de SEO
+  async redirects() {
+    return [
+      // Redirect de URLs com .html para versões sem .html
+      {
+        source: '/blog/direitos-fundamentais-cidadao.html',
+        destination: '/blog/direitos-fundamentais-cidadao',
+        permanent: true, // 301 redirect
+      },
+      {
+        source: '/blog/defesa-criminal-processo.html',
+        destination: '/blog/defesa-criminal-processo',
+        permanent: true,
+      },
+      {
+        source: '/blog/:slug*.html',
+        destination: '/blog/:slug*',
+        permanent: true,
+      },
+      // Redirect de URLs antigas para páginas corretas
+      {
+        source: '/entenda-seus-direitos',
+        destination: '/blog',
+        permanent: true,
+      },
+      {
+        source: '/servicosgeral/direito-civil',
+        destination: '/servicos/civel',
+        permanent: true,
+      },
+      {
+        source: '/servicosgeral/:path*',
+        destination: '/servicos',
+        permanent: true,
+      },
+      {
+        source: '/advogado-familiarista-caxias-do-sul',
+        destination: '/servicos/familia',
+        permanent: true,
+      },
+      {
+        source: '/como-surgiu-a-lei-maria-da-penha',
+        destination: '/blog/lei-maria-da-penha',
+        permanent: true,
+      },
+      // URLs de blog/marketing que não existem - redirecionar para blog
+      {
+        source: '/adultizacao-digital',
+        destination: '/blog',
+        permanent: true,
+      },
+      {
+        source: '/acordos-extrajudiciais',
+        destination: '/servicos',
+        permanent: true,
+      },
+      {
+        source: '/ganhar-dinheiro-com-blog-juridico',
+        destination: '/blog',
+        permanent: true,
+      },
+    ];
+  },
+
   // Headers de segurança e cache
   async headers() {
     return [

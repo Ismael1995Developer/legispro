@@ -1,0 +1,38 @@
+{
+  "generatedAt": "2025-10-12T19:38:49.953Z",
+  "siteUrl": "https://karinepaulinoadvocacia.com.br",
+  "totalUrls": 9,
+  "reason": "URLs antigas que não existem mais e retornam 404",
+  "action": "Remover do índice do Google Search Console",
+  "urls": [
+    "https://karinepaulinoadvocacia.com.br/adultizacao-digital",
+    "https://karinepaulinoadvocacia.com.br/acordos-extrajudiciais",
+    "https://karinepaulinoadvocacia.com.br/entenda-seus-direitos",
+    "https://karinepaulinoadvocacia.com.br/servicosgeral/direito-civil",
+    "https://karinepaulinoadvocacia.com.br/ganhar-dinheiro-com-blog-juridico",
+    "https://karinepaulinoadvocacia.com.br/blog/direitos-fundamentais-cidadao.html",
+    "https://karinepaulinoadvocacia.com.br/advogado-familiarista-caxias-do-sul",
+    "https://karinepaulinoadvocacia.com.br/blog/defesa-criminal-processo.html",
+    "https://karinepaulinoadvocacia.com.br/como-surgiu-a-lei-maria-da-penha"
+  ],
+  "relativeUrls": [
+    "/adultizacao-digital",
+    "/acordos-extrajudiciais",
+    "/entenda-seus-direitos",
+    "/servicosgeral/direito-civil",
+    "/ganhar-dinheiro-com-blog-juridico",
+    "/blog/direitos-fundamentais-cidadao.html",
+    "/advogado-familiarista-caxias-do-sul",
+    "/blog/defesa-criminal-processo.html",
+    "/como-surgiu-a-lei-maria-da-penha"
+  ],
+  "instructions": {
+    "step1": "Acesse o Google Search Console: https://search.google.com/search-console",
+    "step2": "Vá em \"Remoções\" no menu lateral",
+    "step3": "Clique em \"Nova solicitação\"",
+    "step4": "Selecione \"Remover temporariamente URL\"",
+    "step5": "Cole cada URL da lista abaixo e solicite a remoção",
+    "step6": "Aguarde a aprovação (geralmente 24-48 horas)",
+    "note": "Após 6 meses, o Google automaticamente removerá as URLs que retornam 404"
+  }
+}

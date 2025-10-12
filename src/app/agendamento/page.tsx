@@ -103,7 +103,7 @@ export default function AgendamentoPage() {
                 Especialização Garantida
               </h3>
               <p className='text-sm sm:text-base text-gray-600'>
-                Nossos advogados são especialistas em suas respectivas áreas de
+                Nossos advogados são atuantes em suas respectivas áreas de
                 atuação.
               </p>
             </div>

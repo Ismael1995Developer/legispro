@@ -11,6 +11,15 @@ module.exports = {
     '/_login_temp/*',
     '/api/*',
     '/admin/*',
+    // URLs antigas removidas (404) - não incluir no sitemap
+    '/adultizacao-digital',
+    '/acordos-extrajudiciais',
+    '/entenda-seus-direitos',
+    '/servicosgeral/*',
+    '/ganhar-dinheiro-com-blog-juridico',
+    '/advogado-familiarista-caxias-do-sul',
+    '/como-surgiu-a-lei-maria-da-penha',
+    '/blog/*.html',
   ],
   robotsTxtOptions: {
     policies: [
@@ -25,6 +34,15 @@ module.exports = {
           '/admin/',
           '/_dashboard_temp/',
           '/_login_temp/',
+          // URLs antigas removidas (404)
+          '/adultizacao-digital',
+          '/acordos-extrajudiciais',
+          '/entenda-seus-direitos',
+          '/servicosgeral/',
+          '/ganhar-dinheiro-com-blog-juridico',
+          '/advogado-familiarista-caxias-do-sul',
+          '/como-surgiu-a-lei-maria-da-penha',
+          '/blog/*.html',
         ],
       },
     ],

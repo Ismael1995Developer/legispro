@@ -14,9 +14,9 @@ import { env } from '@/config/env';
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.SITE_URL),
-  title: 'Advogado Caxias do Sul - Dra. Karine Paulino | Direito do Trabalho',
+  title: '⚖️ Dra. Karine Paulino | Advogada atuante em Caxias do Sul-RS',
   description:
-    'Escritório de advocacia em Caxias do Sul atuante em direito trabalhista, direito família e direito criminal. Advogada Dra. Karine Paulino - Direito do Trabalho, Família e Criminal. Consulta via WhatsApp.',
+    '👩‍⚖️ Escritório de advocacia em Caxias do Sul-RS. Atuante em Direito do Trabalho, Família e Criminal. Atendimento humanizado e personalizado. 📱 OAB/RS 137.760 | Consulte via WhatsApp',
   keywords: [
     'advogados caxias do sul',
     'advogado caxias do sul',

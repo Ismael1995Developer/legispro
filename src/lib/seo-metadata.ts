@@ -6,11 +6,11 @@ export const defaultMetadata: Metadata = {
   metadataBase: new URL(env.SITE_URL),
   title: {
     default:
-      'Dra. Karine Paulino - Advogada | Direito Trabalho, Família e Criminal',
-    template: '%s | Dra. Karine Paulino - Advogada',
+      '⚖️ Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família',
+    template: '%s | Dra. Karine Paulino Advocacia',
   },
   description:
-    'Advogada Atuante em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes. OAB/RS 137.760. Agende sua consulta!',
+    '👩‍⚖️ Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado e consultoria jurídica personalizada em Caxias do Sul-RS. OAB/RS 137.760 📱 Consulte agora!',
   keywords: [
     'advogada',
     'direito do trabalho',
@@ -81,31 +81,38 @@ export const defaultMetadata: Metadata = {
   },
   openGraph: {
     title:
-      'Dra. Karine Paulino - Advogada | Direito Trabalho, Família e Criminal',
+      '⚖️ Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família',
     description:
-      'Advogada atuante em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes. OAB/RS 137.760.',
+      '👩‍⚖️ Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado e consultoria jurídica personalizada. OAB/RS 137.760 📱',
     url: env.SITE_URL,
-    siteName: 'Dra. Karine Paulino - Advogada',
+    siteName: 'Dra. Karine Paulino Advocacia',
     locale: 'pt_BR',
     type: 'website',
     countryName: 'Brasil',
     images: [
       {
-        url: `${env.SITE_URL}/images/logokarinepaulino.svg`,
-        width: 500,
-        height: 500,
-        alt: 'Dra. Karine Paulino - Advogada OAB/RS 137.760',
-        type: 'image/svg+xml',
+        url: `${env.SITE_URL}/images/social-share-1200x630.webp`,
+        width: 1200,
+        height: 630,
+        alt: 'Dra. Karine Paulino - Advogada Atuante | OAB/RS 137.760',
+        type: 'image/webp',
+      },
+      {
+        url: `${env.SITE_URL}/images/foto-karine-home-page.webp`,
+        width: 800,
+        height: 800,
+        alt: 'Dra. Karine Paulino - Advogada Atuante',
+        type: 'image/webp',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
     title:
-      'Dra. Karine Paulino - Advogada | Direito Trabalho, Família e Criminal',
+      '⚖️ Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família',
     description:
-      'Advogada atuante em Direito do Trabalho, Família e Criminal. OAB/RS 137.760. Agende sua consulta!',
-    images: [`${env.SITE_URL}/images/logokarinepaulino.svg`],
+      '👩‍⚖️ Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado. OAB/RS 137.760 📱 Agende sua consulta!',
+    images: [`${env.SITE_URL}/images/social-share-1200x630.webp`],
     creator: '@karinepaulino',
     site: '@karinepaulino',
   },
@@ -236,83 +243,121 @@ export function generatePageMetadata({
 // Metadata específicas para serviços
 export const serviceMetadata = {
   trabalho: generatePageMetadata({
-    title: 'Direito do Trabalho',
+    title: '💼 Direito do Trabalho | Defesa dos Seus Direitos Trabalhistas',
     description:
-      'Advocacia atuante em Direito do Trabalho. Acidentes de trabalho, verbas rescisórias, assédio moral e consultoria empresarial. Dra. Karine Paulino - OAB/RS 137.760.',
+      '⚖️ Atuante em Direito do Trabalho: Verbas rescisórias, acidentes de trabalho, assédio moral e consultoria empresarial. Atendimento personalizado em Caxias do Sul-RS 📱 OAB/RS 137.760',
     keywords: [
       'direito trabalhista',
       'acidente trabalho',
       'verbas rescisórias',
       'assédio moral',
       'consultoria empresarial',
+      'advogada trabalhista',
+      'rescisão contrato trabalho',
     ],
     canonical: '/servicos/trabalho',
+    images: [
+      {
+        url: `${env.SITE_URL}/images/social-trabalhista-1200x630.webp`,
+        width: 1200,
+        height: 630,
+        alt: 'Direito do Trabalho - Dra. Karine Paulino',
+      },
+    ],
   }),
 
   familia: generatePageMetadata({
-    title: 'Direito de Família',
+    title: '👨‍👩‍👧 Direito de Família | Cuidando do Que Mais Importa',
     description:
-      'Advocacia atuante em Direito de Família. Divórcio, guarda de filhos, pensão alimentícia e regulamentação de visitas. Dra. Karine Paulino - OAB/RS 137.760.',
+      '💙 Advogada sensível e experiente em Direito de Família: Divórcio, guarda compartilhada, pensão alimentícia e regulamentação de visitas. Atendimento humanizado 📞 OAB/RS 137.760',
     keywords: [
       'direito família',
       'divórcio',
       'guarda filhos',
       'pensão alimentícia',
       'regulamentação visitas',
+      'advogada família',
+      'guarda compartilhada',
+      'divórcio consensual',
     ],
     canonical: '/servicos/familia',
+    images: [
+      {
+        url: `${env.SITE_URL}/images/social-familia-1200x630.webp`,
+        width: 1200,
+        height: 630,
+        alt: 'Direito de Família - Dra. Karine Paulino',
+      },
+    ],
   }),
 
   criminal: generatePageMetadata({
-    title: 'Direito Criminal',
+    title: '🛡️ Direito Criminal | Defesa Técnica e Estratégica',
     description:
-      'Advocacia atuante em Direito Criminal. Defesa criminal, habeas corpus, medidas protetivas e execução penal. Dra. Karine Paulino - OAB/RS 137.760.',
+      '⚖️ Defesa criminal especializada: Habeas corpus, medidas protetivas, execução penal e recursos. Atuação ética e comprometida com seus direitos 📱 OAB/RS 137.760',
     keywords: [
       'direito criminal',
       'defesa criminal',
       'habeas corpus',
       'medidas protetivas',
       'execução penal',
+      'advogada criminalista',
+      'defesa técnica',
     ],
     canonical: '/servicos/criminal',
+    images: [
+      {
+        url: `${env.SITE_URL}/images/social-criminal-1200x630.webp`,
+        width: 1200,
+        height: 630,
+        alt: 'Direito Criminal - Dra. Karine Paulino',
+      },
+    ],
   }),
 
   previdenciario: generatePageMetadata({
-    title: 'Direito Previdenciário',
+    title: '👴 Direito Previdenciário | Conquiste Seu Benefício',
     description:
-      'Advocacia atuante em Direito Previdenciário. Aposentadorias, auxílio doença, BPC/LOAS e ações contra INSS. Dra. Karine Paulino - OAB/RS 137.760.',
+      '🏥 Atuante em Direito Previdenciário: Aposentadorias, auxílio-doença, BPC/LOAS e ações contra o INSS. Experiência em processos previdenciários 📞 OAB/RS 137.760',
     keywords: [
       'direito previdenciário',
       'aposentadoria',
       'auxílio doença',
       'bpc loas',
       'ações inss',
+      'advogada previdenciária',
+      'benefício previdenciário',
     ],
     canonical: '/servicos/previdenciario',
   }),
 
   civil: generatePageMetadata({
-    title: 'Direito Civil',
+    title: '📋 Direito Civil | Soluções Jurídicas Personalizadas',
     description:
-      'Advocacia atuante em Direito Civil. Cobrança de dívidas, indenização por danos e negativação indevida. Dra. Karine Paulino - OAB/RS 137.760.',
+      '⚖️ Atuante em Direito Civil: Cobrança de dívidas, indenizações por danos morais e materiais, negativação indevida. Consultoria e assessoria civil 📱 OAB/RS 137.760',
     keywords: [
       'direito civil',
       'cobrança dívidas',
       'indenização danos',
       'negativação indevida',
+      'advogada cível',
+      'danos morais',
+      'responsabilidade civil',
     ],
     canonical: '/servicos/civel',
   }),
 
   empresarial: generatePageMetadata({
-    title: 'Direito Empresarial',
+    title: '🏢 Direito Empresarial | Consultoria para Seu Negócio',
     description:
-      'Advocacia atuante em Direito Empresarial. Consultoria jurídica empresarial, contratos e compliance. Dra. Karine Paulino - OAB/RS 137.760.',
+      '💼 Atuante em Consultoria jurídica empresarial: Contratos, compliance, assessoria preventiva e contenciosa. Parceira estratégica do seu negócio 📞 OAB/RS 137.760',
     keywords: [
       'direito empresarial',
       'consultoria jurídica',
       'contratos empresariais',
       'compliance',
+      'advogada empresarial',
+      'assessoria empresas',
     ],
     canonical: '/servicos/empresarial',
   }),
@@ -321,9 +366,9 @@ export const serviceMetadata = {
 // Metadata para páginas institucionais
 export const institutionalMetadata = {
   quemSomos: generatePageMetadata({
-    title: 'Quem Somos',
+    title: '👩‍⚖️ Quem Somos | Conheça a Dra. Karine Paulino',
     description:
-      'Conheça a Dra. Karine Paulino, advogada atuante em Direito do Trabalho, Família e Criminal. Mais de 3 anos de experiência. OAB/RS 137.760.',
+      '💼 Advogada experiente e comprometida com a justiça. Atuante em Direito do Trabalho, Família e Criminal há mais de 3 anos. Atendimento humanizado em Caxias do Sul-RS 📱 OAB/RS 137.760',
     keywords: [
       'quem somos',
       'sobre',
@@ -331,53 +376,69 @@ export const institutionalMetadata = {
       'especialização',
       'missão',
       'visão',
+      'advogada caxias do sul',
+      'karine paulino',
     ],
     canonical: '/quem-somos',
   }),
 
   servicos: generatePageMetadata({
-    title: 'Nossos Serviços',
+    title: '⚖️ Nossos Serviços Jurídicos | Soluções Completas',
     description:
-      'Conheça todos os serviços jurídicos oferecidos pela Dra. Karine Paulino. Direito do Trabalho, Família, Criminal, Previdenciário, Civil e Empresarial.',
+      '📋 Serviços jurídicos atuantes: Direito do Trabalho, Família, Criminal, Previdenciário, Civil e Empresarial. Consultoria personalizada para cada situação 📞 OAB/RS 137.760',
     keywords: [
       'serviços',
       'advocacia',
       'consultoria jurídica',
       'assessoria jurídica',
+      'advogada especialista',
+      'serviços advocacia',
     ],
     canonical: '/servicos',
   }),
 
   contato: generatePageMetadata({
-    title: 'Contato',
+    title: '📱 Contato | Agende Sua Consulta Jurídica Agora',
     description:
-      'Entre em contato com a Dra. Karine Paulino. Agende sua consulta jurídica. Atendimento presencial e online. OAB/RS 137.760.',
-    keywords: ['contato', 'consulta', 'agendamento', 'atendimento', 'whatsapp'],
+      '💬 Fale conosco! Atendimento presencial em Caxias do Sul-RS e online via WhatsApp. Tire suas dúvidas e agende sua consulta jurídica 📞 OAB/RS 137.760',
+    keywords: [
+      'contato',
+      'consulta',
+      'agendamento',
+      'atendimento',
+      'whatsapp',
+      'telefone advogada',
+      'marcar consulta',
+    ],
     canonical: '/contato',
   }),
 
   agendamento: generatePageMetadata({
-    title: 'Agendamento',
+    title: '📅 Agendamento Online | Marque Sua Consulta',
     description:
-      'Agende sua consulta jurídica com a Dra. Karine Paulino. Sistema de agendamento online. Direito do Trabalho, Família e Criminal.',
+      '⏰ Sistema de agendamento online facilitado. Escolha o melhor horário para sua consulta jurídica. Atendimento em Direito do Trabalho, Família e Criminal 📱 OAB/RS 137.760',
     keywords: [
       'agendamento',
       'consulta jurídica',
       'marcar consulta',
       'sistema agendamento',
+      'agendamento online',
+      'horários disponíveis',
     ],
     canonical: '/agendamento',
   }),
 
   blog: generatePageMetadata({
-    title: 'Blog Jurídico',
+    title: '📖 Blog Jurídico | Entenda Seus Direitos',
     description:
-      'Blog jurídico da Dra. Karine Paulino. Artigos sobre Direito do Trabalho, Família, Criminal e Previdenciário. Informações e atualizações do mundo jurídico.',
+      '✍️ Artigos e informações jurídicas atualizadas sobre Direito do Trabalho, Família, Criminal e Previdenciário. Conteúdo esclarecedor e de qualidade 📚 OAB/RS 137.760',
     keywords: [
       'blog jurídico',
       'artigos jurídicos',
       'informações jurídicas',
       'atualizações',
+      'direitos',
+      'orientações jurídicas',
     ],
     canonical: '/blog',
   }),

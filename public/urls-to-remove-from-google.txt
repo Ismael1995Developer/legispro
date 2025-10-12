@@ -1,0 +1,22 @@
+# URLs para remover do Google Search Console
+# Gerado em: 12/10/2025, 16:38:49
+# Total: 9 URLs
+#
+# INSTRUÇÕES:
+# 1. Acesse: https://search.google.com/search-console
+# 2. Selecione a propriedade: karinepaulinoadvocacia.com.br
+# 3. Vá em "Remoções" no menu lateral
+# 4. Clique em "Nova solicitação"
+# 5. Para cada URL abaixo, solicite a remoção
+#
+# URLs para remover:
+
+https://karinepaulinoadvocacia.com.br/adultizacao-digital
+https://karinepaulinoadvocacia.com.br/acordos-extrajudiciais
+https://karinepaulinoadvocacia.com.br/entenda-seus-direitos
+https://karinepaulinoadvocacia.com.br/servicosgeral/direito-civil
+https://karinepaulinoadvocacia.com.br/ganhar-dinheiro-com-blog-juridico
+https://karinepaulinoadvocacia.com.br/blog/direitos-fundamentais-cidadao.html
+https://karinepaulinoadvocacia.com.br/advogado-familiarista-caxias-do-sul
+https://karinepaulinoadvocacia.com.br/blog/defesa-criminal-processo.html
+https://karinepaulinoadvocacia.com.br/como-surgiu-a-lei-maria-da-penha

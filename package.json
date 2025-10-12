@@ -41,6 +41,7 @@
     "clean": "rm -rf .next build node_modules/.cache",
     "clean:cache": "rm -rf .next/cache",
     "performance": "node scripts/check-performance.js",
+    "seo:remove-urls": "node scripts/generate-google-removal-urls.js",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",
