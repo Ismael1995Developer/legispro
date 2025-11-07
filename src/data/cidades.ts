@@ -76,6 +76,25 @@ export const cidadesData = {
     contexto:
       "Farroupilha é conhecida por sua produção de vinhos e espumantes, além de indústrias diversificadas. Nossa atuação na cidade oferece suporte completo em questões trabalhistas para trabalhadores e empresas da região, com foco em rescisões, verbas rescisórias e ações trabalhistas.",
   },
+  "antonio-prado": {
+    nome: "Antônio Prado",
+    nomeCompleto: "Antônio Prado - RS",
+    titulo: "Advogado Trabalhista em Antônio Prado",
+    descricao:
+      "⚖️ Advogada Trabalhista em Antônio Prado ✓ Defesa de Direitos Trabalhistas ✓ OAB/RS 137.760 ✓ Atendimento Presencial e Online",
+    keywords: [
+      "advogado trabalhista antonio prado",
+      "advogada trabalhista antonio prado",
+      "advogados trabalhistas antonio prado",
+      "advogado direito do trabalho antonio prado",
+      "advogada direito trabalhista antonio prado",
+      "escritório advocacia trabalhista antonio prado",
+      "advogado rescisão trabalhista antonio prado",
+      "advogado serra gaúcha",
+    ],
+    contexto:
+      "Antônio Prado integra a Serra Gaúcha com economia baseada na indústria, comércio e serviços. Nossa atuação na cidade oferece consultoria e defesa em Direito do Trabalho para trabalhadores e empresas locais, com atenção às características da região e atendimento próximo e personalizado.",
+  },
 };
 
 export const servicosTrabalhistas = [

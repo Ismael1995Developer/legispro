@@ -614,7 +614,37 @@ img {
 
   /* Garantir contraste adequado em spans com font-bold */
   span.font-bold.text-primary-dark {
-    color: #000000 !important; /* Contraste máximo */
+    color: #1f2937 !important; /* Cor mais escura para melhor contraste, mas não preto puro */
+  }
+
+  /* Correção específica para texto preto sobre fundo escuro (#0d121e ou similares) */
+  [style*="background-color: #0d121e"] *,
+  [style*="background-color: #0d131e"] *,
+  [style*="background-color: #1f242e"] *,
+  [class*="bg-[#0d121e]"] *,
+  [class*="bg-[#0d131e]"] *,
+  [class*="bg-[#1f242e]"] *,
+  [style*="background-color: rgb(13, 18, 30)"] *,
+  [style*="background-color: rgb(13, 19, 30)"] *,
+  [style*="background-color: rgb(31, 36, 46)"] *,
+  [style*="background-color: rgba(13, 18, 30)"] *,
+  [style*="background-color: rgba(13, 19, 30)"] *,
+  [style*="background-color: rgba(31, 36, 46)"] * {
+    color: #ffffff !important; /* Força texto branco sobre fundos escuros */
+  }
+
+  /* Correção para elementos com texto preto que possam estar sobre fundos escuros */
+  .text-black[style*="background"],
+  *[style*="color: #000000"][style*="background-color: #0d121e"],
+  *[style*="color: #000000"][style*="background-color: #0d131e"],
+  *[style*="color: #000000"][style*="background-color: #1f242e"],
+  *[style*="color: #000000"][style*="background-color: rgb(13, 18, 30)"],
+  *[style*="color: #000000"][style*="background-color: rgb(13, 19, 30)"],
+  *[style*="color: #000000"][style*="background-color: rgb(31, 36, 46)"],
+  *[style*="color: #000000"][style*="background-color: rgba(13, 18, 30"],
+  *[style*="color: #000000"][style*="background-color: rgba(13, 19, 30"],
+  *[style*="color: #000000"][style*="background-color: rgba(31, 36, 46"] {
+    color: #ffffff !important;
   }
 
   /* Melhorar contraste em textos sobre fundos escuros */
@@ -712,6 +742,148 @@ img {
   .text-gray-700 {
     @apply text-gray-900; /* Contraste máximo */
   }
+
+  /* Correção específica para fundos escuros conhecidos */
+  /* Detecta elementos com fundo escuro (inline style, classe ou gradiente) e força texto claro */
+  :is(
+    [style*="background-color: #0d121e"],
+    [style*="background-color: #0d131e"],
+    [style*="background-color: #1f242e"],
+    [class*="bg-[#0d121e]"],
+    [class*="bg-[#0d131e]"],
+    [class*="bg-[#1f242e]"],
+    [style*="background-color: rgb(13, 18, 30"],
+    [style*="background-color: rgb(13, 19, 30"],
+    [style*="background-color: rgb(31, 36, 46"],
+    [style*="background-color: rgba(13, 18, 30"],
+    [style*="background-color: rgba(13, 19, 30"],
+    [style*="background-color: rgba(31, 36, 46"],
+    [style*="background:"][style*="#0d121e"],
+    [style*="background:"][style*="#0d131e"],
+    [style*="background:"][style*="#1f242e"]
+  ) {
+    color: #f9fafb !important;
+  }
+
+  :is(
+      [style*="background-color: #0d121e"],
+      [style*="background-color: #0d131e"],
+      [style*="background-color: #1f242e"],
+      [style*="background-color: #141414"],
+      [style*="background-color: #000000"],
+      [class*="bg-[#0d121e]"],
+      [class*="bg-[#0d131e]"],
+      [class*="bg-[#1f242e]"],
+      [class*="bg-[#141414]"],
+      [class*="bg-[#000]"],
+      [class*="bg-black"],
+      [style*="background-color: rgb(13, 18, 30"],
+      [style*="background-color: rgb(13, 19, 30"],
+      [style*="background-color: rgb(31, 36, 46"],
+      [style*="background-color: rgba(13, 18, 30"],
+      [style*="background-color: rgba(13, 19, 30"],
+      [style*="background-color: rgba(31, 36, 46"],
+      [style*="background:"][style*="#0d121e"],
+      [style*="background:"][style*="#0d131e"],
+      [style*="background:"][style*="#1f242e"]
+    )
+    * {
+    color: #f9fafb !important;
+  }
+
+  :is(
+      [style*="background-color: #0d121e"],
+      [style*="background-color: #0d131e"],
+      [style*="background-color: #1f242e"],
+      [style*="background-color: #141414"],
+      [style*="background-color: #000000"],
+      [class*="bg-[#0d121e]"],
+      [class*="bg-[#0d131e]"],
+      [class*="bg-[#1f242e]"],
+      [class*="bg-[#141414]"],
+      [class*="bg-[#000]"],
+      [class*="bg-black"],
+      [style*="background-color: rgb(13, 18, 30"],
+      [style*="background-color: rgb(13, 19, 30"],
+      [style*="background-color: rgb(31, 36, 46"],
+      [style*="background-color: rgba(13, 18, 30"],
+      [style*="background-color: rgba(13, 19, 30"],
+      [style*="background-color: rgba(31, 36, 46"],
+      [style*="background:"][style*="#0d121e"],
+      [style*="background:"][style*="#0d131e"],
+      [style*="background:"][style*="#1f242e"]
+    )
+    :is(
+      .text-primary-dark,
+      .text-gray-800,
+      .text-gray-700,
+      .text-gray-600,
+      .text-gray-500,
+      .text-gray-400,
+      .text-gray-300
+    ) {
+    color: #f9fafb !important;
+  }
+
+  /* Corrigir textos quase brancos sobre fundo branco */
+  [style*="color: #efeff0"],
+  [style*="color: #f7eeee"],
+  [style*="color: #f0f1f2"],
+  [style*="color: rgb(239, 239, 240)"],
+  [style*="color: rgb(247, 238, 238)"],
+  [style*="color: rgb(240, 241, 242)"] {
+    color: #1f2937 !important;
+  }
+
+  /* Garantir contraste adequado em fundos cinza claro com texto branco */
+  [style*="background-color: #bbb4b4"],
+  [style*="background-color: rgb(187, 180, 180)"],
+  [class*="bg-[#bbb4b4]"] {
+    color: #1f2937 !important;
+  }
+}
+
+/* Correção adicional fora do @layer para garantir que seja aplicada */
+/* Aplica o mesmo ajuste para elementos renderizados após o carregamento do Tailwind */
+:is(
+  [style*="background-color: #0d121e"],
+  [style*="background-color: #0d131e"],
+  [style*="background-color: #1f242e"],
+  [class*="bg-[#0d121e]"],
+  [class*="bg-[#0d131e]"],
+  [class*="bg-[#1f242e]"],
+  [style*="background-color: rgb(13, 18, 30"],
+  [style*="background-color: rgb(13, 19, 30"],
+  [style*="background-color: rgb(31, 36, 46"],
+  [style*="background-color: rgba(13, 18, 30"],
+  [style*="background-color: rgba(13, 19, 30"],
+  [style*="background-color: rgba(31, 36, 46"],
+  [style*="background:"][style*="#0d121e"],
+  [style*="background:"][style*="#0d131e"],
+  [style*="background:"][style*="#1f242e"]
+) {
+  color: #f9fafb !important;
+}
+
+:is(
+    [style*="background-color: #0d121e"],
+    [style*="background-color: #0d131e"],
+    [style*="background-color: #1f242e"],
+    [class*="bg-[#0d121e]"],
+    [class*="bg-[#0d131e]"],
+    [class*="bg-[#1f242e]"],
+    [style*="background-color: rgb(13, 18, 30"],
+    [style*="background-color: rgb(13, 19, 30"],
+    [style*="background-color: rgb(31, 36, 46"],
+    [style*="background-color: rgba(13, 18, 30"],
+    [style*="background-color: rgba(13, 19, 30"],
+    [style*="background-color: rgba(31, 36, 46"],
+    [style*="background:"][style*="#0d121e"],
+    [style*="background:"][style*="#0d131e"],
+    [style*="background:"][style*="#1f242e"]
+  )
+  * {
+  color: #f9fafb !important;
 }
 
 /* Menu mobile simplificado - sem animações complexas */
@@ -750,6 +922,26 @@ header .group:hover .absolute {
 footer {
   margin-bottom: 0 !important;
   padding-bottom: 0 !important;
+}
+
+footer,
+footer * {
+  color: #f9fafb !important;
+}
+
+footer a {
+  color: #f9fafb !important;
+}
+
+footer .text-primary,
+footer .text-primary-dark,
+footer .text-gray-600,
+footer .text-gray-700,
+footer .text-gray-800,
+footer .text-gray-900,
+footer .text-gray-500,
+footer .text-gray-400 {
+  color: #f9fafb !important;
 }
 
 /* Garantir que não há espaçamentos extras abaixo do DeveloperBanner */

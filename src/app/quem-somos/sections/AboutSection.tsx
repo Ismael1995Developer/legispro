@@ -15,33 +15,34 @@ export default function AboutSection() {
             <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-6">
               Dra. Karine Paulino
             </h2>
-            <p className="text-lg text-gray-600 mb-6">
+            <p className="text-lg text-gray-800 mb-6">
               Com mais de{" "}
               <ExperienceCalculator
-                foundingDate="2021-09-01"
+                foundingDate="2022-09-01"
                 variant="inline"
                 showPlus={true}
-                className="font-semibold text-primary"
+                className="text-red-500"
               />{" "}
               anos de experiência na advocacia, a Dra. Karine Paulino é atuante
-              em Direito do Trabalho, Família e Criminal. Formada pela
-              Universidade da FSG (Centro Universitário da Serra Gaúcha), possui
-              vasta experiência em casos complexos e sempre busca a melhor
-              solução para seus clientes.
+              em Direito do Trabalho, Cível e Previdenciário. Formada pela
+              Faculdade da Serra Gaúcha (FSG), possui vasta experiência em casos
+              complexos e sempre busca a melhor solução para seus clientes.
             </p>
             <p className="text-lg text-gray-600 mb-6">
-              Sua trajetória profissional é marcada pelo compromisso com a
-              excelência e pela dedicação em garantir que os direitos dos seus
-              clientes sejam respeitados e protegidos. A Dra. Karine acredita
-              que cada caso é único e merece atenção personalizada e estratégias
-              jurídicas específicas.
+              Sua trajetória profissional é pautada pelo comprometimento com a
+              excelência e pela dedicação em assegurar que os direitos de seus
+              clientes sejam efetivamente respeitados e protegidos. A Dra.
+              Karine compreende que cada caso possui suas particularidades,
+              razão pela qual oferece atendimento individualizado e estratégias
+              jurídicas personalizadas, buscando sempre a melhor solução com
+              técnica, sensibilidade e ética.
             </p>
             <div className="grid grid-cols-2 gap-6 mb-8">
               <div className="text-center">
                 <ExperienceDisplay variant="about" />
               </div>
               <div className="text-center">
-                <div className="text-3xl font-bold text-primary mb-2">58+</div>
+                <div className="text-3xl font-bold text-primary mb-2">60+</div>
                 <div className="text-sm text-gray-600">Casos Resolvidos</div>
               </div>
               <div className="text-center">
@@ -62,7 +63,7 @@ export default function AboutSection() {
           </div>
           <div className="relative">
             <Image
-              src="/images/foto-karine-home-page.webp"
+              src="/images/foto-aboout-hero.webp"
               alt="Dra. Karine Paulino - Advogada"
               width={500}
               height={600}

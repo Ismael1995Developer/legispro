@@ -23,7 +23,7 @@ export default function AgendarConsultaButton({
 
   const variantClasses = {
     primary:
-      "bg-yellow-400 text-black hover:bg-yellow-500 active:bg-yellow-600",
+      "bg-primary text-white hover:bg-primary-dark active:bg-primary-dark/90",
     secondary:
       "bg-white text-black hover:bg-gray-50 active:bg-gray-100 border-2 border-white",
     outline:

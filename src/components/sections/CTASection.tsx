@@ -34,7 +34,7 @@ export default function CTASection() {
         >
           <motion.a
             href="/agendamento"
-            className="bg-secondary text-primary-dark px-8 py-4 rounded-lg text-lg font-bold hover:bg-secondary-dark transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+            className="bg-white text-primary px-8 py-4 rounded-lg text-lg font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
             initial={{ scale: 0.8, opacity: 0 }}
             whileInView={{ scale: 1, opacity: 1 }}
             transition={{

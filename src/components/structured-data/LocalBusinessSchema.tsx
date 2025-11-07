@@ -13,6 +13,7 @@ export default function LocalBusinessSchema({
     "sao-marcos": { lat: -28.9739, lng: -51.0711 },
     "bento-goncalves": { lat: -29.1717, lng: -51.5186 },
     farroupilha: { lat: -29.2248, lng: -51.3474 },
+    "antonio-prado": { lat: -28.857, lng: -51.2881 },
   };
 
   const coord = coordinates[cidadeSlug] || coordinates["caxias-do-sul"];

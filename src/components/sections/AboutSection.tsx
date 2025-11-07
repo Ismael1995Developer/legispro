@@ -44,11 +44,16 @@ export default function AboutSection() {
                 key="experience"
                 showLabel={false}
               />{" "}
-              anos de experiência na advocacia, a Dra. Karine Paulino é atuante
-              em Direito do Trabalho, Família e Criminal. Formada pela
-              Universidade da FSG (Centro Universitário da Serra Gaúcha), possui
-              vasta experiência em casos complexos e sempre busca a melhor
-              solução para seus clientes.
+              anos de experiência na advocacia, a sócia Karine Paulino é atuante
+              na área de Direito do Trabalho, formada pela Faculdade da Serra
+              Gaúcha (FSG). Possui vasta experiência na condução de reclamações
+              trabalhistas, elaboração de defesas e acordos extrajudiciais, bem
+              como na assessoria preventiva a empresas e trabalhadores, sempre
+              com foco na aplicação prática da legislação e na busca por
+              soluções eficazes e humanizadas. O escritório conta ainda com
+              profissionais especializados em Direito Cível, Previdenciário e de
+              Família, garantindo uma atuação abrangente e integrada em diversas
+              áreas do Direito.
             </motion.p>
             <motion.p
               className="text-lg sm:text-xl text-gray-800 mb-8 sm:mb-10 leading-relaxed"

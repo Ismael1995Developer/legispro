@@ -93,6 +93,23 @@ export const faqsCidades = {
         "A rescisão deve seguir a CLT, com pagamento de saldo de salário, férias proporcionais, 13º proporcional, aviso prévio e FGTS quando aplicável. Prazo de 10 dias para pagamento das verbas rescisórias.",
     },
   ],
+  "antonio-prado": [
+    {
+      question: "Existe advogado trabalhista em Antônio Prado?",
+      answer:
+        "Sim. A Dra. Karine Paulino atende Antônio Prado e região com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
+    },
+    {
+      question: "Quais demandas trabalhistas são comuns em Antônio Prado?",
+      answer:
+        "No município, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras e condições de trabalho nas indústrias e comércio local. Cada situação requer análise personalizada.",
+    },
+    {
+      question: "Como agendar uma consulta trabalhista em Antônio Prado?",
+      answer:
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Antônio Prado.",
+    },
+  ],
 };
 
 export function getFAQSchema(cidadeSlug: string) {

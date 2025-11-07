@@ -23,8 +23,7 @@ export default function NossosServicosButton({
 
   const variantClasses = {
     primary: "bg-primary text-white hover:bg-primary-dark active:bg-primary",
-    secondary:
-      "bg-white text-black hover:bg-gray-50 active:bg-white border-2 border-white",
+    secondary: "bg-gray-200 text-gray-900 hover:bg-gray-300 active:bg-gray-400",
     outline:
       "border-2 border-white text-white hover:bg-white hover:text-black active:bg-gray-100",
     text: "text-white hover:text-secondary transition-all duration-300 py-2",

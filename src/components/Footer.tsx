@@ -39,10 +39,7 @@ export default function Footer() {
   ];
 
   return (
-    <footer
-      className="bg-gray-900 text-white w-full"
-      aria-label="Rodapé do site"
-    >
+    <footer className="bg-black text-white w-full" aria-label="Rodapé do site">
       <div className="w-full px-4 sm:px-6 lg:px-8 py-12">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
           {/* Coluna 1: SOBRE */}
@@ -320,7 +317,7 @@ export default function Footer() {
       </div>
 
       {/* Bottom Bar */}
-      <div className="bg-gray-900 border-t border-gray-800">
+      <div className="bg-black border-t border-gray-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
           <div className="flex flex-col lg:flex-row justify-between items-center space-y-3 lg:space-y-0">
             <div className="text-center lg:text-left">

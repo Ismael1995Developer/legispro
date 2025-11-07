@@ -283,7 +283,7 @@ export default function AtendimentoDigital() {
             >
               <motion.a
                 href="/agendamento"
-                className="bg-secondary text-primary-dark px-8 py-4 rounded-xl font-bold hover:bg-secondary-dark transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+                className="bg-white text-primary px-8 py-4 rounded-xl font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
                 initial={{ scale: 0.8, opacity: 0 }}
                 whileInView={{ scale: 1, opacity: 1 }}
                 transition={{
@@ -304,7 +304,7 @@ export default function AtendimentoDigital() {
                 href="https://wa.me/555492143922"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="border-2 border-white text-white px-8 py-4 rounded-xl font-bold hover:bg-white hover:text-primary-dark transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-1"
+                className="border border-white text-white px-8 py-4 rounded-xl font-bold hover:bg-white hover:text-primary-dark transition-all duration-200"
                 initial={{ scale: 0.8, opacity: 0 }}
                 whileInView={{ scale: 1, opacity: 1 }}
                 transition={{

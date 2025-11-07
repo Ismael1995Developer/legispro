@@ -35,6 +35,12 @@ export default function CidadesAtuacao() {
       destaque: false,
       icon: "⚖️",
     },
+    {
+      nome: "Antônio Prado",
+      slug: "antonio-prado",
+      destaque: false,
+      icon: "🏛️",
+    },
   ];
 
   return (

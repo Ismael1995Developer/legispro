@@ -82,40 +82,38 @@ export default function Home() {
       <StructuredData type="person" data={{}} />
       <StructuredData type="faq" data={{ faqs: generalFAQs }} />
 
-      <main>
-        {/* Hero Section */}
-        <Hero />
+      {/* Hero Section */}
+      <Hero />
 
-        {/* Services Section */}
-        <ServicesSection />
+      {/* Services Section */}
+      <ServicesSection />
 
-        {/* About Section */}
-        <AboutSection />
+      {/* About Section */}
+      <AboutSection />
 
-        {/* Stats Section */}
-        <StatsSection />
+      {/* Stats Section */}
+      <StatsSection />
 
-        {/* Specific Services Section */}
-        <SpecificServicesSection />
+      {/* Specific Services Section */}
+      <SpecificServicesSection />
 
-        {/* Cidades de Atuação */}
-        <CidadesAtuacao />
+      {/* Cidades de Atuação */}
+      <CidadesAtuacao />
 
-        {/* Calculadora de Verbas */}
-        <CalculadoraVerbas />
+      {/* Calculadora de Verbas */}
+      <CalculadoraVerbas />
 
-        {/* Etapas de Atendimento */}
-        <EtapasAtendimento />
+      {/* Etapas de Atendimento */}
+      <EtapasAtendimento />
 
-        {/* Atendimento Digital */}
-        <AtendimentoDigital />
+      {/* Atendimento Digital */}
+      <AtendimentoDigital />
 
-        {/* FAQ Section */}
-        <FAQ faqs={generalFAQs} />
+      {/* FAQ Section */}
+      <FAQ faqs={generalFAQs} />
 
-        {/* CTA Section */}
-        <CTASection />
-      </main>
+      {/* CTA Section */}
+      <CTASection />
     </>
   );
 }

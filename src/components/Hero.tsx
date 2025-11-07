@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import heroImage from "../../public/images/foto-karine-home-page.webp";
 import { motion } from "framer-motion";
 import ExperienceDisplay from "./ExperienceDisplay";
 import {
@@ -54,9 +55,9 @@ export default function Hero() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.8, delay: 0.6, ease: "easeOut" }}
               >
-                Atuação em Direito do Trabalho, Família e Criminal. Atendimento
-                personalizado e soluções jurídicas eficazes para você e sua
-                família.
+                Atuação em Direito do Trabalho, Cível e Previdenciário.
+                Atendimento personalizado e soluções jurídicas eficazes para
+                você e sua família.
               </motion.p>
             </motion.div>
 
@@ -118,7 +119,7 @@ export default function Hero() {
                 <AgendarConsultaButton
                   variant="primary"
                   size="md"
-                  className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold shadow-xl hover:shadow-2xl transition-all uppercase tracking-wide"
+                  className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold transition-all uppercase tracking-wide bg-white text-primary hover:bg-white hover:text-primary-dark border border-primary/60"
                 />
               </motion.div>
               <motion.div
@@ -129,7 +130,7 @@ export default function Hero() {
                 <NossosServicosButton
                   variant="secondary"
                   size="md"
-                  className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold shadow-xl hover:shadow-2xl transition-all uppercase tracking-wide"
+                  className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold transition-all uppercase tracking-wide bg-white text-primary hover:bg-white hover:text-primary-dark border border-primary/60"
                 />
               </motion.div>
             </motion.div>
@@ -148,7 +149,7 @@ export default function Hero() {
               transition={{ duration: 0.3 }}
             >
               <Image
-                src="/images/foto-karine-home-page.webp"
+                src={heroImage}
                 alt="Dra. Karine Paulino - Advogada"
                 width={400}
                 height={500}
@@ -157,8 +158,6 @@ export default function Hero() {
                 fetchPriority="high"
                 sizes="(max-width: 640px) 100vw, (max-width: 768px) 90vw, (max-width: 1024px) 50vw, 400px"
                 quality={75}
-                placeholder="blur"
-                blurDataURL="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAIAAoDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAv/xAAhEAACAQMDBQAAAAAAAAAAAAABAgMABAUGIWGRkqGx0f/EABUBAQEAAAAAAAAAAAAAAAAAAAMF/8QAGhEAAgIDAAAAAAAAAAAAAAAAAAECEgMRkf/aAAwDAQACEQMRAD8AltJagyeH0AthI5xdrLcNM91BF5pX2HaH9bcfaSXWGaRmknyJckliyjqTzSlT54b6bk+h0R//2Q=="
               />
               {/* Overlay com informações */}
               <motion.div
