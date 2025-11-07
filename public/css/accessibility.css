@@ -1,0 +1,84 @@
+/* Acessibilidade - estilos carregados de forma assíncrona */
+
+.text-accessible-gray {
+  color: #4b5563;
+}
+
+.text-accessible-gray-dark {
+  color: #374151;
+}
+
+.text-accessible-small {
+  color: #374151;
+  font-weight: 500;
+}
+
+.hover-accessible-gray:hover {
+  color: #1f2937;
+}
+
+.text-accessible-muted {
+  color: #4b5563;
+}
+
+.btn-accessible-secondary {
+  background-color: #e5e7eb;
+  color: #1f2937;
+  border: 1px solid #d1d5db;
+}
+
+.btn-accessible-secondary:hover {
+  background-color: #d1d5db;
+  color: #111827;
+}
+
+.card-text-accessible {
+  color: #374151;
+}
+
+.focus-accessible:focus {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.text-blue-accessible {
+  color: #1e40af;
+}
+
+.bg-blue-accessible {
+  background-color: #dbeafe;
+}
+
+.text-blue-on-blue-bg {
+  color: #1e3a8a;
+}
+
+.bg-blue-light-accessible {
+  background-color: #f0f9ff;
+}
+
+.text-white-accessible {
+  color: #ffffff;
+}
+
+.bg-dark-accessible {
+  background-color: #1f2937;
+}
+
+footer .text-white,
+footer .text-gray-100,
+footer .text-gray-200 {
+  color: #ffffff !important;
+}
+
+.bg-gray-800 {
+  background-color: #1f2937 !important;
+}
+
+.text-contrast-high {
+  color: #000000;
+}
+
+.text-contrast-medium {
+  color: #1f2937;
+}

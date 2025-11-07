@@ -58,7 +58,7 @@ export default function ExperienceDisplay({
         };
       case "inline":
         return {
-          number: "font-bold text-primary-dark",
+          number: "font-bold",
           label: "text-sm",
           container: "inline",
         };

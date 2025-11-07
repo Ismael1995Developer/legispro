@@ -59,11 +59,12 @@ export default function TrabalhoPage() {
             </div>
             <div className="relative">
               <Image
-                src={service.icon}
-                alt="Direito do Trabalho"
-                width={400}
-                height={300}
-                className="w-full h-auto rounded-2xl shadow-xl"
+                src="/images/trabalhador-brasileiro.webp"
+                alt="Profissional representando o trabalhador brasileiro"
+                width={500}
+                height={400}
+                className="w-full h-auto rounded-2xl shadow-xl object-cover"
+                priority
               />
             </div>
           </div>
@@ -114,7 +115,7 @@ export default function TrabalhoPage() {
                       Honorários de Êxito
                     </h4>
                     <p className="text-gray-600">
-                      Só cobramos se ganharmos o seu caso
+                      Só cobramos após o termino do processo
                     </p>
                   </div>
                 </li>
@@ -124,7 +125,7 @@ export default function TrabalhoPage() {
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900">
-                      15+ Anos de Experiência
+                      3+ Anos de Experiência
                     </h4>
                     <p className="text-gray-600">
                       Vasta experiência em casos trabalhistas

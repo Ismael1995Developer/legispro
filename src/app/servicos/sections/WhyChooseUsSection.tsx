@@ -82,7 +82,7 @@ export default function WhyChooseUsSection() {
               Experiência Comprovada
             </h3>
             <p className="text-gray-600">
-              Mais de 1 ano de experiência e 58+ casos resolvidos com sucesso.
+              Mais de 3 anos de experiência e +60 casos resolvidos com sucesso.
             </p>
           </div>
 

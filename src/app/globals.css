@@ -2,9 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Importar estilos de acessibilidade */
-@import "../styles/accessibility.css";
-
 @layer base {
   :root {
     --background: 0 0% 100%;

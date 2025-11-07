@@ -4,6 +4,24 @@ import { useEffect } from "react";
 
 export default function ResourcePreloader() {
   useEffect(() => {
+    const loadAccessibilityStyles = () => {
+      const href = "/css/accessibility.css";
+      if (document.querySelector(`link[data-async-style="${href}"]`)) {
+        return;
+      }
+
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "style";
+      link.href = href;
+      link.setAttribute("data-async-style", href);
+      link.onload = () => {
+        link.rel = "stylesheet";
+      };
+
+      document.head.appendChild(link);
+    };
+
     // Preload da imagem LCP (mais crítica)
     const lcpImage = document.createElement("link");
     lcpImage.rel = "preload";
@@ -87,6 +105,8 @@ export default function ResourcePreloader() {
 
     // Preload de recursos não críticos após 2 segundos
     setTimeout(preloadNonCritical, 2000);
+
+    loadAccessibilityStyles();
   }, []);
 
   return null;

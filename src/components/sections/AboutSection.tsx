@@ -1,9 +1,53 @@
 "use client";
 
+import Image from "next/image";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import ExperienceDisplay from "../ExperienceDisplay";
 
 export default function AboutSection() {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoError, setVideoError] = useState(false);
+
+  useEffect(() => {
+    if (videoError) return;
+
+    const videoElement = videoRef.current;
+    if (!videoElement) return;
+
+    const dataSrc = videoElement.dataset.src;
+    if (!dataSrc) return;
+
+    const loadVideo = () => {
+      if (!videoElement.src) {
+        videoElement.src = dataSrc;
+        videoElement.load();
+      }
+    };
+
+    if ("IntersectionObserver" in window) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              loadVideo();
+              observer.disconnect();
+            }
+          });
+        },
+        { rootMargin: "200px" },
+      );
+
+      observer.observe(videoElement);
+
+      return () => {
+        observer.disconnect();
+      };
+    }
+
+    loadVideo();
+  }, [videoError]);
+
   return (
     <section className="py-24 bg-neutral-cream">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -44,16 +88,28 @@ export default function AboutSection() {
                 key="experience"
                 showLabel={false}
               />{" "}
-              anos de experiência na advocacia, a sócia Karine Paulino é atuante
-              na área de Direito do Trabalho, formada pela Faculdade da Serra
-              Gaúcha (FSG). Possui vasta experiência na condução de reclamações
-              trabalhistas, elaboração de defesas e acordos extrajudiciais, bem
-              como na assessoria preventiva a empresas e trabalhadores, sempre
-              com foco na aplicação prática da legislação e na busca por
-              soluções eficazes e humanizadas. O escritório conta ainda com
-              profissionais especializados em Direito Cível, Previdenciário e de
-              Família, garantindo uma atuação abrangente e integrada em diversas
-              áreas do Direito.
+              anos de experiência na advocacia, a sócia Dra. Karine Paulino é
+              atuante na área de Direito do Trabalho e formada pela Faculdade da
+              Serra Gaúcha (FSG).
+            </motion.p>
+            <motion.p
+              className="text-lg sm:text-xl text-gray-800 mb-6 sm:mb-8 leading-relaxed"
+              initial={{ opacity: 0, y: 20 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: 0.6,
+                delay: 0.5,
+                ease: [0.25, 0.1, 0.25, 1],
+              }}
+              viewport={{ once: true, margin: "-100px" }}
+            >
+              É pós-graduanda em Direito e Processo do Trabalho e também em
+              Acidente do Trabalho e Doenças Ocupacionais, aprimorando
+              constantemente seus conhecimentos para oferecer uma atuação
+              técnica, atualizada e comprometida com a defesa dos direitos
+              trabalhistas. Possui ampla vivência na condução de reclamações
+              trabalhistas, elaboração de defesas e acordos extrajudiciais, além
+              de atuar na assessoria preventiva a empresas e trabalhadores.
             </motion.p>
             <motion.p
               className="text-lg sm:text-xl text-gray-800 mb-8 sm:mb-10 leading-relaxed"
@@ -66,9 +122,11 @@ export default function AboutSection() {
               }}
               viewport={{ once: true, margin: "-100px" }}
             >
-              Nossa missão é garantir que seus direitos sejam respeitados e que
-              você receba a justiça que merece. Oferecemos atendimento
-              personalizado e acompanhamento completo do seu caso.
+              O escritório conta com profissionais especializados em Direito
+              Cível, Previdenciário e de Família, garantindo uma atuação
+              integrada em diversas áreas. Nossa missão é assegurar que seus
+              direitos sejam respeitados, oferecendo atendimento personalizado e
+              acompanhamento completo do seu caso.
             </motion.p>
             <motion.div
               className="flex flex-col sm:flex-row gap-4 sm:gap-6"
@@ -129,24 +187,47 @@ export default function AboutSection() {
               }}
               viewport={{ once: true, margin: "-100px" }}
             >
-              <video
-                src="/videos/advogadakarineacumodetarefas.mp4"
-                controls
-                className="w-full h-auto rounded-2xl shadow-2xl scroll-container"
-                poster="/images/hero.webp"
-                preload="metadata"
-                aria-label="Vídeo da Dra. Karine Paulino explicando sobre atendimento jurídico"
-                title="Dra. Karine Paulino - Atendimento Jurídico"
-              >
-                <track
-                  kind="captions"
-                  src="/videos/legendas-advogada.vtt"
-                  srcLang="pt-BR"
-                  label="Legendas em Português"
-                  default
-                />
-                Seu navegador não suporta o elemento de vídeo.
-              </video>
+              {videoError ? (
+                <div className="relative">
+                  <Image
+                    src="/images/hero.webp"
+                    alt="Dra. Karine Paulino"
+                    width={1280}
+                    height={720}
+                    className="w-full h-auto rounded-2xl shadow-2xl object-cover"
+                  />
+                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/70 rounded-2xl text-center p-6 text-white">
+                    <p className="text-lg font-semibold">
+                      Não foi possível carregar o vídeo no momento.
+                    </p>
+                    <p className="text-sm text-gray-200 mt-2">
+                      Entre em contato conosco para receber a apresentação
+                      completa.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <video
+                  ref={videoRef}
+                  data-src="/videos/advogadakarineacumodetarefas.mp4"
+                  controls
+                  className="w-full h-auto rounded-2xl shadow-2xl scroll-container"
+                  poster="/images/hero.webp"
+                  preload="none"
+                  aria-label="Vídeo da Dra. Karine Paulino explicando sobre atendimento jurídico"
+                  title="Dra. Karine Paulino - Atendimento Jurídico"
+                  onError={() => setVideoError(true)}
+                >
+                  <track
+                    kind="captions"
+                    src="/videos/legendas-advogada.vtt"
+                    srcLang="pt-BR"
+                    label="Legendas em Português"
+                    default
+                  />
+                  Seu navegador não suporta o elemento de vídeo.
+                </video>
+              )}
             </motion.div>
             <motion.div
               className="absolute -bottom-6 -right-6 sm:-bottom-8 sm:-right-8 bg-primary text-white p-6 sm:p-8 rounded-2xl shadow-2xl"

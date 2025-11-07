@@ -54,11 +54,12 @@ export default function FamiliaPage() {
             </div>
             <div className="relative">
               <Image
-                src={service.icon}
-                alt="Direito de Família"
-                width={400}
-                height={300}
-                className="w-full h-auto rounded-2xl shadow-xl"
+                src="/images/Bolsa-familia.webp"
+                alt="Família representando o Direito de Família"
+                width={500}
+                height={400}
+                className="w-full h-auto rounded-2xl shadow-xl object-cover"
+                priority
               />
             </div>
           </div>

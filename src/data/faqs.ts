@@ -162,25 +162,64 @@ export const criminalFAQs: FAQItem[] = [
     question: "Quando devo contratar um advogado criminal?",
     answer:
       "Você deve contratar um advogado criminal imediatamente ao ser investigado, preso ou acusado de qualquer crime. Quanto antes buscar assistência jurídica, melhor será a defesa e maiores as chances de sucesso no seu caso.",
-    category: "criminal",
+    category: "penal",
   },
   {
     question: "O que é habeas corpus?",
     answer:
       "Habeas corpus é um remédio constitucional que visa proteger a liberdade de locomoção. Pode ser usado para evitar prisão, revogar prisão ilegal ou garantir o direito de ir e vir. É uma medida urgente e eficaz em casos de prisão indevida.",
-    category: "criminal",
+    category: "penal",
   },
   {
     question: "O que fazer se fui preso em flagrante?",
     answer:
       "Se preso em flagrante, você tem direito a permanecer calado, ter um advogado presente nos interrogatórios e ser informado sobre seus direitos. É fundamental contatar um advogado criminalista imediatamente para garantir seus direitos.",
-    category: "criminal",
+    category: "penal",
   },
   {
     question: "Como funciona o interrogatório policial?",
     answer:
       "No interrogatório policial, você tem direito a estar acompanhado por advogado, permanecer calado sobre questões que possam incriminá-lo e ter acesso ao termo de interrogatório. É recomendável ter assistência jurídica durante todo o procedimento.",
-    category: "criminal",
+    category: "penal",
+  },
+];
+
+export const civelFAQs: FAQItem[] = [
+  {
+    question: "Qual é o prazo para cobrar uma dívida?",
+    answer:
+      "O prazo prescricional varia conforme o tipo de dívida. Em geral, dívidas de cartão de crédito e empréstimos prescrevem em 5 anos, enquanto cheques prescrevem em 6 meses contados do vencimento. Analise cada caso com um advogado para não perder o prazo.",
+    category: "civel",
+  },
+  {
+    question: "Posso ser indenizado por danos morais?",
+    answer:
+      "Sim. Sempre que houver ofensa à honra, imagem ou integridade psicológica, é possível pleitear indenização por danos morais. É necessário comprovar o dano e o ato ilícito praticado pelo responsável, além do nexo causal entre eles.",
+    category: "civel",
+  },
+  {
+    question: "Como funciona a negativação indevida?",
+    answer:
+      "Se seu nome foi negativado de forma indevida, você tem direito à retirada imediata do registro e pode solicitar indenização. Guarde todos os comprovantes e procure orientação jurídica para ingressar com a ação cabível.",
+    category: "civel",
+  },
+  {
+    question: "Preciso de contrato por escrito?",
+    answer:
+      "O contrato escrito oferece segurança jurídica, define direitos e deveres das partes e facilita a prova em eventual processo. Mesmo em relações simples, recomenda-se formalizar por escrito para evitar conflitos futuros.",
+    category: "civel",
+  },
+  {
+    question: "Posso revisar um contrato?",
+    answer:
+      "Contratos podem ser revistos quando apresentarem cláusulas abusivas, desequilíbrio entre as partes ou mudança significativa das condições previstas. A revisão pode ocorrer por acordo extrajudicial ou por ação revisional na Justiça.",
+    category: "civel",
+  },
+  {
+    question: "Como proteger meu patrimônio em casos de litígio?",
+    answer:
+      "É possível adotar medidas preventivas como planejamento patrimonial, elaboração de contratos específicos e acordos extrajudiciais. Um advogado civil pode orientar sobre blindagem patrimonial lícita e estratégias para reduzir riscos.",
+    category: "civel",
   },
 ];
 
@@ -245,6 +284,7 @@ export const getAllFAQs = (): FAQItem[] => {
     ...trabalhoFAQs,
     ...familiaFAQs,
     ...criminalFAQs,
+    ...civelFAQs,
     ...previdenciarioFAQs,
     ...empresarialFAQs,
   ];

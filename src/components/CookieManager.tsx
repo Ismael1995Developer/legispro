@@ -19,7 +19,7 @@ export default function CookieManager() {
     <div className="relative">
       <button
         onClick={() => setShowManager(!showManager)}
-        className="text-sm text-white hover:text-gray-100 transition-colors duration-200 bg-gray-700 hover:bg-gray-600 px-3 py-1 rounded-md border border-gray-600 min-h-[44px] flex items-center justify-center"
+        className="text-sm text-gray-900 font-semibold transition-colors duration-200 bg-white hover:bg-gray-100 px-3 py-2 rounded-md border border-gray-300 min-h-[44px] flex items-center justify-center shadow focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
         aria-label="Abrir gerenciador de cookies"
         aria-expanded={showManager}
         aria-haspopup="true"
@@ -91,13 +91,13 @@ export default function CookieManager() {
             <div className="pt-3 border-t-2 border-gray-300 space-y-3">
               <Link
                 href="/politicas/cookie"
-                className="block text-sm text-blue-700 hover:text-blue-900 hover:underline font-medium"
+                className="block text-sm text-blue-800 underline hover:text-blue-900 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-900"
               >
                 Política de Cookies
               </Link>
               <button
                 onClick={handleResetConsent}
-                className="text-sm text-gray-800 hover:text-gray-900 hover:underline font-medium min-h-[44px] flex items-center justify-center"
+                className="text-sm text-gray-800 underline hover:text-gray-900 font-semibold min-h-[44px] flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-dark"
                 aria-label="Alterar preferências de cookies"
               >
                 Alterar Preferências

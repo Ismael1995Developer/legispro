@@ -273,25 +273,23 @@ export default function AtendimentoDigital() {
             <motion.div
               className="flex flex-col sm:flex-row gap-4 justify-center"
               initial={{ opacity: 0, y: 30 }}
-              whileInView={{ opacity: 1, y: 0 }}
+              animate={{ opacity: 1, y: 0 }}
               transition={{
                 duration: 0.5,
                 delay: 3.6,
                 ease: [0.25, 0.1, 0.25, 1],
               }}
-              viewport={{ once: true, margin: "-100px" }}
             >
               <motion.a
                 href="/agendamento"
                 className="bg-white text-primary px-8 py-4 rounded-xl font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
                 initial={{ scale: 0.8, opacity: 0 }}
-                whileInView={{ scale: 1, opacity: 1 }}
+                animate={{ scale: 1, opacity: 1 }}
                 transition={{
                   duration: 0.5,
                   delay: 3.8,
                   ease: [0.25, 0.1, 0.25, 1],
                 }}
-                viewport={{ once: true, margin: "-100px" }}
                 whileHover={{
                   scale: 1.05,
                   transition: { duration: 0.2 },
@@ -306,13 +304,12 @@ export default function AtendimentoDigital() {
                 rel="noopener noreferrer"
                 className="border border-white text-white px-8 py-4 rounded-xl font-bold hover:bg-white hover:text-primary-dark transition-all duration-200"
                 initial={{ scale: 0.8, opacity: 0 }}
-                whileInView={{ scale: 1, opacity: 1 }}
+                animate={{ scale: 1, opacity: 1 }}
                 transition={{
                   duration: 0.5,
                   delay: 4,
                   ease: [0.25, 0.1, 0.25, 1],
                 }}
-                viewport={{ once: true, margin: "-100px" }}
                 whileHover={{
                   scale: 1.05,
                   transition: { duration: 0.2 },
