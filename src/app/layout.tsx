@@ -6,7 +6,6 @@ import AccessibilityAudit from "@/components/AccessibilityAudit";
 import PerformanceOptimizer from "@/components/PerformanceOptimizer";
 import PerformanceMonitor from "@/components/PerformanceMonitor";
 import CookieBanner from "@/components/CookieBanner";
-import GoogleAnalytics from "@/components/GoogleAnalytics";
 import ConditionalScripts from "@/components/ConditionalScripts";
 import CriticalCSS from "@/components/CriticalCSS";
 import ResourcePreloader from "@/components/ResourcePreloader";
@@ -213,7 +212,6 @@ export default function RootLayout({
         <AccessibilityAudit />
         <PerformanceOptimizer />
         <PerformanceMonitor />
-        <GoogleAnalytics gaId={env.GA_ID} />
         <ConditionalScripts />
         <ConditionalLayout>{children}</ConditionalLayout>
         <CookieBanner />
