@@ -1,7 +1,6 @@
 "use client";
 
 import Image from "next/image";
-import heroImage from "../../public/images/foto-karine-home-page.webp";
 import { motion } from "framer-motion";
 import ExperienceDisplay from "./ExperienceDisplay";
 import {
@@ -107,7 +106,7 @@ export default function Hero() {
               transition={{ duration: 0.3 }}
             >
               <Image
-                src={heroImage}
+                src="/images/foto-karine-home-page.webp"
                 alt="Dra. Karine Paulino - Advogada"
                 width={400}
                 height={500}
