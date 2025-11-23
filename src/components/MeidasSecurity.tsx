@@ -17,10 +17,7 @@ export default function MeidasSecurity() {
       setIsVisible((prev) => (prev === shouldShow ? prev : shouldShow));
     };
 
-<<<<<<< HEAD
-=======
     handleScroll();
->>>>>>> c702e69 (feat: banner de alerta de golpes e página alerta-de-golpes)
     const options: AddEventListenerOptions = { passive: true };
 
     window.addEventListener("scroll", handleScroll, options);
