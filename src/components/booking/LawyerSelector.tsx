@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { Lawyer, LawyerSpecialization } from "@/types/lawyers";
+import { bookingService, Lawyer as ApiLawyer } from "@/services/booking";
 
 interface LawyerSelectorProps {
   selectedLawyer: Lawyer | null;
@@ -11,6 +12,51 @@ interface LawyerSelectorProps {
     specialization: LawyerSpecialization | null,
   ) => void;
   className?: string;
+}
+
+// Função auxiliar para converter Lawyer da API para Lawyer do tipo local
+function mapApiLawyerToLocal(apiLawyer: ApiLawyer): Lawyer {
+  // Criar especializações básicas baseadas na especialização do advogado
+  const specializations: LawyerSpecialization[] = apiLawyer.specialization
+    ? [
+        {
+          id: 1,
+          name: apiLawyer.specialization,
+          slug: apiLawyer.specialization.toLowerCase().replace(/\s+/g, "-"),
+          description: `Especialista em ${apiLawyer.specialization}`,
+          color: "#3B82F6",
+          is_active: true,
+        },
+      ]
+    : [];
+
+  return {
+    id: apiLawyer.id,
+    name: apiLawyer.name,
+    email: apiLawyer.email,
+    phone: apiLawyer.phone || "",
+    whatsapp: apiLawyer.whatsapp || apiLawyer.phone || "",
+    oab_number: apiLawyer.oab_number || "",
+    oab_state: apiLawyer.oab_state || "",
+    experience_years: 3, // Valor padrão, pode ser ajustado quando a API retornar
+    is_active: apiLawyer.is_active,
+    specializations,
+    availability: {
+      id: 1,
+      lawyer_id: apiLawyer.id,
+      day_of_week: 1,
+      start_time: "08:00",
+      end_time: "18:00",
+      is_available: true,
+      max_appointments_per_day: 10,
+      appointment_duration_minutes: 60,
+    },
+    rating: 4.9, // Valor padrão
+    total_cases: 0,
+    success_rate: 0,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
 }
 
 export default function LawyerSelector({
@@ -32,13 +78,36 @@ export default function LawyerSelector({
   const fetchLawyers = async () => {
     try {
       setLoading(true);
-      const response = await fetch("/api/lawyers?is_active=true");
-      const data = await response.json();
+      const response = await bookingService.getLawyers({ active: true });
 
-      if (data.success) {
-        setLawyers(data.data.lawyers);
+      if (response.success && response.data) {
+        // A API pode retornar data como array direto ou como objeto com lawyers
+        let lawyersArray: unknown[] = [];
+        const data = response.data as unknown;
+
+        if (Array.isArray(data)) {
+          // Se data é um array direto
+          lawyersArray = data;
+        } else if (
+          typeof data === "object" &&
+          data !== null &&
+          "lawyers" in data &&
+          Array.isArray((data as { lawyers: unknown }).lawyers)
+        ) {
+          // Se data é um objeto com propriedade lawyers (formato Next.js local)
+          lawyersArray = (data as { lawyers: unknown[] }).lawyers;
+        } else {
+          // Tentar acessar como objeto único
+          lawyersArray = [data];
+        }
+
+        // Converter advogados da API para o formato local
+        const mappedLawyers = lawyersArray.map((lawyer) =>
+          mapApiLawyerToLocal(lawyer as ApiLawyer),
+        );
+        setLawyers(mappedLawyers);
       } else {
-        setError("Erro ao carregar advogados");
+        setError(response.message || "Erro ao carregar advogados");
       }
     } catch (err) {
       setError("Erro ao carregar advogados");

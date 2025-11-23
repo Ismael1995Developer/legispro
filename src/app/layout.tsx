@@ -151,6 +151,15 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <head>
+        {/* Preload da imagem LCP (Largest Contentful Paint) - CRÍTICO */}
+        {/* Este preload garante que a imagem seja detectável no HTML inicial */}
+        <link
+          rel="preload"
+          href="/images/foto-karine-home-page.webp"
+          as="image"
+          type="image/webp"
+        />
+
         {/* Preload das fontes locais */}
         <link
           rel="preload"

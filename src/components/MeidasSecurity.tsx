@@ -17,6 +17,7 @@ export default function MeidasSecurity() {
       setIsVisible((prev) => (prev === shouldShow ? prev : shouldShow));
     };
 
+    handleScroll();
     const options: AddEventListenerOptions = { passive: true };
 
     window.addEventListener("scroll", handleScroll, options);
