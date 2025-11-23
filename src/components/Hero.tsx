@@ -113,6 +113,7 @@ export default function Hero() {
                 className="w-full h-auto object-cover hero-section"
                 priority
                 fetchPriority="high"
+                decoding="async"
                 sizes="(max-width: 640px) 100vw, (max-width: 768px) 90vw, (max-width: 1024px) 50vw, 400px"
                 quality={75}
               />

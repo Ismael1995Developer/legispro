@@ -49,6 +49,7 @@ export interface BookingRequest {
   client_name: string;
   client_email: string;
   client_phone: string;
+  client_cpf?: string; // CPF opcional
   preferred_date: string;
   preferred_time: string;
   case_description: string;

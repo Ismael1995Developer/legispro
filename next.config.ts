@@ -169,6 +169,21 @@ const nextConfig: NextConfig = {
     if (!dev) {
       config.optimization.usedExports = true;
       config.optimization.sideEffects = false;
+
+      // Otimizar CSS - extrair CSS crítico
+      config.optimization.splitChunks = {
+        ...config.optimization.splitChunks,
+        cacheGroups: {
+          ...config.optimization.splitChunks?.cacheGroups,
+          styles: {
+            name: "styles",
+            test: /\.(css|scss|sass)$/,
+            chunks: "all",
+            enforce: true,
+            priority: 20,
+          },
+        },
+      };
     }
 
     return config;

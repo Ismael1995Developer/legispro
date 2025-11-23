@@ -167,8 +167,8 @@ export default function CaxiasDoSulPage() {
                 </h1>
                 <p className="text-xl text-white/90 mb-8 leading-relaxed">
                   Atuante em Direito do Trabalho em Caxias do Sul e região.
-                  Defendendo seus direclsitos trabalhistas com ética, dedicação
-                  e experiência comprovada na Serra Gaúcha.
+                  Defendendo seus direitos trabalhistas com ética, dedicação e
+                  experiência comprovada na Serra Gaúcha.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-4">
                   <AgendarConsultaButton

@@ -4,6 +4,8 @@ import { useState } from "react";
 import LawyerSelector from "@/components/booking/LawyerSelector";
 import BookingForm from "@/components/booking/BookingForm";
 import { Lawyer, LawyerSpecialization, BookingRequest } from "@/types/lawyers";
+import { bookingService, BookingResponse } from "@/services/booking";
+import type { WebsiteBookingRequest } from "@/types/website-booking";
 
 export default function AgendamentoComponent() {
   const [selectedLawyer, setSelectedLawyer] = useState<Lawyer | null>(null);
@@ -12,31 +14,139 @@ export default function AgendamentoComponent() {
   const [step, setStep] = useState<"lawyer" | "form" | "confirmation">(
     "lawyer",
   );
-  const [bookingResult, setBookingResult] = useState<BookingRequest | null>(
+  const [bookingResult, setBookingResult] = useState<BookingResponse | null>(
     null,
   );
+  const [loading, setLoading] = useState(false);
+
+  // Função para limpar e formatar telefone (remover caracteres não numéricos)
+  const cleanPhone = (phone: string): string => {
+    return phone.replace(/\D/g, "");
+  };
 
   const handleBookingSubmit = async (bookingData: BookingRequest) => {
+    if (!selectedLawyer) {
+      alert("Por favor, selecione um advogado.");
+      return;
+    }
+
+    setLoading(true);
+
     try {
-      const response = await fetch("/api/lawyers", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      // Validar campos obrigatórios antes de enviar
+      if (!bookingData.client_name?.trim()) {
+        alert("Por favor, preencha o nome do cliente.");
+        setLoading(false);
+        return;
+      }
+
+      if (!bookingData.client_email?.trim()) {
+        alert("Por favor, preencha o email do cliente.");
+        setLoading(false);
+        return;
+      }
+
+      if (!bookingData.client_phone?.trim()) {
+        alert("Por favor, preencha o telefone do cliente.");
+        setLoading(false);
+        return;
+      }
+
+      if (!bookingData.preferred_date) {
+        alert("Por favor, selecione uma data para o agendamento.");
+        setLoading(false);
+        return;
+      }
+
+      if (!bookingData.preferred_time) {
+        alert("Por favor, selecione um horário para o agendamento.");
+        setLoading(false);
+        return;
+      }
+
+      // Converter BookingRequest local para formato WebsiteBookingRequest da API
+      const apiBooking: WebsiteBookingRequest = {
+        client: {
+          name: bookingData.client_name.trim(),
+          email: bookingData.client_email.trim().toLowerCase(),
+          phone: cleanPhone(bookingData.client_phone),
+          document: bookingData.client_cpf?.trim() || undefined,
+          document_type: bookingData.client_cpf?.trim() ? "cpf" : undefined,
         },
-        body: JSON.stringify(bookingData),
-      });
+        appointment: {
+          date: bookingData.preferred_date,
+          time: bookingData.preferred_time,
+          duration: 60, // Duração padrão de 60 minutos
+          type: "initial_consultation", // Tipo padrão para consulta inicial
+          location:
+            bookingData.consultation_type === "presencial"
+              ? "office"
+              : bookingData.consultation_type === "online"
+                ? "online"
+                : "office",
+          notes: bookingData.case_description
+            ? `${bookingData.case_description}${
+                bookingData.additional_notes
+                  ? `\n\nObservações: ${bookingData.additional_notes}`
+                  : ""
+              }`
+            : bookingData.additional_notes || undefined,
+        },
+        case_info: bookingData.case_description
+          ? {
+              case_type: "outros", // Tipo padrão, pode ser ajustado se houver campo específico
+              description: bookingData.case_description,
+              urgency: "media", // Urgência padrão, pode ser ajustado se houver campo específico
+              has_documents: false,
+            }
+          : undefined,
+        metadata: {
+          source: "website",
+          timestamp: new Date().toISOString(),
+        },
+      };
 
-      const result = await response.json();
+      console.log(
+        "📤 Enviando agendamento:",
+        JSON.stringify(apiBooking, null, 2),
+      );
 
-      if (result.success) {
+      const result = await bookingService.createBooking(
+        apiBooking as unknown as Record<string, unknown>,
+      );
+
+      if (result.success && result.data) {
         setBookingResult(result.data);
         setStep("confirmation");
       } else {
-        alert("Erro ao enviar solicitação: " + result.error);
+        // Tratar erros de validação
+        let errorMessage = result.message || "Erro ao enviar solicitação";
+
+        // Se houver erro detalhado, usar ele
+        if (result.error) {
+          if (typeof result.error === "string") {
+            errorMessage = result.error;
+          } else {
+            errorMessage = result.message || "Erro ao enviar solicitação";
+          }
+        }
+
+        console.error("❌ Erro no agendamento:", {
+          message: result.message,
+          error: result.error,
+          fullResult: result,
+        });
+
+        // Mostrar mensagem de erro mais clara
+        alert(
+          `${errorMessage}\n\nPor favor, verifique os campos obrigatórios e tente novamente.`,
+        );
       }
     } catch (error) {
       console.error("Erro ao enviar agendamento:", error);
-      alert("Erro ao enviar solicitação. Tente novamente.");
+      alert("Erro ao conectar com o servidor. Tente novamente.");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -168,6 +278,14 @@ export default function AgendamentoComponent() {
               selectedSpecialization={selectedSpecialization}
               onBookingSubmit={handleBookingSubmit}
             />
+            {loading && (
+              <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
+                <div className="bg-white rounded-lg p-6 text-center">
+                  <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
+                  <p className="text-gray-700">Enviando agendamento...</p>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -178,33 +296,35 @@ export default function AgendamentoComponent() {
               ✅
             </div>
             <h2 className="text-xl sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">
-              Solicitação Enviada com Sucesso!
+              Agendamento Criado com Sucesso!
             </h2>
             <p className="text-sm sm:text-base text-gray-600 mb-4 sm:mb-6">
-              Sua solicitação de consulta foi enviada e será analisada por nossa
-              equipe. Entraremos em contato em breve para confirmar o
-              agendamento.
+              Seu agendamento foi criado e sincronizado com o calendário do
+              escritório. Você receberá um email de confirmação em breve.
             </p>
 
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 sm:p-4 mb-4 sm:mb-6 text-left">
               <h3 className="font-semibold text-blue-900 mb-2 text-sm sm:text-base">
-                Detalhes da Solicitação:
+                Detalhes do Agendamento:
               </h3>
               <div className="space-y-1 text-xs sm:text-sm text-blue-800">
                 <p>
                   <strong>Advogado:</strong> {selectedLawyer?.name}
                 </p>
+                {selectedSpecialization && (
+                  <p>
+                    <strong>Área:</strong> {selectedSpecialization.name}
+                  </p>
+                )}
                 <p>
-                  <strong>Área:</strong> {selectedSpecialization?.name}
+                  <strong>ID do Agendamento:</strong>{" "}
+                  {bookingResult.appointment_id}
                 </p>
                 <p>
-                  <strong>Data:</strong> {bookingResult.preferred_date}
-                </p>
-                <p>
-                  <strong>Horário:</strong> {bookingResult.preferred_time}
-                </p>
-                <p>
-                  <strong>Status:</strong> Aguardando confirmação
+                  <strong>Status:</strong>{" "}
+                  {bookingResult.crm_status === "novo"
+                    ? "Novo - Aguardando confirmação"
+                    : bookingResult.crm_status}
                 </p>
               </div>
             </div>
