@@ -3,9 +3,15 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { User, MessageCircle } from "lucide-react";
 import MobileHeader from "./MobileHeader";
 import MobileMenu from "./MobileMenu";
+
+const MeidasSecurity = dynamic(() => import("./MeidasSecurity"), {
+  ssr: false,
+  loading: () => null,
+});
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -69,6 +75,7 @@ export default function Header() {
       role="banner"
       aria-label="Cabeçalho principal do site"
     >
+      <MeidasSecurity />
       <div className="max-w-7xl mx-auto px-3 sm:px-4 md:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16 md:h-20 header-container">
           {/* Logo Desktop */}

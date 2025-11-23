@@ -47,7 +47,7 @@ interface ExtendedStructuredDataProps {
     | ArticleData
     | { faqs: FAQData[] }
     | { items: BreadcrumbItem[] }
-    | Record<string, never>;
+    | Record<string, unknown>;
 }
 
 export default function StructuredData({
