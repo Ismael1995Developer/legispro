@@ -1,0 +1,39 @@
+name: Deploy Website Karine
+
+on:
+  push:
+    branches: ["main"]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT }}
+
+          script: |
+            cd ${{ secrets.APP_PATH_WEBSITE }}
+            
+            echo "→ Pull do repositório"
+            git pull origin main
+
+            echo "→ Parando container antigo"
+            docker compose down || true
+
+            echo "→ Buildando container"
+            docker compose build
+
+            echo "→ Subindo container"
+            docker compose up -d
+
+          timeout: 30s
+          command_timeout: 10m

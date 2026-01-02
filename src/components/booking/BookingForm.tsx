@@ -180,6 +180,7 @@ export default function BookingForm({
                 setFormData((prev) => ({ ...prev, preferred_time: time }));
               }}
               selectedDate={formData.preferred_date}
+              lawyerId={selectedLawyer?.id}
             />
           </div>
         </div>

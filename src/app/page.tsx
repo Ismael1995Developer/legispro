@@ -77,7 +77,7 @@ export const revalidate = 3600; // 1 hora
 export default function Home() {
   return (
     <>
-      {/* Structured Data */}
+      {/* Structured Data - Scripts JSON-LD não afetam landmarks */}
       <StructuredData type="organization" data={{}} />
       <StructuredData type="person" data={{}} />
       <StructuredData type="faq" data={{ faqs: generalFAQs }} />
