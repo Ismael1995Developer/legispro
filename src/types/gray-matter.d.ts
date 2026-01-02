@@ -1,7 +1,28 @@
 declare module "gray-matter" {
-  // Tipagem mínima para satisfazer o TypeScript neste projeto.
-  // Caso precise de tipos mais completos no futuro, podemos expandir.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const matter: any;
-  export default matter;
+  interface GrayMatterFile {
+    data: { [key: string]: any };
+    content: string;
+    excerpt?: string;
+    orig: Buffer;
+    language: string;
+    matter: string;
+    stringify(lang: string): string;
+  }
+
+  interface GrayMatterOption {
+    parser?: (input: string) => any;
+    eval?: boolean;
+    excerpt?: boolean | ((file: GrayMatterFile, options: GrayMatterOption) => string);
+    excerpt_separator?: string;
+    engines?: { [key: string]: (input: string) => any };
+    language?: string;
+    delimiters?: string | [string, string];
+  }
+
+  function matter(
+    input: string | Buffer,
+    options?: GrayMatterOption
+  ): GrayMatterFile;
+
+  export = matter;
 }
