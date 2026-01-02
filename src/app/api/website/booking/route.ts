@@ -279,9 +279,16 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verificar Content-Type
+    // Verificar Content-Type (pode ser null em alguns casos, mas tentar parsear mesmo assim)
     const contentType = request.headers.get("content-type");
-    if (!contentType || !contentType.includes("application/json")) {
+    console.log("📥 Headers recebidos:", {
+      contentType,
+      allHeaders: Object.fromEntries(request.headers.entries()),
+    });
+
+    // Se não tiver Content-Type, tentar parsear mesmo assim (alguns clientes não enviam)
+    if (contentType && !contentType.includes("application/json")) {
+      console.error("❌ Content-Type inválido:", contentType);
       return NextResponse.json(
         {
           success: false,
@@ -298,15 +305,22 @@ export async function POST(request: NextRequest) {
     // Parse do JSON
     let bookingData: WebsiteBookingRequest;
     try {
-      bookingData = await request.json();
-    } catch {
+      const requestText = await request.text();
+      console.log("📥 Dados recebidos:", requestText.substring(0, 500));
+      bookingData = JSON.parse(requestText);
+      console.log("📥 Dados parseados:", JSON.stringify(bookingData, null, 2));
+    } catch (parseError) {
+      console.error("❌ Erro ao fazer parse do JSON:", parseError);
       return NextResponse.json(
         {
           success: false,
           message: "JSON inválido",
           error: {
             code: "INVALID_JSON",
-            details: "Formato JSON inválido",
+            details:
+              parseError instanceof Error
+                ? parseError.message
+                : "Formato JSON inválido",
           },
         },
         { status: 400 },
@@ -316,6 +330,7 @@ export async function POST(request: NextRequest) {
     // Validar dados
     const validation = validateBookingData(bookingData);
     if (!validation.isValid) {
+      console.error("❌ Erros de validação:", validation.errors);
       return NextResponse.json(
         {
           success: false,
@@ -323,6 +338,9 @@ export async function POST(request: NextRequest) {
           error: {
             code: "VALIDATION_ERROR",
             details: validation.errors,
+            message: validation.errors
+              .map((err) => `${err.field}: ${err.message}`)
+              .join("; "),
           },
         },
         { status: 400 },

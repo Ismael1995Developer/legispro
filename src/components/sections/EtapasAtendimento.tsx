@@ -98,26 +98,9 @@ export default function EtapasAtendimento() {
           </motion.p>
         </motion.div>
 
-        <motion.div
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 items-start"
-          initial={{ opacity: 0 }}
-          whileInView={{ opacity: 1 }}
-          transition={{ duration: 0.8, delay: 0.6, ease: [0.25, 0.1, 0.25, 1] }}
-          viewport={{ once: true, margin: "-100px" }}
-        >
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8">
           {etapas.map((etapa, index) => (
-            <motion.div
-              key={index}
-              className="relative"
-              initial={{ opacity: 0, y: 50, scale: 0.9 }}
-              whileInView={{ opacity: 1, y: 0, scale: 1 }}
-              transition={{
-                duration: 0.6,
-                delay: 0.8 + index * 0.2,
-                ease: [0.25, 0.1, 0.25, 1],
-              }}
-              viewport={{ once: true, margin: "-100px" }}
-            >
+            <div key={index} className="relative flex flex-col">
               {/* Linha conectora */}
               {index < etapas.length - 1 && (
                 <motion.div
@@ -133,13 +116,7 @@ export default function EtapasAtendimento() {
                 />
               )}
 
-              <motion.div
-                className="relative bg-white rounded-2xl p-6 lg:p-8 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2 z-10 h-full flex flex-col"
-                whileHover={{
-                  scale: 1.02,
-                  transition: { duration: 0.2 },
-                }}
-              >
+              <div className="relative bg-white rounded-2xl p-6 lg:p-8 shadow-lg hover:shadow-xl transition-all duration-300 transform hover:-translate-y-2 z-10 flex flex-col h-full min-h-[520px]">
                 {/* Número da etapa */}
                 <motion.div
                   className="absolute -top-4 left-1/2 transform -translate-x-1/2"
@@ -158,9 +135,9 @@ export default function EtapasAtendimento() {
                 </motion.div>
 
                 {/* Ícone */}
-                <div className="text-center mb-6 mt-6 flex-1 flex flex-col">
+                <div className="text-center mb-6 mt-6 flex flex-col flex-1">
                   <motion.div
-                    className="flex justify-center mb-4"
+                    className="flex justify-center mb-4 flex-shrink-0"
                     initial={{ scale: 0, rotate: -90 }}
                     whileInView={{ scale: 1, rotate: 0 }}
                     transition={{
@@ -216,7 +193,7 @@ export default function EtapasAtendimento() {
                     )}
                   </motion.div>
                   <motion.h3
-                    className="text-lg lg:text-xl font-bold text-primary-dark mb-3"
+                    className="text-lg lg:text-xl font-bold text-primary-dark mb-3 flex-shrink-0 min-h-[3.5rem] flex items-center justify-center text-center"
                     initial={{ opacity: 0, y: 20 }}
                     whileInView={{ opacity: 1, y: 0 }}
                     transition={{
@@ -229,7 +206,7 @@ export default function EtapasAtendimento() {
                     {etapa.titulo}
                   </motion.h3>
                   <motion.p
-                    className="text-gray-800 leading-relaxed mb-4 text-sm lg:text-base"
+                    className="text-gray-800 leading-relaxed mb-4 text-sm lg:text-base flex-shrink-0 min-h-[5rem]"
                     initial={{ opacity: 0, y: 20 }}
                     whileInView={{ opacity: 1, y: 0 }}
                     transition={{
@@ -244,7 +221,7 @@ export default function EtapasAtendimento() {
 
                   {/* Detalhes */}
                   <motion.ul
-                    className="space-y-2 flex-1"
+                    className="space-y-2 flex-1 flex flex-col justify-start"
                     initial={{ opacity: 0 }}
                     whileInView={{ opacity: 1 }}
                     transition={{
@@ -283,10 +260,10 @@ export default function EtapasAtendimento() {
                     ))}
                   </motion.ul>
                 </div>
-              </motion.div>
-            </motion.div>
+              </div>
+            </div>
           ))}
-        </motion.div>
+        </div>
 
         {/* CTA */}
         <motion.div

@@ -6,7 +6,6 @@ import AccessibilityAudit from "@/components/AccessibilityAudit";
 import PerformanceOptimizer from "@/components/PerformanceOptimizer";
 import PerformanceMonitor from "@/components/PerformanceMonitor";
 import CookieBanner from "@/components/CookieBanner";
-import GoogleAnalytics from "@/components/GoogleAnalytics";
 import ConditionalScripts from "@/components/ConditionalScripts";
 import CriticalCSS from "@/components/CriticalCSS";
 import ResourcePreloader from "@/components/ResourcePreloader";
@@ -152,6 +151,15 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <head>
+        {/* Preload da imagem LCP (Largest Contentful Paint) - CRÍTICO */}
+        {/* Este preload garante que a imagem seja detectável no HTML inicial */}
+        <link
+          rel="preload"
+          href="/images/foto-karine-home-page.webp"
+          as="image"
+          type="image/webp"
+        />
+
         {/* Preload das fontes locais */}
         <link
           rel="preload"
@@ -213,7 +221,6 @@ export default function RootLayout({
         <AccessibilityAudit />
         <PerformanceOptimizer />
         <PerformanceMonitor />
-        <GoogleAnalytics gaId={env.GA_ID} />
         <ConditionalScripts />
         <ConditionalLayout>{children}</ConditionalLayout>
         <CookieBanner />
