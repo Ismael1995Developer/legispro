@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
 
   // Configurações de build otimizadas
+  output: "standalone", // Para Docker
   typescript: {
     ignoreBuildErrors: false,
   },

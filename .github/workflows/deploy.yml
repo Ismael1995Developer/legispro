@@ -1,0 +1,45 @@
+name: Deploy to Server
+
+on:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    
+    steps:
+      - name: Deploy to server via SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.PORT || 22 }}
+          script: |
+            cd ***
+            
+            echo "→ Pull do repositório"
+            git pull origin main || git pull origin master
+            
+            echo "→ Parando container antigo"
+            docker compose down || true
+            
+            echo "→ Removendo imagens antigas (opcional)"
+            docker image prune -f || true
+            
+            echo "→ Buildando container com cache"
+            docker compose build --progress=plain
+            
+            echo "→ Subindo container"
+            docker compose up -d
+            
+            echo "→ Verificando logs"
+            docker compose logs --tail=50
+            
+            echo "✅ Deploy concluído!"
+          timeout: 20m
+          command_timeout: 20m
