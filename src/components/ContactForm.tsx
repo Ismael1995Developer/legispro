@@ -181,7 +181,6 @@ export default function ContactForm() {
                   placeholder="(54) 99999-9999"
                   error={errors.phone?.message}
                   disabled
-                  readOnly
                 />
               </div>
 

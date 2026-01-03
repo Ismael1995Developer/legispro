@@ -166,6 +166,12 @@ const nextConfig: NextConfig = {
       };
     }
 
+    // Ignorar dependências opcionais do gray-matter
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      toml: false,
+    };
+
     // Otimizações para produção
     if (!dev) {
       config.optimization.usedExports = true;
