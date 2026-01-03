@@ -62,21 +62,6 @@ npm run format           # Formata código com Prettier
 npm run sitemap          # Gera sitemap.xml
 ```
 
-## 🐳 Docker
-
-### Build Local
-
-```bash
-docker build -t website-juridico-karine:latest .
-docker run -p 3000:3000 website-juridico-karine:latest
-```
-
-### Docker Compose
-
-```bash
-docker compose up -d
-```
-
 ## 🔄 CI/CD
 
 O projeto utiliza GitHub Actions para build e deploy automatizado:
