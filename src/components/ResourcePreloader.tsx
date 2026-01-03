@@ -4,25 +4,32 @@ import { useEffect } from "react";
 
 export default function ResourcePreloader() {
   useEffect(() => {
+    // Garantir que só executa no client
+    if (typeof window === "undefined") return;
+
     // Usar requestIdleCallback para evitar reflows forçados
     const scheduleWork = (callback: () => void, timeout = 2000) => {
-      if (window.requestIdleCallback) {
+      if (typeof window.requestIdleCallback !== "undefined") {
         window.requestIdleCallback(callback, { timeout });
       } else {
         setTimeout(callback, 0);
       }
     };
 
+    // Função auxiliar para verificar se um link já existe
+    const linkExists = (href: string, rel: string = "preload") => {
+      return !!document.querySelector(`link[href="${href}"][rel="${rel}"]`);
+    };
+
     // Carregar CSS não críticos de forma não bloqueante
     const loadNonCriticalCSS = () => {
       const nonCriticalCSS = [
         "/css/accessibility.css",
-        // Adicione outros CSS não críticos aqui
       ];
 
       nonCriticalCSS.forEach((href) => {
         // Verificar se já foi carregado
-        if (document.querySelector(`link[href="${href}"]`)) {
+        if (linkExists(href, "stylesheet")) {
           return;
         }
 
@@ -34,23 +41,15 @@ export default function ResourcePreloader() {
           // Mudar para all após carregar
           link.media = "all";
         };
+        link.onerror = () => {
+          // Remover link em caso de erro para evitar avisos
+          link.remove();
+        };
         document.head.appendChild(link);
       });
     };
 
-    // Preload da imagem LCP (mais crítica) - fazer imediatamente
-    // Mas usar requestIdleCallback para evitar reflow
-    scheduleWork(() => {
-      const lcpImage = document.createElement("link");
-      lcpImage.rel = "preload";
-      lcpImage.as = "image";
-      lcpImage.href = "/images/foto-karine-home-page.webp";
-      lcpImage.crossOrigin = "anonymous";
-      // fetchPriority não é suportado em link preload, mas o Image component já tem
-      document.head.appendChild(lcpImage);
-    }, 0);
-
-    // Preload de outras imagens críticas - usar requestIdleCallback
+    // Preload de outras imagens críticas - APENAS se não existirem no head
     scheduleWork(() => {
       const criticalImages = [
         "/images/logo-tranparente-e-circular.webp",
@@ -61,35 +60,26 @@ export default function ResourcePreloader() {
       ];
 
       criticalImages.forEach((src) => {
+        // Verificar se já existe no head (para evitar duplicação)
+        if (linkExists(src)) {
+          return;
+        }
+
         const link = document.createElement("link");
         link.rel = "preload";
         link.as = "image";
         link.href = src;
         link.crossOrigin = "anonymous";
+        link.onerror = () => {
+          // Remover link em caso de erro para evitar avisos
+          link.remove();
+        };
         document.head.appendChild(link);
       });
     });
 
-    // Preload de CSS crítico será feito automaticamente pelo Next.js
-    // Removido preload manual de CSS para evitar erros 404
-
-    // Converter preload de fontes para stylesheet
-    const fontPreload = document.querySelector(
-      'link[rel="preload"][as="style"]',
-    ) as HTMLLinkElement;
-    if (fontPreload) {
-      fontPreload.onload = function () {
-        (this as HTMLLinkElement).rel = "stylesheet";
-      };
-    }
-
-    // Preload de JavaScript crítico será feito automaticamente pelo Next.js
-    // Removido preload manual de JS para evitar erros 404
-
-    // Preload de fontes locais críticas - já está no head do layout
-    // Não precisa fazer aqui para evitar duplicação
-
-    // Preload de recursos não críticos após carregamento da página
+    // Preload de recursos não críticos APENAS após a página estar totalmente carregada
+    // e com delay maior para não interferir no carregamento crítico
     const preloadNonCritical = () => {
       scheduleWork(() => {
         const nonCriticalImages = [
@@ -101,14 +91,23 @@ export default function ResourcePreloader() {
         ];
 
         nonCriticalImages.forEach((src) => {
+          // Verificar se já existe
+          if (linkExists(src)) {
+            return;
+          }
+
           const link = document.createElement("link");
           link.rel = "preload";
           link.as = "image";
           link.href = src;
           link.crossOrigin = "anonymous";
+          link.onerror = () => {
+            // Remover link em caso de erro
+            link.remove();
+          };
           document.head.appendChild(link);
         });
-      }, 2000);
+      }, 3000); // Aumentar delay para evitar interferência
     };
 
     // Preload de recursos não críticos após a página estar totalmente carregada
@@ -120,12 +119,12 @@ export default function ResourcePreloader() {
 
     // Carregar CSS não crítico após o evento load (quando a página já está renderizada)
     if (document.readyState === "complete") {
-      scheduleWork(loadNonCriticalCSS);
+      scheduleWork(loadNonCriticalCSS, 1000);
     } else {
       window.addEventListener(
         "load",
         () => {
-          scheduleWork(loadNonCriticalCSS);
+          scheduleWork(loadNonCriticalCSS, 1000);
         },
         { once: true },
       );

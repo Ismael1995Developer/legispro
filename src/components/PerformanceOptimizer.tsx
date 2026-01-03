@@ -4,6 +4,11 @@ import { useEffect } from "react";
 
 export default function PerformanceOptimizer() {
   useEffect(() => {
+    // Garantir que só executa no client
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      return;
+    }
+
     // Otimizações de performance para reduzir reflows forçados
     const optimizePerformance = () => {
       // Preload de recursos críticos

@@ -180,6 +180,8 @@ export default function ContactForm() {
                   mask={masks.cellphone}
                   placeholder="(54) 99999-9999"
                   error={errors.phone?.message}
+                  disabled
+                  readOnly
                 />
               </div>
 
