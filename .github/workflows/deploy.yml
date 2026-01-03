@@ -20,6 +20,7 @@ jobs:
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+        continue-on-error: false
 
       # Build da imagem (fora da VPS)
       - name: Build da imagem Docker
