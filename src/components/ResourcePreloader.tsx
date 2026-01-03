@@ -23,9 +23,7 @@ export default function ResourcePreloader() {
 
     // Carregar CSS não críticos de forma não bloqueante
     const loadNonCriticalCSS = () => {
-      const nonCriticalCSS = [
-        "/css/accessibility.css",
-      ];
+      const nonCriticalCSS = ["/css/accessibility.css"];
 
       nonCriticalCSS.forEach((href) => {
         // Verificar se já foi carregado
