@@ -37,18 +37,20 @@ jobs:
       # Deploy leve na VPS (sem build)
       - name: Deploy na VPS
         uses: appleboy/ssh-action@v1.0.0
+        env:
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           port: ${{ secrets.SSH_PORT }}
           key: ${{ secrets.SSH_KEY }}
-          envs: DOCKERHUB_TOKEN=${{ secrets.DOCKERHUB_TOKEN }}
+          envs: DOCKERHUB_TOKEN
           script: |
             set -e
             cd ${{ secrets.APP_PATH }}
 
             echo "Login no Docker Hub"
-            docker login -u ismaelcodedev -p "$DOCKERHUB_TOKEN"
+            docker login -u ismaelcodedev --password-stdin <<< "$DOCKERHUB_TOKEN"
 
             echo "Pull da imagem"
             docker pull ismaelcodedev/website-juridico-karine:latest
