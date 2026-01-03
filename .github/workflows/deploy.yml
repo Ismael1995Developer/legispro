@@ -24,6 +24,8 @@ jobs:
             
             echo "→ Resolvendo conflitos de arquivos não rastreados"
             git stash || true
+            # Remover arquivos específicos que causam conflito
+            rm -f Dockerfile docker-compose.yml || true
             git clean -fd || true
             
             echo "→ Pull do repositório"
@@ -36,7 +38,7 @@ jobs:
             docker image prune -f || true
             
             echo "→ Buildando container com cache"
-            docker compose build --progress=plain --no-cache || docker compose build --progress=plain
+            docker compose build --progress=plain
             
             echo "→ Subindo container"
             docker compose up -d
