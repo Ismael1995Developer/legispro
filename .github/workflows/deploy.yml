@@ -38,6 +38,8 @@ jobs:
       - name: Deploy na VPS
         uses: appleboy/ssh-action@v1.0.0
         with:
+          command_timeout: 15m
+          timeout: 60s
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           port: ${{ secrets.SSH_PORT }}
