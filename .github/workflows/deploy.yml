@@ -37,8 +37,6 @@ jobs:
       # Deploy leve na VPS (sem build)
       - name: Deploy na VPS
         uses: appleboy/ssh-action@v1.0.0
-        env:
-          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
@@ -46,6 +44,8 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           envs: DOCKERHUB_TOKEN
           script: |
+            export DOCKERHUB_TOKEN="${{ secrets.DOCKERHUB_TOKEN }}"
+
             set -e
             cd ${{ secrets.APP_PATH }}
 
