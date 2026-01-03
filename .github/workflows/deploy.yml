@@ -42,11 +42,18 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           port: ${{ secrets.SSH_PORT }}
           key: ${{ secrets.SSH_KEY }}
+          env:
+            DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
           script: |
             set -e
             cd ${{ secrets.APP_PATH }}
 
+            echo "Login no Docker Hub"
+            docker login -u ismaelcodedev -p "$DOCKERHUB_TOKEN"
+
+            echo "Pull da imagem"
             docker pull ismaelcodedev/website-juridico-karine:latest
 
+            echo "Atualizando containers"
             docker compose down
             docker compose up -d

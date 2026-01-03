@@ -85,33 +85,6 @@ O projeto utiliza GitHub Actions para build e deploy automatizado:
 2. **Push**: A imagem é enviada para Docker Hub (`ismaelcodedev/website-juridico-karine`)
 3. **Deploy**: A VPS faz apenas `docker pull` e `docker compose up`
 
-### Secrets Necessários
-
-Configure os seguintes secrets no GitHub (Settings → Secrets and variables → Actions):
-
-- `DOCKERHUB_USERNAME` - Usuário do Docker Hub
-- `DOCKERHUB_TOKEN` - Token de acesso do Docker Hub
-- `SSH_HOST` - IP da VPS
-- `SSH_USER` - Usuário SSH
-- `SSH_KEY` - Chave privada SSH
-- `SSH_PORT` - Porta SSH (padrão: 22)
-- `APP_PATH` - Caminho no servidor
-
-## 📧 Configuração de Email
-
-O sistema de email utiliza SMTP (Nodemailer). Configure as variáveis de ambiente:
-
-```env
-SMTP_HOST=smtp.hostinger.com
-SMTP_PORT=465
-SMTP_SECURE=true
-SMTP_USER=seu-email@dominio.com
-SMTP_PASSWORD=sua-senha
-SMTP_FROM_EMAIL=seu-email@dominio.com
-SMTP_FROM_NAME=Karine Paulino Advocacia
-SMTP_TO_EMAIL=email-destino@dominio.com
-```
-
 ## 🔒 Segurança
 
 - Variáveis de ambiente não são commitadas
@@ -126,12 +99,5 @@ ISC
 
 **José Ismael Correia**
 - Email: ismael1995internacional@gmail.com
-- Portfolio: https://personal-portfolio-topaz-eight.vercel.app/
+- Portfolio: https://ismaelcode.dev.br
 
-## 📝 Notas
-
-- O README.md não é copiado para a imagem Docker (está no .dockerignore)
-- O build é feito no GitHub Actions, não na VPS
-- Healthcheck otimizado usando endpoint `/health`
-- Limite de memória: 512M
-- Workers do Next.js limitados para evitar spikes de CPU
