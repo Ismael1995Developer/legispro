@@ -11,30 +11,30 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      # 1️⃣ Checkout do código
       - name: Checkout código
         uses: actions/checkout@v4
 
-      # Login no Docker Hub
+      # 2️⃣ Login no Docker Hub
       - name: Login no Docker Hub
         uses: docker/login-action@v3
-        continue-on-error: false
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Build da imagem (fora da VPS)
+      # 3️⃣ Build da imagem (fora da VPS)
       - name: Build da imagem Docker
         run: |
           docker build \
             -t ismaelcodedev/website-juridico-karine:latest \
             .
 
-      # Push da imagem pronta
+      # 4️⃣ Push da imagem pronta
       - name: Push da imagem Docker
         run: |
           docker push ismaelcodedev/website-juridico-karine:latest
 
-      # Deploy leve na VPS (sem build)
+      # 5️⃣ Deploy leve na VPS (sem build)
       - name: Deploy na VPS
         uses: appleboy/ssh-action@v1.0.0
         with:
@@ -44,17 +44,24 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           envs: DOCKERHUB_TOKEN
           script: |
-            export DOCKERHUB_TOKEN="${{ secrets.DOCKERHUB_TOKEN }}"
-
             set -e
+
+            echo "📂 Indo para APP_PATH"
             cd ${{ secrets.APP_PATH }}
 
-            echo "Login no Docker Hub"
-            docker login -u ismaelcodedev --password-stdin <<< "$DOCKERHUB_TOKEN"
+            echo "📄 Validando arquivos"
+            ls -la
 
-            echo "Pull da imagem"
+            echo "🔐 Login no Docker Hub"
+            echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login \
+              -u ${{ secrets.DOCKERHUB_USERNAME }} \
+              --password-stdin
+
+            echo "📥 Pull da imagem"
             docker pull ismaelcodedev/website-juridico-karine:latest
 
-            echo "Atualizando containers"
-            docker compose down
-            docker compose up -d
+            echo "♻️ Atualizando containers"
+            docker compose -f docker-compose.yml down
+            docker compose -f docker-compose.yml up -d
+
+            echo "✅ Deploy finalizado com sucesso"
