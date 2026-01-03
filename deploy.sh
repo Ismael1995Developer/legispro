@@ -1,6 +1,10 @@
 #!/bin/bash
 set -e
 
+echo "→ Resolvendo conflitos de arquivos não rastreados"
+git stash || true
+git clean -fd || true
+
 echo "→ Pull do repositório"
 git pull origin main || git pull origin master
 
