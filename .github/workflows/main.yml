@@ -23,17 +23,28 @@ jobs:
           script: |
             cd ${{ secrets.APP_PATH_WEBSITE }}
             
-            echo "→ Pull do repositório"
-            git pull origin main
+            echo "→ Resolvendo conflitos e sincronizando código"
+            # Forçar reset para garantir sincronização completa
+            git fetch origin main || git fetch origin master || true
+            git reset --hard origin/main || git reset --hard origin/master || true
+            git clean -fd || true
 
             echo "→ Parando container antigo"
             docker compose down || true
 
-            echo "→ Buildando container"
-            docker compose build
+            echo "→ Removendo imagens antigas (opcional)"
+            docker image prune -f || true
+
+            echo "→ Buildando container com cache"
+            docker compose build --progress=plain
 
             echo "→ Subindo container"
             docker compose up -d
 
-          timeout: 30s
-          command_timeout: 10m
+            echo "→ Verificando logs"
+            docker compose logs --tail=50
+
+            echo "✅ Deploy concluído!"
+
+          timeout: 30m
+          command_timeout: 30m
