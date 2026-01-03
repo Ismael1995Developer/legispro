@@ -60,8 +60,16 @@ jobs:
             echo "📥 Pull da imagem"
             docker pull ismaelcodedev/website-juridico-karine:latest
 
-            echo "♻️ Atualizando containers"
-            docker compose -f docker-compose.yml down
-            docker compose -f docker-compose.yml up -d
+            echo "[remote] Derrubando containers"
+            docker compose down
 
-            echo "✅ Deploy finalizado com sucesso"
+            echo "[remote] Subindo containers"
+            docker compose up -d
+
+            echo "[remote] Aguardando containers..."
+            sleep 5
+
+            echo "[remote] Status final"
+            docker compose ps
+
+            echo "[remote] Deploy finalizado com sucesso 🚀"
