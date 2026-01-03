@@ -1,33 +1,23 @@
-version: '3.8'
-
 services:
-  website:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      # Usar cache do Docker para acelerar builds
-      cache_from:
-        - node:20-alpine
+  website_karine:
+    image: ismael1995/website-juridico-karine:latest
     container_name: website_karine
     restart: unless-stopped
-    ports:
-      - "3000:3000"
+
     environment:
-      - NODE_ENV=production
-      - NEXT_TELEMETRY_DISABLED=1
-    # Limitar recursos para evitar sobrecarga
-    deploy:
-      resources:
-        limits:
-          cpus: '2'
-          memory: 2G
-        reservations:
-          cpus: '1'
-          memory: 1G
-    # Healthcheck
+      NODE_ENV: production
+      PORT: 3000
+
+    networks:
+      - npm_default
+
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:3000/api/health || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 >/dev/null || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 40s
+
+networks:
+  npm_default:
+    external: true
