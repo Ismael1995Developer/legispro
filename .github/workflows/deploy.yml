@@ -26,13 +26,13 @@ jobs:
       - name: Build da imagem Docker
         run: |
           docker build \
-            -t ismael1995/website-juridico-karine:latest \
+            -t ismaelcodedev/website-juridico-karine:latest \
             .
 
       # Push da imagem pronta
       - name: Push da imagem Docker
         run: |
-          docker push ismael1995/website-juridico-karine:latest
+          docker push ismaelcodedev/website-juridico-karine:latest
 
       # Deploy leve na VPS (sem build)
       - name: Deploy na VPS
@@ -46,7 +46,7 @@ jobs:
             set -e
             cd ${{ secrets.APP_PATH }}
 
-            docker pull ismael1995/website-juridico-karine:latest
+            docker pull ismaelcodedev/website-juridico-karine:latest
 
             docker compose down
             docker compose up -d

@@ -1,6 +1,6 @@
 services:
   website_karine:
-    image: ismael1995/website-juridico-karine:latest
+    image: ismaelcodedev/website-juridico-karine:latest
     container_name: website_karine
     restart: unless-stopped
 

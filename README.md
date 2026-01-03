@@ -21,7 +21,7 @@ Website desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e 
 - **Formulários**: React Hook Form + Zod
 - **Email**: Nodemailer (SMTP)
 - **Deploy**: Docker + GitHub Actions
-- **Container Registry**: Docker Hub (`ismael1995/website-juridico-karine`)
+- **Container Registry**: Docker Hub (`ismaelcodedev/website-juridico-karine`)
 
 ## 📦 Estrutura do Projeto
 
@@ -82,7 +82,7 @@ docker compose up -d
 O projeto utiliza GitHub Actions para build e deploy automatizado:
 
 1. **Build**: A imagem Docker é construída no GitHub Actions
-2. **Push**: A imagem é enviada para Docker Hub (`ismael1995/website-juridico-karine`)
+2. **Push**: A imagem é enviada para Docker Hub (`ismaelcodedev/website-juridico-karine`)
 3. **Deploy**: A VPS faz apenas `docker pull` e `docker compose up`
 
 ### Secrets Necessários
