@@ -36,7 +36,7 @@ jobs:
             docker image prune -f || true
             
             echo "→ Buildando container com cache"
-            docker compose build --progress=plain --no-cache || docker compose build --progress=plain
+            docker compose build --progress=plain
             
             echo "→ Subindo container"
             docker compose up -d
