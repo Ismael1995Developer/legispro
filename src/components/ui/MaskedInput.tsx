@@ -1,4 +1,4 @@
-import React, { forwardRef } from "react";
+import React, { forwardRef, useEffect, useRef, useState } from "react";
 import { clsx } from "clsx";
 
 export interface MaskedInputProps {
@@ -23,7 +23,7 @@ const applyMask = (value: string, mask: string): string => {
   if (!mask) return value || "";
   if (!value) return "";
 
-  // Remove todos os caracteres não numéricos
+  // Remove todos os caracteres não numéricos do valor digitado
   const cleanValue = value.replace(/\D/g, "");
 
   // Se não há números, retorna string vazia
@@ -62,7 +62,7 @@ export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
       id,
       placeholder,
       mask,
-      value = "",
+      value,
       onChange,
       onBlur,
       name,
@@ -71,14 +71,76 @@ export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
     },
     ref,
   ) => {
-    const inputId =
-      id || `masked-input-${Math.random().toString(36).substr(2, 9)}`;
+    // ID determinístico e estável (evita hydration mismatch):
+    // 1) usa `id` explícito (se fornecido)
+    // 2) caso contrário, deriva do `name` (React Hook Form fornece `name`)
+    // 3) fallback fixo
+    const inputId = React.useMemo(() => {
+      if (id) return id;
+      if (name) return `masked-input-${name}`;
+      return "masked-input-field";
+    }, [id, name]);
+
+    // Estado interno para controlar o valor exibido durante a digitação
+    // Inicializar com o valor atual para evitar diferenças de hidratação
+    const getInitialValue = () => {
+      if (!mask) return value || "";
+      if (!value) return "";
+      const currentDigits = value.replace(/\D/g, "");
+      if (!currentDigits) return "";
+      return applyMask(currentDigits, mask);
+    };
+
+    const [internalValue, setInternalValue] = useState(() => getInitialValue());
+    const [isFocused, setIsFocused] = useState(false);
+    const internalValueRef = useRef(internalValue);
+
+    // Manter referência do valor interno
+    useEffect(() => {
+      internalValueRef.current = internalValue;
+    }, [internalValue]);
+
+    // Sincroniza o valor externo com o estado interno apenas quando não está focado
+    useEffect(() => {
+      if (isFocused) return; // Não atualizar durante a digitação
+      if (value === undefined || value === null) return; // Sem valor externo, mantém o interno
+
+      // Se o valor externo é string vazia, mas o estado interno já tem algo,
+      // mantemos o interno para evitar “limpar” o que o usuário digitou.
+      if (value === "" && internalValueRef.current) return;
+
+      if (!mask) {
+        setInternalValue(value || "");
+        return;
+      }
+
+      if (!value) {
+        setInternalValue("");
+        return;
+      }
+
+      // Extrai apenas os dígitos do valor atual
+      const currentDigits = value.replace(/\D/g, "");
+
+      // Se não há dígitos, retorna vazio
+      if (!currentDigits) {
+        setInternalValue("");
+        return;
+      }
+
+      // Aplica a máscara baseado apenas nos dígitos
+      setInternalValue(applyMask(currentDigits, mask));
+    }, [value, mask, isFocused]);
 
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
       const inputValue = e.target.value;
 
       if (mask) {
+        // Aplica a máscara ao valor digitado
         const maskedValue = applyMask(inputValue, mask);
+
+        // Atualiza o estado interno imediatamente para feedback visual
+        setInternalValue(maskedValue);
 
         // Criar um novo evento com o valor mascarado
         const maskedEvent = {
@@ -90,13 +152,19 @@ export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
         };
         onChange?.(maskedEvent);
       } else {
+        setInternalValue(inputValue);
         onChange?.(e);
       }
     };
 
-    // Removido handleKeyDown para permitir entrada livre de números
+    const handleFocus = () => {
+      setIsFocused(true);
+    };
 
-    const displayValue = mask && value ? applyMask(value, mask) : value;
+    const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+      setIsFocused(false);
+      onBlur?.(e);
+    };
 
     return (
       <div className="w-full">
@@ -110,22 +178,25 @@ export const MaskedInput = forwardRef<HTMLInputElement, MaskedInputProps>(
           </label>
         )}
         <input
+          {...props}
           ref={ref}
           id={inputId}
           name={name}
           type="text"
-          value={displayValue}
+          inputMode="tel"
+          value={internalValue || ""}
           onChange={handleChange}
-          onBlur={onBlur}
+          onFocus={handleFocus}
+          onBlur={handleBlur}
           placeholder={placeholder}
           disabled={disabled}
+          suppressHydrationWarning
           className={clsx(
             "w-full px-3 py-2 border border-gray-300 rounded-lg shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors",
             error && "border-red-500 focus:ring-red-500 focus:border-red-500",
             disabled && "bg-gray-50 text-gray-500 cursor-not-allowed",
             className,
           )}
-          {...props}
         />
         {error && <p className="mt-1 text-sm text-red-600">{error}</p>}
       </div>

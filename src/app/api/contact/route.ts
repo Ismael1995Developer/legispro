@@ -3,13 +3,20 @@ import nodemailer from "nodemailer";
 
 // Configuração do transporter SMTP
 function createTransporter() {
+  // Remover espaços em branco das variáveis
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const password = process.env.SMTP_PASSWORD?.trim();
+  const port = Number(process.env.SMTP_PORT?.trim()) || 465;
+  const secure = process.env.SMTP_SECURE?.trim() === "true" || port === 465;
+
   return nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT) || 465,
-    secure: process.env.SMTP_SECURE === "true" || true, // true para porta 465, false para outras portas
+    host: host,
+    port: port,
+    secure: secure,
     auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASSWORD,
+      user: user,
+      pass: password,
     },
   });
 }
@@ -27,19 +34,75 @@ interface ContactFormData {
 
 export async function POST(request: NextRequest) {
   try {
+    // Debug: Log das variáveis de ambiente (sem mostrar valores sensíveis)
+    console.log("🔍 Verificando variáveis SMTP...");
+    console.log(
+      "SMTP_HOST:",
+      process.env.SMTP_HOST
+        ? `✅ Configurado (${process.env.SMTP_HOST})`
+        : "❌ Não configurado",
+    );
+    console.log(
+      "SMTP_USER:",
+      process.env.SMTP_USER
+        ? `✅ Configurado (${process.env.SMTP_USER})`
+        : "❌ Não configurado",
+    );
+    console.log(
+      "SMTP_PASSWORD:",
+      process.env.SMTP_PASSWORD ? "✅ Configurado (***)" : "❌ Não configurado",
+    );
+    console.log(
+      "SMTP_TO_EMAIL:",
+      process.env.SMTP_TO_EMAIL
+        ? `✅ Configurado (${process.env.SMTP_TO_EMAIL})`
+        : "❌ Não configurado",
+    );
+    console.log("SMTP_PORT:", process.env.SMTP_PORT || "Usando padrão 465");
+    console.log(
+      "SMTP_SECURE:",
+      process.env.SMTP_SECURE || "Usando padrão true",
+    );
+    console.log("NODE_ENV:", process.env.NODE_ENV);
+
     // Verificar se as variáveis de ambiente estão configuradas
-    if (
-      !process.env.SMTP_HOST ||
-      !process.env.SMTP_USER ||
-      !process.env.SMTP_PASSWORD ||
-      !process.env.SMTP_TO_EMAIL
-    ) {
-      console.error("❌ Variáveis de ambiente SMTP não configuradas");
+    // Remover espaços em branco e verificar se não estão vazias
+    const smtpHost = process.env.SMTP_HOST?.trim();
+    const smtpUser = process.env.SMTP_USER?.trim();
+    const smtpPassword = process.env.SMTP_PASSWORD?.trim();
+    const smtpToEmail = process.env.SMTP_TO_EMAIL?.trim();
+
+    const missingVars: string[] = [];
+    if (!smtpHost) missingVars.push("SMTP_HOST");
+    if (!smtpUser) missingVars.push("SMTP_USER");
+    if (!smtpPassword) missingVars.push("SMTP_PASSWORD");
+    if (!smtpToEmail) missingVars.push("SMTP_TO_EMAIL");
+
+    if (missingVars.length > 0) {
+      console.error(
+        "❌ Variáveis de ambiente SMTP não configuradas:",
+        missingVars.join(", "),
+      );
+      console.error("💡 Dicas:");
+      console.error(
+        "   1. Certifique-se de que o arquivo .env.local existe na raiz do projeto",
+      );
+      console.error(
+        "   2. Verifique se não há espaços extras ou aspas nas variáveis",
+      );
+      console.error(
+        "   3. REINICIE o servidor de desenvolvimento (Ctrl+C e depois npm run dev)",
+      );
+      console.error(
+        "   4. As variáveis devem estar no formato: SMTP_HOST=smtp.gmail.com (sem espaços ao redor do =)",
+      );
       return NextResponse.json(
         {
           success: false,
-          message: "Configuração de email não encontrada",
+          message:
+            "Configuração de email não encontrada. Por favor, configure as variáveis de ambiente SMTP e reinicie o servidor.",
           error: "SMTP_NOT_CONFIGURED",
+          missingVars: missingVars,
         },
         { status: 500 },
       );
@@ -71,6 +134,21 @@ export async function POST(request: NextRequest) {
         },
         { status: 400 },
       );
+    }
+
+    // Validar telefone (deve ter pelo menos 10 dígitos)
+    if (data.phone) {
+      const phoneDigits = data.phone.replace(/\D/g, "");
+      if (phoneDigits.length < 10) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Telefone inválido. Deve ter pelo menos 10 dígitos",
+            error: "INVALID_PHONE",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     // Verificar consentimento LGPD
@@ -198,14 +276,25 @@ Data: ${new Date().toLocaleString("pt-BR")}
 
 // Endpoint para verificar status da API
 export async function GET() {
+  const smtpConfig = {
+    SMTP_HOST: !!process.env.SMTP_HOST,
+    SMTP_USER: !!process.env.SMTP_USER,
+    SMTP_PASSWORD: !!process.env.SMTP_PASSWORD,
+    SMTP_TO_EMAIL: !!process.env.SMTP_TO_EMAIL,
+    SMTP_PORT: process.env.SMTP_PORT || "465 (padrão)",
+    SMTP_SECURE: process.env.SMTP_SECURE || "true (padrão)",
+  };
+
+  const allConfigured = Object.values(smtpConfig).every(
+    (val) => val === true || typeof val === "string",
+  );
+
   return NextResponse.json({
     success: true,
     message: "API de contato funcionando",
     version: "1.0.0",
-    smtpConfigured: !!(
-      process.env.SMTP_HOST &&
-      process.env.SMTP_USER &&
-      process.env.SMTP_PASSWORD
-    ),
+    smtpConfigured: allConfigured,
+    smtpConfig: smtpConfig,
+    nodeEnv: process.env.NODE_ENV,
   });
 }

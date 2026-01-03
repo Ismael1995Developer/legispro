@@ -3,15 +3,10 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import dynamic from "next/dynamic";
 import { User, MessageCircle } from "lucide-react";
 import MobileHeader from "./MobileHeader";
 import MobileMenu from "./MobileMenu";
-
-const MeidasSecurity = dynamic(() => import("./MeidasSecurity"), {
-  ssr: false,
-  loading: () => null,
-});
+import MeidasSecurity from "./MeidasSecurity";
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);

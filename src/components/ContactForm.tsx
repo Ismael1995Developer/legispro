@@ -44,19 +44,45 @@ export default function ContactForm() {
     resolver: zodResolver(contactSchema),
   });
 
-  const onSubmit = async () => {
+  const onSubmit = async (data: ContactFormData) => {
     setIsSubmitting(true);
 
     try {
-      // Simular envio do formulário
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(data),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        // Mensagem mais amigável para erro de configuração
+        if (result.error === "SMTP_NOT_CONFIGURED") {
+          toast.error(
+            "Serviço de email temporariamente indisponível. Por favor, entre em contato diretamente pelo telefone ou email.",
+          );
+          return;
+        }
+
+        toast.error(result.message || "Erro ao enviar mensagem");
+        return;
+      }
 
       toast.success(
-        "Mensagem enviada com sucesso! Entraremos em contato em breve.",
+        result.message ||
+          "Mensagem enviada com sucesso! Entraremos em contato em breve.",
       );
       reset();
-    } catch {
-      toast.error("Erro ao enviar mensagem. Tente novamente.");
+    } catch (error) {
+      console.error("Erro ao enviar formulário:", error);
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Erro ao enviar mensagem. Tente novamente.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -177,10 +203,10 @@ export default function ContactForm() {
                 </label>
                 <MaskedInput
                   {...register("phone")}
+                  id="phone"
                   mask={masks.cellphone}
                   placeholder="(54) 99999-9999"
                   error={errors.phone?.message}
-                  disabled
                 />
               </div>
 

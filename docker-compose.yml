@@ -1,22 +1,28 @@
 services:
-  website_karine:
+  website:
     image: ismaelcodedev/website-juridico-karine:latest
-    container_name: website_karine
+    container_name: website_juridico_karine
     restart: unless-stopped
+
+    ports:
+      - "3000:3000"
+
+    env_file:
+      - .env
 
     environment:
       NODE_ENV: production
       PORT: 3000
+      NEXT_TELEMETRY_DISABLED: "1"
+
+      # 🔒 Limita workers do Next.js
       NEXT_PRIVATE_BUILD_WORKER_COUNT: 1
 
-    networks:
-      - npm_default
+    # 🔒 Limites de recursos (CRÍTICO)
+    mem_limit: 512m
+    cpus: 0.50
 
-    deploy:
-      resources:
-        limits:
-          memory: 512M
-
+    # 🔎 Healthcheck real (evita 502 no Nginx/Cloudflare)
     healthcheck:
       test:
         [
