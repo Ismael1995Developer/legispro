@@ -9,9 +9,18 @@ WORKDIR /app
 
 # Copiar arquivos de dependências
 COPY package.json package-lock.json* ./
-# Instalar dependências com cache otimizado e timeout aumentado
-RUN npm ci --prefer-offline --no-audit --maxsockets=1 || \
-    (npm cache clean --force && npm ci --prefer-offline --no-audit --maxsockets=1)
+
+# Configurar npm para melhor performance
+RUN npm config set fetch-retries 3 && \
+    npm config set fetch-retry-mintimeout 20000 && \
+    npm config set fetch-retry-maxtimeout 120000 && \
+    npm config set maxsockets 1
+
+# Instalar dependências com cache otimizado
+RUN npm ci --prefer-offline --no-audit --maxsockets=1 --loglevel=error || \
+    (echo "Primeira tentativa falhou, limpando cache..." && \
+     npm cache clean --force && \
+     npm ci --prefer-offline --no-audit --maxsockets=1 --loglevel=error)
 
 # Rebuild do código fonte apenas quando necessário
 FROM base AS builder

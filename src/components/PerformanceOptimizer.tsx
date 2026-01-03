@@ -11,15 +11,11 @@ export default function PerformanceOptimizer() {
 
     // Otimizações de performance para reduzir reflows forçados
     const optimizePerformance = () => {
-      // Preload de recursos críticos
+      // Preload de recursos críticos - REMOVIDO para evitar duplicação
+      // O preload já está no layout.tsx
       const preloadCriticalResources = () => {
-        // Preload da imagem LCP
-        const lcpImage = document.createElement("link");
-        lcpImage.rel = "preload";
-        lcpImage.as = "image";
-        lcpImage.href = "/images/foto-karine-home-page.webp";
-        lcpImage.fetchPriority = "high";
-        document.head.appendChild(lcpImage);
+        // Não fazer preload aqui - já está no head do layout
+        // Evita duplicação e avisos no console
       };
 
       // Otimizar animações para reduzir reflows
