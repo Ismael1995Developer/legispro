@@ -24,6 +24,8 @@ jobs:
             
             echo "→ Resolvendo conflitos de arquivos não rastreados"
             git stash || true
+            # Remover arquivos específicos que causam conflito
+            rm -f Dockerfile docker-compose.yml || true
             git clean -fd || true
             
             echo "→ Pull do repositório"
