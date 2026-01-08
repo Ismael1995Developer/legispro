@@ -3,10 +3,15 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { User, MessageCircle } from "lucide-react";
 import MobileHeader from "./MobileHeader";
 import MobileMenu from "./MobileMenu";
-import MeidasSecurity from "./MeidasSecurity";
+
+const MeidasSecurity = dynamic(() => import("./MeidasSecurity"), {
+  ssr: false,
+  loading: () => null,
+});
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -152,8 +157,8 @@ export default function Header() {
             {/* Login Icon */}
             <a
               href={
-                  process.env.NEXT_PUBLIC_ERP_FRONTEND_URL ||
-                  "https://admin.karinepaulinoadvocacia.com.br/login"
+                process.env.NEXT_PUBLIC_ERP_FRONTEND_URL ||
+                "https://admin.karinepaulinoadvocacia.com.br/login"
               }
               className="text-gray-700 hover:text-primary-dark transition-colors duration-200 p-2 rounded-lg hover:bg-gray-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
               title="Acessar Sistema ERP"
