@@ -9,6 +9,7 @@ services:
 
     env_file:
       - .env
+      - .env.local
 
     environment:
       NODE_ENV: production
