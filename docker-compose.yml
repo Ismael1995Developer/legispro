@@ -1,20 +1,23 @@
 services:
   website:
-    image: ismaelcodedev/website-juridico-karine:latest
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_SITE_URL: https://karinepaulinoadvocacia.com.br
+        NEXT_PUBLIC_API_URL: https://api.karinepaulinoadvocacia.com.br
     container_name: website_juridico_karine
     restart: unless-stopped
 
     ports:
       - "3000:3000"
 
-    env_file:
-      - .env
-      - .env.local
 
     environment:
       NODE_ENV: production
       PORT: 3000
       NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SITE_URL: https://karinepaulinoadvocacia.com.br
+      NEXT_PUBLIC_API_URL: https://api.karinepaulinoadvocacia.com.br
 
       # 🔒 Limita workers do Next.js
       NEXT_PRIVATE_BUILD_WORKER_COUNT: 1
