@@ -6,7 +6,8 @@ function createTransporter() {
   // Remover espaços em branco das variáveis
   const host = process.env.SMTP_HOST?.trim();
   const user = process.env.SMTP_USER?.trim();
-  const password = process.env.SMTP_PASSWORD?.trim();
+  const password =
+    process.env.SMTP_PASSWORD?.trim() || process.env.SMTP_PASS?.trim();
   const port = Number(process.env.SMTP_PORT?.trim()) || 465;
   const secure = process.env.SMTP_SECURE?.trim() === "true" || port === 465;
 
@@ -49,13 +50,15 @@ export async function POST(request: NextRequest) {
         : "❌ Não configurado",
     );
     console.log(
-      "SMTP_PASSWORD:",
-      process.env.SMTP_PASSWORD ? "✅ Configurado (***)" : "❌ Não configurado",
+      "SMTP_PASSWORD/SMTP_PASS:",
+      process.env.SMTP_PASSWORD || process.env.SMTP_PASS
+        ? "✅ Configurado (***)"
+        : "❌ Não configurado",
     );
     console.log(
-      "SMTP_TO_EMAIL:",
-      process.env.SMTP_TO_EMAIL
-        ? `✅ Configurado (${process.env.SMTP_TO_EMAIL})`
+      "EMAIL_ADMIN:",
+      process.env.EMAIL_ADMIN
+        ? `✅ Configurado (${process.env.EMAIL_ADMIN})`
         : "❌ Não configurado",
     );
     console.log("SMTP_PORT:", process.env.SMTP_PORT || "Usando padrão 465");
@@ -69,14 +72,15 @@ export async function POST(request: NextRequest) {
     // Remover espaços em branco e verificar se não estão vazias
     const smtpHost = process.env.SMTP_HOST?.trim();
     const smtpUser = process.env.SMTP_USER?.trim();
-    const smtpPassword = process.env.SMTP_PASSWORD?.trim();
-    const smtpToEmail = process.env.SMTP_TO_EMAIL?.trim();
+    const smtpPassword =
+      process.env.SMTP_PASSWORD?.trim() || process.env.SMTP_PASS?.trim();
+    const smtpToEmail = process.env.EMAIL_ADMIN?.trim();
 
     const missingVars: string[] = [];
     if (!smtpHost) missingVars.push("SMTP_HOST");
     if (!smtpUser) missingVars.push("SMTP_USER");
-    if (!smtpPassword) missingVars.push("SMTP_PASSWORD");
-    if (!smtpToEmail) missingVars.push("SMTP_TO_EMAIL");
+    if (!smtpPassword) missingVars.push("SMTP_PASSWORD (ou SMTP_PASS)");
+    if (!smtpToEmail) missingVars.push("EMAIL_ADMIN");
 
     if (missingVars.length > 0) {
       console.error(
@@ -168,8 +172,8 @@ export async function POST(request: NextRequest) {
 
     // Configurar email para o destinatário
     const mailOptions = {
-      from: `"${process.env.SMTP_FROM_NAME || "Site Karine Paulino"}" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`,
-      to: process.env.SMTP_TO_EMAIL,
+      from: `"${process.env.SMTP_FROM_NAME || process.env.EMAIL_FROM_NAME || "Site Karine Paulino"}" <${process.env.SMTP_FROM_EMAIL || process.env.EMAIL_FROM || process.env.SMTP_USER}>`,
+      to: smtpToEmail,
       replyTo: data.email,
       subject: `Nova mensagem de contato: ${data.subject}`,
       html: `
@@ -249,7 +253,7 @@ Data: ${new Date().toLocaleString("pt-BR")}
 
     console.log(
       "✅ Email enviado com sucesso para:",
-      process.env.SMTP_TO_EMAIL,
+      smtpToEmail,
     );
 
     return NextResponse.json(
@@ -276,11 +280,22 @@ Data: ${new Date().toLocaleString("pt-BR")}
 
 // Endpoint para verificar status da API
 export async function GET() {
+  const passwordConfigured = !!(
+    process.env.SMTP_PASSWORD?.trim() || process.env.SMTP_PASS?.trim()
+  );
+  const fromEmail =
+    process.env.SMTP_FROM_EMAIL?.trim() || process.env.EMAIL_FROM?.trim();
+  const fromName =
+    process.env.SMTP_FROM_NAME?.trim() || process.env.EMAIL_FROM_NAME?.trim();
+
   const smtpConfig = {
     SMTP_HOST: !!process.env.SMTP_HOST,
     SMTP_USER: !!process.env.SMTP_USER,
-    SMTP_PASSWORD: !!process.env.SMTP_PASSWORD,
-    SMTP_TO_EMAIL: !!process.env.SMTP_TO_EMAIL,
+    SMTP_PASSWORD: passwordConfigured,
+    SMTP_PASS: !!process.env.SMTP_PASS,
+    EMAIL_FROM: !!fromEmail,
+    EMAIL_FROM_NAME: !!fromName,
+    EMAIL_ADMIN: !!process.env.EMAIL_ADMIN,
     SMTP_PORT: process.env.SMTP_PORT || "465 (padrão)",
     SMTP_SECURE: process.env.SMTP_SECURE || "true (padrão)",
   };
