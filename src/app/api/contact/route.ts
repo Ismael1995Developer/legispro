@@ -40,6 +40,31 @@ interface ContactFormData {
   message: string;
   lgpdConsent: boolean;
   marketingConsent?: boolean;
+  company?: string;
+  timeSpent?: number;
+}
+
+const RATE_LIMIT = new Map<string, number[]>();
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutos
+const RATE_LIMIT_MAX = 5; // 5 envios por janela
+
+function getClientIp(request: NextRequest) {
+  const xff = request.headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0]?.trim() || "unknown";
+  return (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
+function isRateLimited(ip: string) {
+  const now = Date.now();
+  const timestamps = RATE_LIMIT.get(ip) || [];
+  const recent = timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  recent.push(now);
+  RATE_LIMIT.set(ip, recent);
+  return recent.length > RATE_LIMIT_MAX;
 }
 
 export async function POST(request: NextRequest) {
@@ -123,6 +148,31 @@ export async function POST(request: NextRequest) {
 
     // Parse dos dados
     const data: ContactFormData = await request.json();
+
+    // Honeypot invisível (anti-bot)
+    if (data.company && data.company.trim()) {
+      return NextResponse.json(
+        { success: false, error: "BOT_DETECTED" },
+        { status: 400 },
+      );
+    }
+
+    // Delay humano mínimo (anti-bot)
+    if (typeof data.timeSpent === "number" && data.timeSpent < 3000) {
+      return NextResponse.json(
+        { success: false, error: "BOT_TOO_FAST" },
+        { status: 400 },
+      );
+    }
+
+    // Rate limit por IP (protege SMTP)
+    const ip = getClientIp(request);
+    if (isRateLimited(ip)) {
+      return NextResponse.json(
+        { success: false, error: "RATE_LIMIT" },
+        { status: 429 },
+      );
+    }
 
     // Validação básica
     if (!data.name || !data.email || !data.subject || !data.message) {
@@ -377,10 +427,7 @@ OAB/RS 137.760
       text: clientText,
     });
 
-    console.log(
-      "✅ Email enviado com sucesso para:",
-      smtpToEmail,
-    );
+    console.log("✅ Email enviado com sucesso para:", smtpToEmail);
     console.log("✅ Auto-resposta enviada para:", data.email);
 
     return NextResponse.json(
