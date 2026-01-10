@@ -3,17 +3,20 @@ import createMDX from "@next/mdx";
 import path from "path";
 
 const nextConfig: NextConfig = {
-  // Configuração otimizada para Vercel
+  // Configuração base
   reactStrictMode: true,
 
-  // Evita o Next escolher o root errado quando há múltiplos lockfiles na máquina
+  // (gera .next/standalone)
+  output: "standalone",
+
+  // Evita o Next escolher o root errado quando há múltiplos lockfiles
   outputFileTracingRoot: path.join(__dirname),
 
   // Otimizações de performance
   compress: true,
   poweredByHeader: false,
 
-  // Configurações de build otimizadas
+  // Configurações de build
   typescript: {
     ignoreBuildErrors: false,
   },
@@ -21,7 +24,7 @@ const nextConfig: NextConfig = {
     ignoreDuringBuilds: true,
   },
 
-  // Experimental features para melhor performance
+  // Experimental (mantido)
   experimental: {
     optimizePackageImports: [
       "framer-motion",
@@ -36,7 +39,7 @@ const nextConfig: NextConfig = {
     },
   },
 
-  // Otimizações de JavaScript
+  // Otimizações de JS
   compiler: {
     removeConsole:
       process.env.NODE_ENV === "production"
@@ -46,14 +49,15 @@ const nextConfig: NextConfig = {
         : false,
   },
 
-  // Configurações de imagem otimizadas para Vercel
+  // Configurações de imagens
   images: {
     formats: ["image/webp", "image/avif"],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-    minimumCacheTTL: 31536000, // 1 ano
+    minimumCacheTTL: 31536000,
     dangerouslyAllowSVG: true,
-    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
+    contentSecurityPolicy:
+      "default-src 'self'; script-src 'none'; sandbox;",
     remotePatterns: [
       {
         protocol: "https",
@@ -62,14 +66,13 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // Redirects para URLs antigas e correções de SEO
+  // Redirects
   async redirects() {
     return [
-      // Redirect de URLs com .html para versões sem .html
       {
         source: "/blog/direitos-fundamentais-cidadao.html",
         destination: "/blog/direitos-fundamentais-cidadao",
-        permanent: true, // 301 redirect
+        permanent: true,
       },
       {
         source: "/blog/defesa-criminal-processo.html",
@@ -81,7 +84,6 @@ const nextConfig: NextConfig = {
         destination: "/blog/:slug*",
         permanent: true,
       },
-      // Redirect de URLs antigas para páginas corretas
       {
         source: "/entenda-seus-direitos",
         destination: "/blog",
@@ -107,7 +109,6 @@ const nextConfig: NextConfig = {
         destination: "/blog/lei-maria-da-penha",
         permanent: true,
       },
-      // URLs de blog/marketing que não existem - redirecionar para blog
       {
         source: "/adultizacao-digital",
         destination: "/blog",
@@ -126,7 +127,7 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  // Headers de segurança e cache
+  // Headers
   async headers() {
     return [
       {
@@ -136,7 +137,10 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "X-XSS-Protection", value: "1; mode=block" },
-          { key: "Referrer-Policy", value: "origin-when-cross-origin" },
+          {
+            key: "Referrer-Policy",
+            value: "origin-when-cross-origin",
+          },
         ],
       },
       {
@@ -160,7 +164,7 @@ const nextConfig: NextConfig = {
     ];
   },
 
-  // Configurações de webpack
+  // Webpack
   webpack: (config, { isServer, dev }) => {
     if (!isServer) {
       config.resolve.fallback = {
@@ -169,31 +173,15 @@ const nextConfig: NextConfig = {
       };
     }
 
-    // Otimizações para produção
     if (!dev) {
       config.optimization.usedExports = true;
       config.optimization.sideEffects = false;
-
-      // Otimizar CSS - extrair CSS crítico
-      config.optimization.splitChunks = {
-        ...config.optimization.splitChunks,
-        cacheGroups: {
-          ...config.optimization.splitChunks?.cacheGroups,
-          styles: {
-            name: "styles",
-            test: /\.(css|scss|sass)$/,
-            chunks: "all",
-            enforce: true,
-            priority: 20,
-          },
-        },
-      };
     }
 
     return config;
   },
 
-  // Configuração do MDX
+  // MDX
   pageExtensions: ["js", "jsx", "mdx", "ts", "tsx"],
 };
 
