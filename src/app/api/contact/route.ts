@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 
+function escapeHtml(input: string) {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
 // Configuração do transporter SMTP
 function createTransporter() {
   // Remover espaços em branco das variáveis
@@ -31,6 +40,31 @@ interface ContactFormData {
   message: string;
   lgpdConsent: boolean;
   marketingConsent?: boolean;
+  company?: string;
+  timeSpent?: number;
+}
+
+const RATE_LIMIT = new Map<string, number[]>();
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutos
+const RATE_LIMIT_MAX = 5; // 5 envios por janela
+
+function getClientIp(request: NextRequest) {
+  const xff = request.headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0]?.trim() || "unknown";
+  return (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
+
+function isRateLimited(ip: string) {
+  const now = Date.now();
+  const timestamps = RATE_LIMIT.get(ip) || [];
+  const recent = timestamps.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
+  recent.push(now);
+  RATE_LIMIT.set(ip, recent);
+  return recent.length > RATE_LIMIT_MAX;
 }
 
 export async function POST(request: NextRequest) {
@@ -115,6 +149,31 @@ export async function POST(request: NextRequest) {
     // Parse dos dados
     const data: ContactFormData = await request.json();
 
+    // Honeypot invisível (anti-bot)
+    if (data.company && data.company.trim()) {
+      return NextResponse.json(
+        { success: false, error: "BOT_DETECTED" },
+        { status: 400 },
+      );
+    }
+
+    // Delay humano mínimo (anti-bot)
+    if (typeof data.timeSpent === "number" && data.timeSpent < 3000) {
+      return NextResponse.json(
+        { success: false, error: "BOT_TOO_FAST" },
+        { status: 400 },
+      );
+    }
+
+    // Rate limit por IP (protege SMTP)
+    const ip = getClientIp(request);
+    if (isRateLimited(ip)) {
+      return NextResponse.json(
+        { success: false, error: "RATE_LIMIT" },
+        { status: 429 },
+      );
+    }
+
     // Validação básica
     if (!data.name || !data.email || !data.subject || !data.message) {
       return NextResponse.json(
@@ -171,11 +230,25 @@ export async function POST(request: NextRequest) {
     const transporter = createTransporter();
 
     // Configurar email para o destinatário
+    // Hostinger: o `from` precisa bater exatamente com o usuário SMTP.
+    const fromEmail = process.env.SMTP_USER?.trim();
+    const fromName =
+      process.env.EMAIL_FROM_NAME?.trim() || "Karine Paulino Advocacia";
+
+    const dataHora = new Date().toLocaleString("pt-BR");
+
+    const safeName = escapeHtml(data.name);
+    const safeEmail = escapeHtml(data.email);
+    const safePhone = escapeHtml(data.phone || "Não informado");
+    const safeSubject = escapeHtml(data.subject);
+    const safeMessageHtml = escapeHtml(data.message).replace(/\n/g, "<br>");
+
     const mailOptions = {
-      from: `"${process.env.SMTP_FROM_NAME || process.env.EMAIL_FROM_NAME || "Site Karine Paulino"}" <${process.env.SMTP_FROM_EMAIL || process.env.EMAIL_FROM || process.env.SMTP_USER}>`,
+      from: `"${fromName}" <${fromEmail}>`,
       to: smtpToEmail,
-      replyTo: data.email,
-      subject: `Nova mensagem de contato: ${data.subject}`,
+      // Hostinger pode ser sensível com replyTo; para testar, comente temporariamente.
+      replyTo: `"${data.name}" <${data.email}>`,
+      subject: `Novo contato do site: ${data.subject}`,
       html: `
         <!DOCTYPE html>
         <html>
@@ -186,75 +259,176 @@ export async function POST(request: NextRequest) {
             .container { max-width: 600px; margin: 0 auto; padding: 20px; }
             .header { background-color: #2B1208; color: white; padding: 20px; text-align: center; }
             .content { background-color: #f9f9f9; padding: 20px; margin-top: 20px; }
-            .field { margin-bottom: 15px; }
-            .label { font-weight: bold; color: #2B1208; }
+            .block { margin-bottom: 16px; }
+            .title { font-weight: bold; color: #2B1208; margin-bottom: 6px; }
             .value { margin-top: 5px; padding: 10px; background-color: white; border-left: 3px solid #2B1208; }
             .footer { margin-top: 20px; padding: 15px; background-color: #f0f0f0; font-size: 12px; color: #666; text-align: center; }
+            .mono { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
           </style>
         </head>
         <body>
           <div class="container">
             <div class="header">
-              <h1>Nova Mensagem de Contato</h1>
+              <h1>Novo Contato do Site</h1>
             </div>
             <div class="content">
-              <div class="field">
-                <div class="label">Nome:</div>
-                <div class="value">${data.name}</div>
+              <p>Olá, Karine.</p>
+              <p>Um novo contato foi enviado através do formulário do site.</p>
+
+              <div class="block">
+                <div class="title">📌 Dados do solicitante</div>
+                <div class="value">
+                  <div><strong>Nome:</strong> ${safeName}</div>
+                  <div><strong>E-mail:</strong> ${safeEmail}</div>
+                  <div><strong>Telefone:</strong> ${safePhone}</div>
+                  <div><strong>Assunto:</strong> ${safeSubject}</div>
+                </div>
               </div>
-              <div class="field">
-                <div class="label">Email:</div>
-                <div class="value">${data.email}</div>
+
+              <div class="block">
+                <div class="title">📝 Mensagem</div>
+                <div class="value mono">${safeMessageHtml}</div>
               </div>
-              <div class="field">
-                <div class="label">Telefone:</div>
-                <div class="value">${data.phone || "Não informado"}</div>
+
+              <div class="block">
+                <div class="title">🔒 Consentimentos (LGPD)</div>
+                <div class="value">
+                  <div>✔ Tratamento de dados pessoais: <strong>${data.lgpdConsent ? "AUTORIZADO" : "NÃO AUTORIZADO"}</strong></div>
+                  <div>✔ Receber informações jurídicas (opcional): <strong>${data.marketingConsent ? "AUTORIZADO" : "NÃO AUTORIZADO"}</strong></div>
+                </div>
               </div>
-              <div class="field">
-                <div class="label">Assunto:</div>
-                <div class="value">${data.subject}</div>
+
+              <div class="block">
+                <div class="title">📅 Data e hora do envio</div>
+                <div class="value">${escapeHtml(dataHora)}</div>
               </div>
-              <div class="field">
-                <div class="label">Mensagem:</div>
-                <div class="value">${data.message.replace(/\n/g, "<br>")}</div>
-              </div>
-              <div class="field">
-                <div class="label">Consentimento Marketing:</div>
-                <div class="value">${data.marketingConsent ? "Sim" : "Não"}</div>
+
+              <div class="block">
+                <div class="title">⚠️ Observação</div>
+                <div class="value">
+                  Este contato foi realizado por meio do formulário institucional do site e não constitui, por si só, orientação jurídica formal.
+                </div>
               </div>
             </div>
             <div class="footer">
-              <p>Esta mensagem foi enviada através do formulário de contato do site.</p>
-              <p>Data: ${new Date().toLocaleString("pt-BR")}</p>
+              <p>—</p>
+              <p>Sistema de Contato<br/>Site Karine Paulino Advocacia</p>
             </div>
           </div>
         </body>
         </html>
       `,
       text: `
-Nova mensagem de contato
+Olá, Karine.
 
+Um novo contato foi enviado através do formulário do site.
+
+📌 Dados do solicitante
 Nome: ${data.name}
-Email: ${data.email}
+E-mail: ${data.email}
 Telefone: ${data.phone || "Não informado"}
 Assunto: ${data.subject}
 
-Mensagem:
+📝 Mensagem
 ${data.message}
 
-Consentimento Marketing: ${data.marketingConsent ? "Sim" : "Não"}
+🔒 Consentimentos (LGPD)
+✔ Tratamento de dados pessoais: ${data.lgpdConsent ? "AUTORIZADO" : "NÃO AUTORIZADO"}
+✔ Receber informações jurídicas (opcional): ${data.marketingConsent ? "AUTORIZADO" : "NÃO AUTORIZADO"}
 
-Data: ${new Date().toLocaleString("pt-BR")}
+📅 Data e hora do envio:
+${dataHora}
+
+⚠️ Observação
+Este contato foi realizado por meio do formulário institucional do site e não constitui, por si só, orientação jurídica formal.
+
+—
+Sistema de Contato
+Site Karine Paulino Advocacia
       `,
     };
 
     // Enviar email
     await transporter.sendMail(mailOptions);
 
-    console.log(
-      "✅ Email enviado com sucesso para:",
-      smtpToEmail,
-    );
+    const clientSubject =
+      "Recebemos sua mensagem - Karine Paulino Advocacia (OAB/RS 137.760)";
+
+    const clientText = `Olá, ${data.name}.
+
+Agradecemos pelo seu contato.
+
+Sua mensagem foi recebida com sucesso e será analisada com a atenção necessária pela equipe do escritório Karine Paulino Advocacia.
+
+Nosso atendimento ocorre em horário comercial:
+🕘 Segunda a sexta-feira, das 9h às 18h.
+
+Caso sua solicitação seja enviada fora desse período, ela será respondida no próximo dia útil, respeitando a ordem de recebimento e a complexidade do tema apresentado.
+
+Ressaltamos que este canal tem caráter informativo e inicial, não constituindo, neste momento, orientação jurídica formal, nos termos do Código de Ética e Disciplina da OAB.
+
+Em breve entraremos em contato.
+
+Atenciosamente,
+Karine Paulino Advocacia
+OAB/RS 137.760
+`;
+
+    const clientHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8">
+        <style>
+          body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+          .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+          .header { background-color: #2B1208; color: white; padding: 20px; text-align: center; }
+          .content { background-color: #f9f9f9; padding: 20px; margin-top: 20px; }
+          .box { margin-top: 16px; padding: 14px; background: #fff; border-left: 3px solid #2B1208; }
+          .footer { margin-top: 20px; padding: 15px; background-color: #f0f0f0; font-size: 12px; color: #666; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <div class="container">
+          <div class="header">
+            <h1>Recebemos sua mensagem</h1>
+          </div>
+          <div class="content">
+            <p>Olá, <strong>${safeName}</strong>.</p>
+            <p>Agradecemos pelo seu contato.</p>
+            <p>Sua mensagem foi recebida com sucesso e será analisada com a atenção necessária pela equipe do escritório <strong>Karine Paulino Advocacia</strong>.</p>
+
+            <div class="box">
+              <p><strong>Nosso atendimento ocorre em horário comercial:</strong><br>
+              🕘 Segunda a sexta-feira, das 9h às 18h.</p>
+              <p>Caso sua solicitação seja enviada fora desse período, ela será respondida no próximo dia útil, respeitando a ordem de recebimento e a complexidade do tema apresentado.</p>
+            </div>
+
+            <p>Ressaltamos que este canal tem caráter informativo e inicial, não constituindo, neste momento, orientação jurídica formal, nos termos do Código de Ética e Disciplina da OAB.</p>
+            <p>Em breve entraremos em contato.</p>
+            <p>Atenciosamente,<br>
+            <strong>Karine Paulino Advocacia</strong><br>
+            OAB/RS 137.760</p>
+          </div>
+          <div class="footer">
+            <p>Este é um e-mail automático. Por favor, não responda diretamente.</p>
+          </div>
+        </div>
+      </body>
+      </html>
+    `;
+
+    // Auto-resposta para o cliente (Hostinger-safe: sem replyTo aqui)
+    await transporter.sendMail({
+      from: `"${fromName}" <${fromEmail}>`,
+      to: data.email,
+      subject: clientSubject,
+      html: clientHtml,
+      text: clientText,
+    });
+
+    console.log("✅ Email enviado com sucesso para:", smtpToEmail);
+    console.log("✅ Auto-resposta enviada para:", data.email);
 
     return NextResponse.json(
       {
@@ -265,13 +439,16 @@ Data: ${new Date().toLocaleString("pt-BR")}
       { status: 200 },
     );
   } catch (error) {
-    console.error("❌ Erro ao enviar email:", error);
+    console.error("❌ ERRO SMTP COMPLETO:", error);
 
     return NextResponse.json(
       {
         success: false,
-        message: "Erro ao enviar mensagem. Tente novamente mais tarde.",
-        error: error instanceof Error ? error.message : "Erro desconhecido",
+        message: "Erro ao enviar mensagem",
+        error:
+          error instanceof Error
+            ? error.message
+            : JSON.stringify(error ?? "Erro desconhecido"),
       },
       { status: 500 },
     );

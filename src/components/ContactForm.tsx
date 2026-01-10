@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -24,6 +24,7 @@ const contactSchema = z.object({
   phone: z.string().min(10, "Telefone deve ter pelo menos 10 dígitos"),
   subject: z.string().min(5, "Assunto deve ter pelo menos 5 caracteres"),
   message: z.string().min(10, "Mensagem deve ter pelo menos 10 caracteres"),
+  company: z.string().optional(), // honeypot
   lgpdConsent: z.boolean().refine((val) => val === true, {
     message: "Você deve concordar com o tratamento dos seus dados pessoais",
   }),
@@ -34,6 +35,7 @@ type ContactFormData = z.infer<typeof contactSchema>;
 
 export default function ContactForm() {
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const startedAtRef = useRef<number>(Date.now());
 
   const {
     register,
@@ -42,47 +44,37 @@ export default function ContactForm() {
     reset,
   } = useForm<ContactFormData>({
     resolver: zodResolver(contactSchema),
+    defaultValues: { company: "" },
   });
 
-  const onSubmit = async (data: ContactFormData) => {
+  const onSubmit = async (formData: ContactFormData) => {
     setIsSubmitting(true);
 
     try {
-      const response = await fetch("/api/contact", {
+      const timeSpent = Date.now() - startedAtRef.current;
+
+      const res = await fetch("/api/contact", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(data),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...formData, timeSpent }),
       });
 
-      const result = await response.json();
+      const json = (await res.json()) as
+        | { success: true; message?: string }
+        | { success: false; message?: string; error?: string };
 
-      if (!response.ok || !result.success) {
-        // Mensagem mais amigável para erro de configuração
-        if (result.error === "SMTP_NOT_CONFIGURED") {
-          toast.error(
-            "Serviço de email temporariamente indisponível. Por favor, entre em contato diretamente pelo telefone ou email.",
-          );
-          return;
-        }
-
-        toast.error(result.message || "Erro ao enviar mensagem");
-        return;
+      if (!res.ok || !json.success) {
+        throw new Error(json?.message || json?.error || "Falha no envio");
       }
 
       toast.success(
-        result.message ||
+        json?.message ||
           "Mensagem enviada com sucesso! Entraremos em contato em breve.",
       );
       reset();
-    } catch (error) {
-      console.error("Erro ao enviar formulário:", error);
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Erro ao enviar mensagem. Tente novamente.",
-      );
+      startedAtRef.current = Date.now();
+    } catch {
+      toast.error("Erro ao enviar mensagem. Tente novamente.");
     } finally {
       setIsSubmitting(false);
     }
@@ -150,6 +142,16 @@ export default function ContactForm() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            {/* Honeypot invisível (bots costumam preencher) */}
+            <input
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              style={{ display: "none" }}
+              {...register("company")}
+            />
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label
@@ -203,7 +205,6 @@ export default function ContactForm() {
                 </label>
                 <MaskedInput
                   {...register("phone")}
-                  id="phone"
                   mask={masks.cellphone}
                   placeholder="(54) 99999-9999"
                   error={errors.phone?.message}
