@@ -64,7 +64,15 @@ export default function ContactForm() {
         | { success: false; message?: string; error?: string };
 
       if (!res.ok || !json.success) {
-        throw new Error(json?.message || json?.error || "Falha no envio");
+        const message =
+          "message" in json && typeof json.message === "string"
+            ? json.message
+            : undefined;
+        const apiError =
+          "error" in json && typeof json.error === "string"
+            ? json.error
+            : undefined;
+        throw new Error(message || apiError || "Falha no envio");
       }
 
       toast.success(
@@ -73,8 +81,12 @@ export default function ContactForm() {
       );
       reset();
       startedAtRef.current = Date.now();
-    } catch {
-      toast.error("Erro ao enviar mensagem. Tente novamente.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Erro ao enviar mensagem. Tente novamente.",
+      );
     } finally {
       setIsSubmitting(false);
     }

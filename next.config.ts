@@ -1,16 +1,19 @@
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
+import path from "path";
 
 const nextConfig: NextConfig = {
   // Configuração otimizada para Vercel
   reactStrictMode: true,
+
+  // Evita o Next escolher o root errado quando há múltiplos lockfiles na máquina
+  outputFileTracingRoot: path.join(__dirname),
 
   // Otimizações de performance
   compress: true,
   poweredByHeader: false,
 
   // Configurações de build otimizadas
-  output: "standalone", // Para Docker
   typescript: {
     ignoreBuildErrors: false,
   },
@@ -165,12 +168,6 @@ const nextConfig: NextConfig = {
         fs: false,
       };
     }
-
-    // Ignorar dependências opcionais do gray-matter
-    config.resolve.alias = {
-      ...config.resolve.alias,
-      toml: false,
-    };
 
     // Otimizações para produção
     if (!dev) {
