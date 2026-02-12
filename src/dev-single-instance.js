@@ -1,0 +1,59 @@
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const net = require("net");
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { spawn } = require("child_process");
+
+const PORT = 3000;
+const HOST = "127.0.0.1";
+
+function startNextDev() {
+  // Use npx to start next dev in a cross-platform way via a shell.
+  // Using shell:true avoids spawn EINVAL on Windows when resolving npx.exe/.cmd.
+  // Prefer to use local project installation without auto-installing different Next versions.
+  // `--no-install` makes npx fail if `next` is not installed locally, avoiding accidental installation.
+  const child = spawn(
+    "npx",
+    ["--no-install", "next", "dev", "-p", String(PORT)],
+    {
+      stdio: "inherit",
+      shell: true,
+    },
+  );
+
+  child.on("error", (err) => {
+    console.error(
+      "[dev] Falha ao iniciar next via npx --no-install:",
+      err.message,
+    );
+    console.error(
+      "[dev] Verifique se 'next' está instalado localmente. Execute: npm install",
+    );
+    process.exit(1);
+  });
+
+  child.on("exit", (code) => {
+    process.exit(code ?? 0);
+  });
+}
+
+const server = net.createServer();
+
+server.once("error", (error) => {
+  if (error && error.code === "EADDRINUSE") {
+    console.error(
+      `[dev] Porta ${PORT} já está em uso. Feche a outra instância de "npm run dev" antes de iniciar novamente.`,
+    );
+    process.exit(1);
+  }
+
+  console.error("[dev] Falha ao validar porta de desenvolvimento:", error);
+  process.exit(1);
+});
+
+server.once("listening", () => {
+  server.close(() => {
+    startNextDev();
+  });
+});
+
+server.listen(PORT, HOST);

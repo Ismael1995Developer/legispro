@@ -12,6 +12,9 @@ import ResourcePreloader from "@/components/ResourcePreloader";
 import DebugERPUrl from "@/components/DebugERPUrl";
 import GoogleAnalytics from "@/components/GoogleAnalytics";
 import GoogleBusinessProfile from "@/components/GoogleBusinessProfile";
+// VirtualSecretary causa runtime error em alguns cenários; usar wrapper client-safe temporário.
+// import VirtualSecretaryClient from "@/components/VirtualSecretaryClient";
+// import PageViewTrackerClient from "@/components/PageViewTrackerClient";
 import { env } from "@/config/env";
 
 export const metadata: Metadata = {
@@ -282,11 +285,15 @@ export default function RootLayout({
         <AccessibilityAudit />
         <PerformanceOptimizer />
         <PerformanceMonitor />
-        <GoogleAnalytics gaId={env.GA_ID} />
+        <GoogleAnalytics />
         <GoogleBusinessProfile />
         <ConditionalScripts />
         <ConditionalLayout>{children}</ConditionalLayout>
         <CookieBanner />
+        {/* VirtualSecretary temporariamente desativada — usar wrapper client-safe */}
+        {/* <VirtualSecretaryClient /> */}
+        {/* PageViewTrackerClient temporariamente desativado — investigando erro de runtime */}
+        {/* <PageViewTrackerClient /> */}
         <DebugERPUrl />
       </body>
     </html>
