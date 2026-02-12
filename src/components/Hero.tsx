@@ -7,8 +7,60 @@ import {
   AgendarConsultaButton,
   NossosServicosButton,
 } from "@/components/ui/buttons";
+import { useUserLocation } from "@/hooks/useUserLocation";
+import { cidadesData } from "@/data/cidades";
 
 export default function Hero() {
+  const location = useUserLocation();
+
+  // Verificar se atendemos a cidade do usuário
+  const cidadeSlug = Object.keys(cidadesData).find((slug) => {
+    const cidade = cidadesData[slug as keyof typeof cidadesData];
+    return (
+      cidade.nome.toLowerCase() === location.city.toLowerCase() ||
+      cidade.nomeCompleto.toLowerCase().includes(location.city.toLowerCase())
+    );
+  });
+
+  const cidadeAtendida = cidadeSlug
+    ? cidadesData[cidadeSlug as keyof typeof cidadesData]
+    : null;
+
+  // Título dinâmico baseado em localização
+  const getDynamicTitle = () => {
+    if (cidadeAtendida) {
+      return {
+        line1: `Atendemos ${cidadeAtendida.nome}`,
+        line2: "Defendendo seus",
+        line3: "Direitos",
+        line4: "com Excelência",
+      };
+    } else if (location.state === "RS") {
+      return {
+        line1: "Atendemos no Rio Grande do Sul",
+        line2: "Defendendo seus",
+        line3: "Direitos",
+        line4: "com Excelência",
+      };
+    }
+    return {
+      line1: "",
+      line2: "Defendendo seus",
+      line3: "Direitos",
+      line4: "com Excelência",
+    };
+  };
+
+  const title = getDynamicTitle();
+
+  // Descrição dinâmica
+  const getDynamicDescription = () => {
+    if (cidadeAtendida) {
+      return `${cidadeAtendida.contexto.split(".")[0]}. Atendimento personalizado e soluções jurídicas eficazes para você e sua família em ${cidadeAtendida.nome}.`;
+    }
+    return "Atuação em Direito do Trabalho, Cível e Previdenciário. Atendimento personalizado e soluções jurídicas eficazes para você e sua família.";
+  };
+
   return (
     <section
       className="relative text-white py-12 lg:py-24 overflow-hidden min-h-screen lg:min-h-0 flex items-center"
@@ -21,22 +73,38 @@ export default function Hero() {
           <div className="space-y-6 sm:space-y-8">
             {/* Título e Descrição */}
             <div className="space-y-5 sm:space-y-6">
+              {cidadeAtendida && (
+                <motion.div
+                  initial={{ opacity: 0, y: -20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.6 }}
+                  className="inline-block bg-white/20 backdrop-blur-sm px-4 py-2 rounded-full text-sm font-semibold text-white border border-white/30"
+                >
+                  📍 Atendemos {cidadeAtendida.nome}
+                </motion.div>
+              )}
+
               <h1 className="font-bold text-white drop-shadow-lg">
+                {title.line1 && (
+                  <span className="block text-xl sm:text-2xl md:text-3xl mb-2 text-white/90">
+                    {title.line1}
+                  </span>
+                )}
                 <span className="block text-2xl sm:text-3xl md:text-4xl mb-1">
-                  Defendendo seus
+                  {title.line2}
                 </span>
                 <span className="block text-white my-3 text-4xl sm:text-5xl md:text-6xl drop-shadow-lg">
-                  Direitos
+                  {title.line3}
                 </span>
-                <span className="block text-2xl sm:text-3xl md:text-4xl mt-1">
-                  com Excelência
-                </span>
+                {title.line4 && (
+                  <span className="block text-2xl sm:text-3xl md:text-4xl mt-1">
+                    {title.line4}
+                  </span>
+                )}
               </h1>
 
               <p className="text-sm sm:text-base md:text-lg text-white/95 leading-relaxed drop-shadow-md max-w-xl text-left">
-                Atuação em Direito do Trabalho, Cível e Previdenciário.
-                Atendimento personalizado e soluções jurídicas eficazes para
-                você e sua família.
+                {getDynamicDescription()}
               </p>
             </div>
 

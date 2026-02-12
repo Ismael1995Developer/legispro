@@ -172,6 +172,15 @@ const nextConfig: NextConfig = {
       };
     }
 
+    if (dev) {
+      config.watchOptions = {
+        ...config.watchOptions,
+        // Evita erros EINVAL no Windows ao escanear arquivos especiais do disco.
+        ignored:
+          /(^|[\\/])(DumpStack\.log\.tmp|hiberfil\.sys|pagefile\.sys|swapfile\.sys|System Volume Information)([\\/]|$)/,
+      };
+    }
+
     if (!dev) {
       config.optimization.usedExports = true;
       config.optimization.sideEffects = false;

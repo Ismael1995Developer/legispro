@@ -13,6 +13,8 @@ import {
   AtendimentoDigital,
 } from "@/components/sections";
 import CidadesAtuacao from "@/components/sections/CidadesAtuacao";
+// import MostVisitedServicesSectionClient from "@/components/sections/MostVisitedServicesSectionClient";
+// import RecommendedServicesSectionClient from "@/components/sections/RecommendedServicesSectionClient";
 import { generalFAQs } from "@/data/faqs";
 
 // Metadata para SEO e compartilhamento
@@ -82,11 +84,14 @@ export default function Home() {
       <StructuredData type="person" data={{}} />
       <StructuredData type="faq" data={{ faqs: generalFAQs }} />
 
-      {/* Hero Section */}
+      {/* Hero Section - Agora dinâmico com localização */}
       <Hero />
 
       {/* Services Section */}
       <ServicesSection />
+
+      {/* Most Visited Services - Baseado em comportamento */}
+      {/* <MostVisitedServicesSectionClient /> */}
 
       {/* About Section */}
       <AboutSection />
@@ -96,6 +101,9 @@ export default function Home() {
 
       {/* Specific Services Section */}
       <SpecificServicesSection />
+
+      {/* Recommended Services - Baseado em comportamento */}
+      {/* <RecommendedServicesSectionClient /> */}
 
       {/* Cidades de Atuação */}
       <CidadesAtuacao />

@@ -4,16 +4,12 @@ import { useEffect, useRef } from "react";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
 import { usePathname } from "next/navigation";
 
-interface GoogleAnalyticsProps {
-  gaId: string;
-}
-
 /**
  * Componente Google Analytics - Gerencia consentimento e tracking
  * A tag base já está no <head> para detecção do Google
  * Este componente apenas gerencia o consentimento e tracking de navegação
  */
-export default function GoogleAnalytics({ gaId }: GoogleAnalyticsProps) {
+export default function GoogleAnalytics() {
   const { preferences, hasConsent, isLoading } = useCookieConsent();
   const pathname = usePathname();
   const previousPathRef = useRef<string>("");
