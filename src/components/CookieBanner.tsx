@@ -22,9 +22,8 @@ export default function CookieBanner() {
   });
 
   const loadScripts = useCallback((prefs: CookiePreferences) => {
-    if (prefs.analytics) {
-      loadGoogleAnalytics();
-    }
+    // Google Analytics é carregado pelo componente GoogleAnalytics
+    // que respeita automaticamente as preferências de consentimento
     if (prefs.marketing) {
       loadMarketingScripts();
     }
@@ -47,25 +46,6 @@ export default function CookieBanner() {
       }
     }
   }, [loadScripts]);
-
-  const loadGoogleAnalytics = () => {
-    // Carregar Google Analytics
-    const script = document.createElement("script");
-    script.async = true;
-    script.src = `https://www.googletagmanager.com/gtag/js?id=${process.env.NEXT_PUBLIC_GA_ID}`;
-    document.head.appendChild(script);
-
-    // Configurar gtag
-    window.dataLayer = window.dataLayer || [];
-    function gtag(...args: unknown[]) {
-      window.dataLayer.push(args);
-    }
-    gtag("js", new Date());
-    gtag("config", process.env.NEXT_PUBLIC_GA_ID, {
-      anonymize_ip: true,
-      cookie_flags: "SameSite=None;Secure",
-    });
-  };
 
   const loadMarketingScripts = () => {
     // Carregar scripts de marketing (Facebook Pixel, etc.)

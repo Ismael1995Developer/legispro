@@ -1,4 +1,71 @@
 /** @type {import('next-sitemap').IConfig} */
+const fs = require("fs");
+const path = require("path");
+
+// Função para obter imagens de uma página
+function getPageImages(pagePath) {
+  const images = [];
+
+  // Imagens padrão do site
+  const defaultImages = [
+    {
+      loc: "https://karinepaulinoadvocacia.com.br/images/social-share-1200x630.webp",
+      title: "Dra. Karine Paulino - Advogada",
+      caption: "Dra. Karine Paulino - Advogada Caxias do Sul",
+    },
+  ];
+
+  // Imagens específicas por tipo de página
+  if (pagePath === "/") {
+    images.push({
+      loc: "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
+      title: "Dra. Karine Paulino",
+      caption: "Dra. Karine Paulino - Advogada",
+    });
+  } else if (pagePath.startsWith("/servicos/trabalho")) {
+    images.push({
+      loc: "https://karinepaulinoadvocacia.com.br/images/social-trabalhista-1200x630.webp",
+      title: "Direito do Trabalho",
+      caption: "Direito do Trabalho - Dra. Karine Paulino",
+    });
+  } else if (pagePath.startsWith("/servicos/familia")) {
+    images.push({
+      loc: "https://karinepaulinoadvocacia.com.br/images/social-familia-1200x630.webp",
+      title: "Direito de Família",
+      caption: "Direito de Família - Dra. Karine Paulino",
+    });
+  } else if (pagePath.startsWith("/servicos/criminal")) {
+    images.push({
+      loc: "https://karinepaulinoadvocacia.com.br/images/social-criminal-1200x630.webp",
+      title: "Direito Criminal",
+      caption: "Direito Criminal - Dra. Karine Paulino",
+    });
+  }
+
+  return images.length > 0 ? images : defaultImages;
+}
+
+// Função para obter lastmod dinâmico
+function getLastMod(pagePath) {
+  try {
+    // Tentar obter data de modificação do arquivo
+    const filePath = path.join(process.cwd(), "src/app", pagePath, "page.tsx");
+    if (fs.existsSync(filePath)) {
+      const stats = fs.statSync(filePath);
+      return stats.mtime.toISOString();
+    }
+    // Tentar com page.tsx na raiz do path
+    const altPath = path.join(process.cwd(), "src/app", `${pagePath}.tsx`);
+    if (fs.existsSync(altPath)) {
+      const stats = fs.statSync(altPath);
+      return stats.mtime.toISOString();
+    }
+  } catch (error) {
+    // Se não conseguir, usar data atual
+  }
+  return new Date().toISOString();
+}
+
 module.exports = {
   siteUrl: "https://karinepaulinoadvocacia.com.br",
   generateRobotsTxt: true,
@@ -84,14 +151,21 @@ module.exports = {
     // Políticas - menor prioridade
     else if (path.startsWith("/politicas/")) {
       priority = 0.4;
-      changefreq: "monthly";
+      changefreq = "monthly";
     }
+
+    // Obter imagens da página
+    const images = getPageImages(path);
+
+    // Obter lastmod dinâmico
+    const lastmod = getLastMod(path);
 
     return {
       loc: path,
       changefreq,
       priority,
-      lastmod: new Date().toISOString(),
+      lastmod, // Lastmod dinâmico
+      images, // Imagens no sitemap
     };
   },
 };

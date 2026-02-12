@@ -1076,3 +1076,119 @@ h6 {
 .font-display {
   font-family: "Nunito", ui-sans-serif, system-ui, sans-serif !important;
 }
+
+/* ============================================
+   MELHORIAS DE ACESSIBILIDADE - WCAG AA
+   ============================================ */
+
+/* Skip to Content - Acessibilidade */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+.sr-only:focus {
+  position: fixed;
+  width: auto;
+  height: auto;
+  padding: 0.5rem 1rem;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  background-color: #1e40af;
+  color: white;
+  z-index: 9999;
+  border-radius: 0.5rem;
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+  text-decoration: none;
+}
+
+/* Melhorar contraste - WCAG AA */
+/* Garantir que textos tenham contraste mínimo de 4.5:1 */
+.text-gray-600 {
+  color: #4b5563; /* Melhor contraste - WCAG AA */
+}
+
+.text-gray-500 {
+  color: #6b7280; /* Melhor contraste - WCAG AA */
+}
+
+/* Navegação por teclado - Focus visible melhorado */
+*:focus-visible {
+  outline: 2px solid #1e40af;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* Melhorar foco em links e botões */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible {
+  outline: 2px solid #1e40af;
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* Garantir que elementos interativos sejam acessíveis */
+button:not(:disabled),
+a:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled,
+a[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Melhorar contraste em estados hover e active */
+a:hover,
+button:hover {
+  opacity: 0.9;
+  transition: opacity 0.2s ease-in-out;
+}
+
+/* Garantir que imagens tenham alt text (visualmente) */
+img:not([alt]) {
+  border: 2px dashed #ef4444;
+}
+
+/* Melhorar leitura para leitores de tela */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Melhorar contraste de texto em fundos coloridos */
+.bg-primary,
+.bg-primary-dark {
+  color: white;
+}
+
+.bg-primary a,
+.bg-primary-dark a {
+  color: white;
+  text-decoration: underline;
+}
+
+.bg-primary a:hover,
+.bg-primary-dark a:hover {
+  opacity: 0.9;
+}

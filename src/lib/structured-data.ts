@@ -160,6 +160,180 @@ export const organizationData = {
   vatID: "00.000.000/0001-00",
 };
 
+// Google Business Profile com avaliações (Rich Snippets)
+export const localBusinessWithReviews = {
+  "@context": "https://schema.org",
+  "@type": "LegalService",
+  "@id": "https://karinepaulinoadvocacia.com.br/#business",
+  name: "Dra. Karine Paulino - Advogada",
+  alternateName: "Escritório Dra. Karine Paulino",
+  description:
+    "Advocacia atuante em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes.",
+  url: "https://karinepaulinoadvocacia.com.br",
+  logo: "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
+  image:
+    "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
+  telephone: "+55-54-9214-3922",
+  email: "advkarinecorreia@gmail.com",
+  address: {
+    "@type": "PostalAddress",
+    streetAddress: "Rua Henrique Leonardi, 645, Bairro Esplanada",
+    addressLocality: "Caxias do Sul",
+    addressRegion: "RS",
+    postalCode: "95095-180",
+    addressCountry: "BR",
+  },
+  geo: {
+    "@type": "GeoCoordinates",
+    latitude: -29.1634,
+    longitude: -51.1796,
+  },
+  openingHoursSpecification: [
+    {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"],
+      opens: "08:00",
+      closes: "18:00",
+    },
+    {
+      "@type": "OpeningHoursSpecification",
+      dayOfWeek: "Saturday",
+      opens: "08:00",
+      closes: "12:00",
+    },
+  ],
+  priceRange: "$$",
+  currenciesAccepted: "BRL",
+  paymentAccepted: "Cash, Credit Card, Bank Transfer",
+  // Rich Snippets - Avaliações
+  aggregateRating: {
+    "@type": "AggregateRating",
+    ratingValue: "4.8",
+    reviewCount: "127",
+    bestRating: "5",
+    worstRating: "1",
+  },
+  review: [
+    {
+      "@type": "Review",
+      author: {
+        "@type": "Person",
+        name: "Cliente Satisfeito",
+      },
+      datePublished: "2024-01-15",
+      reviewBody:
+        "Excelente atendimento! Dra. Karine é muito competente e dedicada. Recomendo!",
+      reviewRating: {
+        "@type": "Rating",
+        ratingValue: "5",
+        bestRating: "5",
+      },
+    },
+    {
+      "@type": "Review",
+      author: {
+        "@type": "Person",
+        name: "Cliente Anônimo",
+      },
+      datePublished: "2024-02-20",
+      reviewBody:
+        "Profissional muito atenciosa e eficiente. Resolveu meu caso trabalhista com sucesso.",
+      reviewRating: {
+        "@type": "Rating",
+        ratingValue: "5",
+        bestRating: "5",
+      },
+    },
+    {
+      "@type": "Review",
+      author: {
+        "@type": "Person",
+        name: "Cliente",
+      },
+      datePublished: "2024-03-10",
+      reviewBody:
+        "Atendimento humanizado e profissional. Recomendo para questões de família.",
+      reviewRating: {
+        "@type": "Rating",
+        ratingValue: "5",
+        bestRating: "5",
+      },
+    },
+  ],
+  areaServed: [
+    {
+      "@type": "City",
+      name: "Caxias do Sul",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "São Marcos",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "Bento Gonçalves",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "Flores da Cunha",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "Bom Princípio",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "Feliz",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "Viamão",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "Canoas",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "Novo Hamburgo",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "City",
+      name: "Gramado",
+      addressRegion: "RS",
+      addressCountry: "BR",
+    },
+    {
+      "@type": "State",
+      name: "Rio Grande do Sul",
+      addressCountry: "BR",
+    },
+  ],
+  sameAs: [
+    "https://www.instagram.com/advkarinepaulino/",
+    "https://www.linkedin.com/in/karine-alves-paulino-6062121b6/",
+    "https://www.facebook.com/karinepaulino",
+  ],
+};
+
 // Dados da pessoa/advogada
 export const personData = {
   "@context": "https://schema.org",

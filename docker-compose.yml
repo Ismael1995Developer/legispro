@@ -1,53 +1,56 @@
+version: "3.9"
+
 services:
-  website:
-    build:
-      context: .
-      args:
-        NEXT_PUBLIC_SITE_URL: https://karinepaulinoadvocacia.com.br
-        NEXT_PUBLIC_API_URL: https://api.karinepaulinoadvocacia.com.br
-    container_name: website_juridico_karine
+  website_karine:
+    image: ismaelcodedev/website-juridico-karine:latest
+    container_name: website_karine
     restart: unless-stopped
 
     ports:
       - "3000:3000"
 
     environment:
+      NODE_ENV: "production"
+      PORT: "3000"
+
+      # Desativa telemetria do Next.js
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Limita workers do Next.js (VPS pequeno)
+      NEXT_PRIVATE_BUILD_WORKER_COUNT: "1"
+
       # URLs públicas do site
       NEXT_PUBLIC_SITE_URL: "https://karinepaulinoadvocacia.com.br"
       NEXT_PUBLIC_API_URL: "https://api.karinepaulinoadvocacia.com.br"
 
-      # SMTP
+      # SMTP - Hostinger
       SMTP_HOST: "smtp.hostinger.com"
       SMTP_PORT: "465"
       SMTP_SECURE: "true"
       SMTP_USER: "contato@karinepaulinoadvocacia.com.br"
-      SMTP_PASS: "SUA_SENHA_REAL_AQUI"
+      SMTP_PASS: "Gse@1972"
+
+      # Email
       EMAIL_FROM: "contato@karinepaulinoadvocacia.com.br"
       EMAIL_FROM_NAME: "Karine Paulino Advocacia"
       EMAIL_ADMIN: "contato@karinepaulinoadvocacia.com.br"
 
-      NODE_ENV: production
-      PORT: 3000
-      NEXT_TELEMETRY_DISABLED: "1"
-
-      # 🔒 Limita workers do Next.js
-      NEXT_PRIVATE_BUILD_WORKER_COUNT: 1
-
-    # 🔒 Limites de recursos (CRÍTICO)
+    # Limites de recursos
     mem_limit: 512m
     cpus: 0.50
 
-    # 🔎 Healthcheck real (evita 502 no Nginx/Cloudflare)
+    # Healthcheck simples e confiável
     healthcheck:
       test:
-        [
-          "CMD-SHELL",
-          "wget -qO- http://127.0.0.1:3000/health >/dev/null || exit 1",
-        ]
+        - "CMD-SHELL"
+        - "wget -qO- http://127.0.0.1:3000 >/dev/null || exit 1"
       interval: 60s
       timeout: 3s
       retries: 2
       start_period: 30s
+
+    # Conecta à rede do Nginx Proxy Manager
+    networks:
+      - npm_default
 
 networks:
   npm_default:
