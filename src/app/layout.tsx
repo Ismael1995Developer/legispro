@@ -173,7 +173,7 @@ export default function RootLayout({
         <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
 
         {/* Google Analytics - Tag base no head para detecção do Google */}
-        {/* Esta tag é necessária para o Google detectar a instalação */}
+        {/* Código exatamente como o Google recomenda para detecção */}
         <script
           async
           src={`https://www.googletagmanager.com/gtag/js?id=${env.GA_ID}`}
@@ -184,26 +184,7 @@ export default function RootLayout({
               window.dataLayer = window.dataLayer || [];
               function gtag(){dataLayer.push(arguments);}
               gtag('js', new Date());
-              gtag('config', '${env.GA_ID}', {
-                'anonymize_ip': true,
-                'cookie_flags': 'SameSite=None;Secure;Max-Age=63072000',
-                'allow_google_signals': false,
-                'allow_ad_personalization_signals': false,
-                'send_page_view': true,
-                'transport_type': 'beacon',
-                'respect_dnt': true,
-                'use_amp_client_id': false
-              });
-              // Consentimento padrão como "denied" (LGPD/GDPR)
-              // Será atualizado pelo componente GoogleAnalytics quando houver consentimento
-              gtag('consent', 'default', {
-                'analytics_storage': 'denied',
-                'ad_storage': 'denied',
-                'functionality_storage': 'denied',
-                'personalization_storage': 'denied',
-                'security_storage': 'granted',
-                'wait_for_update': 500
-              });
+              gtag('config', '${env.GA_ID}');
             `,
           }}
         />

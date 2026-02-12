@@ -1,5 +1,5 @@
 export const env = {
-  GA_ID: process.env.NEXT_PUBLIC_GA_ID || "G-PWJROZLDTP",
+  GA_ID: process.env.NEXT_PUBLIC_GA_ID || "G-PWJR0ZLDTP",
   FB_PIXEL_ID: process.env.NEXT_PUBLIC_FB_PIXEL_ID || "",
   GA_ADS_ID: process.env.NEXT_PUBLIC_GA_ADS_ID || "",
   GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
