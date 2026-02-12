@@ -189,12 +189,13 @@ export default function RootLayout({
                 'cookie_flags': 'SameSite=None;Secure;Max-Age=63072000',
                 'allow_google_signals': false,
                 'allow_ad_personalization_signals': false,
-                'send_page_view': false,
+                'send_page_view': true,
                 'transport_type': 'beacon',
                 'respect_dnt': true,
                 'use_amp_client_id': false
               });
               // Consentimento padrão como "denied" (LGPD/GDPR)
+              // Será atualizado pelo componente GoogleAnalytics quando houver consentimento
               gtag('consent', 'default', {
                 'analytics_storage': 'denied',
                 'ad_storage': 'denied',
