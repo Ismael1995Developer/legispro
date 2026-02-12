@@ -47,7 +47,11 @@ export default function HabeasCorpusPage() {
                 urgente e especializado.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-indigo-900 hover:bg-indigo-100 font-semibold"
@@ -416,7 +420,11 @@ export default function HabeasCorpusPage() {
             de emergência.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/agendamento">
+            <Link
+              href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <Button
                 size="lg"
                 className="bg-white text-indigo-900 hover:bg-indigo-100 font-semibold px-8 py-4"

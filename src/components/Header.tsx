@@ -178,12 +178,14 @@ export default function Header() {
             </Link>
 
             {/* CTA Button */}
-            <Link
-              href="/agendamento"
+            <a
+              href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+              target="_blank"
+              rel="noopener noreferrer"
               className="bg-primary text-white px-6 py-3 rounded-lg text-sm font-semibold hover:bg-primary-dark transition-colors duration-200 shadow-md min-h-[44px] flex items-center justify-center"
             >
               Agendar Consulta
-            </Link>
+            </a>
           </div>
 
           {/* Mobile Icons and Menu */}

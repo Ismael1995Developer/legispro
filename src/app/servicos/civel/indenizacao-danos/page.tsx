@@ -47,7 +47,11 @@ export default function IndenizacaoDanosPage() {
                 indenização justa e adequada.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-rose-800 hover:bg-rose-50 font-semibold"
@@ -383,7 +387,11 @@ export default function IndenizacaoDanosPage() {
             Você tem direito à indenização! Nossa experiência garante que seus
             direitos sejam respeitados e você receba uma compensação justa.
           </p>
-          <Link href="/agendamento">
+          <Link
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               size="lg"
               className="bg-white text-rose-800 hover:bg-rose-50 font-semibold px-8 py-4"

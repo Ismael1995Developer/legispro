@@ -47,7 +47,11 @@ export default function DefesaCriminalPage() {
                 do cliente em todas as fases do processo.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-red-900 hover:bg-red-100 font-semibold"
@@ -344,7 +348,11 @@ export default function DefesaCriminalPage() {
             24 horas para atendimento de emergência.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/agendamento">
+            <Link
+              href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <Button
                 size="lg"
                 className="bg-white text-red-900 hover:bg-red-100 font-semibold px-8 py-4"

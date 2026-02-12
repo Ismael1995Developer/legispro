@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { APPOINTMENT_LINK } from "@/config/lawyer";
 
 interface AgendarConsultaButtonProps {
   href?: string;
@@ -11,7 +12,7 @@ interface AgendarConsultaButtonProps {
 }
 
 export default function AgendarConsultaButton({
-  href = "/agendamento",
+  href = APPOINTMENT_LINK,
   className,
   children = "Agendar Consulta",
   variant = "primary",
@@ -48,6 +49,20 @@ export default function AgendarConsultaButton({
       <button onClick={onClick} className={buttonClasses}>
         {children}
       </button>
+    );
+  }
+
+  // Se for link externo (Google Calendar), usar <a> ao invés de <Link>
+  if (href.startsWith("http")) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={buttonClasses}
+      >
+        {children}
+      </a>
     );
   }
 

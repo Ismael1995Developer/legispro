@@ -47,7 +47,11 @@ export default function ElaboracaoRescisaoContratualPage() {
                 direitos de empregadores e empregados.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-cyan-800 hover:bg-cyan-50 font-semibold"
@@ -456,7 +460,11 @@ export default function ElaboracaoRescisaoContratualPage() {
             adequadas, nossa experiência garante proteção jurídica completa para
             sua empresa ou seus direitos trabalhistas.
           </p>
-          <Link href="/agendamento">
+          <Link
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               size="lg"
               className="bg-white text-cyan-800 hover:bg-cyan-50 font-semibold px-8 py-4"
