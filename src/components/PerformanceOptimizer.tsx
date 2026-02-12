@@ -4,18 +4,17 @@ import { useEffect } from "react";
 
 export default function PerformanceOptimizer() {
   useEffect(() => {
-    // Garantir que só executa no client
-    if (typeof window === "undefined" || typeof document === "undefined") {
-      return;
-    }
-
     // Otimizações de performance para reduzir reflows forçados
     const optimizePerformance = () => {
-      // Preload de recursos críticos - REMOVIDO para evitar duplicação
-      // O preload já está no layout.tsx
+      // Preload de recursos críticos
       const preloadCriticalResources = () => {
-        // Não fazer preload aqui - já está no head do layout
-        // Evita duplicação e avisos no console
+        // Preload da imagem LCP
+        const lcpImage = document.createElement("link");
+        lcpImage.rel = "preload";
+        lcpImage.as = "image";
+        lcpImage.href = "/images/foto-karine-home-page.webp";
+        lcpImage.fetchPriority = "high";
+        document.head.appendChild(lcpImage);
       };
 
       // Otimizar animações para reduzir reflows

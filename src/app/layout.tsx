@@ -5,9 +5,13 @@ import ConditionalLayout from "@/components/ConditionalLayout";
 import AccessibilityAudit from "@/components/AccessibilityAudit";
 import PerformanceOptimizer from "@/components/PerformanceOptimizer";
 import PerformanceMonitor from "@/components/PerformanceMonitor";
+import CookieBanner from "@/components/CookieBanner";
 import ConditionalScripts from "@/components/ConditionalScripts";
 import CriticalCSS from "@/components/CriticalCSS";
 import ResourcePreloader from "@/components/ResourcePreloader";
+import DebugERPUrl from "@/components/DebugERPUrl";
+import GoogleAnalytics from "@/components/GoogleAnalytics";
+import GoogleBusinessProfile from "@/components/GoogleBusinessProfile";
 import { env } from "@/config/env";
 
 export const metadata: Metadata = {
@@ -100,6 +104,10 @@ export const metadata: Metadata = {
   },
   alternates: {
     canonical: env.SITE_URL,
+    languages: {
+      "pt-BR": env.SITE_URL,
+      "x-default": env.SITE_URL,
+    },
   },
   verification: {
     google: env.GOOGLE_SITE_VERIFICATION,
@@ -149,6 +157,18 @@ export default function RootLayout({
   return (
     <html lang="pt-BR">
       <head>
+        {/* Hreflang Tags - SEO Internacional */}
+        <link rel="alternate" hrefLang="pt-BR" href={env.SITE_URL} />
+        <link rel="alternate" hrefLang="x-default" href={env.SITE_URL} />
+
+        {/* Preconnect para domínios externos - Performance */}
+        <link rel="preconnect" href="https://www.googletagmanager.com" />
+        <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
+        <link rel="preconnect" href="https://www.google-analytics.com" />
+        <link rel="dns-prefetch" href="https://www.google-analytics.com" />
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+
         {/* Preload da imagem LCP (Largest Contentful Paint) - CRÍTICO */}
         {/* Este preload garante que a imagem seja detectável no HTML inicial */}
         <link
@@ -193,7 +213,7 @@ export default function RootLayout({
         <meta name="msapplication-TileColor" content="#1e40af" />
         <meta name="msapplication-config" content="/browserconfig.xml" />
         <meta name="apple-mobile-web-app-title" content="Dra. Karine Paulino" />
-        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
         {/* WhatsApp específico */}
@@ -214,13 +234,27 @@ export default function RootLayout({
         />
       </head>
       <body className="font-sans antialiased">
+        {/* Skip to Content - Acessibilidade */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-primary focus:text-white focus:rounded-lg focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+        >
+          Pular para o conteúdo principal
+        </a>
+
         <CriticalCSS />
         <ResourcePreloader />
         <AccessibilityAudit />
         <PerformanceOptimizer />
         <PerformanceMonitor />
+        <GoogleAnalytics gaId={env.GA_ID} />
+        <GoogleBusinessProfile />
         <ConditionalScripts />
-        <ConditionalLayout>{children}</ConditionalLayout>
+        <ConditionalLayout>
+          <main id="main-content">{children}</main>
+        </ConditionalLayout>
+        <CookieBanner />
+        <DebugERPUrl />
       </body>
     </html>
   );

@@ -1,6 +1,7 @@
 import { Metadata } from "next";
 import Image from "next/image";
 import FAQ from "@/components/FAQ";
+import Breadcrumbs from "@/components/Breadcrumbs";
 import { getServiceById } from "@/data/services";
 import { getFAQsByCategory } from "@/data/faqs";
 import { generateSEOMetadata } from "@/components/SEO";
@@ -35,8 +36,15 @@ export default function TrabalhoPage() {
     return <div>Serviço não encontrado</div>;
   }
 
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito do Trabalho", url: "/servicos/trabalho" },
+  ];
+
   return (
     <div className="min-h-screen bg-white">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="bg-gradient-to-r from-primary-dark via-primary to-primary-light text-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

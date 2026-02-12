@@ -75,7 +75,7 @@ export default function SocialMetaTags({
 
       {/* Apple specific */}
       <meta name="apple-mobile-web-app-title" content="Dra. Karine Paulino" />
-      <meta name="mobile-web-app-capable" content="yes" />
+      <meta name="apple-mobile-web-app-capable" content="yes" />
       <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     </Head>
   );
