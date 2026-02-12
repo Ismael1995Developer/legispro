@@ -281,7 +281,9 @@ export default function AtendimentoDigital() {
               }}
             >
               <motion.a
-                href="/agendamento"
+                href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="bg-white text-primary px-8 py-4 rounded-xl font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}

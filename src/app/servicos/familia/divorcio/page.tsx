@@ -47,7 +47,11 @@ export default function DivorcioPage() {
                 eficiente para sua nova vida.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-violet-800 hover:bg-violet-100 font-semibold"
@@ -380,7 +384,11 @@ export default function DivorcioPage() {
             eficiente, sempre priorizando o bem-estar de todos os envolvidos,
             especialmente dos filhos.
           </p>
-          <Link href="/agendamento">
+          <Link
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               size="lg"
               className="bg-white text-violet-800 hover:bg-violet-50 font-semibold px-8 py-4"

@@ -156,7 +156,9 @@ export default function AboutSection() {
                 whileTap={{ scale: 0.95 }}
               >
                 <a
-                  href="/agendamento"
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="border-2 border-primary text-primary px-6 sm:px-8 py-4 rounded-lg font-bold hover:bg-primary hover:text-white transition-all duration-200 text-center text-base sm:text-lg shadow-lg hover:shadow-xl transform hover:-translate-y-1 min-h-[48px] flex items-center justify-center"
                   aria-label="Agendar consulta jurídica"
                 >

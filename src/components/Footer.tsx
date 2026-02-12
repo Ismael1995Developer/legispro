@@ -129,12 +129,14 @@ export default function Footer() {
                 </div>
                 <div className="flex-1">
                   <p className="text-white text-sm">Seg. a Sex., 9h às 18h</p>
-                  <Link
-                    href="/agendamento"
+                  <a
+                    href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="text-secondary hover:text-white transition-colors duration-200 text-sm font-semibold mt-1 inline-block"
                   >
                     📅 Agendar Consulta
-                  </Link>
+                  </a>
                 </div>
               </div>
             </div>

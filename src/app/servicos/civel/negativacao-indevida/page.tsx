@@ -47,7 +47,11 @@ export default function NegativacaoIndevidaPage() {
                 nome e recupere seu crédito.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-amber-800 hover:bg-amber-100 font-semibold"
@@ -379,7 +383,11 @@ export default function NegativacaoIndevidaPage() {
             Não aceite a negativação indevida! Temos experiência comprovada em
             limpar nomes e garantir indenizações justas por danos morais.
           </p>
-          <Link href="/agendamento">
+          <Link
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               size="lg"
               className="bg-white text-amber-800 hover:bg-amber-100 font-semibold px-8 py-4"

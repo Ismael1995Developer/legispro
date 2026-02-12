@@ -47,7 +47,11 @@ export default function CobrancaDividasPage() {
                 Recupere o que é seu de forma eficaz.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-green-500 hover:bg-green-100 font-semibold border-2 border-white shadow-lg"
@@ -352,7 +356,11 @@ export default function CobrancaDividasPage() {
             Não perca tempo! Quanto antes iniciarmos o processo de cobrança,
             maiores serão as chances de sucesso na recuperação.
           </p>
-          <Link href="/agendamento">
+          <Link
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               size="lg"
               className="bg-white text-green-500 hover:bg-green-100 font-semibold px-8 py-4 border-2 border-white shadow-lg"

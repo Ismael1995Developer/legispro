@@ -47,7 +47,11 @@ export default function RegulamentacaoVisitasPage() {
                 Garanta o direito de conviver com seus filhos.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-teal-800 hover:bg-teal-100 font-semibold"
@@ -460,7 +464,11 @@ export default function RegulamentacaoVisitasPage() {
             harmoniosa. Nossa experiência em direito de família garante o melhor
             resultado para sua família.
           </p>
-          <Link href="/agendamento">
+          <Link
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               size="lg"
               className="bg-white text-teal-800 hover:bg-teal-100 font-semibold px-8 py-4"

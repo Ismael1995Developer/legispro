@@ -47,7 +47,11 @@ export default function AposentadoriasPage() {
                 especial ou rural. Garantimos seus direitos previdenciários.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-purple-700 hover:bg-purple-50 font-semibold"
@@ -336,7 +340,11 @@ export default function AposentadoriasPage() {
             Nossa assessoria especializada garante que você receba todos os seus
             direitos previdenciários de forma rápida e segura.
           </p>
-          <Link href="/agendamento">
+          <Link
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               size="lg"
               className="bg-white text-purple-700 hover:bg-purple-50 font-semibold px-8 py-4"

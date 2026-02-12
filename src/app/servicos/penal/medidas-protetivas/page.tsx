@@ -35,7 +35,9 @@ export default function MedidasProtetivasPage() {
             </p>
             <div className="mt-8 flex flex-col sm:flex-row gap-4 justify-center">
               <Link
-                href="/agendamento"
+                href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="bg-white text-primary px-8 py-4 rounded-lg font-bold hover:bg-neutral-light transition-all duration-200 text-center"
               >
                 Agendar Consulta
@@ -261,7 +263,9 @@ export default function MedidasProtetivasPage() {
                 </p>
                 <div className="space-y-4">
                   <Link
-                    href="/agendamento"
+                    href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="block bg-primary text-white px-6 py-3 rounded-lg font-bold hover:bg-primary-dark transition-all duration-200 text-center"
                   >
                     Consulta Urgente
@@ -295,7 +299,9 @@ export default function MedidasProtetivasPage() {
             especializada para garantir sua segurança e a de sua família.
           </p>
           <Link
-            href="/agendamento"
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
             className="bg-white text-primary px-8 py-4 rounded-lg font-bold hover:bg-neutral-light transition-all duration-200 inline-block"
           >
             Buscar Proteção Jurídica

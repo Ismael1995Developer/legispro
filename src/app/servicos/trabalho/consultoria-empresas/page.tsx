@@ -47,7 +47,11 @@ export default function ConsultoriaEmpresasPage() {
                 sua empresa com conhecimento jurídico.
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
-                <Link href="/agendamento">
+                <Link
+                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
                   <Button
                     size="lg"
                     className="bg-white text-green-500 hover:bg-green-100 font-semibold"
@@ -266,7 +270,11 @@ export default function ConsultoriaEmpresasPage() {
             Invista na prevenção e evite problemas futuros. Nossa consultoria
             pode salvar sua empresa de milhares em multas e processos.
           </p>
-          <Link href="/agendamento">
+          <Link
+            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <Button
               size="lg"
               className="bg-white text-green-500 hover:bg-green-50 font-semibold px-8 py-4"
