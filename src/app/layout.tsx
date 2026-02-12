@@ -169,6 +169,41 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
 
+        {/* Google Analytics - Tag base no head para detecção do Google */}
+        {/* Esta tag é necessária para o Google detectar a instalação */}
+        <script
+          async
+          src={`https://www.googletagmanager.com/gtag/js?id=${env.GA_ID}`}
+        />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `
+              window.dataLayer = window.dataLayer || [];
+              function gtag(){dataLayer.push(arguments);}
+              gtag('js', new Date());
+              gtag('config', '${env.GA_ID}', {
+                'anonymize_ip': true,
+                'cookie_flags': 'SameSite=None;Secure;Max-Age=63072000',
+                'allow_google_signals': false,
+                'allow_ad_personalization_signals': false,
+                'send_page_view': false,
+                'transport_type': 'beacon',
+                'respect_dnt': true,
+                'use_amp_client_id': false
+              });
+              // Consentimento padrão como "denied" (LGPD/GDPR)
+              gtag('consent', 'default', {
+                'analytics_storage': 'denied',
+                'ad_storage': 'denied',
+                'functionality_storage': 'denied',
+                'personalization_storage': 'denied',
+                'security_storage': 'granted',
+                'wait_for_update': 500
+              });
+            `,
+          }}
+        />
+
         {/* Preload da imagem LCP (Largest Contentful Paint) - CRÍTICO */}
         {/* Este preload garante que a imagem seja detectável no HTML inicial */}
         <link
@@ -250,9 +285,7 @@ export default function RootLayout({
         <GoogleAnalytics gaId={env.GA_ID} />
         <GoogleBusinessProfile />
         <ConditionalScripts />
-        <ConditionalLayout>
-          <main id="main-content">{children}</main>
-        </ConditionalLayout>
+        <ConditionalLayout>{children}</ConditionalLayout>
         <CookieBanner />
         <DebugERPUrl />
       </body>

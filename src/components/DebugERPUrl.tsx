@@ -28,7 +28,11 @@ export default function DebugERPUrl() {
     "https://erp-juridico.vercel.app";
 
   return (
-    <div className="fixed bottom-4 right-4 bg-yellow-100 border border-yellow-400 text-yellow-800 px-4 py-2 rounded-lg shadow-lg text-sm z-50">
+    <div
+      className="fixed bottom-4 right-4 bg-yellow-100 border border-yellow-400 text-yellow-800 px-4 py-2 rounded-lg shadow-lg text-sm z-50"
+      role="region"
+      aria-label="Informações de debug do ERP"
+    >
       <strong>Debug ERP URL:</strong>
       <br />
       {url}

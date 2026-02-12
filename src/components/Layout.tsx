@@ -9,7 +9,9 @@ export default function Layout({ children }: LayoutProps) {
   return (
     <div className="flex flex-col">
       <Header />
-      <main aria-label="Conteúdo principal do site">{children}</main>
+      <main id="main-content" aria-label="Conteúdo principal do site">
+        {children}
+      </main>
       <Footer />
     </div>
   );
