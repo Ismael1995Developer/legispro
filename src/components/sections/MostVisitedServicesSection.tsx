@@ -1,89 +1,39 @@
 "use client";
 
+import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useUserBehavior } from "@/hooks/useUserBehavior";
 import { services, getServiceById } from "@/data/services";
 import ServiceCard from "@/components/ServiceCard";
 
-export default function MostVisitedServicesSection() {
-  // #region agent log
-  if (typeof window !== "undefined") {
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "MostVisitedServicesSection.tsx:start",
-        message: "Component started",
-        data: { windowDefined: true },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "A",
-      }),
-    }).catch(() => {});
-  }
-  // #endregion
-
+function MostVisitedServicesSection() {
   // Hooks DEVEM ser chamados no nível superior, SEMPRE, sem condições
   const { getMostVisitedServices, hasData } = useUserBehavior();
 
-  // #region agent log
-  if (typeof window !== "undefined") {
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "MostVisitedServicesSection.tsx:afterHook",
-        message: "useUserBehavior called",
-        data: {
-          hasGetMostVisitedServices: !!getMostVisitedServices,
-          hasHasData: hasData !== undefined,
-          isFunction: typeof getMostVisitedServices === "function",
-        },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "B",
-      }),
-    }).catch(() => {});
-  }
-  // #endregion
-
-  // Verificar se as funções estão disponíveis e se há dados
-  if (!getMostVisitedServices || typeof getMostVisitedServices !== "function") {
-    // #region agent log
-    if (typeof window !== "undefined") {
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "MostVisitedServicesSection.tsx:noFunction",
-            message: "getMostVisitedServices not available",
-            data: {},
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "C",
-          }),
-        },
-      ).catch(() => {});
+  // Memoizar o cálculo dos serviços para evitar recálculos desnecessários
+  const servicesToShow = useMemo(() => {
+    // Verificar se as funções estão disponíveis e se há dados
+    if (
+      !getMostVisitedServices ||
+      typeof getMostVisitedServices !== "function"
+    ) {
+      return [];
     }
-    // #endregion
-    return null;
-  }
 
-  if (!hasData) {
-    return null;
-  }
+    if (!hasData) {
+      return [];
+    }
 
-  const mostVisited = getMostVisitedServices(3);
+    const mostVisited = getMostVisitedServices(3);
 
-  if (!hasData || mostVisited.length === 0) {
-    return null;
-  }
+    if (!hasData || mostVisited.length === 0) {
+      return [];
+    }
 
-  const servicesToShow = mostVisited
-    .map((item) => getServiceById(item.serviceId))
-    .filter((service) => service !== undefined) as typeof services;
+    return mostVisited
+      .map((item) => getServiceById(item.serviceId))
+      .filter((service) => service !== undefined) as typeof services;
+  }, [getMostVisitedServices, hasData]);
 
   if (servicesToShow.length === 0) return null;
 
@@ -129,3 +79,6 @@ export default function MostVisitedServicesSection() {
     </section>
   );
 }
+
+// Memoizar o componente para evitar re-renders desnecessários
+export default MostVisitedServicesSection;

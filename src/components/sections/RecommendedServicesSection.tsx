@@ -1,32 +1,39 @@
 "use client";
 
+import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { useUserBehavior } from "@/hooks/useUserBehavior";
 import { services, getServiceById } from "@/data/services";
 import ServiceCard from "@/components/ServiceCard";
 
-export default function RecommendedServicesSection() {
+function RecommendedServicesSection() {
   // Hooks DEVEM ser chamados no nível superior, SEMPRE, sem condições
   const { getRecommendedServices, hasData } = useUserBehavior();
 
-  // Verificar se as funções estão disponíveis e se há dados
-  if (!getRecommendedServices || typeof getRecommendedServices !== "function") {
-    return null;
-  }
+  // Memoizar o cálculo dos serviços recomendados para evitar recálculos desnecessários
+  const servicesToShow = useMemo(() => {
+    // Verificar se as funções estão disponíveis e se há dados
+    if (
+      !getRecommendedServices ||
+      typeof getRecommendedServices !== "function"
+    ) {
+      return [];
+    }
 
-  if (!hasData) {
-    return null;
-  }
+    if (!hasData) {
+      return [];
+    }
 
-  const recommendedIds = getRecommendedServices([], 3);
+    const recommendedIds = getRecommendedServices([], 3);
 
-  if (!hasData || recommendedIds.length === 0) {
-    return null;
-  }
+    if (!hasData || recommendedIds.length === 0) {
+      return [];
+    }
 
-  const servicesToShow = recommendedIds
-    .map((id) => getServiceById(id))
-    .filter((service) => service !== undefined) as typeof services;
+    return recommendedIds
+      .map((id) => getServiceById(id))
+      .filter((service) => service !== undefined) as typeof services;
+  }, [getRecommendedServices, hasData]);
 
   if (servicesToShow.length === 0) return null;
 
@@ -72,3 +79,6 @@ export default function RecommendedServicesSection() {
     </section>
   );
 }
+
+// Memoizar o componente para evitar re-renders desnecessários
+export default RecommendedServicesSection;

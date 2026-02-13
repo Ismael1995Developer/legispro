@@ -35,15 +35,28 @@ export default function CookieBanner() {
   useEffect(() => {
     // Verificar se o usuário já deu consentimento
     if (typeof window !== "undefined") {
-      const consent = localStorage.getItem("cookie-consent");
-      if (!consent) {
-        setShowBanner(true);
-      } else {
-        const savedPreferences = JSON.parse(consent);
-        setPreferences(savedPreferences);
-        // Carregar scripts baseado no consentimento
-        loadScripts(savedPreferences);
-      }
+      // Pequeno delay para garantir que o DOM está pronto
+      const checkConsent = () => {
+        const consent = localStorage.getItem("cookie-consent");
+        if (!consent) {
+          setShowBanner(true);
+        } else {
+          try {
+            const savedPreferences = JSON.parse(consent);
+            setPreferences(savedPreferences);
+            // Carregar scripts baseado no consentimento
+            loadScripts(savedPreferences);
+          } catch (error) {
+            // Se houver erro ao parsear, mostrar banner novamente
+            console.error("Erro ao carregar preferências de cookies:", error);
+            setShowBanner(true);
+          }
+        }
+      };
+
+      // Aguardar um pouco para garantir que o componente está montado
+      const timer = setTimeout(checkConsent, 100);
+      return () => clearTimeout(timer);
     }
   }, [loadScripts]);
 

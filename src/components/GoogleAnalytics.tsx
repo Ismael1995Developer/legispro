@@ -10,8 +10,126 @@ import { usePathname } from "next/navigation";
  * Este componente apenas gerencia o consentimento e tracking de navegação
  */
 export default function GoogleAnalytics() {
-  const { preferences, hasConsent, isLoading } = useCookieConsent();
-  const pathname = usePathname();
+  // #region agent log
+  if (typeof window !== "undefined") {
+    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        location: "GoogleAnalytics.tsx:start",
+        message: "Component started",
+        data: { windowDefined: typeof window !== "undefined" },
+        timestamp: Date.now(),
+        runId: "run1",
+        hypothesisId: "A",
+      }),
+    }).catch(() => {});
+  }
+  // #endregion
+
+  // #region agent log
+  let cookieConsentHook;
+  try {
+    cookieConsentHook = useCookieConsent();
+    if (typeof window !== "undefined") {
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "GoogleAnalytics.tsx:afterCookieConsent",
+            message: "useCookieConsent called",
+            data: {
+              hasCookieConsentHook: !!cookieConsentHook,
+              hasPreferences: !!cookieConsentHook?.preferences,
+              hasHasConsent: cookieConsentHook?.hasConsent !== undefined,
+              hasIsLoading: cookieConsentHook?.isLoading !== undefined,
+            },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "D",
+          }),
+        },
+      ).catch(() => {});
+    }
+  } catch (error) {
+    if (typeof window !== "undefined") {
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "GoogleAnalytics.tsx:useCookieConsentError",
+            message: "Error calling useCookieConsent",
+            data: {
+              error: String(error),
+              errorStack: error instanceof Error ? error.stack : undefined,
+            },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "D",
+          }),
+        },
+      ).catch(() => {});
+    }
+    throw error;
+  }
+  // #endregion
+
+  // #region agent log
+  let pathnameHook;
+  try {
+    pathnameHook = usePathname();
+    if (typeof window !== "undefined") {
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "GoogleAnalytics.tsx:afterPathname",
+            message: "usePathname called",
+            data: {
+              hasPathnameHook: pathnameHook !== undefined,
+              pathnameValue: pathnameHook,
+              pathnameType: typeof pathnameHook,
+            },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "E",
+          }),
+        },
+      ).catch(() => {});
+    }
+  } catch (error) {
+    if (typeof window !== "undefined") {
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "GoogleAnalytics.tsx:usePathnameError",
+            message: "Error calling usePathname",
+            data: {
+              error: String(error),
+              errorStack: error instanceof Error ? error.stack : undefined,
+            },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "E",
+          }),
+        },
+      ).catch(() => {});
+    }
+    throw error;
+  }
+  // #endregion
+
+  const { preferences, hasConsent, isLoading } = cookieConsentHook;
+  const pathname = pathnameHook;
   const previousPathRef = useRef<string>("");
   const initialPageViewSent = useRef(false);
 
