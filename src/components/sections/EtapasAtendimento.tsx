@@ -326,7 +326,11 @@ export default function EtapasAtendimento() {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
               >
-                <AgendarConsultaButton variant="primary" />
+                <AgendarConsultaButton
+                  variant="primary"
+                  trackingContext="etapas-atendimento"
+                  trackingPosition="bottom"
+                />
               </motion.div>
               <motion.div
                 whileHover={{ scale: 1.05 }}

@@ -149,6 +149,8 @@ export default function Hero() {
                 <AgendarConsultaButton
                   variant="primary"
                   size="md"
+                  trackingContext="hero"
+                  trackingPosition="top"
                   className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold transition-all uppercase tracking-wide bg-white text-primary hover:bg-white hover:text-primary-dark border border-primary/60"
                 />
               </motion.div>

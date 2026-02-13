@@ -272,6 +272,7 @@ export default function RootLayout({
         <GoogleAnalyticsClient />
         <GoogleBusinessProfile />
         <ConditionalScripts />
+        {/* <AppointmentTrackingScript /> - Temporariamente desabilitado para debug */}
         <ConditionalLayout>{children}</ConditionalLayout>
         <CookieBanner />
         <VirtualSecretaryClient />
