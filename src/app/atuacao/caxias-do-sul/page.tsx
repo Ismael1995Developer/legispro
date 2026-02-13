@@ -175,6 +175,9 @@ export default function CaxiasDoSulPage() {
                     variant="secondary"
                     size="lg"
                     className="bg-white text-primary hover:bg-gray-100"
+                    trackingContext="city-page-hero"
+                    trackingLabel="Caxias do Sul"
+                    trackingPosition="hero"
                   />
                   <Link href="/servicos/trabalho">
                     <button className="w-full sm:w-auto px-8 py-4 border-2 border-white text-white rounded-lg font-semibold hover:bg-white/10 transition-colors">
@@ -392,6 +395,9 @@ export default function CaxiasDoSulPage() {
                 variant="secondary"
                 size="lg"
                 className="bg-white text-primary hover:bg-gray-100"
+                trackingContext="city-page-cta"
+                trackingLabel="Caxias do Sul"
+                trackingPosition="cta"
               />
               <Link href="/contato">
                 <button className="w-full sm:w-auto px-8 py-4 border-2 border-white text-white rounded-lg font-semibold hover:bg-white/10 transition-colors">

@@ -95,6 +95,111 @@ export const cidadesData = {
     contexto:
       "Antônio Prado integra a Serra Gaúcha com economia baseada na indústria, comércio e serviços. Nossa atuação na cidade oferece consultoria e defesa em Direito do Trabalho para trabalhadores e empresas locais, com atenção às características da região e atendimento próximo e personalizado.",
   },
+  "capao-da-canoa": {
+    nome: "Capão da Canoa",
+    nomeCompleto: "Capão da Canoa - RS",
+    titulo: "Advogado Trabalhista em Capão da Canoa",
+    descricao:
+      "⚖️ Advogada Trabalhista em Capão da Canoa ✓ Atuante em Direito do Trabalho ✓ OAB/RS 137.760 ✓ Rescisões, Verbas e Ações Trabalhistas ✓ Atendimento Presencial e Online",
+    keywords: [
+      "advogado trabalhista capão da canoa",
+      "advogada trabalhista capão da canoa",
+      "advogados trabalhistas capão da canoa",
+      "advogado direito do trabalho capão da canoa",
+      "advogada direito trabalhista capão da canoa",
+      "escritório advocacia trabalhista capão da canoa",
+      "advogado rescisão trabalhista capão da canoa",
+      "advogado trabalhista litoral norte rs",
+      "advogado trabalhista serra gaúcha",
+      "advogado trabalhista turismo capão da canoa",
+    ],
+    contexto:
+      "Capão da Canoa é uma importante cidade do Litoral Norte do Rio Grande do Sul, com forte economia baseada no turismo, comércio e serviços. Com alta sazonalidade e grande movimento de trabalhadores na temporada, questões trabalhistas são frequentes. Nossa atuação oferece suporte jurídico especializado para trabalhadores e empresas do setor turístico, comercial e de serviços, garantindo defesa eficaz dos direitos trabalhistas na região.",
+  },
+  "sao-sebastiao-do-cai": {
+    nome: "São Sebastião do Cai",
+    nomeCompleto: "São Sebastião do Cai - RS",
+    titulo: "Advogado Trabalhista em São Sebastião do Cai",
+    descricao:
+      "⚖️ Advogada Trabalhista em São Sebastião do Cai ✓ Atuante em Direito do Trabalho ✓ OAB/RS 137.760 ✓ Rescisões, Verbas Rescisórias e Ações Trabalhistas ✓ Atendimento Presencial e Online",
+    keywords: [
+      "advogado trabalhista são sebastião do cai",
+      "advogada trabalhista são sebastião do cai",
+      "advogados trabalhistas são sebastião do cai",
+      "advogado direito do trabalho são sebastião do cai",
+      "advogada direito trabalhista são sebastião do cai",
+      "escritório advocacia trabalhista são sebastião do cai",
+      "advogado rescisão trabalhista são sebastião do cai",
+      "advogado trabalhista vale do cai",
+      "advogado trabalhista serra gaúcha",
+      "advogado trabalhista região metropolitana porto alegre",
+    ],
+    contexto:
+      "São Sebastião do Cai está localizada no Vale do Cai, próxima à Região Metropolitana de Porto Alegre, com economia diversificada baseada em indústria, comércio e serviços. A cidade possui um mercado de trabalho ativo com relações trabalhistas que exigem atenção especializada. Nossa atuação oferece consultoria e defesa em Direito do Trabalho para trabalhadores e empresas locais, com foco em rescisões, verbas rescisórias e ações trabalhistas.",
+  },
+  "nova-petropolis": {
+    nome: "Nova Petrópolis",
+    nomeCompleto: "Nova Petrópolis - RS",
+    titulo: "Advogado Trabalhista em Nova Petrópolis",
+    descricao:
+      "⚖️ Advogada Trabalhista em Nova Petrópolis ✓ Capital Nacional do Cooperativismo ✓ Atuante em Direito do Trabalho ✓ OAB/RS 137.760 ✓ Atendimento Presencial e Online",
+    keywords: [
+      "advogado trabalhista nova petrópolis",
+      "advogada trabalhista nova petrópolis",
+      "advogados trabalhistas nova petrópolis",
+      "advogado direito do trabalho nova petrópolis",
+      "advogada direito trabalhista nova petrópolis",
+      "escritório advocacia trabalhista nova petrópolis",
+      "advogado rescisão trabalhista nova petrópolis",
+      "advogado trabalhista serra gaúcha",
+      "advogado trabalhista cooperativismo nova petrópolis",
+      "advogado trabalhista turismo nova petrópolis",
+    ],
+    contexto:
+      "Nova Petrópolis é conhecida como a Capital Nacional do Cooperativismo e possui forte tradição alemã, com economia baseada em turismo, comércio, indústria têxtil e cooperativas. A cidade possui um mercado de trabalho dinâmico com características próprias do setor cooperativista e turístico. Nossa atuação oferece suporte jurídico especializado em Direito do Trabalho para trabalhadores e empresas locais, com atenção às particularidades do cooperativismo e do setor turístico.",
+  },
+  garibaldi: {
+    nome: "Garibaldi",
+    nomeCompleto: "Garibaldi - RS",
+    titulo: "Advogado Trabalhista em Garibaldi",
+    descricao:
+      "⚖️ Advogada Trabalhista em Garibaldi ✓ Capital Nacional do Espumante ✓ Atuante em Direito do Trabalho ✓ OAB/RS 137.760 ✓ Rescisões, Verbas e Ações Trabalhistas ✓ Atendimento Presencial e Online",
+    keywords: [
+      "advogado trabalhista garibaldi",
+      "advogada trabalhista garibaldi",
+      "advogados trabalhistas garibaldi",
+      "advogado direito do trabalho garibaldi",
+      "advogada direito trabalhista garibaldi",
+      "escritório advocacia trabalhista garibaldi",
+      "advogado rescisão trabalhista garibaldi",
+      "advogado trabalhista serra gaúcha",
+      "advogado trabalhista indústria vinho garibaldi",
+      "advogado trabalhista espumante garibaldi",
+    ],
+    contexto:
+      "Garibaldi é conhecida como a Capital Nacional do Espumante, com forte presença da indústria vitivinícola, além de metalúrgicas e comércio diversificado. A cidade possui um mercado de trabalho robusto, especialmente no setor vitivinícola, onde questões trabalhistas são frequentes. Nossa atuação oferece consultoria e defesa especializada em Direito do Trabalho para trabalhadores e empresas do setor vitivinícola, metalúrgico e comércio local, garantindo proteção eficaz dos direitos trabalhistas.",
+  },
+  "carlos-barbosa": {
+    nome: "Carlos Barbosa",
+    nomeCompleto: "Carlos Barbosa - RS",
+    titulo: "Advogado Trabalhista em Carlos Barbosa",
+    descricao:
+      "⚖️ Advogada Trabalhista em Carlos Barbosa ✓ Atuante em Direito do Trabalho ✓ OAB/RS 137.760 ✓ Rescisões, Verbas Rescisórias e Ações Trabalhistas ✓ Atendimento Presencial e Online",
+    keywords: [
+      "advogado trabalhista carlos barbosa",
+      "advogada trabalhista carlos barbosa",
+      "advogados trabalhistas carlos barbosa",
+      "advogado direito do trabalho carlos barbosa",
+      "advogada direito trabalhista carlos barbosa",
+      "escritório advocacia trabalhista carlos barbosa",
+      "advogado rescisão trabalhista carlos barbosa",
+      "advogado trabalhista serra gaúcha",
+      "advogado trabalhista indústria carlos barbosa",
+      "advogado trabalhista comércio carlos barbosa",
+    ],
+    contexto:
+      "Carlos Barbosa está localizada na Serra Gaúcha, próxima a Bento Gonçalves, com economia baseada em indústria metalúrgica, comércio e serviços. A cidade possui um mercado de trabalho ativo com relações trabalhistas que exigem atenção especializada. Nossa atuação oferece consultoria e defesa em Direito do Trabalho para trabalhadores e empresas locais, com foco em rescisões contratuais, verbas rescisórias e ações trabalhistas, garantindo defesa eficaz dos direitos trabalhistas na região.",
+  },
 };
 
 export const servicosTrabalhistas = [

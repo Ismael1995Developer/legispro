@@ -14,6 +14,11 @@ export default function LocalBusinessSchema({
     "bento-goncalves": { lat: -29.1717, lng: -51.5186 },
     farroupilha: { lat: -29.2248, lng: -51.3474 },
     "antonio-prado": { lat: -28.857, lng: -51.2881 },
+    "capao-da-canoa": { lat: -29.7458, lng: -50.0097 },
+    "sao-sebastiao-do-cai": { lat: -29.5869, lng: -51.3758 },
+    "nova-petropolis": { lat: -29.3744, lng: -51.1136 },
+    garibaldi: { lat: -29.2564, lng: -51.5336 },
+    "carlos-barbosa": { lat: -29.2981, lng: -51.5031 },
   };
 
   const coord = coordinates[cidadeSlug] || coordinates["caxias-do-sul"];

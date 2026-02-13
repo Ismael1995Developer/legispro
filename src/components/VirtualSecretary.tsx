@@ -9,6 +9,7 @@ import { LAWYER_CONFIG } from "@/config/lawyer";
 const APPOINTMENT_LINK = "https://calendar.app.google/qaGD7BLZwWuPNpaH9";
 const POPUP_STORAGE_KEY = "virtual-secretary-popup-shown";
 const POPUP_COOLDOWN = 24 * 60 * 60 * 1000; // 24 horas em milissegundos
+const SECRETARY_IMAGE = "/images/jpg e png/assistente-virtual.jfif";
 
 type ConversationStep =
   | "greeting"
@@ -32,6 +33,7 @@ export default function VirtualSecretary() {
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const hasAutoOpenedRef = useRef(false); // Flag para controlar se já abriu automaticamente nesta sessão
 
   // Mostrar ícone imediatamente quando o componente montar
   useEffect(() => {
@@ -72,50 +74,71 @@ export default function VirtualSecretary() {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  // Verificar se pode abrir automaticamente (apenas 1 vez por sessão ou após 24h)
+  const canAutoOpen = () => {
+    if (typeof window === "undefined" || typeof localStorage === "undefined") {
+      return false;
+    }
+
+    try {
+      // Se já abriu automaticamente nesta sessão, não abrir novamente
+      if (hasAutoOpenedRef.current) {
+        return false;
+      }
+
+      const lastShown = localStorage.getItem(POPUP_STORAGE_KEY);
+      const now = Date.now();
+
+      // Se não há registro (primeira visita) ou já passaram 24 horas
+      if (!lastShown) {
+        return true; // Usuário novo - pode abrir
+      }
+
+      const timeSinceLastShown = now - parseInt(lastShown, 10);
+      return timeSinceLastShown >= POPUP_COOLDOWN; // Usuário recorrente - só após 24h
+    } catch (error) {
+      if (process.env.NODE_ENV === "development") {
+        console.warn("Erro ao verificar histórico do popup:", error);
+      }
+      return false;
+    }
+  };
+
   // Abrir popup automaticamente quando chegar a 20% ou após 200px de scroll
-  // Mas apenas se já passaram 24 horas desde a última vez que foi mostrado
+  // Mas apenas 1 vez por sessão (ou após 24h desde a última vez)
   useEffect(() => {
+    // Não abrir se já estiver aberto ou se já abriu automaticamente nesta sessão
+    if (isOpen || hasAutoOpenedRef.current) {
+      return;
+    }
+
     const scrollTop = typeof window !== "undefined" ? window.scrollY : 0;
 
     // Verificar se deve mostrar o popup automaticamente
-    // O ícone já está visível, então verificamos apenas o scroll para abrir o popup
-    if ((scrollPercentage >= 20 || scrollTop >= 200) && !isOpen) {
-      // Verificar se já passaram 24 horas desde a última vez que o popup foi mostrado
-      if (
-        typeof window !== "undefined" &&
-        typeof localStorage !== "undefined"
-      ) {
-        try {
-          const lastShown = localStorage.getItem(POPUP_STORAGE_KEY);
-          const now = Date.now();
+    if ((scrollPercentage >= 20 || scrollTop >= 200) && canAutoOpen()) {
+      const timer = setTimeout(() => {
+        setIsOpen(true);
+        setCurrentStep("greeting");
+        hasAutoOpenedRef.current = true; // Marcar que já abriu automaticamente nesta sessão
 
-          // Se não há registro ou já passaram 24 horas, pode mostrar
-          const canShow =
-            !lastShown || now - parseInt(lastShown, 10) >= POPUP_COOLDOWN;
-
-          if (canShow) {
-            const timer = setTimeout(() => {
-              setIsOpen(true);
-              setCurrentStep("greeting");
-              // Salvar timestamp de quando o popup foi mostrado
-              localStorage.setItem(POPUP_STORAGE_KEY, now.toString());
-            }, 1000); // Aguardar 1 segundo após mostrar o ícone
-
-            return () => clearTimeout(timer);
+        // Salvar timestamp de quando o popup foi mostrado automaticamente
+        if (
+          typeof window !== "undefined" &&
+          typeof localStorage !== "undefined"
+        ) {
+          try {
+            localStorage.setItem(POPUP_STORAGE_KEY, Date.now().toString());
+          } catch (error) {
+            if (process.env.NODE_ENV === "development") {
+              console.warn("Erro ao salvar histórico do popup:", error);
+            }
           }
-        } catch (error) {
-          // Se houver erro ao acessar localStorage, permitir mostrar (fallback)
-          console.warn("Erro ao verificar histórico do popup:", error);
-          const timer = setTimeout(() => {
-            setIsOpen(true);
-            setCurrentStep("greeting");
-          }, 1000);
-
-          return () => clearTimeout(timer);
         }
-      }
+      }, 1000);
+
+      return () => clearTimeout(timer);
     }
-  }, [scrollPercentage, isOpen, isVisible]);
+  }, [scrollPercentage, isOpen]);
 
   // Focar no input quando necessário
   useEffect(() => {
@@ -199,7 +222,9 @@ export default function VirtualSecretary() {
           setCurrentStep("doubt_collected");
         }
       } catch (error) {
-        console.error("Erro ao enviar dúvida:", error);
+        if (process.env.NODE_ENV === "development") {
+          console.error("Erro ao enviar dúvida:", error);
+        }
         setCurrentStep("doubt_collected");
       } finally {
         setIsLoading(false);
@@ -235,6 +260,13 @@ export default function VirtualSecretary() {
   const isFinalState =
     currentStep === "appointment_yes" || currentStep === "doubt_collected";
 
+  // Função para abrir manualmente (quando usuário clica no ícone)
+  const handleManualOpen = () => {
+    setIsOpen(true);
+    // Não marcar como auto-aberto quando é abertura manual
+    // O usuário pode abrir manualmente quantas vezes quiser
+  };
+
   return (
     <>
       {/* Ícone flutuante */}
@@ -247,16 +279,23 @@ export default function VirtualSecretary() {
             className="fixed bottom-6 right-6 z-50"
           >
             <button
-              onClick={() => setIsOpen(!isOpen)}
+              onClick={handleManualOpen}
               className="bg-primary hover:bg-primary-dark text-white rounded-full p-2 shadow-2xl transition-all hover:scale-110 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 overflow-hidden"
               aria-label="Abrir secretária virtual"
             >
               <Image
-                src="/images/jpg e png/assistente-virtual.jfif"
+                src={SECRETARY_IMAGE}
                 alt="Assistente Virtual"
                 width={48}
                 height={48}
                 className="w-12 h-12 object-cover rounded-full"
+                priority
+                unoptimized
+                onError={(e) => {
+                  // Fallback se a imagem não carregar
+                  const target = e.target as HTMLImageElement;
+                  target.style.display = "none";
+                }}
               />
             </button>
           </motion.div>
@@ -277,11 +316,12 @@ export default function VirtualSecretary() {
               <div className="flex items-center gap-2">
                 <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center overflow-hidden">
                   <Image
-                    src="/images/jpg e png/assistente-virtual.jfif"
+                    src={SECRETARY_IMAGE}
                     alt="Assistente Virtual"
                     width={40}
                     height={40}
                     className="w-full h-full object-cover rounded-full"
+                    priority
                   />
                 </div>
                 <div>
@@ -305,11 +345,12 @@ export default function VirtualSecretary() {
                 <div className="flex items-start gap-2">
                   <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center flex-shrink-0 shadow-md overflow-hidden">
                     <Image
-                      src="/images/jpg e png/assistente-virtual.jfif"
+                      src={SECRETARY_IMAGE}
                       alt="Assistente Virtual"
                       width={40}
                       height={40}
                       className="w-full h-full object-cover rounded-full"
+                      unoptimized
                     />
                   </div>
                   <div className="bg-white rounded-lg p-3 shadow-sm max-w-[80%]">
@@ -322,11 +363,12 @@ export default function VirtualSecretary() {
                   <div className="flex items-start gap-2">
                     <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center flex-shrink-0 shadow-md overflow-hidden">
                       <Image
-                        src="/images/jpg e png/assistente-virtual.jfif"
+                        src={SECRETARY_IMAGE}
                         alt="Assistente Virtual"
                         width={40}
                         height={40}
                         className="w-full h-full object-cover rounded-full"
+                        unoptimized
                       />
                     </div>
                     <div className="bg-white rounded-lg p-3 shadow-sm max-w-[80%]">
