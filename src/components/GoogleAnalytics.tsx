@@ -215,5 +215,81 @@ export default function GoogleAnalytics() {
     previousPathRef.current = pathname;
   }, [pathname, preferences.analytics, hasConsent, isLoading]);
 
+  // Inicializar tracking de links de agendamento após o consentimento
+  useEffect(() => {
+    if (
+      isLoading ||
+      !hasConsent ||
+      !preferences?.analytics ||
+      typeof window === "undefined"
+    )
+      return;
+
+    let initialTimeout: NodeJS.Timeout | null = null;
+    let debounceTimeout: NodeJS.Timeout | null = null;
+    let observer: MutationObserver | null = null;
+
+    // Carregar e inicializar tracking de links de agendamento
+    import("@/lib/trackDirectAppointmentLinks")
+      .then((module) => {
+        const { trackDirectAppointmentLinks } = module;
+
+        // Função para rastrear links diretos
+        const setupTracking = () => {
+          try {
+            trackDirectAppointmentLinks();
+          } catch (error) {
+            if (process.env.NODE_ENV === "development") {
+              console.warn("Failed to track appointment links:", error);
+            }
+          }
+        };
+
+        // Função debounced para evitar muitas chamadas
+        const debouncedSetupTracking = () => {
+          if (debounceTimeout) {
+            clearTimeout(debounceTimeout);
+          }
+          debounceTimeout = setTimeout(setupTracking, 300);
+        };
+
+        // Rastrear links diretos após um pequeno delay inicial
+        initialTimeout = setTimeout(setupTracking, 1000);
+
+        // Re-rastrear após mudanças no DOM (SPA navigation)
+        if (document.body) {
+          observer = new MutationObserver(() => {
+            debouncedSetupTracking();
+          });
+
+          observer.observe(document.body, {
+            childList: true,
+            subtree: true,
+          });
+        }
+
+        // Re-rastrear quando a rota mudar (Next.js SPA)
+        setupTracking();
+      })
+      .catch((error) => {
+        if (process.env.NODE_ENV === "development") {
+          console.warn("Failed to load appointment tracking:", error);
+        }
+      });
+
+    // Cleanup
+    return () => {
+      if (initialTimeout) {
+        clearTimeout(initialTimeout);
+      }
+      if (debounceTimeout) {
+        clearTimeout(debounceTimeout);
+      }
+      if (observer) {
+        observer.disconnect();
+      }
+    };
+  }, [preferences?.analytics, hasConsent, isLoading]);
+
   return null;
 }

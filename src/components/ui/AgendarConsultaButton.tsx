@@ -1,6 +1,12 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { APPOINTMENT_LINK } from "@/config/lawyer";
+import {
+  trackAppointmentClick,
+  type AppointmentButtonContext,
+} from "@/lib/analytics";
 
 interface AgendarConsultaButtonProps {
   href?: string;
@@ -9,6 +15,9 @@ interface AgendarConsultaButtonProps {
   variant?: "primary" | "secondary" | "outline";
   size?: "sm" | "md" | "lg";
   onClick?: () => void;
+  trackingContext?: AppointmentButtonContext; // Novo prop para contexto
+  trackingPosition?: string; // Novo prop para posição
+  trackingLabel?: string; // Novo prop para label customizado
 }
 
 export default function AgendarConsultaButton({
@@ -18,6 +27,9 @@ export default function AgendarConsultaButton({
   variant = "primary",
   size = "lg",
   onClick,
+  trackingContext = "other", // Default
+  trackingPosition,
+  trackingLabel,
 }: AgendarConsultaButtonProps) {
   const baseClasses =
     "rounded-lg font-bold transition-all duration-300 inline-block text-center";
@@ -44,9 +56,26 @@ export default function AgendarConsultaButton({
     className,
   );
 
+  // Função para rastrear clique
+  const handleClick = () => {
+    // Rastrear no Google Analytics
+    trackAppointmentClick({
+      context: trackingContext,
+      variant,
+      size,
+      position: trackingPosition,
+      customLabel: trackingLabel,
+    });
+
+    // Executar onClick customizado se fornecido
+    if (onClick) {
+      onClick();
+    }
+  };
+
   if (onClick) {
     return (
-      <button onClick={onClick} className={buttonClasses}>
+      <button onClick={handleClick} className={buttonClasses}>
         {children}
       </button>
     );
@@ -59,6 +88,7 @@ export default function AgendarConsultaButton({
         href={href}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={handleClick}
         className={buttonClasses}
       >
         {children}
@@ -67,7 +97,7 @@ export default function AgendarConsultaButton({
   }
 
   return (
-    <Link href={href} className={buttonClasses}>
+    <Link href={href} onClick={handleClick} className={buttonClasses}>
       {children}
     </Link>
   );

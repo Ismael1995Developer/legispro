@@ -2,11 +2,13 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, X, Send } from "lucide-react";
+import { X, Send } from "lucide-react";
 import Image from "next/image";
 import { LAWYER_CONFIG } from "@/config/lawyer";
 
 const APPOINTMENT_LINK = "https://calendar.app.google/qaGD7BLZwWuPNpaH9";
+const POPUP_STORAGE_KEY = "virtual-secretary-popup-shown";
+const POPUP_COOLDOWN = 24 * 60 * 60 * 1000; // 24 horas em milissegundos
 
 type ConversationStep =
   | "greeting"
@@ -31,7 +33,19 @@ export default function VirtualSecretary() {
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Detectar scroll
+  // Mostrar ícone imediatamente quando o componente montar
+  useEffect(() => {
+    if (typeof window !== "undefined" && !isVisible) {
+      // Pequeno delay para garantir que o DOM está pronto
+      const timer = setTimeout(() => {
+        setIsVisible(true);
+      }, 500);
+
+      return () => clearTimeout(timer);
+    }
+  }, [isVisible]);
+
+  // Detectar scroll para controlar quando abrir o popup automaticamente
   useEffect(() => {
     const handleScroll = () => {
       const windowHeight = window.innerHeight;
@@ -49,11 +63,6 @@ export default function VirtualSecretary() {
       }
 
       setScrollPercentage(percentage);
-
-      // Mostrar ícone quando chegar a 20% do scroll ou após 200px de scroll
-      if ((percentage >= 20 || scrollTop >= 200) && !isVisible) {
-        setIsVisible(true);
-      }
     };
 
     // Verificar scroll inicial
@@ -61,18 +70,50 @@ export default function VirtualSecretary() {
 
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
-  }, [isVisible]);
+  }, []);
 
   // Abrir popup automaticamente quando chegar a 20% ou após 200px de scroll
+  // Mas apenas se já passaram 24 horas desde a última vez que foi mostrado
   useEffect(() => {
     const scrollTop = typeof window !== "undefined" ? window.scrollY : 0;
-    if ((scrollPercentage >= 20 || scrollTop >= 200) && !isOpen && isVisible) {
-      const timer = setTimeout(() => {
-        setIsOpen(true);
-        setCurrentStep("greeting");
-      }, 1000); // Aguardar 1 segundo após mostrar o ícone
 
-      return () => clearTimeout(timer);
+    // Verificar se deve mostrar o popup automaticamente
+    // O ícone já está visível, então verificamos apenas o scroll para abrir o popup
+    if ((scrollPercentage >= 20 || scrollTop >= 200) && !isOpen) {
+      // Verificar se já passaram 24 horas desde a última vez que o popup foi mostrado
+      if (
+        typeof window !== "undefined" &&
+        typeof localStorage !== "undefined"
+      ) {
+        try {
+          const lastShown = localStorage.getItem(POPUP_STORAGE_KEY);
+          const now = Date.now();
+
+          // Se não há registro ou já passaram 24 horas, pode mostrar
+          const canShow =
+            !lastShown || now - parseInt(lastShown, 10) >= POPUP_COOLDOWN;
+
+          if (canShow) {
+            const timer = setTimeout(() => {
+              setIsOpen(true);
+              setCurrentStep("greeting");
+              // Salvar timestamp de quando o popup foi mostrado
+              localStorage.setItem(POPUP_STORAGE_KEY, now.toString());
+            }, 1000); // Aguardar 1 segundo após mostrar o ícone
+
+            return () => clearTimeout(timer);
+          }
+        } catch (error) {
+          // Se houver erro ao acessar localStorage, permitir mostrar (fallback)
+          console.warn("Erro ao verificar histórico do popup:", error);
+          const timer = setTimeout(() => {
+            setIsOpen(true);
+            setCurrentStep("greeting");
+          }, 1000);
+
+          return () => clearTimeout(timer);
+        }
+      }
     }
   }, [scrollPercentage, isOpen, isVisible]);
 
@@ -207,10 +248,16 @@ export default function VirtualSecretary() {
           >
             <button
               onClick={() => setIsOpen(!isOpen)}
-              className="bg-primary hover:bg-primary-dark text-white rounded-full p-4 shadow-2xl transition-all hover:scale-110 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+              className="bg-primary hover:bg-primary-dark text-white rounded-full p-2 shadow-2xl transition-all hover:scale-110 focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 overflow-hidden"
               aria-label="Abrir secretária virtual"
             >
-              <MessageCircle className="w-6 h-6" />
+              <Image
+                src="/images/jpg e png/assistente-virtual.jfif"
+                alt="Assistente Virtual"
+                width={48}
+                height={48}
+                className="w-12 h-12 object-cover rounded-full"
+              />
             </button>
           </motion.div>
         )}

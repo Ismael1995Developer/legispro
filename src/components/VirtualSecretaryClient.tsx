@@ -12,10 +12,7 @@ const VirtualSecretary = dynamic(() => import("./VirtualSecretary"), {
 });
 
 export default function VirtualSecretaryClient() {
-  const {
-    hasConsent,
-    isLoading: isConsentLoading,
-  } = useCookieConsent();
+  const { hasConsent, isLoading: isConsentLoading } = useCookieConsent();
   const [shouldRender, setShouldRender] = useState(false);
 
   // Aguardar consentimento ser carregado
