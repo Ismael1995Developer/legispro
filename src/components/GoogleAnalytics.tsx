@@ -3,135 +3,54 @@
 import { useEffect, useRef } from "react";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
 import { usePathname } from "next/navigation";
+import { env } from "@/config/env";
 
 /**
  * Componente Google Analytics - Gerencia consentimento e tracking
- * A tag base já está no <head> para detecção do Google
- * Este componente apenas gerencia o consentimento e tracking de navegação
+ * Carrega o script do Google Analytics apenas após consentimento para melhor performance
  */
 export default function GoogleAnalytics() {
-  // #region agent log
-  if (typeof window !== "undefined") {
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "GoogleAnalytics.tsx:start",
-        message: "Component started",
-        data: { windowDefined: typeof window !== "undefined" },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "A",
-      }),
-    }).catch(() => {});
-  }
-  // #endregion
-
-  // #region agent log
-  let cookieConsentHook;
-  try {
-    cookieConsentHook = useCookieConsent();
-    if (typeof window !== "undefined") {
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "GoogleAnalytics.tsx:afterCookieConsent",
-            message: "useCookieConsent called",
-            data: {
-              hasCookieConsentHook: !!cookieConsentHook,
-              hasPreferences: !!cookieConsentHook?.preferences,
-              hasHasConsent: cookieConsentHook?.hasConsent !== undefined,
-              hasIsLoading: cookieConsentHook?.isLoading !== undefined,
-            },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "D",
-          }),
-        },
-      ).catch(() => {});
-    }
-  } catch (error) {
-    if (typeof window !== "undefined") {
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "GoogleAnalytics.tsx:useCookieConsentError",
-            message: "Error calling useCookieConsent",
-            data: {
-              error: String(error),
-              errorStack: error instanceof Error ? error.stack : undefined,
-            },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "D",
-          }),
-        },
-      ).catch(() => {});
-    }
-    throw error;
-  }
-  // #endregion
-
-  // #region agent log
-  let pathnameHook;
-  try {
-    pathnameHook = usePathname();
-    if (typeof window !== "undefined") {
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "GoogleAnalytics.tsx:afterPathname",
-            message: "usePathname called",
-            data: {
-              hasPathnameHook: pathnameHook !== undefined,
-              pathnameValue: pathnameHook,
-              pathnameType: typeof pathnameHook,
-            },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "E",
-          }),
-        },
-      ).catch(() => {});
-    }
-  } catch (error) {
-    if (typeof window !== "undefined") {
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "GoogleAnalytics.tsx:usePathnameError",
-            message: "Error calling usePathname",
-            data: {
-              error: String(error),
-              errorStack: error instanceof Error ? error.stack : undefined,
-            },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "E",
-          }),
-        },
-      ).catch(() => {});
-    }
-    throw error;
-  }
-  // #endregion
-
-  const { preferences, hasConsent, isLoading } = cookieConsentHook;
-  const pathname = pathnameHook;
+  const { preferences, hasConsent, isLoading } = useCookieConsent();
+  const pathname = usePathname();
   const previousPathRef = useRef<string>("");
   const initialPageViewSent = useRef(false);
+  const scriptLoadedRef = useRef(false);
+
+  // Carregar script do Google Analytics apenas após consentimento
+  useEffect(() => {
+    if (
+      isLoading ||
+      !hasConsent ||
+      !preferences?.analytics ||
+      scriptLoadedRef.current ||
+      typeof window === "undefined"
+    )
+      return;
+
+    // Verificar se o script já foi carregado
+    if (document.querySelector(`script[src*="googletagmanager.com/gtag/js"]`)) {
+      scriptLoadedRef.current = true;
+      return;
+    }
+
+    // Carregar script dinamicamente após consentimento
+    const script = document.createElement("script");
+    script.async = true;
+    script.src = `https://www.googletagmanager.com/gtag/js?id=${env.GA_ID}`;
+    script.onload = () => {
+      if (typeof window.gtag === "function") {
+        window.gtag("js", new Date());
+        window.gtag("config", env.GA_ID);
+        scriptLoadedRef.current = true;
+      }
+    };
+    document.head.appendChild(script);
+
+    // Cleanup
+    return () => {
+      // Não remover o script após carregado para evitar recarregamento
+    };
+  }, [hasConsent, preferences?.analytics, isLoading]);
 
   // Atualizar consentimento e enviar pageview inicial quando houver consentimento
   useEffect(() => {

@@ -196,22 +196,16 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
 
-        {/* Google Analytics - Tag base no head para detecção do Google */}
-        {/* Código exatamente como o Google recomenda para detecção */}
+        {/* Google Analytics - Inicializar apenas dataLayer no head */}
+        {/* Script será carregado apenas após consentimento para melhor performance */}
         {/* suppressHydrationWarning necessário porque new Date() gera valores diferentes entre servidor e cliente */}
-        <script
-          async
-          src={`https://www.googletagmanager.com/gtag/js?id=${env.GA_ID}`}
-          suppressHydrationWarning
-        />
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
             __html: `
               window.dataLayer = window.dataLayer || [];
               function gtag(){dataLayer.push(arguments);}
-              gtag('js', new Date());
-              gtag('config', '${env.GA_ID}');
+              // Script será carregado dinamicamente após consentimento
             `,
           }}
         />
