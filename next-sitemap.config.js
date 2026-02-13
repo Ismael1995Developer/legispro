@@ -68,7 +68,8 @@ function getLastMod(pagePath) {
 
 module.exports = {
   siteUrl: "https://karinepaulinoadvocacia.com.br",
-  generateRobotsTxt: true,
+  generateRobotsTxt: false, // Desabilitado para usar o arquivo manual (public/robots.txt)
+  // O arquivo manual não contém diretivas inválidas como Content-Signal
   generateIndexSitemap: false,
   exclude: [
     "/dashboard/*",
