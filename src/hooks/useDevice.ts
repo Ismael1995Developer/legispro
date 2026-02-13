@@ -20,28 +20,63 @@ export function useDevice(): DeviceInfo {
   });
 
   useEffect(() => {
-    const updateDeviceInfo = () => {
-      const width = window.innerWidth;
-      const height = window.innerHeight;
+    let rafId: number | null = null;
+    let lastWidth = 0;
+    let lastHeight = 0;
 
-      setDeviceInfo({
-        isMobile: width < 768,
-        isTablet: width >= 768 && width < 1024,
-        isDesktop: width >= 1024,
-        isTouch: "ontouchstart" in window || navigator.maxTouchPoints > 0,
-        screenWidth: width,
-        screenHeight: height,
+    const updateDeviceInfo = () => {
+      // Cancelar RAF anterior se ainda estiver pendente
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+
+      // Usar requestAnimationFrame para agrupar leituras e reduzir reflows
+      rafId = requestAnimationFrame(() => {
+        // Agrupar todas as leituras geométricas em uma única operação
+        const width = window.innerWidth;
+        const height = window.innerHeight;
+
+        // Só atualizar estado se o valor mudou significativamente (reduz re-renders)
+        if (
+          Math.abs(width - lastWidth) > 50 ||
+          Math.abs(height - lastHeight) > 50
+        ) {
+          setDeviceInfo({
+            isMobile: width < 768,
+            isTablet: width >= 768 && width < 1024,
+            isDesktop: width >= 1024,
+            isTouch: "ontouchstart" in window || navigator.maxTouchPoints > 0,
+            screenWidth: width,
+            screenHeight: height,
+          });
+          lastWidth = width;
+          lastHeight = height;
+        }
       });
     };
 
-    // Atualizar na montagem
-    updateDeviceInfo();
+    // Atualizar na montagem (sem RAF para primeira renderização)
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    setDeviceInfo({
+      isMobile: width < 768,
+      isTablet: width >= 768 && width < 1024,
+      isDesktop: width >= 1024,
+      isTouch: "ontouchstart" in window || navigator.maxTouchPoints > 0,
+      screenWidth: width,
+      screenHeight: height,
+    });
+    lastWidth = width;
+    lastHeight = height;
 
-    // Atualizar no resize
-    window.addEventListener("resize", updateDeviceInfo);
+    // Atualizar no resize com debounce via RAF
+    window.addEventListener("resize", updateDeviceInfo, { passive: true });
 
     return () => {
       window.removeEventListener("resize", updateDeviceInfo);
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
     };
   }, []);
 

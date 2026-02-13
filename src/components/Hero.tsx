@@ -216,10 +216,10 @@ export default function Hero() {
 
   // Selecionar variação do título baseada em comportamento ou aleatória
   const titleVariations = getTitleVariations();
-  
+
   // Usar estado para garantir que a seleção aleatória só aconteça no cliente
   const [titleIndex, setTitleIndex] = useState<number | null>(null);
-  
+
   useEffect(() => {
     // Só selecionar índice aleatório no cliente após hidratação
     if (hasData && primaryService) {
@@ -228,7 +228,7 @@ export default function Hero() {
       setTitleIndex(Math.floor(Math.random() * titleVariations.length)); // Aleatória se não houver
     }
   }, [hasData, primaryService, titleVariations.length]);
-  
+
   // Usar índice 0 como fallback durante SSR para evitar hydration mismatch
   const selectedTitle = titleVariations[titleIndex ?? 0];
 
@@ -280,12 +280,12 @@ export default function Hero() {
     if (!primaryService) return null;
 
     const serviceId = primaryService.id.toLowerCase();
-    
+
     // Criar hash determinístico baseado no serviceId para sempre retornar a mesma descrição
     // Isso garante que servidor e cliente gerem o mesmo índice
     let hash = 0;
     for (let i = 0; i < serviceId.length; i++) {
-      hash = ((hash << 5) - hash) + serviceId.charCodeAt(i);
+      hash = (hash << 5) - hash + serviceId.charCodeAt(i);
       hash = hash & hash; // Convert to 32bit integer
     }
     const descriptionIndex = Math.abs(hash);

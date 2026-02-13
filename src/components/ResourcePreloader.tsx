@@ -5,15 +5,20 @@ import { useEffect } from "react";
 export default function ResourcePreloader() {
   useEffect(() => {
     // Usar requestIdleCallback para evitar reflows forçados
-    const scheduleWork = (callback: () => void, timeout = 2000) => {
+    // Otimizado: timeout menor para evitar acúmulo de callbacks
+    const scheduleWork = (callback: () => void, timeout = 1000) => {
       if (window.requestIdleCallback) {
         window.requestIdleCallback(callback, { timeout });
       } else {
-        setTimeout(callback, 0);
+        // Usar requestAnimationFrame ao invés de setTimeout(0) para melhor performance
+        requestAnimationFrame(() => {
+          requestAnimationFrame(callback);
+        });
       }
     };
 
     // Carregar CSS não críticos de forma não bloqueante
+    // Otimizado: usar preload + onload para evitar render-blocking
     const loadNonCriticalCSS = () => {
       const nonCriticalCSS = [
         "/css/accessibility.css",
@@ -26,48 +31,40 @@ export default function ResourcePreloader() {
           return;
         }
 
-        const link = document.createElement("link");
-        link.rel = "stylesheet";
-        link.href = href;
-        link.media = "print"; // Carregar como print primeiro (não bloqueia)
-        link.onload = () => {
-          // Mudar para all após carregar
-          link.media = "all";
+        // Usar preload primeiro para não bloquear renderização
+        const preloadLink = document.createElement("link");
+        preloadLink.rel = "preload";
+        preloadLink.as = "style";
+        preloadLink.href = href;
+        document.head.appendChild(preloadLink);
+
+        // Depois converter para stylesheet após preload
+        preloadLink.onload = () => {
+          const styleLink = document.createElement("link");
+          styleLink.rel = "stylesheet";
+          styleLink.href = href;
+          styleLink.media = "all";
+          document.head.appendChild(styleLink);
+          // Remover preload após converter
+          preloadLink.remove();
         };
-        document.head.appendChild(link);
       });
     };
 
-    // Preload da imagem LCP (mais crítica) - fazer imediatamente
-    // Mas usar requestIdleCallback para evitar reflow
-    scheduleWork(() => {
-      const lcpImage = document.createElement("link");
-      lcpImage.rel = "preload";
-      lcpImage.as = "image";
-      lcpImage.href = "/images/foto-karine-home-page.webp";
-      lcpImage.crossOrigin = "anonymous";
-      // fetchPriority não é suportado em link preload, mas o Image component já tem
-      document.head.appendChild(lcpImage);
-    }, 0);
+    // REMOVIDO: Preload da imagem LCP via JavaScript
+    // O preload já está no <head> do layout.tsx, que é mais eficiente
+    // Duplicar aqui causa overhead desnecessário
 
     // Preload de outras imagens críticas - usar requestIdleCallback
+    // REDUZIDO: Apenas logo crítico, outras serão carregadas sob demanda
     scheduleWork(() => {
-      const criticalImages = [
-        "/images/logo-tranparente-e-circular.webp",
-        "/icons/Direito-Penal.webp",
-        "/icons/Direito-previdenciario.webp",
-        "/icons/Direito-empresarial.webp",
-        "/icons/Direito-trabalhista.webp",
-      ];
-
-      criticalImages.forEach((src) => {
-        const link = document.createElement("link");
-        link.rel = "preload";
-        link.as = "image";
-        link.href = src;
-        link.crossOrigin = "anonymous";
-        document.head.appendChild(link);
-      });
+      // Apenas logo crítico - reduzir preloads desnecessários
+      const link = document.createElement("link");
+      link.rel = "preload";
+      link.as = "image";
+      link.href = "/images/logo-tranparente-e-circular.webp";
+      link.crossOrigin = "anonymous";
+      document.head.appendChild(link);
     });
 
     // Preload de CSS crítico será feito automaticamente pelo Next.js
@@ -89,34 +86,12 @@ export default function ResourcePreloader() {
     // Preload de fontes locais críticas - já está no head do layout
     // Não precisa fazer aqui para evitar duplicação
 
-    // Preload de recursos não críticos após carregamento da página
-    const preloadNonCritical = () => {
-      scheduleWork(() => {
-        const nonCriticalImages = [
-          "/icons/Guarda-compartilhada-paga-pensão.webp",
-          "/icons/Regulamentação de Visitas.webp",
-          "/icons/Divórcio Consensual.webp",
-          "/icons/Cobrança e divida.webp",
-          "/icons/Indenização-por-Danos-Morais-e-Materiais.webp",
-        ];
+    // REMOVIDO: Preload de recursos não críticos
+    // Esses recursos serão carregados sob demanda via lazy loading
+    // Reduz warnings de preload não usado
 
-        nonCriticalImages.forEach((src) => {
-          const link = document.createElement("link");
-          link.rel = "preload";
-          link.as = "image";
-          link.href = src;
-          link.crossOrigin = "anonymous";
-          document.head.appendChild(link);
-        });
-      }, 2000);
-    };
-
-    // Preload de recursos não críticos após a página estar totalmente carregada
-    if (document.readyState === "complete") {
-      preloadNonCritical();
-    } else {
-      window.addEventListener("load", preloadNonCritical, { once: true });
-    }
+    // REMOVIDO: Preload de recursos não críticos
+    // Esses recursos serão carregados sob demanda
 
     // Carregar CSS não crítico após o evento load (quando a página já está renderizada)
     if (document.readyState === "complete") {

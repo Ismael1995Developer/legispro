@@ -36,6 +36,15 @@ export default function CriticalCSS() {
           src: url('/fonts/Lato-Bold_3_11zon.woff2') format('woff2');
         }
         
+        /* Fonte Nunito-Light - Usada no Hero (elemento LCP) */
+        @font-face {
+          font-family: 'Nunito';
+          font-style: normal;
+          font-weight: 300;
+          font-display: swap;
+          src: url('/fonts/Nunito-Light_10_11zon.woff2') format('woff2');
+        }
+        
         /* Otimizações de performance */
         * {
           box-sizing: border-box;
@@ -66,6 +75,25 @@ export default function CriticalCSS() {
           max-width: 1200px;
           margin: 0 auto;
           padding: 0 1rem;
+        }
+        
+        /* Estilos críticos do Hero (elemento LCP) - Inline para reduzir render-blocking */
+        /* Garantir que o Hero seja renderizado rapidamente */
+        section[style*="background-color: #8B0000"],
+        section[style*="background-color: #8b0000"] {
+          background-color: #8B0000 !important;
+          color: #ffffff !important;
+        }
+        
+        /* Estilos críticos de texto do Hero */
+        .text-white {
+          color: #ffffff !important;
+          text-shadow: 0 2px 4px rgba(0, 0, 0, 1) !important;
+        }
+        
+        /* Garantir que fontes do Hero estejam disponíveis */
+        h1, h2, h3 {
+          font-family: 'Nunito', 'Lato', system-ui, sans-serif;
         }
         
         /* Animações otimizadas */

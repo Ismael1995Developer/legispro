@@ -114,6 +114,8 @@ module.exports = {
       },
     ],
     additionalSitemaps: ["https://karinepaulinoadvocacia.com.br/sitemap.xml"],
+    // Não adicionar diretivas customizadas que não são padrão robots.txt
+    // A diretiva "Content-Signal" não é padrão e causa erro de validação
   },
   changefreq: "weekly",
   priority: 0.7,

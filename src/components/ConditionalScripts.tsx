@@ -9,9 +9,7 @@ export default function ConditionalScripts() {
 
   const loadAnalyticsScripts = useCallback(() => {
     // Google Analytics já é carregado pelo componente GoogleAnalytics
-    if (process.env.NODE_ENV === "development") {
-      console.log("Analytics scripts loaded");
-    }
+    // Removido console.log - não necessário em produção
   }, []);
 
   const loadMarketingScripts = useCallback(() => {
@@ -25,16 +23,12 @@ export default function ConditionalScripts() {
       loadGoogleAds(process.env.NEXT_PUBLIC_GA_ADS_ID);
     }
 
-    if (process.env.NODE_ENV === "development") {
-      console.log("Marketing scripts loaded");
-    }
+    // Removido console.log - não necessário em produção
   }, []);
 
   const loadFunctionalScripts = useCallback(() => {
     // Scripts funcionais como chat, mapas, etc.
-    if (process.env.NODE_ENV === "development") {
-      console.log("Functional scripts loaded");
-    }
+    // Removido console.log - não necessário em produção
   }, []);
 
   useEffect(() => {

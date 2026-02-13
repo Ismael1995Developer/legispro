@@ -48,30 +48,57 @@ export default function VirtualSecretary() {
   }, [isVisible]);
 
   // Detectar scroll para controlar quando abrir o popup automaticamente
+  // Otimizado para reduzir forced reflows usando requestAnimationFrame
   useEffect(() => {
-    const handleScroll = () => {
-      const windowHeight = window.innerHeight;
-      const documentHeight = document.documentElement.scrollHeight;
-      const scrollTop = window.scrollY;
-      const totalScroll = documentHeight - windowHeight;
+    let rafId: number | null = null;
+    let lastScrollTop = 0;
 
-      // Calcular porcentagem, mas tratar caso de página muito curta
-      let percentage = 0;
-      if (totalScroll > 0) {
-        percentage = (scrollTop / totalScroll) * 100;
-      } else {
-        // Se a página for muito curta (sem scroll), considerar 100% quando chegar ao final
-        percentage = scrollTop > 0 ? 100 : 0;
+    const handleScroll = () => {
+      // Cancelar RAF anterior se ainda estiver pendente
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
       }
 
-      setScrollPercentage(percentage);
+      // Usar requestAnimationFrame para agrupar leituras geométricas
+      rafId = requestAnimationFrame(() => {
+        // Agrupar todas as leituras geométricas em uma única operação
+        const windowHeight = window.innerHeight;
+        const documentHeight = document.documentElement.scrollHeight;
+        const scrollTop = window.scrollY;
+        const totalScroll = documentHeight - windowHeight;
+
+        // Calcular porcentagem, mas tratar caso de página muito curta
+        let percentage = 0;
+        if (totalScroll > 0) {
+          percentage = (scrollTop / totalScroll) * 100;
+        } else {
+          // Se a página for muito curta (sem scroll), considerar 100% quando chegar ao final
+          percentage = scrollTop > 0 ? 100 : 0;
+        }
+
+        // Só atualizar estado se o valor mudou significativamente (reduz re-renders)
+        if (
+          Math.abs(scrollTop - lastScrollTop) > 10 ||
+          percentage === 0 ||
+          percentage === 100
+        ) {
+          setScrollPercentage(percentage);
+          lastScrollTop = scrollTop;
+        }
+      });
     };
 
     // Verificar scroll inicial
     handleScroll();
 
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
+    // Usar passive: true para melhor performance
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", handleScroll);
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+      }
+    };
   }, []);
 
   // Verificar se pode abrir automaticamente (apenas 1 vez por sessão ou após 24h)
