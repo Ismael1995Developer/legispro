@@ -110,6 +110,94 @@ export const faqsCidades = {
         "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Antônio Prado.",
     },
   ],
+  "capao-da-canoa": [
+    {
+      question: "Tem advogado trabalhista em Capão da Canoa?",
+      answer:
+        "Sim, a Dra. Karine Paulino atende Capão da Canoa com atuação em Direito do Trabalho. Registro OAB/RS 137.760, atendimento presencial e online para trabalhadores e empresas do Litoral Norte.",
+    },
+    {
+      question:
+        "Quais são os principais problemas trabalhistas em Capão da Canoa?",
+      answer:
+        "Em Capão da Canoa, cidade com forte economia turística, são comuns casos de rescisões contratuais, verbas não pagas, horas extras no setor de turismo e serviços, e questões relacionadas à sazonalidade do trabalho. A Dra. Karine Paulino oferece consultoria especializada para esses casos.",
+    },
+    {
+      question: "Como funciona o atendimento trabalhista em Capão da Canoa?",
+      answer:
+        "O atendimento pode ser presencial ou online via WhatsApp, videochamada ou e-mail. Isso facilita para quem mora em Capão da Canoa e região, permitindo consultas sem necessidade de deslocamento. Agende sua consulta pelo WhatsApp (54) 9214-3922.",
+    },
+  ],
+  "sao-sebastiao-do-cai": [
+    {
+      question: "Advogado trabalhista atende em São Sebastião do Cai?",
+      answer:
+        "Sim, a Dra. Karine Paulino atende São Sebastião do Cai com atuação em Direito do Trabalho. Atendimento presencial e online, com OAB/RS 137.760. Agende sua consulta via WhatsApp.",
+    },
+    {
+      question:
+        "Quais os principais problemas trabalhistas em São Sebastião do Cai?",
+      answer:
+        "Em São Sebastião do Cai, casos comuns incluem rescisões contratuais, verbas não pagas, horas extras, acidentes de trabalho e questões com FGTS. A economia local, baseada em indústria e comércio, gera demandas específicas do setor.",
+    },
+    {
+      question: "Como entrar com ação trabalhista em São Sebastião do Cai?",
+      answer:
+        "Para iniciar uma ação trabalhista, agende uma consulta com a Dra. Karine Paulino. Será feita análise do caso, reunião de documentos e entrada com a ação na Vara do Trabalho competente. Atendimento presencial e online disponível.",
+    },
+  ],
+  "nova-petropolis": [
+    {
+      question: "Tem advogado trabalhista em Nova Petrópolis?",
+      answer:
+        "Sim, a Dra. Karine Paulino atende Nova Petrópolis com foco em Direito do Trabalho. Registro OAB/RS 137.760, atendimento presencial e online para trabalhadores e empresas da Capital Nacional do Cooperativismo.",
+    },
+    {
+      question: "Quais são os direitos trabalhistas em cooperativas?",
+      answer:
+        "Trabalhadores de cooperativas têm os mesmos direitos trabalhistas garantidos pela CLT, incluindo CTPS assinada, FGTS, 13º salário, férias e verbas rescisórias. A Dra. Karine Paulino oferece consultoria especializada em questões trabalhistas relacionadas ao cooperativismo.",
+    },
+    {
+      question: "Como funciona a rescisão trabalhista em Nova Petrópolis?",
+      answer:
+        "A rescisão deve seguir a CLT, com pagamento de saldo de salário, férias proporcionais, 13º proporcional, aviso prévio e FGTS quando aplicável. Prazo de 10 dias para pagamento das verbas rescisórias. Agende uma consulta para análise do seu caso.",
+    },
+  ],
+  garibaldi: [
+    {
+      question: "Como encontrar advogado trabalhista em Garibaldi?",
+      answer:
+        "A Dra. Karine Paulino (OAB/RS 137.760) atende Garibaldi com atuação em Direito do Trabalho. Atendimento presencial e online para trabalhadores e empresas da Capital Nacional do Espumante.",
+    },
+    {
+      question:
+        "Quais os direitos dos trabalhadores da indústria vitivinícola em Garibaldi?",
+      answer:
+        "Trabalhadores da indústria vitivinícola têm direitos como CTPS assinada, FGTS, 13º salário, férias, adicional de insalubridade quando aplicável e verbas rescisórias em caso de demissão. A Dra. Karine Paulino oferece consultoria especializada para o setor.",
+    },
+    {
+      question: "Quanto tempo para receber verbas trabalhistas em Garibaldi?",
+      answer:
+        "Verbas rescisórias devem ser pagas em até 10 dias após a rescisão. Em caso de não pagamento, ação judicial pode levar de 1 a 3 anos, mas acordos extrajudiciais podem acelerar o recebimento. Agende uma consulta para avaliar seu caso.",
+    },
+  ],
+  "carlos-barbosa": [
+    {
+      question: "Existe advogado trabalhista em Carlos Barbosa?",
+      answer:
+        "Sim. A Dra. Karine Paulino atende Carlos Barbosa e região com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
+    },
+    {
+      question: "Quais demandas trabalhistas são comuns em Carlos Barbosa?",
+      answer:
+        "Em Carlos Barbosa, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras e condições de trabalho nas indústrias metalúrgicas e comércio local. A Dra. Karine Paulino oferece consultoria especializada para cada situação.",
+    },
+    {
+      question: "Como agendar uma consulta trabalhista em Carlos Barbosa?",
+      answer:
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Carlos Barbosa. Atendimento presencial e online disponível.",
+    },
+  ],
 };
 
 export function getFAQSchema(cidadeSlug: string) {

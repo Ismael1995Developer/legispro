@@ -2,44 +2,94 @@
 
 import Link from "next/link";
 import { MapPin, ArrowRight, Scale } from "lucide-react";
+import { cidadesData } from "@/data/cidades";
 
 export default function CidadesAtuacao() {
+  // Função para extrair descrição persuasiva do contexto
+  const getDescricao = (contexto: string | undefined): string => {
+    if (!contexto) {
+      return "Atendimento especializado em Direito do Trabalho com experiência local e qualidade jurídica comprovada.";
+    }
+
+    // Pegar as primeiras 2-3 frases do contexto para manter persuasão e tamanho adequado
+    const frases = contexto.split(".").filter((f) => f.trim().length > 0);
+
+    // Se tiver 2 ou mais frases, pegar as primeiras 2
+    if (frases.length >= 2) {
+      return `${frases[0]}. ${frases[1]}.`;
+    }
+
+    // Se tiver apenas 1 frase, usar ela completa
+    return frases[0] ? `${frases[0]}.` : contexto;
+  };
+
   const cidades = [
     {
       nome: "Caxias do Sul",
       slug: "caxias-do-sul",
       destaque: true,
-      icon: "⚖️",
+      descricao:
+        "Caxias do Sul é a maior cidade da Serra Gaúcha, com forte economia baseada em indústria metalúrgica, automotiva e comércio. Nossa atuação oferece suporte jurídico completo em Direito do Trabalho para trabalhadores e empresas da região.",
     },
     {
       nome: "Flores da Cunha",
       slug: "flores-da-cunha",
       destaque: false,
-      icon: "🏛️",
+      descricao: getDescricao(cidadesData["flores-da-cunha"]?.contexto),
     },
     {
       nome: "São Marcos",
       slug: "sao-marcos",
       destaque: false,
-      icon: "⚖️",
+      descricao: getDescricao(cidadesData["sao-marcos"]?.contexto),
     },
     {
       nome: "Bento Gonçalves",
       slug: "bento-goncalves",
       destaque: false,
-      icon: "🏛️",
+      descricao: getDescricao(cidadesData["bento-goncalves"]?.contexto),
     },
     {
       nome: "Farroupilha",
       slug: "farroupilha",
       destaque: false,
-      icon: "⚖️",
+      descricao: getDescricao(cidadesData.farroupilha?.contexto),
     },
     {
       nome: "Antônio Prado",
       slug: "antonio-prado",
       destaque: false,
-      icon: "🏛️",
+      descricao: getDescricao(cidadesData["antonio-prado"]?.contexto),
+    },
+    {
+      nome: "Capão da Canoa",
+      slug: "capao-da-canoa",
+      destaque: false,
+      descricao: getDescricao(cidadesData["capao-da-canoa"]?.contexto),
+    },
+    {
+      nome: "São Sebastião do Cai",
+      slug: "sao-sebastiao-do-cai",
+      destaque: false,
+      descricao: getDescricao(cidadesData["sao-sebastiao-do-cai"]?.contexto),
+    },
+    {
+      nome: "Nova Petrópolis",
+      slug: "nova-petropolis",
+      destaque: false,
+      descricao: getDescricao(cidadesData["nova-petropolis"]?.contexto),
+    },
+    {
+      nome: "Garibaldi",
+      slug: "garibaldi",
+      destaque: false,
+      descricao: getDescricao(cidadesData.garibaldi?.contexto),
+    },
+    {
+      nome: "Carlos Barbosa",
+      slug: "carlos-barbosa",
+      destaque: false,
+      descricao: getDescricao(cidadesData["carlos-barbosa"]?.contexto),
     },
   ];
 
@@ -58,13 +108,13 @@ export default function CidadesAtuacao() {
             Atuação em Direito Trabalhista
           </h2>
           <p className="text-lg text-gray-600 max-w-3xl mx-auto">
-            Atendimento especializado em Direito do Trabalho nas principais
-            cidades da Serra Gaúcha. Experiência local com qualidade jurídica.
+            Atendimento especializado em Direito do Trabalho na Serra Gaúcha,
+            Litoral Norte e região. Experiência local com qualidade jurídica.
           </p>
         </div>
 
         {/* Grid de Cidades */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {cidades.map((cidade) => (
             <div key={cidade.slug}>
               <Link
@@ -76,23 +126,29 @@ export default function CidadesAtuacao() {
                 }`}
               >
                 <div className="p-6">
-                  {/* Ícone */}
-                  <div className="text-4xl mb-4 transform group-hover:scale-110 transition-transform duration-300">
-                    {cidade.icon}
-                  </div>
-
                   {/* Nome da Cidade */}
                   <h3
-                    className={`text-lg font-bold mb-2 ${
+                    className={`text-lg font-bold mb-3 ${
                       cidade.destaque ? "text-white" : "text-gray-900"
                     }`}
                   >
                     {cidade.nome}
                   </h3>
 
+                  {/* Descrição */}
+                  {cidade.descricao && (
+                    <p
+                      className={`text-sm mb-4 leading-relaxed ${
+                        cidade.destaque ? "text-white/90" : "text-gray-600"
+                      }`}
+                    >
+                      {cidade.descricao}
+                    </p>
+                  )}
+
                   {/* Badge */}
                   <div
-                    className={`inline-flex items-center text-xs font-medium px-2 py-1 rounded-full mb-3 ${
+                    className={`inline-flex items-center text-xs font-medium px-2 py-1 rounded-full mb-4 ${
                       cidade.destaque
                         ? "bg-white/20 text-white"
                         : "bg-primary/10 text-primary"

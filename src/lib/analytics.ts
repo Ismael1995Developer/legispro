@@ -16,6 +16,8 @@ export type AppointmentButtonContext =
   | "service-page-cta"
   | "service-page-footer"
   | "virtual-secretary"
+  | "city-page-hero"
+  | "city-page-cta"
   | "other";
 
 /**
@@ -42,6 +44,8 @@ export function trackAppointmentClick(data: {
   size?: "sm" | "md" | "lg";
   position?: string;
   customLabel?: string;
+  city?: string;
+  citySlug?: string;
 }) {
   if (typeof window === "undefined" || typeof window.gtag !== "function") {
     return;
@@ -50,6 +54,20 @@ export function trackAppointmentClick(data: {
   const pathname = window.location.pathname;
   const pageTitle = document.title;
   const timestamp = new Date().toISOString();
+
+  // Extrair cidade do pathname se estiver em página de cidade
+  let detectedCity = data.city;
+  let detectedCitySlug = data.citySlug;
+
+  if (!detectedCity && pathname.startsWith("/atuacao/")) {
+    const slug = pathname.replace("/atuacao/", "").split("/")[0];
+    detectedCitySlug = slug;
+    // Tentar extrair nome da cidade do título da página
+    const titleMatch = pageTitle.match(/em\s+([^|]+)/);
+    if (titleMatch) {
+      detectedCity = titleMatch[1].trim();
+    }
+  }
 
   // Preparar dados do evento
   const eventData: AppointmentClickData = {
@@ -67,7 +85,7 @@ export function trackAppointmentClick(data: {
   // Enviar evento customizado para Google Analytics
   window.gtag("event", "appointment_button_click", {
     event_category: "Engagement",
-    event_label: `${data.context} - ${pathname}`,
+    event_label: `${data.context} - ${pathname}${detectedCity ? ` - ${detectedCity}` : ""}`,
     value: 1,
     // Parâmetros customizados (GA4)
     page_path: pathname,
@@ -77,11 +95,17 @@ export function trackAppointmentClick(data: {
     button_size: data.size || "lg",
     button_position: data.position || "unknown",
     click_timestamp: timestamp,
-    custom_label: data.customLabel || "",
+    custom_label: data.customLabel || detectedCity || "",
+    city: detectedCity || "",
+    city_slug: detectedCitySlug || "",
   });
 
   // Log adicional para debug (apenas em desenvolvimento)
   if (process.env.NODE_ENV === "development") {
-    console.log("📊 Appointment Click Tracked:", eventData);
+    console.log("📊 Appointment Click Tracked:", {
+      ...eventData,
+      city: detectedCity,
+      city_slug: detectedCitySlug,
+    });
   }
 }

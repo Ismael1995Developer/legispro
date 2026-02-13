@@ -645,9 +645,34 @@ img {
   }
 
   /* Melhorar contraste em textos sobre fundos escuros */
+  /* Text-shadow com contraste adequado (3:1 ou superior) */
   .text-white {
     color: #ffffff !important;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9) !important;
+    /* Usar shadow mais escuro para garantir contraste 3:1+ */
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 1) !important;
+  }
+
+  /* Correção específica para text-shadow em elementos vermelhos */
+  /* Garantir contraste 3:1 entre texto e shadow */
+  [style*="background-color: #8B0000"] .text-white,
+  [style*="background-color: #8b0000"] .text-white,
+  [class*="bg-[#8B0000]"] .text-white,
+  [class*="bg-[#8b0000]"] .text-white {
+    color: #ffffff !important;
+    /* Shadow preto sólido para máximo contraste */
+    text-shadow:
+      0 2px 4px rgba(0, 0, 0, 1),
+      0 1px 2px rgba(0, 0, 0, 1) !important;
+  }
+
+  /* Remover text-shadow problemático de elementos com cores vermelhas específicas */
+  /* Essas cores (#ab4646, #8d0401) não devem ter shadow vermelho escuro */
+  [style*="color: #ab4646"],
+  [style*="color: #8d0401"],
+  [style*="color: rgb(171, 70, 70)"],
+  [style*="color: rgb(141, 4, 1)"] {
+    /* Remover shadow ou usar shadow preto para contraste adequado */
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8) !important;
   }
 
   /* Garantir contraste mínimo em overlays */
@@ -674,6 +699,58 @@ img {
   [style*="background-color: rgb(148, 21, 21)"],
   [class*="bg-[#941515]"] {
     color: #ffffff !important; /* Força texto branco para contraste adequado */
+  }
+
+  /* Correção para #a33535 (background) - força texto branco */
+  [style*="background-color: #a33535"],
+  [style*="background-color: rgb(163, 53, 53)"],
+  [class*="bg-[#a33535]"] {
+    color: #ffffff !important; /* Força texto branco para contraste adequado */
+  }
+
+  /* Correção para textos vermelhos escuros sobre fundo #a33535 */
+  /* #710508, #790e11, #74090c sobre #a33535 */
+  [style*="background-color: #a33535"] *,
+  [style*="background-color: rgb(163, 53, 53)"] *,
+  [class*="bg-[#a33535]"] * {
+    color: #ffffff !important; /* Força texto branco quando sobre fundo #a33535 */
+  }
+
+  /* Correção específica para cores de texto problemáticas sobre #a33535 */
+  [style*="color: #710508"],
+  [style*="color: #790e11"],
+  [style*="color: #74090c"],
+  [style*="color: rgb(113, 5, 8)"],
+  [style*="color: rgb(121, 14, 17)"],
+  [style*="color: rgb(116, 9, 12)"] {
+    /* Se estiver sobre fundo vermelho, usar branco */
+  }
+
+  /* Forçar branco quando #710508, #790e11, #74090c estão sobre #a33535 */
+  [style*="background-color: #a33535"] [style*="color: #710508"],
+  [style*="background-color: #a33535"] [style*="color: #790e11"],
+  [style*="background-color: #a33535"] [style*="color: #74090c"],
+  [style*="background-color: rgb(163, 53, 53)"] [style*="color: rgb(113, 5, 8)"],
+  [style*="background-color: rgb(163, 53, 53)"] [style*="color: rgb(121, 14, 17)"],
+  [style*="background-color: rgb(163, 53, 53)"] [style*="color: rgb(116, 9, 12)"],
+  [class*="bg-[#a33535]"] [style*="color: #710508"],
+  [class*="bg-[#a33535]"] [style*="color: #790e11"],
+  [class*="bg-[#a33535]"] [style*="color: #74090c"] {
+    color: #ffffff !important;
+  }
+
+  /* Correção para #a33535 sobre #650000 (background) */
+  [style*="background-color: #650000"],
+  [style*="background-color: rgb(101, 0, 0)"],
+  [class*="bg-[#650000]"] {
+    color: #ffffff !important; /* Força texto branco para contraste adequado */
+  }
+
+  /* Correção para texto #a33535 sobre fundo #650000 */
+  [style*="background-color: #650000"] [style*="color: #a33535"],
+  [style*="background-color: rgb(101, 0, 0)"] [style*="color: rgb(163, 53, 53)"],
+  [class*="bg-[#650000]"] [style*="color: #a33535"] {
+    color: #ffffff !important;
   }
 
   /* Texto vermelho sobre fundo vermelho muito escuro (#941515 sobre #690000) */
@@ -804,6 +881,42 @@ img {
 
   .text-gray-700 {
     @apply text-gray-900; /* Contraste máximo */
+  }
+
+  /* Correção para text-shadow com contraste inadequado em elementos vermelhos */
+  /* Garantir contraste 3:1+ entre texto e shadow */
+  h1.text-white,
+  h2.text-white,
+  h3.text-white,
+  .text-white[class*="drop-shadow"],
+  .text-white[style*="text-shadow"] {
+    /* Shadow preto sólido para máximo contraste */
+    text-shadow:
+      0 2px 4px rgba(0, 0, 0, 1),
+      0 1px 2px rgba(0, 0, 0, 1) !important;
+  }
+
+  /* Remover ou corrigir text-shadow problemático em cores vermelhas específicas */
+  [style*="color: #ab4646"],
+  [style*="color: #8d0401"],
+  [style*="color: rgb(171, 70, 70)"],
+  [style*="color: rgb(141, 4, 1)"],
+  [style*="color: #5e0000"],
+  [style*="color: #590000"],
+  [style*="color: rgb(94, 0, 0)"],
+  [style*="color: rgb(89, 0, 0)"] {
+    /* Usar shadow preto para contraste adequado (3:1+) */
+    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9) !important;
+  }
+
+  /* Garantir que elementos com fundo vermelho tenham text-shadow adequado */
+  [style*="background-color: #8B0000"] *,
+  [style*="background-color: #8b0000"] *,
+  [class*="bg-[#8B0000]"] *,
+  [class*="bg-[#8b0000]"] * {
+    text-shadow:
+      0 2px 4px rgba(0, 0, 0, 1),
+      0 1px 2px rgba(0, 0, 0, 1) !important;
   }
 
   /* Correção específica para fundos escuros conhecidos */
