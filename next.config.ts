@@ -37,6 +37,8 @@ const nextConfig: NextConfig = {
       dynamic: 0,
       static: 180,
     },
+    // Nota: optimizeCss requer critters, que não está instalado
+    // O Next.js já otimiza CSS automaticamente
   },
 
   // Otimizações de JS
@@ -153,6 +155,56 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/images/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      // Cache para recursos estáticos do Next.js (JS chunks, CSS)
+      {
+        source: "/_next/static/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      // Cache para imagens otimizadas do Next.js
+      {
+        source: "/_next/image/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      // Cache para vídeos
+      {
+        source: "/videos/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      // Cache para ícones
+      {
+        source: "/icons/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      // Cache para CSS estático (accessibility.css, etc.)
+      {
+        source: "/css/:path*",
         headers: [
           {
             key: "Cache-Control",

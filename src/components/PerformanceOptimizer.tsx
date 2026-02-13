@@ -5,63 +5,17 @@ import { useEffect } from "react";
 export default function PerformanceOptimizer() {
   useEffect(() => {
     // Otimizações de performance para reduzir reflows forçados
+    // Nota: Preload de recursos críticos é feito pelo ResourcePreloader
     const optimizePerformance = () => {
-      // Preload de recursos críticos
-      const preloadCriticalResources = () => {
-        // Preload da imagem LCP
-        const lcpImage = document.createElement("link");
-        lcpImage.rel = "preload";
-        lcpImage.as = "image";
-        lcpImage.href = "/images/foto-karine-home-page.webp";
-        lcpImage.fetchPriority = "high";
-        document.head.appendChild(lcpImage);
-      };
-
       // Otimizar animações para reduzir reflows
+      // Nota: Estilos principais já estão no globals.css, apenas adicionar otimizações específicas
       const optimizeAnimations = () => {
-        // Usar transform em vez de mudanças de layout
+        // Apenas adicionar otimizações dinâmicas que não podem estar no CSS estático
         const style = document.createElement("style");
         style.textContent = `
-          * {
-            will-change: auto;
-          }
-          
+          /* Otimizações dinâmicas de performance */
           .motion-div {
             will-change: transform, opacity;
-          }
-          
-          /* Reduzir reflows forçados */
-          .performance-optimized {
-            contain: layout style paint;
-          }
-          
-          /* Otimizações específicas para reduzir reflow */
-          .hero-section {
-            contain: layout style paint;
-            will-change: auto;
-          }
-          
-          .service-card {
-            contain: layout style;
-            will-change: auto;
-          }
-          
-          .button {
-            contain: layout style;
-            will-change: auto;
-          }
-          
-          /* Evitar reflows em animações */
-          .animate-transform {
-            transform: translateZ(0);
-            backface-visibility: hidden;
-            perspective: 1000px;
-          }
-          
-          /* Otimizar scroll */
-          .scroll-container {
-            contain: layout style paint;
-            overflow-anchor: none;
           }
         `;
         document.head.appendChild(style);
@@ -94,23 +48,30 @@ export default function PerformanceOptimizer() {
       // Otimizar reflows forçados
       const optimizeReflows = () => {
         // Debounce de eventos que causam reflow
-        let resizeTimeout: NodeJS.Timeout;
+        // Usar requestAnimationFrame para evitar forced reflows
+        let resizeRafId: number | null = null;
         const debouncedResize = () => {
-          clearTimeout(resizeTimeout);
-          resizeTimeout = setTimeout(() => {
+          if (resizeRafId !== null) {
+            cancelAnimationFrame(resizeRafId);
+          }
+          resizeRafId = requestAnimationFrame(() => {
             // Apenas operações que não causam reflow
             document.documentElement.style.setProperty(
               "--vh",
               `${window.innerHeight * 0.01}px`,
             );
-          }, 16); // ~60fps
+            resizeRafId = null;
+          });
         };
 
         // Otimizar scroll
-        let scrollTimeout: NodeJS.Timeout;
+        // Usar requestAnimationFrame para evitar forced reflows
+        let scrollRafId: number | null = null;
         const debouncedScroll = () => {
-          clearTimeout(scrollTimeout);
-          scrollTimeout = setTimeout(() => {
+          if (scrollRafId !== null) {
+            cancelAnimationFrame(scrollRafId);
+          }
+          scrollRafId = requestAnimationFrame(() => {
             // Operações de scroll otimizadas
             const scrollTop =
               window.pageYOffset || document.documentElement.scrollTop;
@@ -118,7 +79,8 @@ export default function PerformanceOptimizer() {
               "--scroll-y",
               `${scrollTop}px`,
             );
-          }, 16);
+            scrollRafId = null;
+          });
         };
 
         // Adicionar listeners otimizados
@@ -129,13 +91,12 @@ export default function PerformanceOptimizer() {
         return () => {
           window.removeEventListener("resize", debouncedResize);
           window.removeEventListener("scroll", debouncedScroll);
-          clearTimeout(resizeTimeout);
-          clearTimeout(scrollTimeout);
+          if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
+          if (scrollRafId !== null) cancelAnimationFrame(scrollRafId);
         };
       };
 
-      // Executar otimizações
-      preloadCriticalResources();
+      // Executar otimizações (preload já é feito pelo ResourcePreloader)
       optimizeAnimations();
       lazyLoadImages();
       const cleanupReflows = optimizeReflows();

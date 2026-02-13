@@ -171,6 +171,31 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
 
+        {/* Preload de fontes críticas - Reduz LCP delay e critical path latency */}
+        {/* Fonte Nunito-Light é usada no Hero (elemento LCP) */}
+        <link
+          rel="preload"
+          href="/fonts/Nunito-Light_10_11zon.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        {/* Fontes Lato são usadas em todo o site */}
+        <link
+          rel="preload"
+          href="/fonts/Lato-Regular_8_11zon.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+        <link
+          rel="preload"
+          href="/fonts/Lato-Bold_3_11zon.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+
         {/* Google Analytics - Tag base no head para detecção do Google */}
         {/* Código exatamente como o Google recomenda para detecção */}
         {/* suppressHydrationWarning necessário porque new Date() gera valores diferentes entre servidor e cliente */}
@@ -200,7 +225,7 @@ export default function RootLayout({
           type="image/webp"
         />
 
-        {/* Preload das fontes locais */}
+        {/* Preload das fontes locais adicionais (Nunito-Light já está acima) */}
         <link
           rel="preload"
           href="/fonts/Lato-Regular_8_11zon.woff2"
@@ -235,7 +260,7 @@ export default function RootLayout({
         <meta name="msapplication-TileColor" content="#1e40af" />
         <meta name="msapplication-config" content="/browserconfig.xml" />
         <meta name="apple-mobile-web-app-title" content="Dra. Karine Paulino" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
         {/* WhatsApp específico */}
@@ -266,7 +291,7 @@ export default function RootLayout({
 
         <CriticalCSS />
         <ResourcePreloader />
-        <AccessibilityAudit />
+        {process.env.NODE_ENV === "development" && <AccessibilityAudit />}
         <PerformanceOptimizer />
         <PerformanceMonitor />
         <GoogleAnalyticsClient />
@@ -276,7 +301,7 @@ export default function RootLayout({
         <CookieBanner />
         <VirtualSecretaryClient />
         <PageViewTrackerClient />
-        <DebugERPUrl />
+        {process.env.NODE_ENV === "development" && <DebugERPUrl />}
       </body>
     </html>
   );

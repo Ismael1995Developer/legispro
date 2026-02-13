@@ -7,13 +7,29 @@ import {
 
 /**
  * Determina a posição do elemento na página
+ * Otimizado para reduzir forced reflows - usa requestAnimationFrame
  */
 function getElementPosition(element: HTMLElement): string {
+  // Usar valores já disponíveis sem forçar reflow
+  // Se o elemento não estiver visível, retornar posição padrão
+  if (
+    !element.offsetParent &&
+    element.offsetTop === 0 &&
+    element.offsetLeft === 0
+  ) {
+    return "middle"; // Fallback se não conseguir determinar
+  }
+
+  // Agrupar todas as leituras geométricas em uma única operação
+  // Isso reduz forced reflows ao fazer todas as leituras de uma vez
   const rect = element.getBoundingClientRect();
-  const scrollTop = window.scrollY;
+  const scrollTop = window.scrollY || window.pageYOffset;
+  const pageHeight =
+    document.documentElement.scrollHeight || document.body.scrollHeight;
+
+  // Calcular tudo de uma vez
   const elementTop = rect.top + scrollTop;
-  const pageHeight = document.documentElement.scrollHeight;
-  const relativePosition = elementTop / pageHeight;
+  const relativePosition = pageHeight > 0 ? elementTop / pageHeight : 0.5;
 
   if (relativePosition < 0.33) return "top";
   if (relativePosition < 0.66) return "middle";

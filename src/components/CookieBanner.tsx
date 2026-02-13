@@ -62,16 +62,12 @@ export default function CookieBanner() {
 
   const loadMarketingScripts = () => {
     // Carregar scripts de marketing (Facebook Pixel, etc.)
-    if (process.env.NODE_ENV === "development") {
-      console.log("Marketing scripts loaded");
-    }
+    // Removido console.log - não necessário em produção
   };
 
   const loadFunctionalScripts = () => {
     // Carregar scripts funcionais
-    if (process.env.NODE_ENV === "development") {
-      console.log("Functional scripts loaded");
-    }
+    // Removido console.log - não necessário em produção
   };
 
   const handleAcceptAll = () => {
