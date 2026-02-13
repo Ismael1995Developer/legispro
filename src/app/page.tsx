@@ -13,8 +13,8 @@ import {
   AtendimentoDigital,
 } from "@/components/sections";
 import CidadesAtuacao from "@/components/sections/CidadesAtuacao";
-// import MostVisitedServicesSectionClient from "@/components/sections/MostVisitedServicesSectionClient";
-// import RecommendedServicesSectionClient from "@/components/sections/RecommendedServicesSectionClient";
+import MostVisitedServicesSectionClient from "@/components/sections/MostVisitedServicesSectionClient";
+import RecommendedServicesSectionClient from "@/components/sections/RecommendedServicesSectionClient";
 import { generalFAQs } from "@/data/faqs";
 
 // Metadata para SEO e compartilhamento
@@ -91,7 +91,7 @@ export default function Home() {
       <ServicesSection />
 
       {/* Most Visited Services - Baseado em comportamento */}
-      {/* <MostVisitedServicesSectionClient /> */}
+      <MostVisitedServicesSectionClient />
 
       {/* About Section */}
       <AboutSection />
@@ -103,7 +103,7 @@ export default function Home() {
       <SpecificServicesSection />
 
       {/* Recommended Services - Baseado em comportamento */}
-      {/* <RecommendedServicesSectionClient /> */}
+      <RecommendedServicesSectionClient />
 
       {/* Cidades de Atuação */}
       <CidadesAtuacao />

@@ -18,81 +18,33 @@ const STORAGE_KEY = "user-behavior";
 const STORAGE_EXPIRY = 90 * 24 * 60 * 60 * 1000; // 90 dias
 
 export function useUserBehavior() {
-  // #region agent log
-  if (typeof window !== "undefined") {
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "useUserBehavior.ts:start",
-        message: "Hook started",
-        data: { windowDefined: true },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "E",
-      }),
-    }).catch(() => {});
-  }
-  // #endregion
-
   // Hooks devem ser chamados no nível superior
-  const { preferences, hasConsent } = useCookieConsent();
-
-  // #region agent log
-  if (typeof window !== "undefined") {
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "useUserBehavior.ts:afterCookieConsent",
-        message: "useCookieConsent called",
-        data: {
-          hasPreferences: !!preferences,
-          hasHasConsent: hasConsent !== undefined,
-          analytics: preferences?.analytics,
-        },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "F",
-      }),
-    }).catch(() => {});
-  }
-  // #endregion
+  const {
+    preferences,
+    hasConsent,
+    isLoading: isConsentLoading,
+  } = useCookieConsent();
 
   const [userPreferences, setUserPreferences] = useState<UserPreferences>({
     visitedServices: [],
     mostVisitedServices: [],
   });
+  const [isLoading, setIsLoading] = useState(true);
 
   // Carregar preferências do localStorage
   useEffect(() => {
-    // #region agent log
-    if (typeof window !== "undefined") {
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "useUserBehavior.ts:useEffect",
-            message: "Loading preferences",
-            data: {
-              windowDefined: true,
-              hasConsent,
-              analytics: preferences?.analytics,
-            },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "M",
-          }),
-        },
-      ).catch(() => {});
-    }
-    // #endregion
+    // Aguardar consentimento ser carregado
+    if (isConsentLoading) return;
 
-    if (typeof window === "undefined" || typeof localStorage === "undefined")
+    if (typeof window === "undefined" || typeof localStorage === "undefined") {
+      setIsLoading(false);
       return;
-    if (!hasConsent || !preferences?.analytics) return;
+    }
+
+    if (!hasConsent || !preferences?.analytics) {
+      setIsLoading(false);
+      return;
+    }
 
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
@@ -101,55 +53,23 @@ export function useUserBehavior() {
         // Verificar se não expirou
         if (data.timestamp && Date.now() - data.timestamp < STORAGE_EXPIRY) {
           setUserPreferences(data);
-          // #region agent log
-          fetch(
-            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                location: "useUserBehavior.ts:loaded",
-                message: "Preferences loaded",
-                data: { visitedCount: data.visitedServices?.length || 0 },
-                timestamp: Date.now(),
-                runId: "run1",
-                hypothesisId: "N",
-              }),
-            },
-          ).catch(() => {});
-          // #endregion
         } else {
           localStorage.removeItem(STORAGE_KEY);
         }
       }
     } catch (error) {
-      // #region agent log
-      if (typeof window !== "undefined") {
-        fetch(
-          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              location: "useUserBehavior.ts:error",
-              message: "Error loading preferences",
-              data: { error: String(error) },
-              timestamp: Date.now(),
-              runId: "run1",
-              hypothesisId: "O",
-            }),
-          },
-        ).catch(() => {});
-      }
-      // #endregion
       console.error("Erro ao carregar preferências do usuário:", error);
+    } finally {
+      setIsLoading(false);
     }
-  }, [hasConsent, preferences?.analytics]);
+  }, [hasConsent, preferences?.analytics, isConsentLoading]);
 
   // Registrar visita a uma página
   const trackPageVisit = useCallback(
     (path: string, serviceId?: string) => {
-      if (typeof window === "undefined") return;
+      if (typeof window === "undefined" || typeof localStorage === "undefined")
+        return;
+      if (isLoading || isConsentLoading) return;
       if (!hasConsent || !preferences?.analytics) return;
 
       try {
@@ -203,7 +123,7 @@ export function useUserBehavior() {
         console.error("Erro ao rastrear visita:", error);
       }
     },
-    [hasConsent, preferences?.analytics],
+    [hasConsent, preferences?.analytics, isLoading, isConsentLoading],
   );
 
   // Obter serviços mais visitados
@@ -251,33 +171,12 @@ export function useUserBehavior() {
     [userPreferences.visitedServices],
   );
 
-  // #region agent log
-  if (typeof window !== "undefined") {
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "useUserBehavior.ts:return",
-        message: "Returning hook result",
-        data: {
-          hasTrackPageVisit: !!trackPageVisit,
-          hasGetMostVisitedServices: !!getMostVisitedServices,
-          hasGetRecommendedServices: !!getRecommendedServices,
-          hasData: userPreferences.visitedServices.length > 0,
-        },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "H",
-      }),
-    }).catch(() => {});
-  }
-  // #endregion
-
   return {
     userPreferences,
     trackPageVisit,
     getMostVisitedServices,
     getRecommendedServices,
     hasData: userPreferences.visitedServices.length > 0,
+    isLoading,
   };
 }

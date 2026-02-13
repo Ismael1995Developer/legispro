@@ -668,6 +668,39 @@ img {
     background-color: #8b0000 !important;
   }
 
+  /* Correção específica para cores vermelhas com baixo contraste */
+  /* Texto vermelho escuro sobre fundo vermelho (#810203, #840507, #820304 sobre #941515) */
+  [style*="background-color: #941515"],
+  [style*="background-color: rgb(148, 21, 21)"],
+  [class*="bg-[#941515]"] {
+    color: #ffffff !important; /* Força texto branco para contraste adequado */
+  }
+
+  /* Texto vermelho sobre fundo vermelho muito escuro (#941515 sobre #690000) */
+  [style*="background-color: #690000"],
+  [style*="background-color: rgb(105, 0, 0)"],
+  [class*="bg-[#690000]"] {
+    color: #ffffff !important; /* Força texto branco para contraste adequado */
+  }
+
+  /* Correção para elementos com cores específicas mencionadas nos erros */
+  [style*="color: #810203"],
+  [style*="color: #840507"],
+  [style*="color: #820304"],
+  [style*="color: rgb(129, 2, 3)"],
+  [style*="color: rgb(132, 5, 7)"],
+  [style*="color: rgb(130, 3, 4)"] {
+    color: #ffffff !important; /* Força texto branco quando sobre fundo vermelho */
+  }
+
+  /* Garantir contraste em elementos com text-red-700 e text-red-800 sobre fundos vermelhos */
+  .text-red-700[class*="bg-red"],
+  .text-red-800[class*="bg-red"],
+  [class*="text-red-700"][class*="bg-red"],
+  [class*="text-red-800"][class*="bg-red"] {
+    color: #ffffff !important;
+  }
+
   /* Melhorar contraste em spans coloridos */
   .inline-flex.items-center.px-1\.5.py-0\.5 {
     background-color: rgba(0, 0, 0, 0.15) !important;
@@ -693,6 +726,24 @@ img {
     @apply text-red-700; /* Melhor contraste que #dc2626 */
   }
 
+  /* Correção para text-red-700 e text-red-800 sobre fundos vermelhos */
+  .text-red-700,
+  .text-red-800 {
+    /* Se estiver sobre fundo vermelho, usar branco */
+  }
+
+  /* Garantir contraste quando text-red-700/800 está sobre bg-red */
+  .bg-red-600 .text-red-700,
+  .bg-red-600 .text-red-800,
+  .bg-red-700 .text-red-700,
+  .bg-red-700 .text-red-800,
+  [class*="bg-red-600"] [class*="text-red-700"],
+  [class*="bg-red-600"] [class*="text-red-800"],
+  [class*="bg-red-700"] [class*="text-red-700"],
+  [class*="bg-red-700"] [class*="text-red-800"] {
+    color: #ffffff !important;
+  }
+
   .text-purple-600 {
     @apply text-purple-700; /* Melhor contraste que #7c3aed */
   }
@@ -712,6 +763,21 @@ img {
 
   .bg-red-50 {
     @apply bg-red-100; /* Melhor contraste para texto vermelho */
+  }
+
+  /* Garantir que texto sobre bg-red-600/700 seja branco para contraste adequado */
+  .bg-red-600,
+  .bg-red-700,
+  [class*="bg-red-600"]:not([class*="bg-red-50"]):not([class*="bg-red-100"]),
+  [class*="bg-red-700"]:not([class*="bg-red-50"]):not([class*="bg-red-100"]) {
+    color: #ffffff !important;
+  }
+
+  .bg-red-600 *:not(.text-white):not([class*="text-white"]),
+  .bg-red-700 *:not(.text-white):not([class*="text-white"]),
+  [class*="bg-red-600"] *:not(.text-white):not([class*="text-white"]),
+  [class*="bg-red-700"] *:not(.text-white):not([class*="text-white"]) {
+    color: #ffffff !important;
   }
 
   .bg-purple-50 {

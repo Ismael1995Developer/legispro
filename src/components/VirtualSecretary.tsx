@@ -2,7 +2,8 @@
 
 import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { MessageCircle, X, Send, User } from "lucide-react";
+import { MessageCircle, X, Send } from "lucide-react";
+import Image from "next/image";
 import { LAWYER_CONFIG } from "@/config/lawyer";
 
 const APPOINTMENT_LINK = "https://calendar.app.google/qaGD7BLZwWuPNpaH9";
@@ -37,23 +38,35 @@ export default function VirtualSecretary() {
       const documentHeight = document.documentElement.scrollHeight;
       const scrollTop = window.scrollY;
       const totalScroll = documentHeight - windowHeight;
-      const percentage = (scrollTop / totalScroll) * 100;
+
+      // Calcular porcentagem, mas tratar caso de página muito curta
+      let percentage = 0;
+      if (totalScroll > 0) {
+        percentage = (scrollTop / totalScroll) * 100;
+      } else {
+        // Se a página for muito curta (sem scroll), considerar 100% quando chegar ao final
+        percentage = scrollTop > 0 ? 100 : 0;
+      }
 
       setScrollPercentage(percentage);
 
-      // Mostrar ícone quando chegar a 40% do scroll
-      if (percentage >= 40 && !isVisible) {
+      // Mostrar ícone quando chegar a 20% do scroll ou após 200px de scroll
+      if ((percentage >= 20 || scrollTop >= 200) && !isVisible) {
         setIsVisible(true);
       }
     };
+
+    // Verificar scroll inicial
+    handleScroll();
 
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, [isVisible]);
 
-  // Abrir popup automaticamente quando chegar a 40%
+  // Abrir popup automaticamente quando chegar a 20% ou após 200px de scroll
   useEffect(() => {
-    if (scrollPercentage >= 40 && !isOpen && isVisible) {
+    const scrollTop = typeof window !== "undefined" ? window.scrollY : 0;
+    if ((scrollPercentage >= 20 || scrollTop >= 200) && !isOpen && isVisible) {
       const timer = setTimeout(() => {
         setIsOpen(true);
         setCurrentStep("greeting");
@@ -86,9 +99,9 @@ export default function VirtualSecretary() {
   const getMessage = () => {
     switch (currentStep) {
       case "greeting":
-        return `${getGreeting()}! Como posso ajudá-lo? Poderia me informar seu nome?`;
+        return `${getGreeting()}! Sou a assistente virtual da Dra. Karine. Estou aqui para ajudar você a encontrar a solução jurídica ideal. Como posso chamá-lo?`;
       case "asking_name":
-        return `Olá! Poderia me informar seu nome?`;
+        return `Olá! Para personalizarmos seu atendimento, poderia me informar seu nome?`;
       case "name_received":
         return `Prazer em conhecê-lo, ${userName}! Deseja falar agora com a Dra. para esclarecer suas dúvidas?`;
       case "asking_appointment":
@@ -215,8 +228,14 @@ export default function VirtualSecretary() {
             {/* Header */}
             <div className="bg-primary text-white p-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center">
-                  <User className="w-5 h-5" />
+                <div className="w-10 h-10 bg-white/20 rounded-full flex items-center justify-center overflow-hidden">
+                  <Image
+                    src="/images/jpg e png/assistente-virtual.jfif"
+                    alt="Assistente Virtual"
+                    width={40}
+                    height={40}
+                    className="w-full h-full object-cover rounded-full"
+                  />
                 </div>
                 <div>
                   <p className="font-semibold">Secretária Virtual</p>
@@ -237,8 +256,14 @@ export default function VirtualSecretary() {
               <div className="space-y-3">
                 {/* Mensagem da secretária */}
                 <div className="flex items-start gap-2">
-                  <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center flex-shrink-0">
-                    <User className="w-4 h-4 text-primary" />
+                  <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center flex-shrink-0 shadow-md overflow-hidden">
+                    <Image
+                      src="/images/jpg e png/assistente-virtual.jfif"
+                      alt="Assistente Virtual"
+                      width={40}
+                      height={40}
+                      className="w-full h-full object-cover rounded-full"
+                    />
                   </div>
                   <div className="bg-white rounded-lg p-3 shadow-sm max-w-[80%]">
                     <p className="text-sm text-gray-800">{getMessage()}</p>
@@ -248,8 +273,14 @@ export default function VirtualSecretary() {
                 {/* Mostrar link de agendamento se aplicável */}
                 {currentStep === "appointment_yes" && (
                   <div className="flex items-start gap-2">
-                    <div className="w-8 h-8 bg-primary/10 rounded-full flex items-center justify-center flex-shrink-0">
-                      <User className="w-4 h-4 text-primary" />
+                    <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center flex-shrink-0 shadow-md overflow-hidden">
+                      <Image
+                        src="/images/jpg e png/assistente-virtual.jfif"
+                        alt="Assistente Virtual"
+                        width={40}
+                        height={40}
+                        className="w-full h-full object-cover rounded-full"
+                      />
                     </div>
                     <div className="bg-white rounded-lg p-3 shadow-sm max-w-[80%]">
                       <a
