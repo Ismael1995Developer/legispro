@@ -18,7 +18,7 @@ export default function AboutSection() {
             <p className="text-lg text-gray-800 mb-6">
               Com mais de{" "}
               <ExperienceCalculator
-                foundingDate="2022-09-01"
+                foundingDate="2021-09-01"
                 variant="inline"
                 showPlus={true}
                 className="text-red-500"
