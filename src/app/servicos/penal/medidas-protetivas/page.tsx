@@ -33,16 +33,6 @@ export default function MedidasProtetivasPage() {
               violência doméstica e familiar. Proteção jurídica especializada
               baseada na Lei Maria da Penha.
             </p>
-            <div className="mt-8 flex flex-col sm:flex-row gap-4 justify-center">
-              <Link
-                href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="bg-white text-primary px-8 py-4 rounded-lg font-bold hover:bg-neutral-light transition-all duration-200 text-center"
-              >
-                Agendar Consulta
-              </Link>
-            </div>
           </div>
         </div>
       </section>
@@ -65,14 +55,14 @@ export default function MedidasProtetivasPage() {
                   vítima.
                 </p>
 
-                <div className="bg-red-50 border-l-4 border-red-400 p-6 mb-8">
+                <div className="bg-blue-50 border-l-4 border-blue-400 p-6 mb-8">
                   <div className="flex">
-                    <AlertTriangle className="text-red-400 mr-3 mt-1" />
+                    <AlertTriangle className="text-blue-400 mr-3 mt-1" />
                     <div>
-                      <h4 className="text-lg font-bold text-red-800 mb-2">
+                      <h4 className="text-lg font-bold text-blue-800 mb-2">
                         Emergência - Ligue 180
                       </h4>
-                      <p className="text-red-700">
+                      <p className="text-blue-700">
                         Em caso de violência imediata, ligue para a Central de
                         Atendimento à Mulher (180) ou para a Polícia Militar
                         (190). Depois procure assistência jurídica
@@ -277,8 +267,8 @@ export default function MedidasProtetivasPage() {
                     <span>Atendimento prioritário</span>
                   </div>
                 </div>
-                <div className="mt-4 p-4 bg-red-50 rounded-lg">
-                  <p className="text-sm text-red-700 font-medium">
+                <div className="mt-4 p-4 bg-blue-50 rounded-lg">
+                  <p className="text-sm text-blue-700 font-medium">
                     <strong>Emergência:</strong> Ligue 180 ou 190
                   </p>
                 </div>
@@ -298,14 +288,6 @@ export default function MedidasProtetivasPage() {
             Você tem direito à proteção. Não sofra calada. Busque ajuda jurídica
             especializada para garantir sua segurança e a de sua família.
           </p>
-          <Link
-            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="bg-white text-primary px-8 py-4 rounded-lg font-bold hover:bg-neutral-light transition-all duration-200 inline-block"
-          >
-            Buscar Proteção Jurídica
-          </Link>
         </div>
       </section>
     </div>

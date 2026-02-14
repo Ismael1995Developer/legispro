@@ -64,14 +64,14 @@ export default function AcaoContraInssPage() {
                   processo.
                 </p>
 
-                <div className="bg-red-50 border-l-4 border-red-400 p-6 mb-8">
+                <div className="bg-primary border-l-4 border-primary-dark p-6 mb-8">
                   <div className="flex">
-                    <Shield className="text-red-400 mr-3 mt-1" />
+                    <Shield className="text-white mr-3 mt-1" />
                     <div>
-                      <h4 className="text-lg font-bold text-red-800 mb-2">
+                      <h4 className="text-lg font-bold text-white mb-2">
                         Situações Comuns
                       </h4>
-                      <ul className="text-red-700 space-y-1">
+                      <ul className="text-white space-y-1">
                         <li>• Benefício negado indevidamente</li>
                         <li>• Demora excessiva na análise</li>
                         <li>• Valores incorretos pagos</li>
@@ -253,7 +253,7 @@ export default function AcaoContraInssPage() {
                     href="https://wa.me/5551999999999"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block border-2 border-primary text-primary px-6 py-3 rounded-lg font-bold hover:bg-primary hover:text-white transition-all duration-200 text-center"
+                    className="block bg-primary text-white px-6 py-3 rounded-lg font-bold hover:bg-primary-dark transition-all duration-200 text-center"
                   >
                     Falar no WhatsApp
                   </Link>

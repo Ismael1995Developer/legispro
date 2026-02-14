@@ -36,7 +36,7 @@ export default function SpecializationsSection() {
               e direitos do trabalhador.
             </p>
             <AgendarConsultaButton
-              variant="outline"
+              variant="primary"
               size="sm"
               href="/servicos/trabalho"
             />
@@ -60,7 +60,7 @@ export default function SpecializationsSection() {
               pensão alimentícia e guarda de filhos.
             </p>
             <AgendarConsultaButton
-              variant="outline"
+              variant="primary"
               size="sm"
               href="/servicos/familia"
             />
@@ -82,7 +82,7 @@ export default function SpecializationsSection() {
               criminais com foco na proteção dos direitos.
             </p>
             <AgendarConsultaButton
-              variant="outline"
+              variant="primary"
               size="sm"
               href="/servicos/penal"
             />

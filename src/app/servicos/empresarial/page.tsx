@@ -4,6 +4,7 @@ import FAQ from "@/components/FAQ";
 import { getServiceById } from "@/data/services";
 import { getFAQsByCategory } from "@/data/faqs";
 import { generateSEOMetadata } from "@/components/SEO";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 
 export const metadata: Metadata = generateSEOMetadata({
   title: "Direito Empresarial - Advogado atuante | Dra. Karine Paulino",
@@ -50,7 +51,7 @@ export default function EmpresarialPage() {
                   rel="noopener noreferrer"
                   className="bg-white text-primary-dark px-8 py-4 rounded-lg text-lg font-semibold hover:bg-gray-100 transition-colors duration-200 text-center border-2 border-white shadow-lg"
                 >
-                  Agendar Consulta
+                  {getAppointmentButtonText("service", "empresarial-hero")}
                 </a>
               </div>
             </div>
@@ -108,8 +109,8 @@ export default function EmpresarialPage() {
               </p>
               <ul className="space-y-4">
                 <li className="flex items-start">
-                  <div className="bg-primary/10 w-6 h-6 rounded-full flex items-center justify-center mr-3 mt-1 flex-shrink-0">
-                    <span className="text-primary font-bold text-sm">1</span>
+                  <div className="bg-primary w-6 h-6 rounded-full flex items-center justify-center mr-3 mt-1 flex-shrink-0">
+                    <span className="text-white font-bold text-sm">1</span>
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900">
@@ -122,8 +123,8 @@ export default function EmpresarialPage() {
                   </div>
                 </li>
                 <li className="flex items-start">
-                  <div className="bg-primary/10 w-6 h-6 rounded-full flex items-center justify-center mr-3 mt-1 flex-shrink-0">
-                    <span className="text-primary font-bold text-sm">2</span>
+                  <div className="bg-primary w-6 h-6 rounded-full flex items-center justify-center mr-3 mt-1 flex-shrink-0">
+                    <span className="text-white font-bold text-sm">2</span>
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900">
@@ -135,8 +136,8 @@ export default function EmpresarialPage() {
                   </div>
                 </li>
                 <li className="flex items-start">
-                  <div className="bg-primary/10 w-6 h-6 rounded-full flex items-center justify-center mr-3 mt-1 flex-shrink-0">
-                    <span className="text-primary font-bold text-sm">3</span>
+                  <div className="bg-primary w-6 h-6 rounded-full flex items-center justify-center mr-3 mt-1 flex-shrink-0">
+                    <span className="text-white font-bold text-sm">3</span>
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900">
@@ -148,8 +149,8 @@ export default function EmpresarialPage() {
                   </div>
                 </li>
                 <li className="flex items-start">
-                  <div className="bg-primary/10 w-6 h-6 rounded-full flex items-center justify-center mr-3 mt-1 flex-shrink-0">
-                    <span className="text-primary font-bold text-sm">4</span>
+                  <div className="bg-primary w-6 h-6 rounded-full flex items-center justify-center mr-3 mt-1 flex-shrink-0">
+                    <span className="text-white font-bold text-sm">4</span>
                   </div>
                   <div>
                     <h4 className="font-semibold text-gray-900">

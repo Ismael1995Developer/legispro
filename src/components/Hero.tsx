@@ -561,7 +561,7 @@ export default function Hero() {
                   size="md"
                   trackingContext="hero"
                   trackingPosition="top"
-                  className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold transition-all uppercase tracking-wide bg-white text-primary hover:bg-white hover:text-primary-dark border border-primary/60"
+                  className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold transition-all uppercase tracking-wide bg-white text-primary-dark hover:bg-white hover:text-primary-dark border border-primary/60"
                 />
               </motion.div>
               <motion.div
@@ -572,7 +572,7 @@ export default function Hero() {
                 <NossosServicosButton
                   variant="secondary"
                   size="md"
-                  className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold transition-all uppercase tracking-wide bg-white text-primary hover:bg-white hover:text-primary-dark border border-primary/60"
+                  className="w-full text-[12px] sm:text-base py-3.5 sm:py-4 font-bold transition-all uppercase tracking-wide bg-white text-primary-dark hover:bg-white hover:text-primary-dark border border-primary/60"
                 />
               </motion.div>
             </div>

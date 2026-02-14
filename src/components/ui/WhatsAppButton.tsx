@@ -26,9 +26,8 @@ export default function WhatsAppButton({
   const variantClasses = {
     primary:
       "border-2 border-white text-white hover:bg-white hover:text-primary-dark",
-    secondary: "bg-green-600 text-white hover:bg-green-700",
-    outline:
-      "border-2 border-primary text-primary hover:bg-primary hover:text-white",
+    secondary: "bg-primary text-white hover:bg-primary-dark",
+    outline: "bg-primary text-white hover:bg-primary-dark",
   };
 
   const sizeClasses = {

@@ -96,8 +96,8 @@ export default function BPCLOASPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-pink-100 rounded-lg flex items-center justify-center mb-4">
-                  <Users className="w-6 h-6 text-pink-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <Users className="w-6 h-6 text-white" />
                 </div>
                 <CardTitle className="text-xl text-gray-900">
                   Para Idosos
@@ -217,7 +217,7 @@ export default function BPCLOASPage() {
               </h3>
               <div className="space-y-4">
                 <div className="flex items-start space-x-3">
-                  <FileText className="w-6 h-6 text-pink-600 mt-1 flex-shrink-0" />
+                  <FileText className="w-6 h-6 text-white mt-1 flex-shrink-0" />
                   <div>
                     <h4 className="font-semibold text-gray-900">
                       Documentos Pessoais
@@ -228,7 +228,7 @@ export default function BPCLOASPage() {
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
-                  <FileText className="w-6 h-6 text-pink-600 mt-1 flex-shrink-0" />
+                  <FileText className="w-6 h-6 text-white mt-1 flex-shrink-0" />
                   <div>
                     <h4 className="font-semibold text-gray-900">
                       Comprovantes de Renda
@@ -240,7 +240,7 @@ export default function BPCLOASPage() {
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
-                  <FileText className="w-6 h-6 text-pink-600 mt-1 flex-shrink-0" />
+                  <FileText className="w-6 h-6 text-white mt-1 flex-shrink-0" />
                   <div>
                     <h4 className="font-semibold text-gray-900">
                       Para Deficientes
@@ -251,7 +251,7 @@ export default function BPCLOASPage() {
                   </div>
                 </div>
                 <div className="flex items-start space-x-3">
-                  <FileText className="w-6 h-6 text-pink-600 mt-1 flex-shrink-0" />
+                  <FileText className="w-6 h-6 text-white mt-1 flex-shrink-0" />
                   <div>
                     <h4 className="font-semibold text-gray-900">
                       Composição Familiar

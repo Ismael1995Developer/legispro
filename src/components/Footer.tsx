@@ -4,6 +4,7 @@ import { MessageCircle, Instagram, Linkedin } from "lucide-react";
 import CookieManager from "./CookieManager";
 import DeveloperBanner from "./ui/DeveloperBanner";
 import ExperienceDisplay from "./ExperienceDisplay";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -135,7 +136,7 @@ export default function Footer() {
                     rel="noopener noreferrer"
                     className="text-secondary hover:text-white transition-colors duration-200 text-sm font-semibold mt-1 inline-block"
                   >
-                    📅 Agendar Consulta
+                    📅 {getAppointmentButtonText("footer", "footer-link")}
                   </a>
                 </div>
               </div>

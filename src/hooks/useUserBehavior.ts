@@ -12,6 +12,12 @@ interface UserPreferences {
     state: string;
     country: string;
   };
+  categoryClicks?: Array<{ categoryId: string; count: number }>;
+  serviceCardClicks?: Array<{
+    serviceId: string;
+    categoryId: string;
+    count: number;
+  }>;
 }
 
 const STORAGE_KEY = "user-behavior";
@@ -28,6 +34,8 @@ export function useUserBehavior() {
   const [userPreferences, setUserPreferences] = useState<UserPreferences>({
     visitedServices: [],
     mostVisitedServices: [],
+    categoryClicks: [],
+    serviceCardClicks: [],
   });
   const [isLoading, setIsLoading] = useState(true);
 
@@ -52,7 +60,15 @@ export function useUserBehavior() {
         const data = JSON.parse(stored);
         // Verificar se não expirou
         if (data.timestamp && Date.now() - data.timestamp < STORAGE_EXPIRY) {
-          setUserPreferences(data);
+          // Garantir compatibilidade com dados existentes
+          setUserPreferences({
+            visitedServices: data.visitedServices || [],
+            mostVisitedServices: data.mostVisitedServices || [],
+            lastVisitedPage: data.lastVisitedPage,
+            location: data.location,
+            categoryClicks: data.categoryClicks || [],
+            serviceCardClicks: data.serviceCardClicks || [],
+          });
         } else {
           localStorage.removeItem(STORAGE_KEY);
         }
@@ -76,10 +92,16 @@ export function useUserBehavior() {
         // Carregar dados atuais do localStorage para garantir sincronização
         const stored = localStorage.getItem(STORAGE_KEY);
         const current: UserPreferences = stored
-          ? JSON.parse(stored)
+          ? {
+              ...JSON.parse(stored),
+              categoryClicks: JSON.parse(stored).categoryClicks || [],
+              serviceCardClicks: JSON.parse(stored).serviceCardClicks || [],
+            }
           : {
               visitedServices: [],
               mostVisitedServices: [],
+              categoryClicks: [],
+              serviceCardClicks: [],
             };
 
         const serviceIdToTrack = serviceId || path.split("/").pop() || "";
@@ -171,9 +193,127 @@ export function useUserBehavior() {
     [userPreferences.visitedServices],
   );
 
+  // Rastrear clique em categoria
+  const trackCategoryClick = useCallback(
+    (categoryId: string) => {
+      if (typeof window === "undefined" || typeof localStorage === "undefined")
+        return;
+      if (isLoading || isConsentLoading) return;
+      if (!hasConsent || !preferences?.analytics) return;
+
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        const current: UserPreferences = stored
+          ? {
+              ...JSON.parse(stored),
+              categoryClicks: JSON.parse(stored).categoryClicks || [],
+              serviceCardClicks: JSON.parse(stored).serviceCardClicks || [],
+            }
+          : {
+              visitedServices: [],
+              mostVisitedServices: [],
+              categoryClicks: [],
+              serviceCardClicks: [],
+            };
+
+        // Atualizar contagem de cliques na categoria
+        const categoryClicks = current.categoryClicks || [];
+        const existingIndex = categoryClicks.findIndex(
+          (c) => c.categoryId === categoryId,
+        );
+
+        if (existingIndex >= 0) {
+          categoryClicks[existingIndex].count += 1;
+        } else {
+          categoryClicks.push({ categoryId, count: 1 });
+        }
+
+        // Ordenar por contagem
+        categoryClicks.sort((a, b) => b.count - a.count);
+
+        // Atualizar estado
+        const updated: UserPreferences = {
+          ...current,
+          categoryClicks,
+        };
+
+        // Salvar no localStorage
+        const dataToStore = {
+          ...updated,
+          timestamp: Date.now(),
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToStore));
+        setUserPreferences(updated);
+      } catch (error) {
+        console.error("Erro ao rastrear clique em categoria:", error);
+      }
+    },
+    [hasConsent, preferences?.analytics, isLoading, isConsentLoading],
+  );
+
+  // Rastrear clique em card de serviço
+  const trackServiceCardClick = useCallback(
+    (serviceId: string, categoryId: string) => {
+      if (typeof window === "undefined" || typeof localStorage === "undefined")
+        return;
+      if (isLoading || isConsentLoading) return;
+      if (!hasConsent || !preferences?.analytics) return;
+
+      try {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        const current: UserPreferences = stored
+          ? {
+              ...JSON.parse(stored),
+              categoryClicks: JSON.parse(stored).categoryClicks || [],
+              serviceCardClicks: JSON.parse(stored).serviceCardClicks || [],
+            }
+          : {
+              visitedServices: [],
+              mostVisitedServices: [],
+              categoryClicks: [],
+              serviceCardClicks: [],
+            };
+
+        // Atualizar contagem de cliques no card
+        const serviceCardClicks = current.serviceCardClicks || [];
+        const existingIndex = serviceCardClicks.findIndex(
+          (s) => s.serviceId === serviceId && s.categoryId === categoryId,
+        );
+
+        if (existingIndex >= 0) {
+          serviceCardClicks[existingIndex].count += 1;
+        } else {
+          serviceCardClicks.push({ serviceId, categoryId, count: 1 });
+        }
+
+        // Ordenar por contagem
+        serviceCardClicks.sort((a, b) => b.count - a.count);
+
+        // Atualizar estado
+        const updated: UserPreferences = {
+          ...current,
+          serviceCardClicks,
+        };
+
+        // Salvar no localStorage
+        const dataToStore = {
+          ...updated,
+          timestamp: Date.now(),
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(dataToStore));
+        setUserPreferences(updated);
+      } catch (error) {
+        console.error("Erro ao rastrear clique em card de serviço:", error);
+      }
+    },
+    [hasConsent, preferences?.analytics, isLoading, isConsentLoading],
+  );
+
   return {
     userPreferences,
     trackPageVisit,
+    trackCategoryClick,
+    trackServiceCardClick,
     getMostVisitedServices,
     getRecommendedServices,
     hasData: userPreferences.visitedServices.length > 0,

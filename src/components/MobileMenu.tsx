@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 
 interface NavigationItem {
   name: string;
@@ -108,7 +109,7 @@ export default function MobileMenu({
               className="bg-primary text-white px-3 sm:px-4 py-2.5 sm:py-3 rounded-lg text-sm sm:text-base font-semibold hover:bg-primary-dark shadow-md text-center transition-colors min-h-[44px] flex items-center justify-center"
               onClick={onClose}
             >
-              Agendar Consulta
+              {getAppointmentButtonText("header", "mobile-menu")}
             </a>
           </div>
         </div>

@@ -108,7 +108,7 @@ export default function CidadeTemplate({ cidade, slug }: CidadeTemplateProps) {
                   <AgendarConsultaButton
                     variant="secondary"
                     size="lg"
-                    className="bg-white text-primary hover:bg-gray-100"
+                    className="bg-white text-primary-dark hover:bg-gray-100"
                     trackingContext="city-page-hero"
                     trackingLabel={cidade.nome}
                     trackingPosition="hero"

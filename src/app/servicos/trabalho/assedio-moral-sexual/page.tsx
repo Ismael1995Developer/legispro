@@ -35,7 +35,7 @@ export default function AssedioMoralSexualPage() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div>
-              <Badge className="mb-4 bg-white/20 text-white border-white/30 hover:bg-white/30">
+              <Badge className="mb-4 bg-white/20 !text-white border-white/30 hover:bg-white/30">
                 Direito Trabalhista
               </Badge>
               <h1 className="text-4xl md:text-5xl font-bold mb-6 leading-tight">
@@ -102,8 +102,8 @@ export default function AssedioMoralSexualPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                  <AlertTriangle className="w-6 h-6 text-red-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <AlertTriangle className="w-6 h-6 text-white" />
                 </div>
                 <CardTitle className="text-xl text-gray-900">
                   Assédio Moral
@@ -145,8 +145,8 @@ export default function AssedioMoralSexualPage() {
 
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-pink-100 rounded-lg flex items-center justify-center mb-4">
-                  <Heart className="w-6 h-6 text-pink-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <Heart className="w-6 h-6 text-white" />
                 </div>
                 <CardTitle className="text-xl text-gray-900">
                   Assédio Sexual
@@ -205,8 +205,8 @@ export default function AssedioMoralSexualPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                  <Users className="w-6 h-6 text-red-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <Users className="w-6 h-6 text-white" />
                 </div>
                 <CardTitle className="text-xl text-gray-900">
                   Perseguição por Chefes
@@ -256,8 +256,8 @@ export default function AssedioMoralSexualPage() {
 
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-pink-100 rounded-lg flex items-center justify-center mb-4">
-                  <Heart className="w-6 h-6 text-pink-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <Heart className="w-6 h-6 text-white" />
                 </div>
                 <CardTitle className="text-xl text-gray-900">
                   Comentários Sexuais
@@ -324,8 +324,8 @@ export default function AssedioMoralSexualPage() {
             <div className="space-y-6">
               <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
                 <CardHeader>
-                  <div className="w-12 h-12 bg-pink-100 rounded-lg flex items-center justify-center mb-4">
-                    <Shield className="w-6 h-6 text-pink-600" />
+                  <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                    <Shield className="w-6 h-6 text-white" />
                   </div>
                   <CardTitle className="text-xl text-gray-900">
                     Medidas Preventivas
@@ -412,8 +412,8 @@ export default function AssedioMoralSexualPage() {
 
               <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
                 <CardHeader>
-                  <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                    <CheckCircle className="w-6 h-6 text-red-600" />
+                  <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                    <CheckCircle className="w-6 h-6 text-white" />
                   </div>
                   <CardTitle className="text-xl text-gray-900">
                     Proteção Judicial

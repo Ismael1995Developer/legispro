@@ -22,7 +22,7 @@ export default function CTASaibaMais({
     "block w-full text-center rounded-xl font-semibold transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-1 mt-auto";
 
   const variantClasses = {
-    default: "bg-gray-100 text-gray-700 hover:bg-gray-200",
+    default: "bg-primary text-white hover:bg-primary-dark",
     highlighted: "bg-primary text-white hover:bg-primary-dark",
   };
 
