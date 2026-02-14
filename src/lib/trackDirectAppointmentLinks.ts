@@ -22,6 +22,7 @@ function getElementPosition(element: HTMLElement): string {
 
   // Agrupar todas as leituras geométricas em uma única operação
   // Isso reduz forced reflows ao fazer todas as leituras de uma vez
+  // Fazer todas as leituras de uma vez (já está otimizado)
   const rect = element.getBoundingClientRect();
   const scrollTop = window.scrollY || window.pageYOffset;
   const pageHeight =
@@ -122,14 +123,18 @@ export function trackDirectAppointmentLinks() {
       (e) => {
         const linkElement = e.currentTarget as HTMLAnchorElement;
 
-        // Determinar contexto baseado na posição e classe do elemento
-        const context = getButtonContext(linkElement);
-        const position = getElementPosition(linkElement);
+        // Usar RAF para adiar leituras geométricas até o próximo frame
+        // Isso reduz forced reflows durante o evento de clique
+        requestAnimationFrame(() => {
+          // Determinar contexto baseado na posição e classe do elemento
+          const context = getButtonContext(linkElement);
+          const position = getElementPosition(linkElement);
 
-        // Rastrear clique
-        trackAppointmentClick({
-          context,
-          position,
+          // Rastrear clique
+          trackAppointmentClick({
+            context,
+            position,
+          });
         });
       },
       { once: false }, // Permitir múltiplos cliques

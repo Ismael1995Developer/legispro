@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "../styles/fonts.css";
 import ConditionalLayout from "@/components/ConditionalLayout";
-import AccessibilityAudit from "@/components/AccessibilityAudit";
 import PerformanceOptimizer from "@/components/PerformanceOptimizer";
 import PerformanceMonitor from "@/components/PerformanceMonitor";
 import CookieBanner from "@/components/CookieBanner";
@@ -16,6 +15,14 @@ import VirtualSecretaryClient from "@/components/VirtualSecretaryClient";
 import PageViewTrackerClient from "@/components/PageViewTrackerClient";
 import OrganizationSchema from "@/components/structured-data/OrganizationSchema";
 import { env } from "@/config/env";
+
+// Viewport deve ser exportado separadamente no Next.js 15
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  userScalable: true,
+};
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.SITE_URL),
@@ -114,6 +121,7 @@ export const metadata: Metadata = {
   },
   verification: {
     google: env.GOOGLE_SITE_VERIFICATION,
+    // Bing verification é feito via meta tag manual no head (linha ~125)
   },
   openGraph: {
     type: "website",
@@ -164,13 +172,7 @@ export default function RootLayout({
         <link rel="alternate" hrefLang="pt-BR" href={env.SITE_URL} />
         <link rel="alternate" hrefLang="x-default" href={env.SITE_URL} />
 
-        {/* Preconnect para domínios externos - Performance */}
-        <link rel="preconnect" href="https://www.googletagmanager.com" />
-        <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-        <link rel="preconnect" href="https://www.google-analytics.com" />
-        <link rel="dns-prefetch" href="https://www.google-analytics.com" />
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="dns-prefetch" href="https://fonts.googleapis.com" />
+        {/* Preconnect removido: Google Analytics carrega apenas após consentimento, não precisa de preconnect inicial */}
 
         {/* Preload de fontes críticas - Reduz LCP delay e critical path latency */}
         {/* Fonte Nunito-Light é usada no Hero (elemento LCP) */}
@@ -220,31 +222,10 @@ export default function RootLayout({
           type="image/webp"
         />
 
-        {/* Preload das fontes locais adicionais (Nunito-Light já está acima) */}
-        <link
-          rel="preload"
-          href="/fonts/Lato-Regular_8_11zon.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/fonts/Lato-Bold_3_11zon.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
+        {/* Preload de fontes adicionais não críticas - carregar após fontes críticas */}
         <link
           rel="preload"
           href="/fonts/Lora-Regular.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/fonts/Nunito-Bold_3_11zon.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
@@ -275,6 +256,8 @@ export default function RootLayout({
           name="msapplication-square310x310logo"
           content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
         />
+        {/* Bing Site Verification */}
+        <meta name="msvalidate.01" content="BF683DFFE6FBC46D904679C85BA255CA" />
 
         {/* WhatsApp específico */}
         <meta property="og:image:type" content="image/webp" />
@@ -304,7 +287,8 @@ export default function RootLayout({
 
         <CriticalCSS />
         <ResourcePreloader />
-        {process.env.NODE_ENV === "development" && <AccessibilityAudit />}
+        {/* DESABILITADO: AccessibilityAudit causa violações de setTimeout via polyfill requestidlecallback */}
+        {/* {process.env.NODE_ENV === "development" && <AccessibilityAudit />} */}
         <PerformanceOptimizer />
         <PerformanceMonitor />
         <GoogleAnalyticsClient />

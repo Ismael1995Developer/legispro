@@ -68,28 +68,17 @@ export default function GoogleAnalytics() {
     if (preferences.analytics && !initialPageViewSent.current && pathname) {
       initialPageViewSent.current = true;
 
-      if (window.requestIdleCallback) {
-        window.requestIdleCallback(
-          () => {
-            if (typeof window.gtag === "function") {
-              window.gtag("event", "page_view", {
-                page_path: pathname,
-                page_title: document.title,
-              });
-            }
-          },
-          { timeout: 2000 },
-        );
-      } else {
-        setTimeout(() => {
+      // Usar RAF duplo ao invés de requestIdleCallback para evitar timeout violations
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
           if (typeof window.gtag === "function") {
             window.gtag("event", "page_view", {
               page_path: pathname,
               page_title: document.title,
             });
           }
-        }, 0);
-      }
+        });
+      });
     }
   }, [preferences, hasConsent, isLoading, pathname]);
 
@@ -108,28 +97,17 @@ export default function GoogleAnalytics() {
     }
 
     // Atualizar página quando a rota mudar
-    if (window.requestIdleCallback) {
-      window.requestIdleCallback(
-        () => {
-          if (typeof window.gtag === "function") {
-            window.gtag("event", "page_view", {
-              page_path: pathname,
-              page_title: document.title,
-            });
-          }
-        },
-        { timeout: 1000 },
-      );
-    } else {
-      setTimeout(() => {
+    // Usar RAF duplo ao invés de requestIdleCallback para evitar timeout violations
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
         if (typeof window.gtag === "function") {
           window.gtag("event", "page_view", {
             page_path: pathname,
             page_title: document.title,
           });
         }
-      }, 0);
-    }
+      });
+    });
 
     previousPathRef.current = pathname;
   }, [pathname, preferences.analytics, hasConsent, isLoading]);

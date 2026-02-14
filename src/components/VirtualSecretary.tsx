@@ -230,51 +230,36 @@ export default function VirtualSecretary() {
         cancelAnimationFrame(rafId);
       }
 
+      // Throttle agressivo: só atualizar a cada 100ms
+      const now = Date.now();
+      const lastCall = (
+        handleScroll as typeof handleScroll & { lastCall?: number }
+      ).lastCall;
+      if (lastCall && now - lastCall < 100) {
+        return;
+      }
+      (handleScroll as typeof handleScroll & { lastCall: number }).lastCall =
+        now;
+
+      // CRÍTICO: Ler valores ANTES do RAF para evitar forced reflows
+      // Todas as leituras geométricas devem ser feitas fora do RAF
+      const windowHeight = window.innerHeight;
+      const documentHeight = document.documentElement.scrollHeight;
+      const scrollTop = window.scrollY;
+      const totalScroll = documentHeight - windowHeight;
+
+      let percentage = 0;
+      if (totalScroll > 0) {
+        percentage = (scrollTop / totalScroll) * 100;
+      } else {
+        percentage = scrollTop > 0 ? 100 : 0;
+      }
+
+      // Usar RAF apenas para atualizar estado (escrita)
       rafId = requestAnimationFrame(() => {
-        const windowHeight = window.innerHeight;
-        const documentHeight = document.documentElement.scrollHeight;
-        const scrollTop = window.scrollY;
-        const totalScroll = documentHeight - windowHeight;
-
-        let percentage = 0;
-        if (totalScroll > 0) {
-          percentage = (scrollTop / totalScroll) * 100;
-        } else {
-          percentage = scrollTop > 0 ? 100 : 0;
-        }
-
-        // #region agent log
-        if (percentage >= 15 && percentage <= 25) {
-          fetch(
-            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                location: "VirtualSecretary.tsx:handleScroll",
-                message: "Scroll near 20% threshold",
-                data: {
-                  scrollTop,
-                  percentage,
-                  totalScroll,
-                  documentHeight,
-                  windowHeight,
-                  shouldUpdate:
-                    Math.abs(scrollTop - lastScrollTop) > 10 ||
-                    percentage === 0 ||
-                    percentage === 100,
-                },
-                timestamp: Date.now(),
-                runId: "run1",
-                hypothesisId: "A",
-              }),
-            },
-          ).catch(() => {});
-        }
-        // #endregion
-
+        // Só atualizar estado se mudança significativa (reduz re-renders)
         if (
-          Math.abs(scrollTop - lastScrollTop) > 10 ||
+          Math.abs(scrollTop - lastScrollTop) > 50 || // Aumentado threshold
           percentage === 0 ||
           percentage === 100
         ) {
@@ -297,48 +282,11 @@ export default function VirtualSecretary() {
   // Verificar se pode abrir automaticamente
   const canAutoOpen = () => {
     if (typeof window === "undefined" || typeof localStorage === "undefined") {
-      // #region agent log
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "VirtualSecretary.tsx:canAutoOpen",
-            message: "canAutoOpen - window/localStorage undefined",
-            data: {
-              hasWindow: typeof window !== "undefined",
-              hasLocalStorage: typeof localStorage !== "undefined",
-            },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "B",
-          }),
-        },
-      ).catch(() => {});
-      // #endregion
       return false;
     }
 
     try {
       if (hasAutoOpenedRef.current) {
-        // #region agent log
-        fetch(
-          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              location: "VirtualSecretary.tsx:canAutoOpen",
-              message: "canAutoOpen - already opened",
-              data: { hasAutoOpened: hasAutoOpenedRef.current },
-              timestamp: Date.now(),
-              runId: "run1",
-              hypothesisId: "C",
-            }),
-          },
-        ).catch(() => {});
-        // #endregion
         return false;
       }
 
@@ -346,117 +294,23 @@ export default function VirtualSecretary() {
       const now = Date.now();
 
       if (!lastShown) {
-        // #region agent log
-        fetch(
-          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              location: "VirtualSecretary.tsx:canAutoOpen",
-              message: "canAutoOpen - first visit",
-              data: { lastShown, result: true },
-              timestamp: Date.now(),
-              runId: "run1",
-              hypothesisId: "D",
-            }),
-          },
-        ).catch(() => {});
-        // #endregion
         return true;
       }
 
       const timeSinceLastShown = now - parseInt(lastShown, 10);
       const canOpen = timeSinceLastShown >= POPUP_COOLDOWN;
-      // #region agent log
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "VirtualSecretary.tsx:canAutoOpen",
-            message: "canAutoOpen - cooldown check",
-            data: {
-              lastShown,
-              timeSinceLastShown,
-              cooldownRequired: POPUP_COOLDOWN,
-              canOpen,
-            },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "E",
-          }),
-        },
-      ).catch(() => {});
-      // #endregion
       return canOpen;
     } catch (error) {
       if (process.env.NODE_ENV === "development") {
         console.warn("Erro ao verificar histórico do popup:", error);
       }
-      // #region agent log
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "VirtualSecretary.tsx:canAutoOpen",
-            message: "canAutoOpen - error",
-            data: {
-              error: error instanceof Error ? error.message : String(error),
-            },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "F",
-          }),
-        },
-      ).catch(() => {});
-      // #endregion
       return false;
     }
   };
 
   // Abrir popup automaticamente quando chegar a 20% ou após 200px de scroll
   useEffect(() => {
-    // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "VirtualSecretary.tsx:useEffect-autoOpen",
-        message: "Auto-open effect triggered",
-        data: {
-          isOpen,
-          hasAutoOpened: hasAutoOpenedRef.current,
-          scrollPercentage,
-        },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "G",
-      }),
-    }).catch(() => {});
-    // #endregion
-
     if (isOpen || hasAutoOpenedRef.current) {
-      // #region agent log
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "VirtualSecretary.tsx:useEffect-autoOpen",
-            message: "Auto-open blocked - already open or opened",
-            data: { isOpen, hasAutoOpened: hasAutoOpenedRef.current },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "H",
-          }),
-        },
-      ).catch(() => {});
-      // #endregion
       return;
     }
 
@@ -464,63 +318,8 @@ export default function VirtualSecretary() {
     const canOpen = canAutoOpen();
     const meetsScrollCondition = scrollPercentage >= 20 || scrollTop >= 200;
 
-    // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "VirtualSecretary.tsx:useEffect-autoOpen",
-        message: "Auto-open condition check",
-        data: {
-          scrollPercentage,
-          scrollTop,
-          meetsScrollCondition,
-          canOpen,
-          willOpen: meetsScrollCondition && canOpen,
-        },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "I",
-      }),
-    }).catch(() => {});
-    // #endregion
-
     if (meetsScrollCondition && canOpen) {
-      // #region agent log
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            location: "VirtualSecretary.tsx:useEffect-autoOpen",
-            message: "Setting timer to open popup",
-            data: { scrollPercentage, scrollTop },
-            timestamp: Date.now(),
-            runId: "run1",
-            hypothesisId: "J",
-          }),
-        },
-      ).catch(() => {});
-      // #endregion
       const timer = setTimeout(() => {
-        // #region agent log
-        fetch(
-          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              location: "VirtualSecretary.tsx:useEffect-autoOpen-timer",
-              message: "Timer executed - opening popup",
-              data: { scrollPercentage, scrollTop },
-              timestamp: Date.now(),
-              runId: "run1",
-              hypothesisId: "K",
-            }),
-          },
-        ).catch(() => {});
-        // #endregion
         setIsOpen(true);
         setCurrentStep("greeting");
         hasAutoOpenedRef.current = true;
@@ -540,23 +339,6 @@ export default function VirtualSecretary() {
       }, 1000);
 
       return () => {
-        // #region agent log
-        fetch(
-          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              location: "VirtualSecretary.tsx:useEffect-autoOpen-cleanup",
-              message: "Timer cleanup - clearing timeout",
-              data: {},
-              timestamp: Date.now(),
-              runId: "run1",
-              hypothesisId: "L",
-            }),
-          },
-        ).catch(() => {});
-        // #endregion
         clearTimeout(timer);
       };
     }
@@ -803,28 +585,6 @@ export default function VirtualSecretary() {
 
       case "collecting_data_after_link":
       case "collecting_appointment_data": {
-        // #region agent log
-        fetch(
-          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              location: "VirtualSecretary.tsx:handleSubmit",
-              message: "handleSubmit collecting_appointment_data",
-              data: {
-                currentStep,
-                hasEmail: !!leadData.email,
-                hasPhone: !!leadData.phone,
-                inputValue: inputValue.substring(0, 50),
-              },
-              timestamp: Date.now(),
-              runId: "run1",
-              hypothesisId: "D",
-            }),
-          },
-        ).catch(() => {});
-        // #endregion
         if (!leadData.email) {
           // Coletar email
           const email = inputValue.trim().toLowerCase();
@@ -836,23 +596,6 @@ export default function VirtualSecretary() {
           saveLeadDataToStorage(updatedData);
           setInputValue("");
           setCurrentStep("collecting_appointment_data");
-          // #region agent log
-          fetch(
-            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                location: "VirtualSecretary.tsx:handleSubmit",
-                message: "Email collected",
-                data: { email, newStep: "collecting_appointment_data" },
-                timestamp: Date.now(),
-                runId: "run1",
-                hypothesisId: "D",
-              }),
-            },
-          ).catch(() => {});
-          // #endregion
           return;
         }
 
@@ -867,23 +610,6 @@ export default function VirtualSecretary() {
           saveLeadDataToStorage(updatedData);
           setInputValue("");
           setCurrentStep("collecting_appointment_data");
-          // #region agent log
-          fetch(
-            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                location: "VirtualSecretary.tsx:handleSubmit",
-                message: "Phone collected",
-                data: { phone, newStep: "collecting_appointment_data" },
-                timestamp: Date.now(),
-                runId: "run1",
-                hypothesisId: "D",
-              }),
-            },
-          ).catch(() => {});
-          // #endregion
           return;
         }
         break;
@@ -1057,7 +783,6 @@ export default function VirtualSecretary() {
   };
 
   // Verificar se precisa de input
-  // #region agent log
   const needsInput =
     currentStep === "asking_name" ||
     currentStep === "greeting" ||
@@ -1066,44 +791,6 @@ export default function VirtualSecretary() {
     currentStep === "collecting_data_after_link" ||
     (currentStep === "collecting_appointment_data" &&
       (!leadData.email || !leadData.phone));
-  if (currentStep === "asking_context") {
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "VirtualSecretary.tsx:715",
-        message: "needsInput evaluation - asking_context",
-        data: {
-          currentStep,
-          needsInput,
-          isAskingContext: currentStep === "asking_context",
-        },
-        timestamp: Date.now(),
-        runId: "run2",
-        hypothesisId: "M",
-      }),
-    }).catch(() => {});
-  }
-  fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      location: "VirtualSecretary.tsx:715",
-      message: "needsInput evaluation",
-      data: {
-        currentStep,
-        needsInput,
-        hasEmail: !!leadData.email,
-        hasPhone: !!leadData.phone,
-        email: leadData.email,
-        phone: leadData.phone,
-      },
-      timestamp: Date.now(),
-      runId: "run2",
-      hypothesisId: "A",
-    }),
-  }).catch(() => {});
-  // #endregion
 
   // Verificar se precisa mostrar botões de área
   const needsAreaButtons =
@@ -1128,33 +815,11 @@ export default function VirtualSecretary() {
     currentStep === "showing_appointment_link_late";
 
   // Verificar se precisa mostrar botões de tipo de atendimento
-  // #region agent log
   const needsAppointmentTypeButtons =
     currentStep === "collecting_appointment_data" &&
     leadData.email &&
     leadData.phone &&
     !leadData.appointmentType;
-  fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      location: "VirtualSecretary.tsx:738",
-      message: "needsAppointmentTypeButtons evaluation",
-      data: {
-        currentStep,
-        needsAppointmentTypeButtons,
-        hasEmail: !!leadData.email,
-        hasPhone: !!leadData.phone,
-        hasAppointmentType: !!leadData.appointmentType,
-        email: leadData.email,
-        phone: leadData.phone,
-      },
-      timestamp: Date.now(),
-      runId: "run1",
-      hypothesisId: "B",
-    }),
-  }).catch(() => {});
-  // #endregion
 
   // Verificar se precisa mostrar botões de período
   const needsPeriodButtons =
@@ -1328,56 +993,6 @@ export default function VirtualSecretary() {
 
             {/* Input ou Botões */}
             <div className="p-4 bg-white border-t border-gray-200">
-              {/* #region agent log */}
-              {(() => {
-                if (currentStep === "asking_context") {
-                  fetch(
-                    "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-                    {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        location: "VirtualSecretary.tsx:914",
-                        message:
-                          "Rendering asking_context - checking needsInput",
-                        data: {
-                          needsInput,
-                          currentStep,
-                          willRenderInput: needsInput,
-                        },
-                        timestamp: Date.now(),
-                        runId: "run2",
-                        hypothesisId: "N",
-                      }),
-                    },
-                  ).catch(() => {});
-                }
-                fetch(
-                  "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-                  {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({
-                      location: "VirtualSecretary.tsx:914",
-                      message: "Rendering input/buttons section",
-                      data: {
-                        needsInput,
-                        needsAppointmentTypeButtons,
-                        needsPeriodButtons,
-                        currentStep,
-                        leadDataEmail: leadData.email,
-                        leadDataPhone: leadData.phone,
-                        leadDataAppointmentType: leadData.appointmentType,
-                      },
-                      timestamp: Date.now(),
-                      runId: "run2",
-                      hypothesisId: "C",
-                    }),
-                  },
-                ).catch(() => {});
-                return null;
-              })()}
-              {/* #endregion */}
               {needsInput && (
                 <div className="flex gap-2">
                   <input

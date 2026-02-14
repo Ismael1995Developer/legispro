@@ -4,18 +4,14 @@ import { useEffect } from "react";
 
 export default function ResourcePreloader() {
   useEffect(() => {
-    // Usar requestIdleCallback para evitar reflows forçados
-    // Otimizado: timeout menor para evitar acúmulo de callbacks
-    const scheduleWork = (callback: () => void, timeout = 1000) => {
-      if (window.requestIdleCallback) {
-        window.requestIdleCallback(callback, { timeout });
-      } else {
-        // Usar requestAnimationFrame ao invés de setTimeout(0) para melhor performance
-        requestAnimationFrame(() => {
-          requestAnimationFrame(callback);
-        });
-      }
-    };
+    // REMOVIDO: requestIdleCallback causa violações de setTimeout
+    // Usar requestAnimationFrame duplo para garantir execução após paint
+    // REMOVIDO: scheduleWork não está sendo usado atualmente
+    // const scheduleWork = (callback: () => void) => {
+    //   requestAnimationFrame(() => {
+    //     requestAnimationFrame(callback);
+    //   });
+    // };
 
     // Carregar CSS não críticos de forma não bloqueante
     // Otimizado: usar preload + onload para evitar render-blocking
@@ -55,17 +51,9 @@ export default function ResourcePreloader() {
     // O preload já está no <head> do layout.tsx, que é mais eficiente
     // Duplicar aqui causa overhead desnecessário
 
-    // Preload de outras imagens críticas - usar requestIdleCallback
-    // REDUZIDO: Apenas logo crítico, outras serão carregadas sob demanda
-    scheduleWork(() => {
-      // Apenas logo crítico - reduzir preloads desnecessários
-      const link = document.createElement("link");
-      link.rel = "preload";
-      link.as = "image";
-      link.href = "/images/logo-tranparente-e-circular.webp";
-      link.crossOrigin = "anonymous";
-      document.head.appendChild(link);
-    });
+    // REMOVIDO: Preload do logo via JavaScript
+    // O preload do logo deve estar no <head> do layout.tsx para ser usado imediatamente
+    // Fazer via requestIdleCallback causa delay e warning de "preload não usado"
 
     // Preload de CSS crítico será feito automaticamente pelo Next.js
     // Removido preload manual de CSS para evitar erros 404
@@ -94,16 +82,17 @@ export default function ResourcePreloader() {
     // Esses recursos serão carregados sob demanda
 
     // Carregar CSS não crítico após o evento load (quando a página já está renderizada)
+    // Usar requestAnimationFrame ao invés de requestIdleCallback para evitar timeout violations
+    const scheduleCSSLoad = () => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(loadNonCriticalCSS);
+      });
+    };
+
     if (document.readyState === "complete") {
-      scheduleWork(loadNonCriticalCSS);
+      scheduleCSSLoad();
     } else {
-      window.addEventListener(
-        "load",
-        () => {
-          scheduleWork(loadNonCriticalCSS);
-        },
-        { once: true },
-      );
+      window.addEventListener("load", scheduleCSSLoad, { once: true });
     }
   }, []);
 

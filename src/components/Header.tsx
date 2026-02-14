@@ -18,14 +18,33 @@ export default function Header() {
 
   // Fechar menu quando a tela for redimensionada para desktop
   useEffect(() => {
+    let resizeTimeout: NodeJS.Timeout | null = null;
+    let rafId: number | null = null;
+
     const handleResize = () => {
-      if (window.innerWidth >= 768) {
-        setIsMenuOpen(false);
-      }
+      // Throttle agressivo: só verificar a cada 250ms
+      if (resizeTimeout) clearTimeout(resizeTimeout);
+
+      resizeTimeout = setTimeout(() => {
+        if (rafId !== null) cancelAnimationFrame(rafId);
+
+        rafId = requestAnimationFrame(() => {
+          // Cachear valor antes de RAF para evitar leitura dentro
+          const width = window.innerWidth;
+          if (width >= 768) {
+            setIsMenuOpen(false);
+          }
+          rafId = null;
+        });
+      }, 250);
     };
 
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
+    window.addEventListener("resize", handleResize, { passive: true });
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      if (resizeTimeout) clearTimeout(resizeTimeout);
+      if (rafId !== null) cancelAnimationFrame(rafId);
+    };
   }, []);
 
   // Fechar menu com tecla Escape
