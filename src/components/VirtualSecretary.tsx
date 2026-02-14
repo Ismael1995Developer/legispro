@@ -577,7 +577,6 @@ export default function VirtualSecretary() {
     }
   }, [isOpen, currentStep]);
 
-
   // Validar email
   const isValidEmail = (email: string): boolean => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
