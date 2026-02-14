@@ -1,4 +1,4 @@
-name: Build & Deploy Website Jurídico Karine
+name: CD - Build Docker & Deploy to VPS
 
 on:
   push:
@@ -6,7 +6,51 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Job de CI (mesmas etapas do workflow ci.yml)
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Build da aplicação
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+      - name: Verificar formatação (Prettier)
+        run: npm run format:check
+
+      - name: Verificar tipos (TypeScript)
+        run: npm run typecheck
+
+      - name: Executar ESLint
+        id: lint
+        run: npm run lint
+        continue-on-error: true
+
+      - name: Tentar corrigir problemas de lint
+        if: steps.lint.outcome == 'failure'
+        run: |
+          echo "⚠️ Lint falhou, tentando corrigir automaticamente..."
+          npm run lint:fix
+          echo "❌ Problemas de lint encontrados. Por favor, corrija manualmente e faça commit das correções."
+          exit 1
+
+  # Job de deploy (só executa se CI passar)
   build-and-deploy:
+    needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -15,26 +59,40 @@ jobs:
       - name: Checkout código
         uses: actions/checkout@v4
 
-      # 2️⃣ Login no Docker Hub
+      # 2️⃣ Setup Docker Buildx
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # 3️⃣ Login no Docker Hub
       - name: Login no Docker Hub
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # 3️⃣ Build da imagem (fora da VPS)
+      # 4️⃣ Extrair SHA do commit para versionamento
+      - name: Extrair SHA do commit
+        id: commit
+        run: |
+          echo "short_sha=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
+          echo "full_sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
+
+      # 5️⃣ Build da imagem Docker com build args
       - name: Build da imagem Docker
-        run: |
-          docker build \
-            -t ismaelcodedev/website-juridico-karine:latest \
-            .
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          push: true
+          tags: |
+            ismaelcodedev/website-juridico-karine:latest
+            ismaelcodedev/website-juridico-karine:sha-${{ steps.commit.outputs.short_sha }}
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=${{ secrets.NEXT_PUBLIC_SITE_URL || 'https://karinepaulinoadvocacia.com.br' }}
+            NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL || 'https://api.karinepaulinoadvocacia.com.br' }}
+          cache-from: type=registry,ref=ismaelcodedev/website-juridico-karine:buildcache
+          cache-to: type=registry,ref=ismaelcodedev/website-juridico-karine:buildcache,mode=max
 
-      # 4️⃣ Push da imagem pronta
-      - name: Push da imagem Docker
-        run: |
-          docker push ismaelcodedev/website-juridico-karine:latest
-
-      # 5️⃣ Deploy leve na VPS (sem build)
+      # 6️⃣ Deploy na VPS
       - name: Deploy na VPS
         uses: appleboy/ssh-action@v1.0.0
         with:
@@ -44,34 +102,66 @@ jobs:
           username: ${{ secrets.SSH_USER }}
           port: ${{ secrets.SSH_PORT }}
           key: ${{ secrets.SSH_KEY }}
-          envs: DOCKERHUB_TOKEN
+          envs: DOCKERHUB_TOKEN,DOCKERHUB_USERNAME
           script: |
             set -e
-
+            
+            echo "🚀 Iniciando deploy na VPS..."
+            
+            # Ir para o diretório da aplicação
             echo "📂 Indo para APP_PATH"
             cd ${{ secrets.APP_PATH }}
-
-            echo "📄 Validando arquivos"
-            ls -la
-
+            
+            # Validar que docker-compose.yml existe
+            if [ ! -f "docker-compose.yml" ]; then
+              echo "❌ Erro: docker-compose.yml não encontrado em ${{ secrets.APP_PATH }}"
+              exit 1
+            fi
+            
+            echo "✅ docker-compose.yml encontrado"
+            
+            # Login no Docker Hub
             echo "🔐 Login no Docker Hub"
             echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login \
               -u ${{ secrets.DOCKERHUB_USERNAME }} \
               --password-stdin
-
-            echo "📥 Pull da imagem"
+            
+            # Limpar cache do Docker (importante para garantir imagens atualizadas)
+            echo "🧹 Limpando cache do Docker..."
+            docker system prune -f --volumes || true
+            docker image prune -f || true
+            
+            # Pull da nova imagem
+            echo "📥 Fazendo pull da nova imagem..."
             docker pull ismaelcodedev/website-juridico-karine:latest
-
-            echo "[remote] Derrubando containers"
-            docker compose down
-
-            echo "[remote] Subindo containers"
-            docker compose up -d
-
-            echo "[remote] Aguardando containers..."
-            sleep 5
-
-            echo "[remote] Status final"
+            
+            # Parar containers existentes
+            echo "🛑 Parando containers existentes..."
+            docker compose down || true
+            
+            # Subir novos containers (preserva docker-compose.yml e network npm_default)
+            echo "⬆️ Subindo novos containers..."
+            docker compose up -d --remove-orphans
+            
+            # Aguardar containers iniciarem
+            echo "⏳ Aguardando containers iniciarem..."
+            sleep 10
+            
+            # Verificar saúde dos containers
+            echo "🏥 Verificando saúde dos containers..."
             docker compose ps
-
-            echo "[remote] Deploy finalizado com sucesso 🚀"
+            
+            # Verificar se o container está rodando
+            if ! docker compose ps | grep -q "Up"; then
+              echo "❌ Erro: Container não está rodando!"
+              docker compose logs --tail=50
+              exit 1
+            fi
+            
+            # Limpar imagens não utilizadas (exceto a atual)
+            echo "🧹 Limpando imagens antigas não utilizadas..."
+            docker image prune -f || true
+            
+            echo "✅ Deploy finalizado com sucesso! 🚀"
+            echo "📊 Status final dos containers:"
+            docker compose ps

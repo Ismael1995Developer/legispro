@@ -1,0 +1,59 @@
+name: CI - Build, Format, Typecheck & Lint
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["**"]
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      # 1️⃣ Checkout do código
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      # 2️⃣ Setup Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      # 3️⃣ Instalar dependências
+      - name: Instalar dependências
+        run: npm ci
+
+      # 4️⃣ Build da aplicação
+      - name: Build da aplicação
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+      # 5️⃣ Verificar formatação
+      - name: Verificar formatação (Prettier)
+        run: npm run format:check
+        continue-on-error: false
+
+      # 6️⃣ Verificar tipos (TypeScript)
+      - name: Verificar tipos (TypeScript)
+        run: npm run typecheck
+        continue-on-error: false
+
+      # 7️⃣ Lint
+      - name: Executar ESLint
+        id: lint
+        run: npm run lint
+        continue-on-error: true
+
+      # 8️⃣ Tentar corrigir problemas de lint
+      - name: Tentar corrigir problemas de lint
+        if: steps.lint.outcome == 'failure'
+        run: |
+          echo "⚠️ Lint falhou, tentando corrigir automaticamente..."
+          npm run lint:fix
+          echo "❌ Problemas de lint encontrados. Por favor, corrija manualmente e faça commit das correções."
+          exit 1
