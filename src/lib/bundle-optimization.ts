@@ -59,12 +59,14 @@ export const LazyChart = dynamic(
 // Preload de componentes críticos
 export const preloadComponent = (importFn: () => Promise<unknown>) => {
   if (typeof window !== "undefined") {
-    // Preload no idle time
-    if ("requestIdleCallback" in window) {
-      requestIdleCallback(() => importFn());
-    } else {
-      setTimeout(() => importFn(), 1);
-    }
+    // Usar RAF duplo ao invés de requestIdleCallback para evitar timeout violations
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        importFn().catch(() => {
+          // Silenciar erros de import
+        });
+      });
+    });
   }
 };
 

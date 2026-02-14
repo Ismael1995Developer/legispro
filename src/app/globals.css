@@ -250,7 +250,9 @@ select:focus {
 /* Otimizações de performance para reduzir reflow */
 .hero-section {
   contain: layout style paint;
-  will-change: auto;
+  will-change: transform;
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 .service-card {
@@ -270,6 +272,21 @@ select:focus {
   perspective: 1000px;
 }
 
+/* Otimizar framer-motion para reduzir reflows */
+[data-framer-component],
+[data-framer-name] {
+  will-change: transform, opacity;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  contain: layout style paint;
+}
+
+/* Otimizar todos os elementos motion do framer-motion */
+[style*="transform"] {
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
 /* Otimizar scroll */
 .scroll-container {
   contain: layout style paint;
@@ -283,10 +300,12 @@ video {
 }
 
 /* Otimizações de imagens */
+/* REMOVIDO: loading: lazy - O Next.js Image component já gerencia lazy loading automaticamente */
+/* Forçar lazy loading globalmente interfere com imagens priority e causa avisos do Edge */
 img {
   max-width: 100%;
   height: auto;
-  loading: lazy;
+  /* Next.js Image component gerencia loading automaticamente baseado na prop priority */
 }
 
 /* Correções de responsividade mobile */
@@ -296,6 +315,17 @@ img {
   body {
     overflow-x: hidden;
     max-width: 100vw;
+    -webkit-text-size-adjust: 100%;
+    -ms-text-size-adjust: 100%;
+  }
+
+  /* Touch targets - mínimo 44x44px para acessibilidade */
+  button,
+  a,
+  input[type="button"],
+  input[type="submit"] {
+    min-height: 44px;
+    min-width: 44px;
   }
 
   /* Container principal */

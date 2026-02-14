@@ -583,7 +583,8 @@ export default function Hero() {
             <motion.div
               className="relative rounded-2xl overflow-hidden shadow-2xl max-w-sm sm:max-w-md mx-auto lg:max-w-full w-full"
               whileHover={{ scale: 1.02 }}
-              transition={{ duration: 0.3 }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
+              style={{ willChange: "transform" }}
             >
               <Image
                 src="/images/foto-karine-home-page.webp"
@@ -623,6 +624,8 @@ export default function Hero() {
             <motion.div
               className="absolute -top-3 -right-3 sm:-top-4 sm:-right-4 bg-yellow-400 text-gray-900 px-3 sm:px-4 py-1.5 sm:py-2 rounded-full text-xs sm:text-sm font-bold shadow-xl"
               whileHover={{ scale: 1.1 }}
+              transition={{ duration: 0.2, ease: "easeOut" }}
+              style={{ willChange: "transform" }}
             >
               ⭐ 5.0 Avaliação
             </motion.div>

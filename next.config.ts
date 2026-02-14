@@ -130,6 +130,8 @@ const nextConfig: NextConfig = {
 
   // Headers
   async headers() {
+    const isDev = process.env.NODE_ENV === "development";
+
     return [
       {
         source: "/:path*",
@@ -141,6 +143,47 @@ const nextConfig: NextConfig = {
           {
             key: "Referrer-Policy",
             value: "origin-when-cross-origin",
+          },
+          // Content Security Policy
+          // SEGURANÇA: Política restritiva em produção, mais permissiva apenas em desenvolvimento
+          //
+          // DESENVOLVIMENTO:
+          // - 'unsafe-eval': Necessário para HMR (Hot Module Replacement) do Next.js
+          // - 'unsafe-inline': Necessário para scripts inline do Next.js em dev
+          //
+          // PRODUÇÃO:
+          // - SEM 'unsafe-eval': Bloqueia eval(), new Function(), etc. (segurança máxima)
+          // - 'unsafe-inline': Necessário apenas para dataLayer do Google Analytics
+          //   (poderia ser substituído por nonce em futura otimização)
+          {
+            key: "Content-Security-Policy",
+            value: isDev
+              ? // DESENVOLVIMENTO: Permissivo para HMR do Next.js
+                // 'unsafe-eval' é necessário apenas para Hot Module Replacement
+                // http://127.0.0.1:7242 é necessário para debug logging em desenvolvimento
+                "default-src 'self'; " +
+                "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net; " +
+                "style-src 'self' 'unsafe-inline'; " +
+                "img-src 'self' data: https:; " +
+                "font-src 'self' data:; " +
+                "connect-src 'self' http://127.0.0.1:7242 https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.facebook.com https://connect.facebook.net; " +
+                "frame-src 'self' https://www.googletagmanager.com https://calendar.app.google; " +
+                "object-src 'none'; " +
+                "base-uri 'self'; " +
+                "form-action 'self' https://calendar.app.google;"
+              : // PRODUÇÃO: Restritivo - SEM unsafe-eval para máxima segurança
+                // Bloqueia eval(), new Function(), setTimeout(string), setInterval(string)
+                // Protege contra XSS e injeção de código malicioso
+                "default-src 'self'; " +
+                "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net; " +
+                "style-src 'self' 'unsafe-inline'; " +
+                "img-src 'self' data: https:; " +
+                "font-src 'self' data:; " +
+                "connect-src 'self' https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.facebook.com https://connect.facebook.net; " +
+                "frame-src 'self' https://www.googletagmanager.com https://calendar.app.google; " +
+                "object-src 'none'; " +
+                "base-uri 'self'; " +
+                "form-action 'self' https://calendar.app.google;",
           },
         ],
       },
@@ -221,6 +264,14 @@ const nextConfig: NextConfig = {
       config.resolve.fallback = {
         ...config.resolve.fallback,
         fs: false,
+      };
+
+      // Excluir polyfill requestidlecallback para evitar violações de setTimeout
+      // O polyfill é carregado por dependências transitivas mas não é necessário
+      config.resolve.alias = {
+        ...config.resolve.alias,
+        requestidlecallback: false,
+        "request-idle-callback": false,
       };
     }
 

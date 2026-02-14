@@ -47,52 +47,37 @@ export default function PerformanceOptimizer() {
 
       // Otimizar reflows forçados
       const optimizeReflows = () => {
-        // Debounce de eventos que causam reflow
-        // Usar requestAnimationFrame para evitar forced reflows
-        let resizeRafId: number | null = null;
-        const debouncedResize = () => {
-          if (resizeRafId !== null) {
-            cancelAnimationFrame(resizeRafId);
+        // Throttle agressivo para reduzir chamadas
+        let resizeTimeout: NodeJS.Timeout | null = null;
+        let lastResizeTime = 0;
+        const throttledResize = () => {
+          const now = Date.now();
+          if (now - lastResizeTime < 250) {
+            // Throttle de 250ms
+            if (resizeTimeout) clearTimeout(resizeTimeout);
+            resizeTimeout = setTimeout(throttledResize, 250);
+            return;
           }
-          resizeRafId = requestAnimationFrame(() => {
-            // Apenas operações que não causam reflow
-            document.documentElement.style.setProperty(
-              "--vh",
-              `${window.innerHeight * 0.01}px`,
-            );
-            resizeRafId = null;
+          lastResizeTime = now;
+          // Usar RAF apenas para escrever, não ler
+          // Cachear valor ANTES de RAF para evitar leitura dentro do handler
+          const vh = window.innerHeight * 0.01;
+          requestAnimationFrame(() => {
+            document.documentElement.style.setProperty("--vh", `${vh}px`);
           });
         };
 
-        // Otimizar scroll
-        // Usar requestAnimationFrame para evitar forced reflows
-        let scrollRafId: number | null = null;
-        const debouncedScroll = () => {
-          if (scrollRafId !== null) {
-            cancelAnimationFrame(scrollRafId);
-          }
-          scrollRafId = requestAnimationFrame(() => {
-            // Operações de scroll otimizadas
-            const scrollTop =
-              window.pageYOffset || document.documentElement.scrollTop;
-            document.documentElement.style.setProperty(
-              "--scroll-y",
-              `${scrollTop}px`,
-            );
-            scrollRafId = null;
-          });
-        };
+        // Throttle agressivo para scroll - remover completamente se não for crítico
+        // Scroll tracking já é feito por outros componentes, não precisamos duplicar
+        // Removido para reduzir overhead
 
-        // Adicionar listeners otimizados
-        window.addEventListener("resize", debouncedResize, { passive: true });
-        window.addEventListener("scroll", debouncedScroll, { passive: true });
+        // Adicionar listeners otimizados apenas para resize
+        window.addEventListener("resize", throttledResize, { passive: true });
 
         // Cleanup
         return () => {
-          window.removeEventListener("resize", debouncedResize);
-          window.removeEventListener("scroll", debouncedScroll);
-          if (resizeRafId !== null) cancelAnimationFrame(resizeRafId);
-          if (scrollRafId !== null) cancelAnimationFrame(scrollRafId);
+          window.removeEventListener("resize", throttledResize);
+          if (resizeTimeout) clearTimeout(resizeTimeout);
         };
       };
 

@@ -85,7 +85,12 @@ export default function LazySection({
 
   return (
     <div ref={sectionRef} className={className}>
-      <motion.div {...getAnimationProps()}>{children}</motion.div>
+      <motion.div
+        {...getAnimationProps()}
+        style={{ willChange: "transform, opacity" }}
+      >
+        {children}
+      </motion.div>
     </div>
   );
 }

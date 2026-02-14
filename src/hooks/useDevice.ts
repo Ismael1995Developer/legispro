@@ -30,16 +30,30 @@ export function useDevice(): DeviceInfo {
         cancelAnimationFrame(rafId);
       }
 
-      // Usar requestAnimationFrame para agrupar leituras e reduzir reflows
-      rafId = requestAnimationFrame(() => {
-        // Agrupar todas as leituras geométricas em uma única operação
-        const width = window.innerWidth;
-        const height = window.innerHeight;
+      // Throttle agressivo: só atualizar a cada 300ms
+      const now = Date.now();
+      const lastCall = (
+        updateDeviceInfo as typeof updateDeviceInfo & { lastCall?: number }
+      ).lastCall;
+      if (lastCall && now - lastCall < 300) {
+        return;
+      }
+      (
+        updateDeviceInfo as typeof updateDeviceInfo & { lastCall: number }
+      ).lastCall = now;
 
+      // CRÍTICO: Ler valores ANTES do RAF para evitar forced reflows
+      // Todas as leituras geométricas devem ser feitas fora do RAF
+      const width = window.innerWidth;
+      const height = window.innerHeight;
+
+      // Usar RAF apenas para atualizar estado (escrita)
+      rafId = requestAnimationFrame(() => {
         // Só atualizar estado se o valor mudou significativamente (reduz re-renders)
+        // Aumentado threshold para 100px para reduzir atualizações
         if (
-          Math.abs(width - lastWidth) > 50 ||
-          Math.abs(height - lastHeight) > 50
+          Math.abs(width - lastWidth) > 100 ||
+          Math.abs(height - lastHeight) > 100
         ) {
           setDeviceInfo({
             isMobile: width < 768,
