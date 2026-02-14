@@ -14,6 +14,7 @@ import GoogleAnalyticsClient from "@/components/GoogleAnalyticsClient";
 import GoogleBusinessProfile from "@/components/GoogleBusinessProfile";
 import VirtualSecretaryClient from "@/components/VirtualSecretaryClient";
 import PageViewTrackerClient from "@/components/PageViewTrackerClient";
+import OrganizationSchema from "@/components/structured-data/OrganizationSchema";
 import { env } from "@/config/env";
 
 export const metadata: Metadata = {
@@ -257,6 +258,24 @@ export default function RootLayout({
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
 
+        {/* Bing specific meta tags - Logo nos resultados de busca */}
+        <meta
+          name="msapplication-TileImage"
+          content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
+        />
+        <meta
+          name="msapplication-square150x150logo"
+          content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
+        />
+        <meta
+          name="msapplication-wide310x150logo"
+          content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
+        />
+        <meta
+          name="msapplication-square310x310logo"
+          content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
+        />
+
         {/* WhatsApp específico */}
         <meta property="og:image:type" content="image/webp" />
         <meta
@@ -290,6 +309,7 @@ export default function RootLayout({
         <PerformanceMonitor />
         <GoogleAnalyticsClient />
         <GoogleBusinessProfile />
+        <OrganizationSchema />
         <ConditionalScripts />
         <ConditionalLayout>{children}</ConditionalLayout>
         <CookieBanner />

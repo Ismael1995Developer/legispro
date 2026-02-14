@@ -16,13 +16,15 @@ export interface StructuredDataProps {
 export const organizationData = {
   "@context": "https://schema.org",
   "@type": "LegalService",
+  "@id": "https://karinepaulinoadvocacia.com.br/#organization",
   name: "Dra. Karine Paulino - Advogada",
-  alternateName: "Escritório Dra. Karine Paulino",
+  alternateName: "Karine Paulino Advocacia",
   description:
-    "Advocacia atuante em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes.",
-  url: "https://karinepaulino.com.br",
-  logo: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
-  image: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
+    "Escritório de advocacia especializado em Direito do Trabalho, Família e Criminal em Caxias do Sul-RS. OAB/RS 137.760. Atendimento presencial e online.",
+  url: "https://karinepaulinoadvocacia.com.br",
+  logo: "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
+  image:
+    "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
   telephone: "+55-54-9214-3922",
   email: "advkarinecorreia@gmail.com",
   address: {
