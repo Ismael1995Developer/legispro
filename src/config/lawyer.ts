@@ -1,6 +1,6 @@
 // Configurações centralizadas da Dra. Karine Paulino
 // Link do Google Calendar para agendamento
-export const APPOINTMENT_LINK = "https://calendar.app.google/qaGD7BLZwWuPNpaH9";
+export const APPOINTMENT_LINK = "https://calendar.app.google/DeqH74XdoJ4CTB1k7";
 
 export const LAWYER_CONFIG = {
   // Dados pessoais

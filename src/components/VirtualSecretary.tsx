@@ -4,79 +4,275 @@ import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Send } from "lucide-react";
 import Image from "next/image";
-import { LAWYER_CONFIG } from "@/config/lawyer";
+import { APPOINTMENT_LINK } from "@/config/lawyer";
+import { useUserBehavior } from "@/hooks/useUserBehavior";
+import { getDoubtResponse } from "@/data/virtual-secretary-responses";
 
-const APPOINTMENT_LINK = "https://calendar.app.google/qaGD7BLZwWuPNpaH9";
 const POPUP_STORAGE_KEY = "virtual-secretary-popup-shown";
 const POPUP_COOLDOWN = 24 * 60 * 60 * 1000; // 24 horas em milissegundos
 const SECRETARY_IMAGE = "/images/jpg e png/assistente-virtual.jfif";
+const LEAD_DATA_STORAGE_KEY = "virtual-secretary-lead-data";
+const AB_TEST_STORAGE_KEY = "virtual-secretary-ab-group";
 
+// Tipos para o novo fluxo
 type ConversationStep =
   | "greeting"
   | "asking_name"
   | "name_received"
-  | "asking_appointment"
-  | "appointment_yes"
-  | "appointment_no"
-  | "asking_doubt"
-  | "collecting_doubt"
-  | "doubt_collected";
+  | "asking_area"
+  | "area_selected"
+  | "asking_situation"
+  | "situation_selected"
+  | "asking_context"
+  | "context_received"
+  | "asking_intention"
+  | "showing_appointment_link_early" // Grupo A
+  | "collecting_data_after_link" // Grupo A
+  | "collecting_appointment_data" // Grupo B
+  | "showing_appointment_link_late" // Grupo B
+  | "appointment_complete"
+  | "doubt_flow"
+  | "doubt_answered"
+  | "doubt_offering_appointment"
+  | "asking_custom_doubt" // NOVO - Pergunta personalizada
+  | "custom_doubt_collected" // NOVO - Dúvida coletada
+  | "conversation_complete";
+
+interface LeadData {
+  name: string;
+  email: string;
+  phone: string;
+  area: string;
+  subArea?: string;
+  situation?: string;
+  context: string;
+  intention: "appointment" | "doubt";
+  appointmentType?: "online" | "presencial";
+  appointmentPeriod?: "manha" | "tarde" | "noite";
+  leadStatus: "qualified" | "warm" | "cold";
+  tags: string[];
+  abTestGroup?: "A" | "B";
+  linkShownBefore?: boolean;
+  appointmentLink?: string;
+  linkClicked?: boolean;
+  userBehavior?: {
+    visitedServices: string[];
+    mostVisitedServices: Array<{ serviceId: string; count: number }>;
+    lastVisitedPage?: string;
+  };
+}
+
+// Opções de área para botões rápidos
+const AREA_OPTIONS = [
+  {
+    label: "Verbas rescisórias",
+    area: "trabalho",
+    subArea: "verbas-rescisorias",
+  },
+  { label: "Demissão injusta", area: "trabalho", subArea: "demissao-injusta" },
+  { label: "Assédio no trabalho", area: "trabalho", subArea: "assedio" },
+  { label: "Horas extras", area: "trabalho", subArea: "horas-extras" },
+  {
+    label: "Acidente de trabalho",
+    area: "trabalho",
+    subArea: "acidente-trabalho",
+  },
+  { label: "Outro assunto", area: "outro", subArea: undefined },
+];
+
+// Situações para demissão injusta
+const DISMISSAL_SITUATIONS = [
+  { label: "Já fui demitido", value: "ja-fui-demitido" },
+  { label: "Ainda estou trabalhando", value: "ainda-trabalhando" },
+];
+
+// Tipos de demissão
+const DISMISSAL_TYPES = [
+  { label: "Sem justa causa", value: "sem-justa-causa" },
+  { label: "Com justa causa", value: "com-justa-causa" },
+  { label: "Pedido de demissão", value: "pedido-demissao" },
+  { label: "Não tenho certeza", value: "nao-sei" },
+];
 
 export default function VirtualSecretary() {
   const [isVisible, setIsVisible] = useState(false);
   const [isOpen, setIsOpen] = useState(false);
   const [scrollPercentage, setScrollPercentage] = useState(0);
   const [currentStep, setCurrentStep] = useState<ConversationStep>("greeting");
-  const [userName, setUserName] = useState("");
-  const [userEmail, setUserEmail] = useState("");
-  const [_userDoubt, setUserDoubt] = useState("");
   const [inputValue, setInputValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const hasAutoOpenedRef = useRef(false); // Flag para controlar se já abriu automaticamente nesta sessão
+  const hasAutoOpenedRef = useRef(false);
+  const linkClickedRef = useRef(false);
+
+  // Dados do lead
+  const [leadData, setLeadData] = useState<LeadData>({
+    name: "",
+    email: "",
+    phone: "",
+    area: "",
+    context: "",
+    intention: "appointment",
+    leadStatus: "cold",
+    tags: [],
+  });
+
+  // Hook de comportamento do usuário
+  const { userPreferences } = useUserBehavior();
+
+  // Função para determinar grupo A/B de forma determinística
+  const getABTestGroup = (): "A" | "B" => {
+    if (typeof window === "undefined" || typeof localStorage === "undefined") {
+      return "B"; // Default
+    }
+
+    try {
+      // Verificar se já foi atribuído
+      const stored = localStorage.getItem(AB_TEST_STORAGE_KEY);
+      if (stored === "A" || stored === "B") {
+        return stored as "A" | "B";
+      }
+
+      // Gerar hash determinístico baseado em timestamp da primeira interação
+      const seed = Date.now().toString() + (window.location.href || "");
+      let hash = 0;
+      for (let i = 0; i < seed.length; i++) {
+        hash = (hash << 5) - hash + seed.charCodeAt(i);
+        hash = hash & hash; // Convert to 32bit integer
+      }
+
+      const group = Math.abs(hash) % 2 === 0 ? "A" : "B";
+
+      // Persistir no localStorage
+      localStorage.setItem(AB_TEST_STORAGE_KEY, group);
+
+      return group;
+    } catch (error) {
+      if (process.env.NODE_ENV === "development") {
+        console.warn("Erro ao determinar grupo A/B:", error);
+      }
+      return "B"; // Default
+    }
+  };
+
+  // Gerar tags automáticas baseadas nos dados do lead
+  const generateTags = (): string[] => {
+    const tags: string[] = [];
+
+    // Tag principal por área
+    const areaTags: Record<string, string> = {
+      trabalho: "Direito Trabalhista",
+      familia: "Direito de Família",
+      criminal: "Direito Criminal",
+      penal: "Direito Penal",
+      previdenciario: "Direito Previdenciário",
+      civel: "Direito Civil",
+      empresarial: "Direito Empresarial",
+      outro: "Outro Assunto",
+    };
+    if (leadData.area && areaTags[leadData.area]) {
+      tags.push(areaTags[leadData.area]);
+    }
+
+    // Sub-tag
+    if (leadData.subArea) {
+      const subAreaLabels: Record<string, string> = {
+        "verbas-rescisorias": "Verbas Rescisórias",
+        "demissao-injusta": "Demissão Injusta",
+        assedio: "Assédio",
+        "horas-extras": "Horas Extras",
+        "acidente-trabalho": "Acidente de Trabalho",
+      };
+      if (subAreaLabels[leadData.subArea]) {
+        tags.push(subAreaLabels[leadData.subArea]);
+      }
+    }
+
+    // Tag de urgência
+    if (leadData.situation === "ja-fui-demitido") {
+      tags.push("Alta Prioridade");
+    }
+
+    // Tag de intenção
+    if (leadData.intention === "appointment") {
+      tags.push("Agendamento");
+    } else {
+      tags.push("Dúvida");
+    }
+
+    // Tag de qualificação
+    if (leadData.leadStatus === "qualified") {
+      tags.push("Lead Qualificado");
+    } else if (leadData.leadStatus === "warm") {
+      tags.push("Lead Morno");
+    }
+
+    return tags;
+  };
 
   // Mostrar ícone imediatamente quando o componente montar
   useEffect(() => {
     if (typeof window !== "undefined" && !isVisible) {
-      // Pequeno delay para garantir que o DOM está pronto
       const timer = setTimeout(() => {
         setIsVisible(true);
       }, 500);
-
       return () => clearTimeout(timer);
     }
   }, [isVisible]);
 
   // Detectar scroll para controlar quando abrir o popup automaticamente
-  // Otimizado para reduzir forced reflows usando requestAnimationFrame
   useEffect(() => {
     let rafId: number | null = null;
     let lastScrollTop = 0;
 
     const handleScroll = () => {
-      // Cancelar RAF anterior se ainda estiver pendente
       if (rafId !== null) {
         cancelAnimationFrame(rafId);
       }
 
-      // Usar requestAnimationFrame para agrupar leituras geométricas
       rafId = requestAnimationFrame(() => {
-        // Agrupar todas as leituras geométricas em uma única operação
         const windowHeight = window.innerHeight;
         const documentHeight = document.documentElement.scrollHeight;
         const scrollTop = window.scrollY;
         const totalScroll = documentHeight - windowHeight;
 
-        // Calcular porcentagem, mas tratar caso de página muito curta
         let percentage = 0;
         if (totalScroll > 0) {
           percentage = (scrollTop / totalScroll) * 100;
         } else {
-          // Se a página for muito curta (sem scroll), considerar 100% quando chegar ao final
           percentage = scrollTop > 0 ? 100 : 0;
         }
 
-        // Só atualizar estado se o valor mudou significativamente (reduz re-renders)
+        // #region agent log
+        if (percentage >= 15 && percentage <= 25) {
+          fetch(
+            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                location: "VirtualSecretary.tsx:handleScroll",
+                message: "Scroll near 20% threshold",
+                data: {
+                  scrollTop,
+                  percentage,
+                  totalScroll,
+                  documentHeight,
+                  windowHeight,
+                  shouldUpdate:
+                    Math.abs(scrollTop - lastScrollTop) > 10 ||
+                    percentage === 0 ||
+                    percentage === 100,
+                },
+                timestamp: Date.now(),
+                runId: "run1",
+                hypothesisId: "A",
+              }),
+            },
+          ).catch(() => {});
+        }
+        // #endregion
+
         if (
           Math.abs(scrollTop - lastScrollTop) > 10 ||
           percentage === 0 ||
@@ -88,10 +284,7 @@ export default function VirtualSecretary() {
       });
     };
 
-    // Verificar scroll inicial
     handleScroll();
-
-    // Usar passive: true para melhor performance
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", handleScroll);
@@ -101,54 +294,237 @@ export default function VirtualSecretary() {
     };
   }, []);
 
-  // Verificar se pode abrir automaticamente (apenas 1 vez por sessão ou após 24h)
+  // Verificar se pode abrir automaticamente
   const canAutoOpen = () => {
     if (typeof window === "undefined" || typeof localStorage === "undefined") {
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "VirtualSecretary.tsx:canAutoOpen",
+            message: "canAutoOpen - window/localStorage undefined",
+            data: {
+              hasWindow: typeof window !== "undefined",
+              hasLocalStorage: typeof localStorage !== "undefined",
+            },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "B",
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
       return false;
     }
 
     try {
-      // Se já abriu automaticamente nesta sessão, não abrir novamente
       if (hasAutoOpenedRef.current) {
+        // #region agent log
+        fetch(
+          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              location: "VirtualSecretary.tsx:canAutoOpen",
+              message: "canAutoOpen - already opened",
+              data: { hasAutoOpened: hasAutoOpenedRef.current },
+              timestamp: Date.now(),
+              runId: "run1",
+              hypothesisId: "C",
+            }),
+          },
+        ).catch(() => {});
+        // #endregion
         return false;
       }
 
       const lastShown = localStorage.getItem(POPUP_STORAGE_KEY);
       const now = Date.now();
 
-      // Se não há registro (primeira visita) ou já passaram 24 horas
       if (!lastShown) {
-        return true; // Usuário novo - pode abrir
+        // #region agent log
+        fetch(
+          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              location: "VirtualSecretary.tsx:canAutoOpen",
+              message: "canAutoOpen - first visit",
+              data: { lastShown, result: true },
+              timestamp: Date.now(),
+              runId: "run1",
+              hypothesisId: "D",
+            }),
+          },
+        ).catch(() => {});
+        // #endregion
+        return true;
       }
 
       const timeSinceLastShown = now - parseInt(lastShown, 10);
-      return timeSinceLastShown >= POPUP_COOLDOWN; // Usuário recorrente - só após 24h
+      const canOpen = timeSinceLastShown >= POPUP_COOLDOWN;
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "VirtualSecretary.tsx:canAutoOpen",
+            message: "canAutoOpen - cooldown check",
+            data: {
+              lastShown,
+              timeSinceLastShown,
+              cooldownRequired: POPUP_COOLDOWN,
+              canOpen,
+            },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "E",
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
+      return canOpen;
     } catch (error) {
       if (process.env.NODE_ENV === "development") {
         console.warn("Erro ao verificar histórico do popup:", error);
       }
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "VirtualSecretary.tsx:canAutoOpen",
+            message: "canAutoOpen - error",
+            data: {
+              error: error instanceof Error ? error.message : String(error),
+            },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "F",
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
       return false;
     }
   };
 
   // Abrir popup automaticamente quando chegar a 20% ou após 200px de scroll
-  // Mas apenas 1 vez por sessão (ou após 24h desde a última vez)
   useEffect(() => {
-    // Não abrir se já estiver aberto ou se já abriu automaticamente nesta sessão
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        location: "VirtualSecretary.tsx:useEffect-autoOpen",
+        message: "Auto-open effect triggered",
+        data: {
+          isOpen,
+          hasAutoOpened: hasAutoOpenedRef.current,
+          scrollPercentage,
+        },
+        timestamp: Date.now(),
+        runId: "run1",
+        hypothesisId: "G",
+      }),
+    }).catch(() => {});
+    // #endregion
+
     if (isOpen || hasAutoOpenedRef.current) {
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "VirtualSecretary.tsx:useEffect-autoOpen",
+            message: "Auto-open blocked - already open or opened",
+            data: { isOpen, hasAutoOpened: hasAutoOpenedRef.current },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "H",
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
       return;
     }
 
     const scrollTop = typeof window !== "undefined" ? window.scrollY : 0;
+    const canOpen = canAutoOpen();
+    const meetsScrollCondition = scrollPercentage >= 20 || scrollTop >= 200;
 
-    // Verificar se deve mostrar o popup automaticamente
-    if ((scrollPercentage >= 20 || scrollTop >= 200) && canAutoOpen()) {
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        location: "VirtualSecretary.tsx:useEffect-autoOpen",
+        message: "Auto-open condition check",
+        data: {
+          scrollPercentage,
+          scrollTop,
+          meetsScrollCondition,
+          canOpen,
+          willOpen: meetsScrollCondition && canOpen,
+        },
+        timestamp: Date.now(),
+        runId: "run1",
+        hypothesisId: "I",
+      }),
+    }).catch(() => {});
+    // #endregion
+
+    if (meetsScrollCondition && canOpen) {
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            location: "VirtualSecretary.tsx:useEffect-autoOpen",
+            message: "Setting timer to open popup",
+            data: { scrollPercentage, scrollTop },
+            timestamp: Date.now(),
+            runId: "run1",
+            hypothesisId: "J",
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
       const timer = setTimeout(() => {
+        // #region agent log
+        fetch(
+          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              location: "VirtualSecretary.tsx:useEffect-autoOpen-timer",
+              message: "Timer executed - opening popup",
+              data: { scrollPercentage, scrollTop },
+              timestamp: Date.now(),
+              runId: "run1",
+              hypothesisId: "K",
+            }),
+          },
+        ).catch(() => {});
+        // #endregion
         setIsOpen(true);
         setCurrentStep("greeting");
-        hasAutoOpenedRef.current = true; // Marcar que já abriu automaticamente nesta sessão
+        hasAutoOpenedRef.current = true;
 
-        // Salvar timestamp de quando o popup foi mostrado automaticamente
         if (
           typeof window !== "undefined" &&
           typeof localStorage !== "undefined"
@@ -163,7 +539,26 @@ export default function VirtualSecretary() {
         }
       }, 1000);
 
-      return () => clearTimeout(timer);
+      return () => {
+        // #region agent log
+        fetch(
+          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              location: "VirtualSecretary.tsx:useEffect-autoOpen-cleanup",
+              message: "Timer cleanup - clearing timeout",
+              data: {},
+              timestamp: Date.now(),
+              runId: "run1",
+              hypothesisId: "L",
+            }),
+          },
+        ).catch(() => {});
+        // #endregion
+        clearTimeout(timer);
+      };
     }
   }, [scrollPercentage, isOpen]);
 
@@ -171,44 +566,177 @@ export default function VirtualSecretary() {
   useEffect(() => {
     if (
       isOpen &&
-      (currentStep === "asking_name" || currentStep === "collecting_doubt") &&
+      (currentStep === "asking_name" ||
+        currentStep === "greeting" ||
+        currentStep === "asking_context" ||
+        currentStep === "collecting_data_after_link" ||
+        currentStep === "collecting_appointment_data") &&
       inputRef.current
     ) {
       setTimeout(() => inputRef.current?.focus(), 300);
     }
   }, [isOpen, currentStep]);
 
-  // Obter saudação baseada no horário
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour >= 5 && hour < 12) return "Bom dia";
-    if (hour >= 12 && hour < 18) return "Boa tarde";
-    return "Boa noite";
+
+  // Validar email
+  const isValidEmail = (email: string): boolean => {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(email);
+  };
+
+  // Validar telefone (formato brasileiro básico)
+  const isValidPhone = (phone: string): boolean => {
+    // Remove caracteres não numéricos
+    const digits = phone.replace(/\D/g, "");
+    // Deve ter entre 10 e 11 dígitos (com DDD)
+    return digits.length >= 10 && digits.length <= 11;
+  };
+
+  // Enviar dados do lead para API
+  const sendLeadData = async () => {
+    setIsLoading(true);
+
+    try {
+      // Atualizar tags antes de enviar
+      const finalLeadData: LeadData = {
+        ...leadData,
+        tags: generateTags(),
+        userBehavior: {
+          visitedServices: userPreferences.visitedServices,
+          mostVisitedServices: userPreferences.mostVisitedServices,
+          lastVisitedPage: userPreferences.lastVisitedPage,
+        },
+        appointmentLink: APPOINTMENT_LINK,
+        linkClicked: linkClickedRef.current,
+      };
+
+      const response = await fetch("/api/virtual-secretary", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          leadData: finalLeadData,
+        }),
+      });
+
+      if (response.ok) {
+        // Limpar dados do localStorage após envio bem-sucedido
+        if (
+          typeof window !== "undefined" &&
+          typeof localStorage !== "undefined"
+        ) {
+          try {
+            localStorage.removeItem(LEAD_DATA_STORAGE_KEY);
+          } catch (error) {
+            if (process.env.NODE_ENV === "development") {
+              console.warn("Erro ao limpar dados do lead:", error);
+            }
+          }
+        }
+      } else {
+        // Se falhar, manter dados no localStorage para possível retry
+        if (process.env.NODE_ENV === "development") {
+          console.warn(
+            "Falha ao enviar dados do lead, mantendo no localStorage",
+          );
+        }
+      }
+    } catch (error) {
+      if (process.env.NODE_ENV === "development") {
+        console.error("Erro ao enviar dados do lead:", error);
+      }
+      // Em caso de erro, manter dados no localStorage
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   // Obter mensagem baseada no passo atual
   const getMessage = () => {
     switch (currentStep) {
       case "greeting":
-        return `${getGreeting()}! Sou a assistente virtual da Dra. Karine. Estou aqui para ajudar você a encontrar a solução jurídica ideal. Como posso chamá-lo?`;
+        return `Olá! 😊 Sou a assistente virtual da Dra. Karine. Estou aqui para entender seu caso e direcionar você da melhor forma. Primeiro, posso saber seu nome?`;
       case "asking_name":
         return `Olá! Para personalizarmos seu atendimento, poderia me informar seu nome?`;
       case "name_received":
-        return `Prazer em conhecê-lo, ${userName}! Deseja falar agora com a Dra. para esclarecer suas dúvidas?`;
-      case "asking_appointment":
-        return `Deseja falar agora com a Dra. para esclarecer suas dúvidas?`;
-      case "appointment_yes":
-        return `Perfeito! Aqui está o link para agendamento:`;
-      case "appointment_no":
-        return `Entendo. Tem alguma dúvida que posso ajudar?`;
-      case "asking_doubt":
-        return `Tem alguma dúvida que posso ajudar?`;
-      case "collecting_doubt":
-        return `Por favor, me conte sua dúvida:`;
-      case "doubt_collected":
-        return `Obrigado! Sua dúvida foi registrada e será enviada para a Dra. ${LAWYER_CONFIG.name}. Em breve ela entrará em contato.`;
+        return `Muito prazer, ${leadData.name}! Seu caso está relacionado a qual área?`;
+      case "asking_area":
+        return `Muito prazer, ${leadData.name}! Seu caso está relacionado a qual área?`;
+      case "area_selected":
+        // Se for demissão injusta, perguntar situação
+        if (leadData.subArea === "demissao-injusta") {
+          return `Entendi. Você já foi demitido ou ainda está trabalhando na empresa?`;
+        }
+        return `Você poderia me contar brevemente o que aconteceu?`;
+      case "asking_situation":
+        if (leadData.situation === "ja-fui-demitido") {
+          return `Sua demissão foi:`;
+        }
+        return `Você poderia me contar brevemente o que aconteceu?`;
+      case "situation_selected":
+        return `Você poderia me contar brevemente o que aconteceu?`;
+      case "asking_context":
+        return `Você poderia me contar brevemente o que aconteceu?`;
+      case "context_received":
+        return `Entendi, ${leadData.name}. Obrigada pelas informações. Esse tipo de situação pode gerar direito à indenização ou revisão de valores. Agora vem a parte estratégica. Você deseja:`;
+      case "asking_intention":
+        return `Agora vem a parte estratégica. Você deseja:`;
+      case "showing_appointment_link_early":
+        return `Perfeito! Aqui está o link para agendar sua consulta:`;
+      case "collecting_data_after_link":
+        return `Agora, para organizarmos melhor, qual seu melhor e-mail?`;
+      case "collecting_appointment_data":
+        if (!leadData.email) {
+          return `Perfeito! Vou organizar seu atendimento. Qual seu melhor e-mail?`;
+        }
+        if (!leadData.phone) {
+          return `E qual seu telefone com DDD?`;
+        }
+        if (!leadData.appointmentType) {
+          return `Você prefere atendimento:`;
+        }
+        if (!leadData.appointmentPeriod) {
+          return `Em qual período prefere?`;
+        }
+        return "";
+      case "showing_appointment_link_late":
+        return `Aqui está o link para agendar sua consulta:`;
+      case "appointment_complete":
+        return `Obrigada, ${leadData.name}. ${
+          leadData.abTestGroup === "A"
+            ? "Suas informações foram registradas. Em breve entraremos em contato para confirmar seu horário."
+            : "Vou encaminhar suas informações para a equipe e em breve entraremos em contato para confirmar seu horário."
+        }`;
+      case "doubt_flow":
+        return getDoubtResponse(leadData.area, leadData.subArea);
+      case "doubt_answered":
+        return `Você gostaria que a Dra. analisasse seu caso com mais profundidade?`;
+      case "doubt_offering_appointment":
+        return `Perfeito! Vou organizar seu atendimento. Qual seu melhor e-mail?`;
+      case "asking_custom_doubt":
+        return `Por favor, me conte sua dúvida específica:`;
+      case "custom_doubt_collected":
+        return `Obrigada pela sua pergunta, ${leadData.name}! Vou encaminhar para a Dra. Karine e ela entrará em contato em breve.`;
+      case "conversation_complete":
+        return `Fico feliz em ajudar 😊 Caso precise de análise detalhada ou revisão de valores, estamos à disposição.`;
       default:
         return "";
+    }
+  };
+
+  // Salvar dados do lead no localStorage
+  const saveLeadDataToStorage = (data: LeadData) => {
+    if (typeof window === "undefined" || typeof localStorage === "undefined") {
+      return;
+    }
+
+    try {
+      localStorage.setItem(LEAD_DATA_STORAGE_KEY, JSON.stringify(data));
+    } catch (error) {
+      if (process.env.NODE_ENV === "development") {
+        console.warn("Erro ao salvar dados do lead no localStorage:", error);
+      }
     }
   };
 
@@ -216,82 +744,462 @@ export default function VirtualSecretary() {
   const handleSubmit = async () => {
     if (!inputValue.trim()) return;
 
-    if (currentStep === "asking_name" || currentStep === "greeting") {
-      setUserName(inputValue.trim());
-      setInputValue("");
-      setCurrentStep("asking_appointment");
-    } else if (currentStep === "collecting_doubt") {
-      setUserDoubt(inputValue.trim());
-      setInputValue("");
-      setIsLoading(true);
-
-      // Enviar dúvida por e-mail
-      try {
-        const response = await fetch("/api/contact", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            name: userName || "Visitante",
-            email: userEmail || "nao-informado@exemplo.com",
-            subject: `Dúvida do site - ${userName || "Visitante"}`,
-            message: `Dúvida coletada pela secretária virtual:\n\n${inputValue.trim()}\n\nNome: ${userName || "Não informado"}\nEmail: ${userEmail || "Não informado"}`,
-            phone: "",
-            lgpdConsent: true,
-          }),
-        });
-
-        if (response.ok) {
-          setCurrentStep("doubt_collected");
-        } else {
-          // Mesmo com erro, mostrar mensagem de sucesso
-          setCurrentStep("doubt_collected");
+    switch (currentStep) {
+      case "greeting":
+      case "asking_name": {
+        const name = inputValue.trim();
+        // Validação: nome mínimo 2 caracteres, máximo 50
+        if (name.length < 2 || name.length > 50) {
+          return;
         }
-      } catch (error) {
-        if (process.env.NODE_ENV === "development") {
-          console.error("Erro ao enviar dúvida:", error);
-        }
-        setCurrentStep("doubt_collected");
-      } finally {
-        setIsLoading(false);
+        const updatedData = { ...leadData, name };
+        setLeadData(updatedData);
+        saveLeadDataToStorage(updatedData);
+        setInputValue("");
+        setCurrentStep("asking_area");
+        break;
       }
+
+      case "asking_context": {
+        const context = inputValue.trim();
+        // Validação: mínimo 10 caracteres, máximo 300
+        if (context.length < 10) {
+          return;
+        }
+        if (context.length > 300) {
+          setInputValue(context.substring(0, 300));
+          return;
+        }
+        const updatedData = { ...leadData, context };
+        setLeadData(updatedData);
+        saveLeadDataToStorage(updatedData);
+        setInputValue("");
+        setCurrentStep("asking_intention");
+        break;
+      }
+
+      case "asking_custom_doubt": {
+        const customDoubt = inputValue.trim();
+        if (customDoubt.length < 10) {
+          return; // Mínimo 10 caracteres
+        }
+        if (customDoubt.length > 500) {
+          setInputValue(customDoubt.substring(0, 500));
+          return;
+        }
+        // Salvar dúvida personalizada no contexto
+        const updatedData = {
+          ...leadData,
+          context: customDoubt,
+          intention: "doubt" as const,
+        };
+        setLeadData(updatedData);
+        saveLeadDataToStorage(updatedData);
+        setInputValue("");
+        setCurrentStep("custom_doubt_collected");
+        // Enviar dados com a dúvida personalizada
+        sendLeadData();
+        break;
+      }
+
+      case "collecting_data_after_link":
+      case "collecting_appointment_data": {
+        // #region agent log
+        fetch(
+          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              location: "VirtualSecretary.tsx:handleSubmit",
+              message: "handleSubmit collecting_appointment_data",
+              data: {
+                currentStep,
+                hasEmail: !!leadData.email,
+                hasPhone: !!leadData.phone,
+                inputValue: inputValue.substring(0, 50),
+              },
+              timestamp: Date.now(),
+              runId: "run1",
+              hypothesisId: "D",
+            }),
+          },
+        ).catch(() => {});
+        // #endregion
+        if (!leadData.email) {
+          // Coletar email
+          const email = inputValue.trim().toLowerCase();
+          if (!isValidEmail(email)) {
+            return; // Email inválido
+          }
+          const updatedData = { ...leadData, email };
+          setLeadData(updatedData);
+          saveLeadDataToStorage(updatedData);
+          setInputValue("");
+          setCurrentStep("collecting_appointment_data");
+          // #region agent log
+          fetch(
+            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                location: "VirtualSecretary.tsx:handleSubmit",
+                message: "Email collected",
+                data: { email, newStep: "collecting_appointment_data" },
+                timestamp: Date.now(),
+                runId: "run1",
+                hypothesisId: "D",
+              }),
+            },
+          ).catch(() => {});
+          // #endregion
+          return;
+        }
+
+        if (!leadData.phone) {
+          // Coletar telefone
+          const phone = inputValue.trim();
+          if (!isValidPhone(phone)) {
+            return; // Telefone inválido
+          }
+          const updatedData = { ...leadData, phone };
+          setLeadData(updatedData);
+          saveLeadDataToStorage(updatedData);
+          setInputValue("");
+          setCurrentStep("collecting_appointment_data");
+          // #region agent log
+          fetch(
+            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                location: "VirtualSecretary.tsx:handleSubmit",
+                message: "Phone collected",
+                data: { phone, newStep: "collecting_appointment_data" },
+                timestamp: Date.now(),
+                runId: "run1",
+                hypothesisId: "D",
+              }),
+            },
+          ).catch(() => {});
+          // #endregion
+          return;
+        }
+        break;
+      }
+
+      default:
+        break;
     }
   };
 
-  // Lidar com botões Sim/Não
-  const handleYes = () => {
-    if (currentStep === "asking_appointment") {
-      setCurrentStep("appointment_yes");
-      // Copiar link para área de transferência
-      navigator.clipboard.writeText(APPOINTMENT_LINK).catch(() => {});
+  // Lidar com seleção de área
+  const handleAreaSelect = (area: string, subArea?: string) => {
+    const updatedData = { ...leadData, area, subArea };
+    setLeadData(updatedData);
+    saveLeadDataToStorage(updatedData);
+
+    // Se for demissão injusta, perguntar situação
+    if (subArea === "demissao-injusta") {
+      setCurrentStep("asking_situation");
+    } else {
+      setCurrentStep("asking_context");
     }
   };
 
-  const handleNo = () => {
-    if (currentStep === "asking_appointment") {
-      setCurrentStep("asking_doubt");
+  // Lidar com seleção de situação (demissão)
+  const handleSituationSelect = (situation: string) => {
+    const updatedData = { ...leadData, situation };
+    setLeadData(updatedData);
+    saveLeadDataToStorage(updatedData);
+
+    if (situation === "ja-fui-demitido") {
+      // Perguntar tipo de demissão
+      setCurrentStep("asking_situation");
+    } else {
+      setCurrentStep("asking_context");
     }
+  };
+
+  // Lidar com seleção de tipo de demissão
+  const handleDismissalTypeSelect = (type: string) => {
+    const updatedData = {
+      ...leadData,
+      situation: `${leadData.situation}-${type}`,
+    };
+    setLeadData(updatedData);
+    saveLeadDataToStorage(updatedData);
+    setCurrentStep("asking_context");
+  };
+
+  // Lidar com intenção (bifurcação)
+  const handleIntentionSelect = (intention: "appointment" | "doubt") => {
+    const abGroup = getABTestGroup();
+    const updatedData = {
+      ...leadData,
+      intention,
+      abTestGroup: abGroup,
+      linkShownBefore: abGroup === "A" && intention === "appointment",
+    };
+    setLeadData(updatedData);
+    saveLeadDataToStorage(updatedData);
+
+    if (intention === "appointment") {
+      if (abGroup === "A") {
+        // Grupo A: mostrar link antes
+        setCurrentStep("showing_appointment_link_early");
+      } else {
+        // Grupo B: coletar dados primeiro
+        setCurrentStep("collecting_appointment_data");
+      }
+    } else {
+      // Fluxo de dúvida
+      setCurrentStep("doubt_flow");
+    }
+  };
+
+  // Lidar com clique no link de agendamento
+  const handleLinkClick = () => {
+    linkClickedRef.current = true;
+    const updatedData = { ...leadData, linkClicked: true };
+    setLeadData(updatedData);
+    saveLeadDataToStorage(updatedData);
+
+    // Se for Grupo A, após clicar no link, coletar dados
+    if (
+      leadData.abTestGroup === "A" &&
+      currentStep === "showing_appointment_link_early"
+    ) {
+      setCurrentStep("collecting_data_after_link");
+    }
+  };
+
+  // Lidar com seleção de tipo de atendimento
+  const handleAppointmentTypeSelect = (type: "online" | "presencial") => {
+    const updatedData = { ...leadData, appointmentType: type };
+    setLeadData(updatedData);
+    saveLeadDataToStorage(updatedData);
+  };
+
+  // Lidar com seleção de período
+  const handlePeriodSelect = (period: "manha" | "tarde" | "noite") => {
+    const updatedData = { ...leadData, appointmentPeriod: period };
+    setLeadData(updatedData);
+    saveLeadDataToStorage(updatedData);
+
+    // Se for Grupo B, mostrar link agora
+    if (leadData.abTestGroup === "B") {
+      setCurrentStep("showing_appointment_link_late");
+    } else {
+      // Grupo A já mostrou o link, apenas completar
+      const finalData = { ...updatedData, leadStatus: "qualified" as const };
+      setLeadData(finalData);
+      saveLeadDataToStorage(finalData);
+      setCurrentStep("appointment_complete");
+      sendLeadData();
+    }
+  };
+
+  // Após mostrar link no Grupo B, completar
+  const handleLinkShownLate = () => {
+    const updatedData = { ...leadData, leadStatus: "qualified" as const };
+    setLeadData(updatedData);
+    saveLeadDataToStorage(updatedData);
+    setCurrentStep("appointment_complete");
+    sendLeadData();
+  };
+
+  // Lidar com resposta de dúvida
+  const handleDoubtResponse = (wantsAppointment: boolean) => {
+    if (wantsAppointment) {
+      const abGroup = getABTestGroup();
+      const updatedData = {
+        ...leadData,
+        intention: "appointment" as const,
+        leadStatus: "qualified" as const,
+        abTestGroup: abGroup,
+        linkShownBefore: abGroup === "A",
+      };
+      setLeadData(updatedData);
+      saveLeadDataToStorage(updatedData);
+
+      if (abGroup === "A") {
+        setCurrentStep("showing_appointment_link_early");
+      } else {
+        setCurrentStep("collecting_appointment_data");
+      }
+    } else {
+      const updatedData = { ...leadData, leadStatus: "warm" as const };
+      setLeadData(updatedData);
+      saveLeadDataToStorage(updatedData);
+      setCurrentStep("conversation_complete");
+      sendLeadData();
+    }
+  };
+
+  // Voltar ao menu de tipos de direito
+  const handleBackToMenu = () => {
+    setCurrentStep("asking_area");
+    // Limpar dados de contexto e área para permitir nova seleção
+    setLeadData((prev) => ({
+      ...prev,
+      area: "",
+      subArea: undefined,
+      situation: undefined,
+      context: "",
+    }));
+  };
+
+  // Fazer uma pergunta personalizada
+  const handleAskCustomDoubt = () => {
+    setCurrentStep("asking_custom_doubt");
   };
 
   // Verificar se precisa de input
+  // #region agent log
   const needsInput =
     currentStep === "asking_name" ||
     currentStep === "greeting" ||
-    currentStep === "collecting_doubt";
+    currentStep === "asking_context" ||
+    currentStep === "asking_custom_doubt" ||
+    currentStep === "collecting_data_after_link" ||
+    (currentStep === "collecting_appointment_data" &&
+      (!leadData.email || !leadData.phone));
+  if (currentStep === "asking_context") {
+    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        location: "VirtualSecretary.tsx:715",
+        message: "needsInput evaluation - asking_context",
+        data: {
+          currentStep,
+          needsInput,
+          isAskingContext: currentStep === "asking_context",
+        },
+        timestamp: Date.now(),
+        runId: "run2",
+        hypothesisId: "M",
+      }),
+    }).catch(() => {});
+  }
+  fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      location: "VirtualSecretary.tsx:715",
+      message: "needsInput evaluation",
+      data: {
+        currentStep,
+        needsInput,
+        hasEmail: !!leadData.email,
+        hasPhone: !!leadData.phone,
+        email: leadData.email,
+        phone: leadData.phone,
+      },
+      timestamp: Date.now(),
+      runId: "run2",
+      hypothesisId: "A",
+    }),
+  }).catch(() => {});
+  // #endregion
 
-  // Verificar se precisa de botões Sim/Não
-  const needsButtons = currentStep === "asking_appointment";
+  // Verificar se precisa mostrar botões de área
+  const needsAreaButtons =
+    currentStep === "asking_area" || currentStep === "name_received";
+
+  // Verificar se precisa mostrar botões de situação
+  const needsSituationButtons =
+    currentStep === "area_selected" && leadData.subArea === "demissao-injusta";
+
+  // Verificar se precisa mostrar botões de tipo de demissão
+  const needsDismissalTypeButtons =
+    currentStep === "asking_situation" &&
+    leadData.situation === "ja-fui-demitido";
+
+  // Verificar se precisa mostrar botões de intenção
+  const needsIntentionButtons =
+    currentStep === "asking_intention" || currentStep === "context_received";
+
+  // Verificar se precisa mostrar link de agendamento
+  const needsAppointmentLink =
+    currentStep === "showing_appointment_link_early" ||
+    currentStep === "showing_appointment_link_late";
+
+  // Verificar se precisa mostrar botões de tipo de atendimento
+  // #region agent log
+  const needsAppointmentTypeButtons =
+    currentStep === "collecting_appointment_data" &&
+    leadData.email &&
+    leadData.phone &&
+    !leadData.appointmentType;
+  fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      location: "VirtualSecretary.tsx:738",
+      message: "needsAppointmentTypeButtons evaluation",
+      data: {
+        currentStep,
+        needsAppointmentTypeButtons,
+        hasEmail: !!leadData.email,
+        hasPhone: !!leadData.phone,
+        hasAppointmentType: !!leadData.appointmentType,
+        email: leadData.email,
+        phone: leadData.phone,
+      },
+      timestamp: Date.now(),
+      runId: "run1",
+      hypothesisId: "B",
+    }),
+  }).catch(() => {});
+  // #endregion
+
+  // Verificar se precisa mostrar botões de período
+  const needsPeriodButtons =
+    currentStep === "collecting_appointment_data" &&
+    leadData.email &&
+    leadData.phone &&
+    leadData.appointmentType &&
+    !leadData.appointmentPeriod;
+
+  // Verificar se precisa mostrar ações após resposta de dúvida (voltar ao menu, fazer pergunta, agendar)
+  const needsDoubtActions = currentStep === "doubt_flow";
+
+  // Verificar se precisa mostrar oferta de agendamento após dúvida
+  const needsDoubtOffering = currentStep === "doubt_answered";
 
   // Verificar se está em estado final
   const isFinalState =
-    currentStep === "appointment_yes" || currentStep === "doubt_collected";
+    currentStep === "appointment_complete" ||
+    currentStep === "conversation_complete" ||
+    currentStep === "custom_doubt_collected";
 
-  // Função para abrir manualmente (quando usuário clica no ícone)
+  // Função para abrir manualmente
   const handleManualOpen = () => {
     setIsOpen(true);
-    // Não marcar como auto-aberto quando é abertura manual
-    // O usuário pode abrir manualmente quantas vezes quiser
+  };
+
+  // Função para fechar e resetar
+  const handleClose = () => {
+    setIsOpen(false);
+    setTimeout(() => {
+      setCurrentStep("greeting");
+      setLeadData({
+        name: "",
+        email: "",
+        phone: "",
+        area: "",
+        context: "",
+        intention: "appointment",
+        leadStatus: "cold",
+        tags: [],
+      });
+      setInputValue("");
+      linkClickedRef.current = false;
+    }, 500);
   };
 
   return (
@@ -319,7 +1227,6 @@ export default function VirtualSecretary() {
                 priority
                 unoptimized
                 onError={(e) => {
-                  // Fallback se a imagem não carregar
                   const target = e.target as HTMLImageElement;
                   target.style.display = "none";
                 }}
@@ -349,6 +1256,7 @@ export default function VirtualSecretary() {
                     height={40}
                     className="w-full h-full object-cover rounded-full"
                     priority
+                    unoptimized
                   />
                 </div>
                 <div>
@@ -357,7 +1265,7 @@ export default function VirtualSecretary() {
                 </div>
               </div>
               <button
-                onClick={() => setIsOpen(false)}
+                onClick={handleClose}
                 className="text-white hover:bg-white/20 rounded-full p-1 transition-colors"
                 aria-label="Fechar"
               >
@@ -381,12 +1289,14 @@ export default function VirtualSecretary() {
                     />
                   </div>
                   <div className="bg-white rounded-lg p-3 shadow-sm max-w-[80%]">
-                    <p className="text-sm text-gray-800">{getMessage()}</p>
+                    <p className="text-sm text-gray-800 whitespace-pre-line">
+                      {getMessage()}
+                    </p>
                   </div>
                 </div>
 
                 {/* Mostrar link de agendamento se aplicável */}
-                {currentStep === "appointment_yes" && (
+                {needsAppointmentLink && (
                   <div className="flex items-start gap-2">
                     <div className="w-10 h-10 bg-primary rounded-full flex items-center justify-center flex-shrink-0 shadow-md overflow-hidden">
                       <Image
@@ -403,12 +1313,13 @@ export default function VirtualSecretary() {
                         href={APPOINTMENT_LINK}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-sm text-primary hover:underline break-all"
+                        onClick={handleLinkClick}
+                        className="text-sm text-primary hover:underline break-all font-medium"
                       >
                         {APPOINTMENT_LINK}
                       </a>
                       <p className="text-xs text-gray-500 mt-1">
-                        Link copiado para área de transferência!
+                        Clique no link para abrir o agendamento em nova aba
                       </p>
                     </div>
                   </div>
@@ -418,22 +1329,117 @@ export default function VirtualSecretary() {
 
             {/* Input ou Botões */}
             <div className="p-4 bg-white border-t border-gray-200">
+              {/* #region agent log */}
+              {(() => {
+                if (currentStep === "asking_context") {
+                  fetch(
+                    "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+                    {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        location: "VirtualSecretary.tsx:914",
+                        message:
+                          "Rendering asking_context - checking needsInput",
+                        data: {
+                          needsInput,
+                          currentStep,
+                          willRenderInput: needsInput,
+                        },
+                        timestamp: Date.now(),
+                        runId: "run2",
+                        hypothesisId: "N",
+                      }),
+                    },
+                  ).catch(() => {});
+                }
+                fetch(
+                  "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+                  {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      location: "VirtualSecretary.tsx:914",
+                      message: "Rendering input/buttons section",
+                      data: {
+                        needsInput,
+                        needsAppointmentTypeButtons,
+                        needsPeriodButtons,
+                        currentStep,
+                        leadDataEmail: leadData.email,
+                        leadDataPhone: leadData.phone,
+                        leadDataAppointmentType: leadData.appointmentType,
+                      },
+                      timestamp: Date.now(),
+                      runId: "run2",
+                      hypothesisId: "C",
+                    }),
+                  },
+                ).catch(() => {});
+                return null;
+              })()}
+              {/* #endregion */}
               {needsInput && (
                 <div className="flex gap-2">
                   <input
                     ref={inputRef}
-                    type="text"
+                    type={
+                      currentStep === "collecting_data_after_link" ||
+                      (currentStep === "collecting_appointment_data" &&
+                        !leadData.email)
+                        ? "email"
+                        : currentStep === "collecting_appointment_data" &&
+                            !leadData.phone
+                          ? "tel"
+                          : "text"
+                    }
                     value={inputValue}
-                    onChange={(e) => setInputValue(e.target.value)}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      // Limitar contexto a 300 caracteres e dúvida personalizada a 500
+                      if (
+                        currentStep === "asking_context" &&
+                        value.length > 300
+                      ) {
+                        return;
+                      }
+                      if (
+                        currentStep === "asking_custom_doubt" &&
+                        value.length > 500
+                      ) {
+                        return;
+                      }
+                      setInputValue(value);
+                    }}
                     onKeyPress={(e) => {
-                      if (e.key === "Enter" && !isLoading) {
+                      if (
+                        e.key === "Enter" &&
+                        !isLoading &&
+                        inputValue.trim()
+                      ) {
                         handleSubmit();
                       }
                     }}
                     placeholder={
-                      currentStep === "collecting_doubt"
-                        ? "Digite sua dúvida..."
-                        : "Digite seu nome..."
+                      currentStep === "asking_context"
+                        ? "Digite brevemente o que aconteceu (máx. 300 caracteres)..."
+                        : currentStep === "asking_custom_doubt"
+                          ? "Digite sua dúvida específica (máx. 500 caracteres)..."
+                          : currentStep === "collecting_data_after_link" ||
+                              (currentStep === "collecting_appointment_data" &&
+                                !leadData.email)
+                            ? "Digite seu e-mail..."
+                            : currentStep === "collecting_appointment_data" &&
+                                !leadData.phone
+                              ? "Digite seu telefone com DDD..."
+                              : "Digite seu nome..."
+                    }
+                    maxLength={
+                      currentStep === "asking_context"
+                        ? 300
+                        : currentStep === "asking_custom_doubt"
+                          ? 500
+                          : undefined
                     }
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent text-sm"
                     disabled={isLoading}
@@ -452,53 +1458,181 @@ export default function VirtualSecretary() {
                 </div>
               )}
 
-              {needsButtons && (
-                <div className="flex gap-2">
+              {/* Botões de área */}
+              {needsAreaButtons && (
+                <div className="grid grid-cols-2 gap-2">
+                  {AREA_OPTIONS.map((option) => (
+                    <button
+                      key={option.label}
+                      onClick={() =>
+                        handleAreaSelect(option.area, option.subArea)
+                      }
+                      className="bg-primary hover:bg-primary-dark text-white px-3 py-2 rounded-lg transition-colors text-sm font-medium text-center"
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Botões de situação (demissão) */}
+              {needsSituationButtons && (
+                <div className="flex flex-col gap-2">
+                  {DISMISSAL_SITUATIONS.map((situation) => (
+                    <button
+                      key={situation.value}
+                      onClick={() => handleSituationSelect(situation.value)}
+                      className="bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium text-center"
+                    >
+                      {situation.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Botões de tipo de demissão */}
+              {needsDismissalTypeButtons && (
+                <div className="grid grid-cols-2 gap-2">
+                  {DISMISSAL_TYPES.map((type) => (
+                    <button
+                      key={type.value}
+                      onClick={() => handleDismissalTypeSelect(type.value)}
+                      className="bg-primary hover:bg-primary-dark text-white px-3 py-2 rounded-lg transition-colors text-sm font-medium text-center"
+                    >
+                      {type.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Botões de intenção (bifurcação) */}
+              {needsIntentionButtons && (
+                <div className="flex flex-col gap-2">
                   <button
-                    onClick={handleYes}
-                    className="flex-1 bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium"
+                    onClick={() => handleIntentionSelect("appointment")}
+                    className="bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium flex items-center justify-center gap-2"
                   >
-                    Sim
+                    <span>🗓️</span> Agendar uma conversa com a Dra.
                   </button>
                   <button
-                    onClick={handleNo}
-                    className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg transition-colors font-medium"
+                    onClick={() => handleIntentionSelect("doubt")}
+                    className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg transition-colors font-medium flex items-center justify-center gap-2"
                   >
-                    Não
+                    <span>❓</span> Tirar uma dúvida rápida agora
                   </button>
                 </div>
               )}
 
-              {currentStep === "asking_doubt" && (
+              {/* Botões de tipo de atendimento */}
+              {needsAppointmentTypeButtons && (
                 <div className="flex gap-2">
                   <button
-                    onClick={() => setCurrentStep("collecting_doubt")}
+                    onClick={() => handleAppointmentTypeSelect("online")}
                     className="flex-1 bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium"
                   >
-                    Sim, tenho dúvidas
+                    Online
                   </button>
                   <button
-                    onClick={() => setIsOpen(false)}
+                    onClick={() => handleAppointmentTypeSelect("presencial")}
                     className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg transition-colors font-medium"
                   >
-                    Não, obrigado
+                    Presencial
                   </button>
                 </div>
               )}
 
+              {/* Botões de período */}
+              {needsPeriodButtons && (
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    onClick={() => handlePeriodSelect("manha")}
+                    className="bg-primary hover:bg-primary-dark text-white px-3 py-2 rounded-lg transition-colors text-sm font-medium"
+                  >
+                    Manhã
+                  </button>
+                  <button
+                    onClick={() => handlePeriodSelect("tarde")}
+                    className="bg-primary hover:bg-primary-dark text-white px-3 py-2 rounded-lg transition-colors text-sm font-medium"
+                  >
+                    Tarde
+                  </button>
+                  <button
+                    onClick={() => handlePeriodSelect("noite")}
+                    className="bg-primary hover:bg-primary-dark text-white px-3 py-2 rounded-lg transition-colors text-sm font-medium"
+                  >
+                    Noite
+                  </button>
+                </div>
+              )}
+
+              {/* Botão para continuar após link (Grupo B) */}
+              {currentStep === "showing_appointment_link_late" && (
+                <button
+                  onClick={handleLinkShownLate}
+                  className="w-full bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium"
+                >
+                  Continuar
+                </button>
+              )}
+
+              {/* Botão para continuar após link (Grupo A) */}
+              {currentStep === "showing_appointment_link_early" && (
+                <button
+                  onClick={() => setCurrentStep("collecting_data_after_link")}
+                  className="w-full bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium"
+                >
+                  Continuar
+                </button>
+              )}
+
+              {/* Ações após resposta automática de dúvida */}
+              {needsDoubtActions && (
+                <div className="flex flex-col gap-2">
+                  <button
+                    onClick={() => handleDoubtResponse(true)}
+                    className="w-full bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium flex items-center justify-center gap-2"
+                  >
+                    <span>🗓️</span> Quero agendar uma consulta
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      onClick={handleBackToMenu}
+                      className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg transition-colors font-medium text-sm flex items-center justify-center gap-1"
+                    >
+                      <span>←</span> Voltar ao menu
+                    </button>
+                    <button
+                      onClick={handleAskCustomDoubt}
+                      className="bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg transition-colors font-medium text-sm flex items-center justify-center gap-1"
+                    >
+                      <span>💬</span> Fazer uma pergunta
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Oferta de agendamento após dúvida (manter para compatibilidade) */}
+              {needsDoubtOffering && (
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => handleDoubtResponse(true)}
+                    className="flex-1 bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium"
+                  >
+                    Sim, quero agendar
+                  </button>
+                  <button
+                    onClick={() => handleDoubtResponse(false)}
+                    className="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-800 px-4 py-2 rounded-lg transition-colors font-medium"
+                  >
+                    Não, só queria entender mesmo
+                  </button>
+                </div>
+              )}
+
+              {/* Estado final */}
               {isFinalState && (
                 <button
-                  onClick={() => {
-                    setIsOpen(false);
-                    // Resetar para próxima conversa
-                    setTimeout(() => {
-                      setCurrentStep("greeting");
-                      setUserName("");
-                      setUserEmail("");
-                      setUserDoubt("");
-                      setInputValue("");
-                    }, 500);
-                  }}
+                  onClick={handleClose}
                   className="w-full bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium"
                 >
                   Fechar
