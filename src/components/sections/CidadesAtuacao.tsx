@@ -23,7 +23,6 @@ export default function CidadesAtuacao() {
     return frases[0] ? `${frases[0]}.` : contexto;
   };
 
-
   const cidades = [
     {
       nome: "Caxias do Sul",

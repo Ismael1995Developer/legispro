@@ -13,6 +13,7 @@ import GoogleAnalyticsClient from "@/components/GoogleAnalyticsClient";
 import GoogleBusinessProfile from "@/components/GoogleBusinessProfile";
 import VirtualSecretaryClient from "@/components/VirtualSecretaryClient";
 import PageViewTrackerClient from "@/components/PageViewTrackerClient";
+import BehaviorTrackerClient from "@/components/BehaviorTrackerClient";
 import OrganizationSchema from "@/components/structured-data/OrganizationSchema";
 import { env } from "@/config/env";
 
@@ -299,6 +300,7 @@ export default function RootLayout({
         <CookieBanner />
         <VirtualSecretaryClient />
         <PageViewTrackerClient />
+        <BehaviorTrackerClient />
         {process.env.NODE_ENV === "development" && <DebugERPUrl />}
       </body>
     </html>

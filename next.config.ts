@@ -131,6 +131,9 @@ const nextConfig: NextConfig = {
   // Headers
   async headers() {
     const isDev = process.env.NODE_ENV === "development";
+    const staticAssetCacheControl = isDev
+      ? "no-store, no-cache, must-revalidate, max-age=0"
+      : "public, max-age=31536000, immutable";
 
     return [
       {
@@ -192,7 +195,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: staticAssetCacheControl,
           },
         ],
       },
@@ -201,7 +204,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: staticAssetCacheControl,
           },
         ],
       },
@@ -211,7 +214,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: staticAssetCacheControl,
           },
         ],
       },
@@ -221,7 +224,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: staticAssetCacheControl,
           },
         ],
       },
@@ -231,7 +234,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: staticAssetCacheControl,
           },
         ],
       },
@@ -241,7 +244,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: staticAssetCacheControl,
           },
         ],
       },
@@ -251,7 +254,7 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=31536000, immutable",
+            value: staticAssetCacheControl,
           },
         ],
       },

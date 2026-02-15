@@ -4,6 +4,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 import Link from "next/link";
+import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
 
 interface CalculadoraData {
   salario: number;
@@ -16,6 +17,7 @@ interface CalculadoraData {
 }
 
 export default function CalculadoraVerbas() {
+  const { trackCalculator, updateUserData } = useBehaviorIntelligence();
   const [dados, setDados] = useState<CalculadoraData>({
     salario: 0,
     dataAdmissao: "",
@@ -100,11 +102,12 @@ export default function CalculadoraVerbas() {
     setShowModal(false);
     calcularVerbas();
 
-    // Aqui você pode salvar os dados (nome e email) se necessário
-    // Por exemplo, enviar para uma API ou salvar no localStorage
-    if (typeof window !== "undefined") {
-      console.log("Dados coletados:", { nome, email });
-    }
+    // Atualizar dados do usuário no sistema de tracking
+    updateUserData({
+      name: nome,
+      email: email,
+      consent: aceitaLGPD,
+    });
   };
 
   const calcularVerbas = () => {
@@ -148,6 +151,23 @@ export default function CalculadoraVerbas() {
       avisoPrevioValor +
       feriasVencidasValor +
       decimoTerceiroVencidoValor;
+
+    // Rastrear uso da calculadora
+    trackCalculator({
+      inputs: {
+        salario,
+        dataAdmissao,
+        dataDemissao,
+        avisoPrevio,
+        feriasVencidas,
+        decimoTerceiro,
+        multaFGTS,
+      },
+      result: {
+        tempoTrabalho,
+        total,
+      },
+    });
 
     setResultado({
       tempoTrabalho,

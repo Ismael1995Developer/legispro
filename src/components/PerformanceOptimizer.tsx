@@ -4,104 +4,88 @@ import { useEffect } from "react";
 
 export default function PerformanceOptimizer() {
   useEffect(() => {
-    // Otimizações de performance para reduzir reflows forçados
-    // Nota: Preload de recursos críticos é feito pelo ResourcePreloader
-    const optimizePerformance = () => {
-      // Otimizar animações para reduzir reflows
-      // Nota: Estilos principais já estão no globals.css, apenas adicionar otimizações específicas
-      const optimizeAnimations = () => {
-        // Apenas adicionar otimizações dinâmicas que não podem estar no CSS estático
-        const style = document.createElement("style");
-        style.textContent = `
-          /* Otimizações dinâmicas de performance */
-          .motion-div {
-            will-change: transform, opacity;
-          }
-        `;
-        document.head.appendChild(style);
-      };
+    let styleElement: HTMLStyleElement | null = null;
+    let imageObserver: IntersectionObserver | null = null;
+    let resizeTimeout: ReturnType<typeof setTimeout> | null = null;
+    let lastResizeTime = 0;
+    let initialized = false;
 
-      // Lazy load de imagens não críticas
-      const lazyLoadImages = () => {
-        if ("IntersectionObserver" in window) {
-          const imageObserver = new IntersectionObserver(
-            (entries, observer) => {
-              entries.forEach((entry) => {
-                if (entry.isIntersecting) {
-                  const img = entry.target as HTMLImageElement;
-                  if (img.dataset.src) {
-                    img.src = img.dataset.src;
-                    img.removeAttribute("data-src");
-                    observer.unobserve(img);
-                  }
-                }
-              });
-            },
-          );
+    const throttledResize = () => {
+      const now = Date.now();
+      if (now - lastResizeTime < 250) {
+        if (resizeTimeout) clearTimeout(resizeTimeout);
+        resizeTimeout = setTimeout(throttledResize, 250);
+        return;
+      }
 
-          document.querySelectorAll("img[data-src]").forEach((img) => {
-            imageObserver.observe(img);
-          });
-        }
-      };
-
-      // Otimizar reflows forçados
-      const optimizeReflows = () => {
-        // Throttle agressivo para reduzir chamadas
-        let resizeTimeout: NodeJS.Timeout | null = null;
-        let lastResizeTime = 0;
-        const throttledResize = () => {
-          const now = Date.now();
-          if (now - lastResizeTime < 250) {
-            // Throttle de 250ms
-            if (resizeTimeout) clearTimeout(resizeTimeout);
-            resizeTimeout = setTimeout(throttledResize, 250);
-            return;
-          }
-          lastResizeTime = now;
-          // Usar RAF apenas para escrever, não ler
-          // Cachear valor ANTES de RAF para evitar leitura dentro do handler
-          const vh = window.innerHeight * 0.01;
-          requestAnimationFrame(() => {
-            document.documentElement.style.setProperty("--vh", `${vh}px`);
-          });
-        };
-
-        // Throttle agressivo para scroll - remover completamente se não for crítico
-        // Scroll tracking já é feito por outros componentes, não precisamos duplicar
-        // Removido para reduzir overhead
-
-        // Adicionar listeners otimizados apenas para resize
-        window.addEventListener("resize", throttledResize, { passive: true });
-
-        // Cleanup
-        return () => {
-          window.removeEventListener("resize", throttledResize);
-          if (resizeTimeout) clearTimeout(resizeTimeout);
-        };
-      };
-
-      // Executar otimizações (preload já é feito pelo ResourcePreloader)
-      optimizeAnimations();
-      lazyLoadImages();
-      const cleanupReflows = optimizeReflows();
-
-      // Cleanup
-      return () => {
-        if (cleanupReflows) cleanupReflows();
-      };
+      lastResizeTime = now;
+      const vh = window.innerHeight * 0.01;
+      requestAnimationFrame(() => {
+        document.documentElement.style.setProperty("--vh", `${vh}px`);
+      });
     };
 
-    // Executar após o DOM estar pronto
+    const optimizeAnimations = () => {
+      if (styleElement) return;
+
+      styleElement = document.createElement("style");
+      styleElement.textContent = `
+        /* Otimizacoes dinamicas de performance */
+        .motion-div {
+          will-change: transform, opacity;
+        }
+      `;
+      document.head.appendChild(styleElement);
+    };
+
+    const lazyLoadImages = () => {
+      if (!("IntersectionObserver" in window)) return;
+
+      if (imageObserver) {
+        imageObserver.disconnect();
+      }
+
+      imageObserver = new IntersectionObserver((entries, observer) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+
+          const img = entry.target as HTMLImageElement;
+          const dataSrc = img.dataset.src;
+          if (dataSrc) {
+            img.src = dataSrc;
+            img.removeAttribute("data-src");
+          }
+          observer.unobserve(img);
+        });
+      });
+
+      document.querySelectorAll("img[data-src]").forEach((img) => {
+        imageObserver?.observe(img);
+      });
+    };
+
+    const initOptimizations = () => {
+      if (initialized) return;
+      initialized = true;
+
+      optimizeAnimations();
+      lazyLoadImages();
+      window.addEventListener("resize", throttledResize, { passive: true });
+      throttledResize();
+    };
+
     if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", optimizePerformance);
+      document.addEventListener("DOMContentLoaded", initOptimizations);
     } else {
-      optimizePerformance();
+      initOptimizations();
     }
 
-    // Cleanup
     return () => {
-      document.removeEventListener("DOMContentLoaded", optimizePerformance);
+      document.removeEventListener("DOMContentLoaded", initOptimizations);
+      window.removeEventListener("resize", throttledResize);
+      if (resizeTimeout) clearTimeout(resizeTimeout);
+      if (imageObserver) imageObserver.disconnect();
+      if (styleElement) styleElement.remove();
     };
   }, []);
 

@@ -1,5 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
+import { usePathname } from "next/navigation";
 
 interface WhatsAppButtonProps {
   phoneNumber?: string;
@@ -20,6 +24,9 @@ export default function WhatsAppButton({
   size = "lg",
   onClick,
 }: WhatsAppButtonProps) {
+  const { trackWhatsApp } = useBehaviorIntelligence();
+  const pathname = usePathname();
+
   const baseClasses =
     "rounded-lg font-semibold transition-colors duration-200 inline-block text-center";
 
@@ -45,9 +52,18 @@ export default function WhatsAppButton({
 
   const whatsappUrl = `https://wa.me/${phoneNumber}${message ? `?text=${encodeURIComponent(message)}` : ""}`;
 
+  const handleClick = () => {
+    // Rastrear clique no WhatsApp
+    trackWhatsApp(pathname || window.location.pathname);
+
+    if (onClick) {
+      onClick();
+    }
+  };
+
   if (onClick) {
     return (
-      <button onClick={onClick} className={buttonClasses}>
+      <button onClick={handleClick} className={buttonClasses}>
         {children}
       </button>
     );
@@ -59,6 +75,7 @@ export default function WhatsAppButton({
       target="_blank"
       rel="noopener noreferrer"
       className={buttonClasses}
+      onClick={handleClick}
     >
       {children}
     </Link>

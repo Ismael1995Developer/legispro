@@ -1,0 +1,295 @@
+/**
+ * Hook unificado para inteligência comportamental
+ * Integra captura, scoring, classificação e disparo automático
+ */
+
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import { usePathname } from "next/navigation";
+import { useCookieConsent } from "./useCookieConsent";
+import {
+  initPageTracking,
+  finalizePageTracking,
+  trackCalculatorUse,
+  trackAssistantUse,
+  trackWhatsAppClick,
+  trackAppointmentClick,
+  trackNewsletter as trackNewsletterEvent,
+} from "@/lib/behavior-tracker/event-tracker";
+import {
+  loadBehaviorData,
+  saveBehaviorData,
+  updateProvidedData,
+  type UserBehaviorData,
+} from "@/lib/behavior-tracker/storage-manager";
+import {
+  classifyCurrentLead,
+  type ClassificationResult,
+} from "@/lib/behavior-tracker/classifier";
+import { sendHotLeadAlert } from "@/lib/behavior-tracker/email-alert";
+import {
+  getOrCreateUserId,
+  associateEmailToUserId,
+} from "@/lib/behavior-tracker/uuid-manager";
+
+export interface BehaviorIntelligence {
+  data: UserBehaviorData | null;
+  classification: ClassificationResult | null;
+  isLoading: boolean;
+  trackCalculator: (data: {
+    inputs: Record<string, unknown>;
+    result?: Record<string, unknown>;
+  }) => void;
+  trackAssistant: (flow: string[]) => void;
+  trackWhatsApp: (origin: string) => void;
+  trackAppointment: (origin: string) => void;
+  trackNewsletter: (email: string) => void;
+  updateUserData: (data: {
+    name?: string;
+    email?: string;
+    phone?: string;
+    consent?: boolean;
+  }) => void;
+}
+
+export function useBehaviorIntelligence(): BehaviorIntelligence {
+  const pathname = usePathname();
+  const {
+    hasConsent,
+    preferences,
+    isLoading: isConsentLoading,
+  } = useCookieConsent();
+
+  const [data, setData] = useState<UserBehaviorData | null>(null);
+  const [classification, setClassification] =
+    useState<ClassificationResult | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  // Carregar dados iniciais
+  useEffect(() => {
+    // Só executar no cliente
+    if (typeof window === "undefined") {
+      setIsLoading(false);
+      return;
+    }
+
+    if (isConsentLoading) return;
+
+    if (!hasConsent || !preferences?.analytics) {
+      setIsLoading(false);
+      return;
+    }
+
+    // Garantir que userId existe
+    getOrCreateUserId();
+
+    // Carregar dados
+    const loaded = loadBehaviorData();
+    if (loaded) {
+      setData(loaded);
+      // Classificar
+      const classified = classifyCurrentLead();
+      setClassification(classified);
+    } else {
+      // Criar dados iniciais
+      const now = Date.now();
+      const initial: UserBehaviorData = {
+        userId: getOrCreateUserId(),
+        firstVisit: now,
+        lastVisit: now,
+        visits: [],
+        interactions: {
+          calculatorUsed: false,
+          assistantUsed: false,
+          whatsappClicks: 0,
+          whatsappOrigins: [],
+          schedulingClicks: 0,
+          schedulingOrigins: [],
+          newsletter: false,
+        },
+        providedData: {
+          consent: false,
+        },
+        score: 0,
+        classification: "cold",
+        alertSent: false,
+        timestamp: now,
+      };
+      saveBehaviorData(initial);
+      setData(initial);
+    }
+
+    setIsLoading(false);
+  }, [hasConsent, preferences?.analytics, isConsentLoading]);
+
+  // Tracking de página
+  useEffect(() => {
+    // Só executar no cliente
+    if (typeof window === "undefined") return;
+
+    if (isLoading || isConsentLoading) return;
+    if (!hasConsent || !preferences?.analytics) return;
+    if (!pathname) return;
+
+    // Inicializar tracking da página
+    initPageTracking(pathname);
+
+    // Cleanup ao sair da página
+    return () => {
+      finalizePageTracking();
+    };
+  }, [
+    pathname,
+    hasConsent,
+    preferences?.analytics,
+    isLoading,
+    isConsentLoading,
+  ]);
+
+  // Verificar e disparar alertas
+  useEffect(() => {
+    // Só executar no cliente
+    if (typeof window === "undefined") return;
+
+    if (isLoading || !classification) return;
+
+    if (classification.shouldAlert) {
+      sendHotLeadAlert(classification).then((success) => {
+        if (success) {
+          // Marcar alerta como enviado
+          saveBehaviorData({ alertSent: true });
+          setData((prev) => (prev ? { ...prev, alertSent: true } : null));
+        }
+      });
+    }
+  }, [classification, isLoading]);
+
+  // Funções de tracking
+  const trackCalculator = useCallback(
+    (trackData: {
+      inputs: Record<string, unknown>;
+      result?: Record<string, unknown>;
+    }) => {
+      if (!hasConsent || !preferences?.analytics) return;
+
+      trackCalculatorUse(trackData);
+
+      // Reclassificar
+      const classified = classifyCurrentLead();
+      if (classified) {
+        setClassification(classified);
+        setData(classified.data);
+      }
+    },
+    [hasConsent, preferences?.analytics],
+  );
+
+  const trackAssistant = useCallback(
+    (flow: string[]) => {
+      if (!hasConsent || !preferences?.analytics) return;
+
+      trackAssistantUse(flow);
+
+      // Reclassificar
+      const classified = classifyCurrentLead();
+      if (classified) {
+        setClassification(classified);
+        setData(classified.data);
+      }
+    },
+    [hasConsent, preferences?.analytics],
+  );
+
+  const trackWhatsApp = useCallback(
+    (origin: string) => {
+      if (!hasConsent || !preferences?.analytics) return;
+
+      trackWhatsAppClick(origin);
+
+      // Reclassificar
+      const classified = classifyCurrentLead();
+      if (classified) {
+        setClassification(classified);
+        setData(classified.data);
+      }
+    },
+    [hasConsent, preferences?.analytics],
+  );
+
+  const trackAppointment = useCallback(
+    (origin: string) => {
+      if (!hasConsent || !preferences?.analytics) return;
+
+      trackAppointmentClick(origin);
+
+      // Reclassificar
+      const classified = classifyCurrentLead();
+      if (classified) {
+        setClassification(classified);
+        setData(classified.data);
+      }
+    },
+    [hasConsent, preferences?.analytics],
+  );
+
+  const trackNewsletter = useCallback(
+    (email: string) => {
+      if (!hasConsent || !preferences?.analytics) return;
+
+      trackNewsletterEvent(email);
+
+      // Associar email ao userId
+      associateEmailToUserId(email);
+
+      // Reclassificar
+      const classified = classifyCurrentLead();
+      if (classified) {
+        setClassification(classified);
+        setData(classified.data);
+      }
+    },
+    [hasConsent, preferences?.analytics],
+  );
+
+  const updateUserData = useCallback(
+    (userData: {
+      name?: string;
+      email?: string;
+      phone?: string;
+      consent?: boolean;
+    }) => {
+      if (!hasConsent || !preferences?.analytics) return;
+
+      updateProvidedData({
+        ...userData,
+        consentTimestamp: userData.consent ? Date.now() : undefined,
+      });
+
+      // Associar email se fornecido
+      if (userData.email) {
+        associateEmailToUserId(userData.email);
+      }
+
+      // Reclassificar
+      const classified = classifyCurrentLead();
+      if (classified) {
+        setClassification(classified);
+        setData(classified.data);
+      }
+    },
+    [hasConsent, preferences?.analytics],
+  );
+
+  return {
+    data,
+    classification,
+    isLoading,
+    trackCalculator,
+    trackAssistant,
+    trackWhatsApp,
+    trackAppointment,
+    trackNewsletter,
+    updateUserData,
+  };
+}
