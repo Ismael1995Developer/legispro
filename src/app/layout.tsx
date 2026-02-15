@@ -14,7 +14,7 @@ import GoogleBusinessProfile from "@/components/GoogleBusinessProfile";
 import VirtualSecretaryClient from "@/components/VirtualSecretaryClient";
 import PageViewTrackerClient from "@/components/PageViewTrackerClient";
 import BehaviorTrackerClient from "@/components/BehaviorTrackerClient";
-import { BehaviorIntelligenceProvider } from "@/components/BehaviorIntelligenceProvider";
+import BehaviorIntelligenceProvider from "@/components/BehaviorIntelligenceProvider";
 import OrganizationSchema from "@/components/structured-data/OrganizationSchema";
 import { env } from "@/config/env";
 

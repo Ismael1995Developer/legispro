@@ -23,7 +23,7 @@ const fallbackValue: BehaviorIntelligence = {
 const BehaviorIntelligenceContext =
   createContext<BehaviorIntelligence>(fallbackValue);
 
-export function BehaviorIntelligenceProvider({
+export default function BehaviorIntelligenceProvider({
   children,
 }: {
   children: ReactNode;
