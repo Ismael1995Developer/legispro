@@ -7,6 +7,7 @@ import {
   addVisit,
   updateInteractions,
   loadBehaviorData,
+  type InteractionClickEvent,
 } from "./storage-manager";
 
 export type EventType =
@@ -34,6 +35,26 @@ let clickCount = 0;
 let scrollTrackingInterval: NodeJS.Timeout | null = null;
 let clickListener: ((event: MouseEvent) => void) | null = null;
 let beforeUnloadListener: (() => void) | null = null;
+
+interface ClickTrackingData {
+  origin: string;
+  label?: string;
+  elementType?: "button" | "link" | "cta" | "other";
+}
+
+function normalizeClickTrackingData(
+  input: string | ClickTrackingData,
+): ClickTrackingData {
+  if (typeof input === "string") {
+    return { origin: input };
+  }
+
+  return {
+    origin: input.origin,
+    label: input.label,
+    elementType: input.elementType || "other",
+  };
+}
 
 /**
  * Inicializa tracking de página
@@ -176,36 +197,54 @@ export function trackAssistantUse(flow: string[]): void {
 /**
  * Rastreia clique em WhatsApp
  */
-export function trackWhatsAppClick(origin: string): void {
+export function trackWhatsAppClick(input: string | ClickTrackingData): void {
   if (typeof window === "undefined") return;
+  const clickData = normalizeClickTrackingData(input);
 
   // Carregar dados existentes
   const existing = loadBehaviorData();
 
   const currentClicks = existing?.interactions?.whatsappClicks || 0;
   const currentOrigins = existing?.interactions?.whatsappOrigins || [];
+  const currentEvents = existing?.interactions?.whatsappEvents || [];
+  const nextEvent: InteractionClickEvent = {
+    origin: clickData.origin,
+    label: clickData.label,
+    elementType: clickData.elementType || "other",
+    timestamp: Date.now(),
+  };
 
   updateInteractions({
     whatsappClicks: currentClicks + 1,
-    whatsappOrigins: [...currentOrigins, origin],
+    whatsappOrigins: [...currentOrigins, clickData.origin],
+    whatsappEvents: [...currentEvents, nextEvent],
   });
 }
 
 /**
  * Rastreia clique em agendamento
  */
-export function trackAppointmentClick(origin: string): void {
+export function trackAppointmentClick(input: string | ClickTrackingData): void {
   if (typeof window === "undefined") return;
+  const clickData = normalizeClickTrackingData(input);
 
   // Carregar dados existentes
   const existing = loadBehaviorData();
 
   const currentClicks = existing?.interactions?.schedulingClicks || 0;
   const currentOrigins = existing?.interactions?.schedulingOrigins || [];
+  const currentEvents = existing?.interactions?.schedulingEvents || [];
+  const nextEvent: InteractionClickEvent = {
+    origin: clickData.origin,
+    label: clickData.label,
+    elementType: clickData.elementType || "other",
+    timestamp: Date.now(),
+  };
 
   updateInteractions({
     schedulingClicks: currentClicks + 1,
-    schedulingOrigins: [...currentOrigins, origin],
+    schedulingOrigins: [...currentOrigins, clickData.origin],
+    schedulingEvents: [...currentEvents, nextEvent],
   });
 }
 

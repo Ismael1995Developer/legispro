@@ -42,8 +42,16 @@ export interface BehaviorIntelligence {
     result?: Record<string, unknown>;
   }) => void;
   trackAssistant: (flow: string[]) => void;
-  trackWhatsApp: (origin: string) => void;
-  trackAppointment: (origin: string) => void;
+  trackWhatsApp: (input: {
+    origin: string;
+    label?: string;
+    elementType?: "button" | "link" | "cta" | "other";
+  }) => void;
+  trackAppointment: (input: {
+    origin: string;
+    label?: string;
+    elementType?: "button" | "link" | "cta" | "other";
+  }) => void;
   trackNewsletter: (email: string) => void;
   updateUserData: (data: {
     name?: string;
@@ -104,8 +112,10 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
           assistantUsed: false,
           whatsappClicks: 0,
           whatsappOrigins: [],
+          whatsappEvents: [],
           schedulingClicks: 0,
           schedulingOrigins: [],
+          schedulingEvents: [],
           newsletter: false,
         },
         providedData: {
@@ -202,10 +212,14 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
   );
 
   const trackWhatsApp = useCallback(
-    (origin: string) => {
+    (input: {
+      origin: string;
+      label?: string;
+      elementType?: "button" | "link" | "cta" | "other";
+    }) => {
       if (!hasConsent || !preferences?.analytics) return;
 
-      trackWhatsAppClick(origin);
+      trackWhatsAppClick(input);
 
       // Reclassificar
       const classified = classifyCurrentLead();
@@ -218,10 +232,14 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
   );
 
   const trackAppointment = useCallback(
-    (origin: string) => {
+    (input: {
+      origin: string;
+      label?: string;
+      elementType?: "button" | "link" | "cta" | "other";
+    }) => {
       if (!hasConsent || !preferences?.analytics) return;
 
-      trackAppointmentClick(origin);
+      trackAppointmentClick(input);
 
       // Reclassificar
       const classified = classifyCurrentLead();

@@ -8,7 +8,7 @@ import {
   type AppointmentButtonContext,
 } from "@/lib/analytics";
 import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
-import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
+import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
 import { usePathname } from "next/navigation";
 
 interface AgendarConsultaButtonProps {
@@ -37,7 +37,7 @@ export default function AgendarConsultaButton({
   trackingLabel,
   useDefaultText = false,
 }: AgendarConsultaButtonProps) {
-  const { trackAppointment } = useBehaviorIntelligence();
+  const { trackAppointment } = useBehaviorTracking();
   const pathname = usePathname();
 
   const baseClasses =
@@ -86,7 +86,13 @@ export default function AgendarConsultaButton({
     });
 
     // Rastrear no sistema de behavior intelligence
-    trackAppointment(pathname || window.location.pathname);
+    trackAppointment({
+      origin: pathname || window.location.pathname,
+      label:
+        trackingLabel ||
+        (typeof buttonText === "string" ? buttonText : "agendar-consulta"),
+      elementType: href.startsWith("http") ? "link" : "button",
+    });
 
     // Executar onClick customizado se fornecido
     if (onClick) {

@@ -62,6 +62,21 @@ Componentes analisados no `body`:
   - cache de assets em desenvolvimento alterado para `no-store`;
   - reducao de risco de erro de chunk/HMR (`undefined.call`) em ambiente local.
 
+### 3) Melhorias adicionais (aplicadas sem remover estrutura existente)
+
+- Centralizacao do tracking em instancia global unica:
+  - adicionado `BehaviorIntelligenceProvider` no `layout`;
+  - `useBehaviorIntelligence` passa a rodar uma unica vez no provider;
+  - componentes consumidores migram para `useBehaviorTracking`.
+
+- Integracao do evento de newsletter:
+  - captura adicionada no envio de newsletter em `BlogSidebar`;
+  - captura opcional adicionada no `ContactForm` quando `marketingConsent` estiver ativo.
+
+- Enriquecimento de eventos de clique (CTA/Link/Button):
+  - `trackWhatsApp` e `trackAppointment` passam a receber metadados (`origin`, `label`, `elementType`);
+  - armazenamento expandido com historico de eventos (`whatsappEvents` e `schedulingEvents`), mantendo compatibilidade com dados antigos.
+
 ## Organizacao de documentacao
 
 - Toda documentacao anterior foi movida para `docs/antiga/`.

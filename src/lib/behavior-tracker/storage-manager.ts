@@ -17,6 +17,13 @@ export interface Visit {
   timestamp: number;
 }
 
+export interface InteractionClickEvent {
+  origin: string;
+  label?: string;
+  elementType?: "button" | "link" | "cta" | "other";
+  timestamp: number;
+}
+
 export interface Interactions {
   calculatorUsed: boolean;
   calculatorData?: Record<string, unknown>;
@@ -24,8 +31,10 @@ export interface Interactions {
   assistantFlow?: string[];
   whatsappClicks: number;
   whatsappOrigins: string[];
+  whatsappEvents?: InteractionClickEvent[];
   schedulingClicks: number;
   schedulingOrigins: string[];
+  schedulingEvents?: InteractionClickEvent[];
   newsletter: boolean;
   newsletterEmail?: string;
 }
@@ -129,6 +138,10 @@ export function saveBehaviorData(data: Partial<UserBehaviorData>): void {
           data.interactions?.whatsappOrigins ||
           existing?.interactions.whatsappOrigins ||
           [],
+        whatsappEvents:
+          data.interactions?.whatsappEvents ||
+          existing?.interactions.whatsappEvents ||
+          [],
         schedulingClicks:
           data.interactions?.schedulingClicks !== undefined
             ? data.interactions.schedulingClicks
@@ -136,6 +149,10 @@ export function saveBehaviorData(data: Partial<UserBehaviorData>): void {
         schedulingOrigins:
           data.interactions?.schedulingOrigins ||
           existing?.interactions.schedulingOrigins ||
+          [],
+        schedulingEvents:
+          data.interactions?.schedulingEvents ||
+          existing?.interactions.schedulingEvents ||
           [],
         newsletter:
           data.interactions?.newsletter !== undefined
@@ -211,8 +228,10 @@ export function updateInteractions(updates: Partial<Interactions>): void {
     assistantUsed: false,
     whatsappClicks: 0,
     whatsappOrigins: [],
+    whatsappEvents: [],
     schedulingClicks: 0,
     schedulingOrigins: [],
+    schedulingEvents: [],
     newsletter: false,
   };
 

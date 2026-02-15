@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
+import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
 import { usePathname } from "next/navigation";
 
 interface WhatsAppButtonProps {
@@ -24,7 +24,7 @@ export default function WhatsAppButton({
   size = "lg",
   onClick,
 }: WhatsAppButtonProps) {
-  const { trackWhatsApp } = useBehaviorIntelligence();
+  const { trackWhatsApp } = useBehaviorTracking();
   const pathname = usePathname();
 
   const baseClasses =
@@ -54,7 +54,11 @@ export default function WhatsAppButton({
 
   const handleClick = () => {
     // Rastrear clique no WhatsApp
-    trackWhatsApp(pathname || window.location.pathname);
+    trackWhatsApp({
+      origin: pathname || window.location.pathname,
+      label: typeof children === "string" ? children : "whatsapp-button",
+      elementType: onClick ? "button" : "link",
+    });
 
     if (onClick) {
       onClick();
