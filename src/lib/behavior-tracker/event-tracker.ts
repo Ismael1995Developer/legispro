@@ -1,0 +1,222 @@
+/**
+ * Rastreador de eventos comportamentais
+ * Captura clicks, scroll, tempo, interações com calculadora, etc.
+ */
+
+import {
+  addVisit,
+  updateInteractions,
+  loadBehaviorData,
+} from "./storage-manager";
+
+export type EventType =
+  | "click"
+  | "scroll"
+  | "time"
+  | "calculator"
+  | "assistant"
+  | "whatsapp"
+  | "appointment"
+  | "newsletter";
+
+export interface BehaviorEvent {
+  type: EventType;
+  timestamp: number;
+  page: string;
+  data: Record<string, unknown>;
+}
+
+// Estado interno para tracking
+let currentPage = "";
+let pageStartTime = 0;
+let maxScrollDepth = 0;
+let clickCount = 0;
+let scrollTrackingInterval: NodeJS.Timeout | null = null;
+let clickListener: ((event: MouseEvent) => void) | null = null;
+let beforeUnloadListener: (() => void) | null = null;
+
+/**
+ * Inicializa tracking de página
+ */
+export function initPageTracking(page: string): void {
+  if (typeof window === "undefined") return;
+
+  // Resetar métricas
+  currentPage = page;
+  pageStartTime = Date.now();
+  maxScrollDepth = 0;
+  clickCount = 0;
+
+  // Tracking de scroll
+  if (scrollTrackingInterval) {
+    clearInterval(scrollTrackingInterval);
+  }
+
+  scrollTrackingInterval = setInterval(() => {
+    const scrollPercent = calculateScrollDepth();
+    if (scrollPercent > maxScrollDepth) {
+      maxScrollDepth = scrollPercent;
+    }
+  }, 500);
+
+  // Remover listeners anteriores para evitar acúmulo em navegação SPA
+  if (clickListener) {
+    window.removeEventListener("click", clickListener);
+  }
+  if (beforeUnloadListener) {
+    window.removeEventListener("beforeunload", beforeUnloadListener);
+  }
+
+  clickListener = () => {
+    clickCount++;
+  };
+  beforeUnloadListener = () => {
+    finalizePageTracking();
+  };
+
+  window.addEventListener("click", clickListener, { passive: true });
+  window.addEventListener("beforeunload", beforeUnloadListener);
+}
+
+/**
+ * Calcula profundidade de scroll (0-100)
+ */
+function calculateScrollDepth(): number {
+  if (typeof window === "undefined") return 0;
+
+  const windowHeight = window.innerHeight;
+  const documentHeight = document.documentElement.scrollHeight;
+  const scrollTop = window.scrollY || document.documentElement.scrollTop;
+
+  if (documentHeight <= windowHeight) return 100;
+
+  const scrollableHeight = documentHeight - windowHeight;
+  const scrolled = scrollTop;
+  const percent = Math.min(
+    100,
+    Math.round((scrolled / scrollableHeight) * 100),
+  );
+
+  return percent;
+}
+
+/**
+ * Finaliza tracking de página atual
+ */
+export function finalizePageTracking(): void {
+  if (typeof window === "undefined" || !currentPage) return;
+
+  if (scrollTrackingInterval) {
+    clearInterval(scrollTrackingInterval);
+    scrollTrackingInterval = null;
+  }
+
+  if (clickListener) {
+    window.removeEventListener("click", clickListener);
+    clickListener = null;
+  }
+  if (beforeUnloadListener) {
+    window.removeEventListener("beforeunload", beforeUnloadListener);
+    beforeUnloadListener = null;
+  }
+
+  const timeOnPage = Math.round((Date.now() - pageStartTime) / 1000); // em segundos
+
+  // Salvar visita
+  addVisit({
+    page: currentPage,
+    timeOnPage,
+    scrollDepth: maxScrollDepth,
+    clicks: clickCount,
+  });
+
+  // Resetar estado para evitar duplicidade em chamadas subsequentes
+  currentPage = "";
+  pageStartTime = 0;
+  maxScrollDepth = 0;
+  clickCount = 0;
+}
+
+/**
+ * Rastreia uso de calculadora
+ */
+export function trackCalculatorUse(data: {
+  inputs: Record<string, unknown>;
+  result?: Record<string, unknown>;
+}): void {
+  if (typeof window === "undefined") return;
+
+  updateInteractions({
+    calculatorUsed: true,
+    calculatorData: {
+      inputs: data.inputs,
+      result: data.result,
+      timestamp: Date.now(),
+    },
+  });
+}
+
+/**
+ * Rastreia uso de assistente virtual
+ */
+export function trackAssistantUse(flow: string[]): void {
+  if (typeof window === "undefined") return;
+
+  // Carregar dados existentes
+  const existing = loadBehaviorData();
+
+  const currentFlow = existing?.interactions?.assistantFlow || [];
+
+  updateInteractions({
+    assistantUsed: true,
+    assistantFlow: [...currentFlow, ...flow],
+  });
+}
+
+/**
+ * Rastreia clique em WhatsApp
+ */
+export function trackWhatsAppClick(origin: string): void {
+  if (typeof window === "undefined") return;
+
+  // Carregar dados existentes
+  const existing = loadBehaviorData();
+
+  const currentClicks = existing?.interactions?.whatsappClicks || 0;
+  const currentOrigins = existing?.interactions?.whatsappOrigins || [];
+
+  updateInteractions({
+    whatsappClicks: currentClicks + 1,
+    whatsappOrigins: [...currentOrigins, origin],
+  });
+}
+
+/**
+ * Rastreia clique em agendamento
+ */
+export function trackAppointmentClick(origin: string): void {
+  if (typeof window === "undefined") return;
+
+  // Carregar dados existentes
+  const existing = loadBehaviorData();
+
+  const currentClicks = existing?.interactions?.schedulingClicks || 0;
+  const currentOrigins = existing?.interactions?.schedulingOrigins || [];
+
+  updateInteractions({
+    schedulingClicks: currentClicks + 1,
+    schedulingOrigins: [...currentOrigins, origin],
+  });
+}
+
+/**
+ * Rastreia inscrição em newsletter
+ */
+export function trackNewsletter(email: string): void {
+  if (typeof window === "undefined") return;
+
+  updateInteractions({
+    newsletter: true,
+    newsletterEmail: email,
+  });
+}

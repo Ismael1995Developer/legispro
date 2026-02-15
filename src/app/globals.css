@@ -1389,6 +1389,16 @@ img:not([alt]) {
   border-width: 0;
 }
 
+/* Scrollbar hide utility */
+.scrollbar-hide {
+  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none; /* Firefox */
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none; /* Chrome, Safari and Opera */
+}
+
 /* Melhorar contraste de texto em fundos coloridos */
 .bg-primary,
 .bg-primary-dark {
@@ -1404,4 +1414,172 @@ img:not([alt]) {
 .bg-primary a:hover,
 .bg-primary-dark a:hover {
   opacity: 0.9;
+}
+
+/* Garantir texto escuro APENAS em modais/popups com fundo branco */
+/* Usar seletores específicos para não afetar seções com fundo vermelho */
+.fixed.inset-0
+  .bg-white
+  *:not(.text-white):not([class*="text-white"]):not(button):not(a):not(
+    [class*="bg-primary"]
+  ):not([class*="bg-red"]):not([class*="bg-primary-dark"]),
+.bg-white.rounded-2xl
+  *:not(.text-white):not([class*="text-white"]):not(button):not(a):not(
+    [class*="bg-primary"]
+  ):not([class*="bg-red"]):not([class*="bg-primary-dark"]) {
+  color: #111827 !important; /* gray-900 */
+}
+
+/* Específico para modais - apenas elementos sem fundo vermelho */
+.fixed.inset-0
+  .bg-white
+  h1:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.fixed.inset-0
+  .bg-white
+  h2:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.fixed.inset-0
+  .bg-white
+  h3:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.fixed.inset-0
+  .bg-white
+  p:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.fixed.inset-0
+  .bg-white
+  label:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.fixed.inset-0
+  .bg-white
+  span:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  h1:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  h2:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  h3:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  p:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  label:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  span:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]) {
+  color: #111827 !important;
+}
+
+/* Inputs em modais brancos */
+.fixed.inset-0 .bg-white input[type="text"],
+.fixed.inset-0 .bg-white input[type="email"],
+.fixed.inset-0 .bg-white input[type="number"],
+.fixed.inset-0 .bg-white input[type="date"],
+.fixed.inset-0 .bg-white input[type="tel"],
+.fixed.inset-0 .bg-white textarea,
+.bg-white.rounded-2xl input[type="text"],
+.bg-white.rounded-2xl input[type="email"],
+.bg-white.rounded-2xl input[type="number"],
+.bg-white.rounded-2xl input[type="date"],
+.bg-white.rounded-2xl input[type="tel"],
+.bg-white.rounded-2xl textarea {
+  color: #111827 !important;
+  background-color: #ffffff !important;
+}
+
+.fixed.inset-0 .bg-white input::placeholder,
+.fixed.inset-0 .bg-white textarea::placeholder,
+.bg-white.rounded-2xl input::placeholder,
+.bg-white.rounded-2xl textarea::placeholder {
+  color: #6b7280 !important; /* gray-500 */
+}
+
+/* Links em modais brancos */
+.fixed.inset-0
+  .bg-white
+  a:not(.text-white):not([class*="text-white"]):not(button):not(
+    [class*="bg-primary"]
+  ):not([class*="bg-red"]),
+.fixed.inset-0
+  .bg-white
+  label
+  a:not(.text-white):not([class*="text-white"]):not([class*="bg-primary"]):not(
+    [class*="bg-red"]
+  ),
+.bg-white.rounded-2xl
+  a:not(.text-white):not([class*="text-white"]):not(button):not(
+    [class*="bg-primary"]
+  ):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  label
+  a:not(.text-white):not([class*="text-white"]):not([class*="bg-primary"]):not(
+    [class*="bg-red"]
+  ) {
+  color: #111827 !important; /* gray-900 */
+}
+
+.fixed.inset-0
+  .bg-white
+  a:hover:not(.text-white):not([class*="text-white"]):not(
+    [class*="bg-primary"]
+  ):not([class*="bg-red"]),
+.fixed.inset-0
+  .bg-white
+  label
+  a:hover:not(.text-white):not([class*="text-white"]):not(
+    [class*="bg-primary"]
+  ):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  a:hover:not(.text-white):not([class*="text-white"]):not(
+    [class*="bg-primary"]
+  ):not([class*="bg-red"]),
+.bg-white.rounded-2xl
+  label
+  a:hover:not(.text-white):not([class*="text-white"]):not(
+    [class*="bg-primary"]
+  ):not([class*="bg-red"]) {
+  color: #374151 !important; /* gray-700 */
+}
+
+/* IMPORTANTE: Garantir que elementos com fundo vermelho/primary sempre tenham texto branco */
+/* Prioridade máxima para sobrescrever regras de modais */
+.bg-primary:not([class*="bg-white"]),
+.bg-primary-dark:not([class*="bg-white"]),
+[class*="bg-primary"]:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
+    [class*="bg-gray-100"]
+  ),
+[class*="bg-red-"]:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
+    [class*="bg-gray-100"]
+  ) {
+  color: #ffffff !important;
+}
+
+.bg-primary:not([class*="bg-white"])
+  *:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
+    [class*="bg-gray-100"]
+  ),
+.bg-primary-dark:not([class*="bg-white"])
+  *:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
+    [class*="bg-gray-100"]
+  ),
+[class*="bg-primary"]:not([class*="bg-white"])
+  *:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
+    [class*="bg-gray-100"]
+  ),
+[class*="bg-red-"]:not([class*="bg-white"])
+  *:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
+    [class*="bg-gray-100"]
+  ) {
+  color: #ffffff !important;
+}
+
+/* Garantir que botões com fundo vermelho tenham texto branco - prioridade máxima */
+button[class*="bg-primary"]:not([class*="bg-white"]),
+button[class*="bg-primary-dark"]:not([class*="bg-white"]),
+button[class*="bg-red-"]:not([class*="bg-white"]),
+a[class*="bg-primary"]:not([class*="bg-white"]),
+a[class*="bg-primary-dark"]:not([class*="bg-white"]),
+a[class*="bg-red-"]:not([class*="bg-white"]) {
+  color: #ffffff !important;
+}
+
+/* Forçar texto vermelho em CardTitle e CardDescription com !text-primary */
+[class*="!text-primary"],
+h3[class*="!text-primary"],
+p[class*="!text-primary"] {
+  color: #8b0000 !important; /* Vermelho primário do site */
 }

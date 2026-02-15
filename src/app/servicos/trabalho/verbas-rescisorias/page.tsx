@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import { Button } from "@/components/ui/button";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 import {
   Card,
   CardContent,
@@ -35,7 +36,7 @@ export default function VerbasRescisoriasPage() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div>
-              <Badge className="mb-4 bg-white/20 text-white border-white/30 hover:bg-white/30">
+              <Badge className="mb-4 bg-white/20 !text-white border-white/30 hover:bg-white/30">
                 Direito Trabalhista
               </Badge>
               <h1 className="text-4xl md:text-5xl font-bold mb-6 leading-tight">
@@ -56,7 +57,7 @@ export default function VerbasRescisoriasPage() {
                     size="lg"
                     className="bg-white text-indigo-800 hover:bg-indigo-50 font-semibold"
                   >
-                    Agendar Consulta
+                    {getAppointmentButtonText("service", "verbas-rescisorias")}
                   </Button>
                 </Link>
               </div>
@@ -174,8 +175,8 @@ export default function VerbasRescisoriasPage() {
 
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                  <DollarSign className="w-6 h-6 text-red-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <DollarSign className="w-6 h-6 text-white" />
                 </div>
                 <CardTitle className="text-xl text-gray-900">
                   Multa de 40% do FGTS
@@ -312,8 +313,8 @@ export default function VerbasRescisoriasPage() {
 
               <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
                 <CardHeader>
-                  <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                    <CheckCircle className="w-6 h-6 text-red-600" />
+                  <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                    <CheckCircle className="w-6 h-6 text-white" />
                   </div>
                   <CardTitle className="text-xl text-gray-900">
                     Danos Morais

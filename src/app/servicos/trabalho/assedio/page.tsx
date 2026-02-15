@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import Link from "next/link";
 import { generateSEOMetadata } from "@/components/SEO";
 import { CheckCircle, Clock, AlertTriangle } from "lucide-react";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 
 export const metadata: Metadata = generateSEOMetadata({
   title:
@@ -40,7 +41,7 @@ export default function AssedioPage() {
                 rel="noopener noreferrer"
                 className="bg-white text-primary px-8 py-4 rounded-lg font-bold hover:bg-neutral-light transition-all duration-200 text-center"
               >
-                Agendar Consulta
+                {getAppointmentButtonText("service", "assedio")}
               </Link>
             </div>
           </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 
 export default function CTASection() {
   return (
@@ -33,7 +34,7 @@ export default function CTASection() {
         >
           <motion.a
             href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
-            className="bg-white text-primary px-8 py-4 rounded-lg text-lg font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
+            className="bg-white text-primary-dark px-8 py-4 rounded-lg text-lg font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={{
@@ -48,7 +49,7 @@ export default function CTASection() {
             whileTap={{ scale: 0.95 }}
             aria-label="Agendar consulta jurídica"
           >
-            Agendar Consulta
+            {getAppointmentButtonText("cta", "main-cta")}
           </motion.a>
           <motion.a
             href="https://wa.me/555492143922"

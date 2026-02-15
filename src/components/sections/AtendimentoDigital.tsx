@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 
 export default function AtendimentoDigital() {
   const beneficios = [
@@ -232,7 +233,7 @@ export default function AtendimentoDigital() {
           viewport={{ once: true, margin: "-100px" }}
         >
           <motion.div
-            className="bg-white/10 backdrop-blur-sm rounded-2xl p-8 max-w-4xl mx-auto"
+            className="bg-primary rounded-2xl p-8 max-w-4xl mx-auto"
             initial={{ scale: 0.9, rotate: -2 }}
             whileInView={{ scale: 1, rotate: 0 }}
             transition={{ duration: 0.6, delay: 3, ease: [0.25, 0.1, 0.25, 1] }}
@@ -244,7 +245,7 @@ export default function AtendimentoDigital() {
             }}
           >
             <motion.h3
-              className="text-2xl sm:text-3xl font-bold mb-4"
+              className="text-2xl sm:text-3xl font-bold mb-4 text-white"
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               transition={{
@@ -257,7 +258,7 @@ export default function AtendimentoDigital() {
               Comece Sua Consultoria Digital Hoje
             </motion.h3>
             <motion.p
-              className="text-neutral-light mb-8 text-lg"
+              className="text-white/90 mb-8 text-lg"
               initial={{ opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               transition={{
@@ -284,7 +285,7 @@ export default function AtendimentoDigital() {
                 href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-white text-primary px-8 py-4 rounded-xl font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
+                className="bg-white text-primary-dark px-8 py-4 rounded-xl font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 transition={{
@@ -298,7 +299,7 @@ export default function AtendimentoDigital() {
                 }}
                 whileTap={{ scale: 0.95 }}
               >
-                Agendar Consulta Online
+                {getAppointmentButtonText("service", "atendimento-digital")}
               </motion.a>
               <motion.a
                 href="https://wa.me/555492143922"

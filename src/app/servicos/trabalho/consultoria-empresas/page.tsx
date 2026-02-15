@@ -35,7 +35,7 @@ export default function ConsultoriaEmpresasPage() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div>
-              <Badge className="mb-4 bg-white/20 text-white border-white/30 hover:bg-white/30">
+              <Badge className="mb-4 bg-white/20 !text-white border-white/30 hover:bg-white/30">
                 Direito Trabalhista
               </Badge>
               <h1 className="text-4xl md:text-5xl font-bold mb-6 leading-tight">

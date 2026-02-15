@@ -103,8 +103,8 @@ export default function NegativacaoIndevidaPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-12">
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                  <AlertTriangle className="w-6 h-6 text-red-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <AlertTriangle className="w-6 h-6 text-white" />
                 </div>
                 <CardTitle className="text-xl text-gray-900">
                   O Problema
@@ -205,8 +205,8 @@ export default function NegativacaoIndevidaPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                  <FileText className="w-6 h-6 text-red-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <FileText className="w-6 h-6 text-white" />
                 </div>
                 <CardTitle className="text-xl text-gray-900">
                   Crédito Negado

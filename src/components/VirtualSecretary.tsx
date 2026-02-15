@@ -6,6 +6,7 @@ import { X, Send } from "lucide-react";
 import Image from "next/image";
 import { APPOINTMENT_LINK } from "@/config/lawyer";
 import { useUserBehavior } from "@/hooks/useUserBehavior";
+import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
 import { getDoubtResponse } from "@/data/virtual-secretary-responses";
 
 const POPUP_STORAGE_KEY = "virtual-secretary-popup-shown";
@@ -119,6 +120,7 @@ export default function VirtualSecretary() {
 
   // Hook de comportamento do usuário
   const { userPreferences } = useUserBehavior();
+  const { trackAssistant, updateUserData } = useBehaviorIntelligence();
 
   // Função para determinar grupo A/B de forma determinística
   const getABTestGroup = (): "A" | "B" => {
@@ -378,6 +380,22 @@ export default function VirtualSecretary() {
     setIsLoading(true);
 
     try {
+      // Rastrear uso do assistente virtual
+      const assistantFlow: string[] = [];
+      if (leadData.area) assistantFlow.push(`area:${leadData.area}`);
+      if (leadData.subArea) assistantFlow.push(`subArea:${leadData.subArea}`);
+      if (leadData.intention)
+        assistantFlow.push(`intention:${leadData.intention}`);
+      trackAssistant(assistantFlow);
+
+      // Atualizar dados do usuário
+      updateUserData({
+        name: leadData.name,
+        email: leadData.email,
+        phone: leadData.phone,
+        consent: true, // Se chegou até aqui, deu consentimento
+      });
+
       // Atualizar tags antes de enviar
       const finalLeadData: LeadData = {
         ...leadData,

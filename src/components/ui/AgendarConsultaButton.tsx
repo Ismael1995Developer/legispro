@@ -7,6 +7,9 @@ import {
   trackAppointmentClick,
   type AppointmentButtonContext,
 } from "@/lib/analytics";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
+import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
+import { usePathname } from "next/navigation";
 
 interface AgendarConsultaButtonProps {
   href?: string;
@@ -15,22 +18,28 @@ interface AgendarConsultaButtonProps {
   variant?: "primary" | "secondary" | "outline";
   size?: "sm" | "md" | "lg";
   onClick?: () => void;
-  trackingContext?: AppointmentButtonContext; // Novo prop para contexto
-  trackingPosition?: string; // Novo prop para posição
-  trackingLabel?: string; // Novo prop para label customizado
+  trackingContext?: AppointmentButtonContext;
+  trackingPosition?: string;
+  trackingLabel?: string;
+  // Novo: permite desabilitar texto automático
+  useDefaultText?: boolean;
 }
 
 export default function AgendarConsultaButton({
   href = APPOINTMENT_LINK,
   className,
-  children = "Agendar Consulta",
+  children,
   variant = "primary",
   size = "lg",
   onClick,
-  trackingContext = "other", // Default
+  trackingContext = "other",
   trackingPosition,
   trackingLabel,
+  useDefaultText = false,
 }: AgendarConsultaButtonProps) {
+  const { trackAppointment } = useBehaviorIntelligence();
+  const pathname = usePathname();
+
   const baseClasses =
     "rounded-lg font-bold transition-all duration-300 inline-block text-center";
 
@@ -38,9 +47,9 @@ export default function AgendarConsultaButton({
     primary:
       "bg-primary text-white hover:bg-primary-dark active:bg-primary-dark/90",
     secondary:
-      "bg-white text-black hover:bg-gray-50 active:bg-gray-100 border-2 border-white",
+      "bg-white text-primary-dark hover:bg-gray-50 active:bg-gray-100 border-2 border-primary/60",
     outline:
-      "border-2 border-primary text-primary hover:bg-primary hover:text-white",
+      "border-2 border-primary text-primary-dark hover:bg-primary hover:text-white",
   };
 
   const sizeClasses = {
@@ -56,6 +65,13 @@ export default function AgendarConsultaButton({
     className,
   );
 
+  // Selecionar texto persuasivo se children não foi fornecido
+  const buttonText =
+    children ||
+    (useDefaultText
+      ? "Agendar Consulta"
+      : getAppointmentButtonText(trackingContext, trackingPosition));
+
   // Função para rastrear clique
   const handleClick = () => {
     // Rastrear no Google Analytics
@@ -64,8 +80,13 @@ export default function AgendarConsultaButton({
       variant,
       size,
       position: trackingPosition,
-      customLabel: trackingLabel,
+      customLabel:
+        trackingLabel ||
+        (typeof buttonText === "string" ? buttonText : undefined),
     });
+
+    // Rastrear no sistema de behavior intelligence
+    trackAppointment(pathname || window.location.pathname);
 
     // Executar onClick customizado se fornecido
     if (onClick) {
@@ -76,7 +97,7 @@ export default function AgendarConsultaButton({
   if (onClick) {
     return (
       <button onClick={handleClick} className={buttonClasses}>
-        {children}
+        {buttonText}
       </button>
     );
   }
@@ -91,14 +112,14 @@ export default function AgendarConsultaButton({
         onClick={handleClick}
         className={buttonClasses}
       >
-        {children}
+        {buttonText}
       </a>
     );
   }
 
   return (
     <Link href={href} onClick={handleClick} className={buttonClasses}>
-      {children}
+      {buttonText}
     </Link>
   );
 }

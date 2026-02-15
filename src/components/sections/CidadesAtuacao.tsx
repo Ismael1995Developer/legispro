@@ -28,6 +28,7 @@ export default function CidadesAtuacao() {
       nome: "Caxias do Sul",
       slug: "caxias-do-sul",
       destaque: true,
+      tipoDireito: "Direito Trabalhista",
       descricao:
         "Caxias do Sul é a maior cidade da Serra Gaúcha, com forte economia baseada em indústria metalúrgica, automotiva e comércio. Nossa atuação oferece suporte jurídico completo em Direito do Trabalho para trabalhadores e empresas da região.",
     },
@@ -35,60 +36,70 @@ export default function CidadesAtuacao() {
       nome: "Flores da Cunha",
       slug: "flores-da-cunha",
       destaque: false,
+      tipoDireito: "Direito de Família",
       descricao: getDescricao(cidadesData["flores-da-cunha"]?.contexto),
     },
     {
       nome: "São Marcos",
       slug: "sao-marcos",
       destaque: false,
+      tipoDireito: "Direito Criminal",
       descricao: getDescricao(cidadesData["sao-marcos"]?.contexto),
     },
     {
       nome: "Bento Gonçalves",
       slug: "bento-goncalves",
       destaque: false,
+      tipoDireito: "Direito Civil",
       descricao: getDescricao(cidadesData["bento-goncalves"]?.contexto),
     },
     {
       nome: "Farroupilha",
       slug: "farroupilha",
       destaque: false,
+      tipoDireito: "Direito Previdenciário",
       descricao: getDescricao(cidadesData.farroupilha?.contexto),
     },
     {
       nome: "Antônio Prado",
       slug: "antonio-prado",
       destaque: false,
+      tipoDireito: "Direito Empresarial",
       descricao: getDescricao(cidadesData["antonio-prado"]?.contexto),
     },
     {
       nome: "Capão da Canoa",
       slug: "capao-da-canoa",
       destaque: false,
+      tipoDireito: "Direito Trabalhista",
       descricao: getDescricao(cidadesData["capao-da-canoa"]?.contexto),
     },
     {
       nome: "São Sebastião do Cai",
       slug: "sao-sebastiao-do-cai",
       destaque: false,
+      tipoDireito: "Direito de Família",
       descricao: getDescricao(cidadesData["sao-sebastiao-do-cai"]?.contexto),
     },
     {
       nome: "Nova Petrópolis",
       slug: "nova-petropolis",
       destaque: false,
+      tipoDireito: "Direito Criminal",
       descricao: getDescricao(cidadesData["nova-petropolis"]?.contexto),
     },
     {
       nome: "Garibaldi",
       slug: "garibaldi",
       destaque: false,
+      tipoDireito: "Direito Civil",
       descricao: getDescricao(cidadesData.garibaldi?.contexto),
     },
     {
       nome: "Carlos Barbosa",
       slug: "carlos-barbosa",
       destaque: false,
+      tipoDireito: "Direito Previdenciário",
       descricao: getDescricao(cidadesData["carlos-barbosa"]?.contexto),
     },
   ];
@@ -101,8 +112,8 @@ export default function CidadesAtuacao() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="text-center mb-12">
-          <div className="inline-flex items-center justify-center p-2 bg-primary/10 rounded-full mb-4">
-            <MapPin className="w-6 h-6 text-primary" />
+          <div className="inline-flex items-center justify-center p-2 bg-primary rounded-full mb-4">
+            <MapPin className="w-6 h-6 text-white" />
           </div>
           <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
             Atuação em Direito Trabalhista
@@ -147,15 +158,9 @@ export default function CidadesAtuacao() {
                   )}
 
                   {/* Badge */}
-                  <div
-                    className={`inline-flex items-center text-xs font-medium px-2 py-1 rounded-full mb-4 ${
-                      cidade.destaque
-                        ? "bg-white/20 text-white"
-                        : "bg-primary/10 text-primary"
-                    }`}
-                  >
+                  <div className="inline-flex items-center text-xs font-medium px-2 py-1 rounded-full mb-4 bg-primary text-white">
                     <Scale className="w-3 h-3 mr-1" />
-                    Direito Trabalhista
+                    {cidade.tipoDireito || "Direito Trabalhista"}
                   </div>
 
                   {/* Link */}

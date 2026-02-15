@@ -17,6 +17,7 @@ import {
   Shield,
 } from "lucide-react";
 import Link from "next/link";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 
 export const metadata: Metadata = {
   title: "Elaboração e Rescisão Contratual - Dra. Karine Paulino",
@@ -35,7 +36,7 @@ export default function ElaboracaoRescisaoContratualPage() {
         <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-center">
             <div>
-              <Badge className="mb-4 bg-white/20 text-white border-white/30 hover:bg-white/30">
+              <Badge className="mb-4 bg-white/20 !text-white border-white/30 hover:bg-white/30">
                 Direito Trabalhista
               </Badge>
               <h1 className="text-4xl md:text-5xl font-bold mb-6 leading-tight">
@@ -56,7 +57,7 @@ export default function ElaboracaoRescisaoContratualPage() {
                     size="lg"
                     className="bg-white text-cyan-800 hover:bg-cyan-50 font-semibold"
                   >
-                    Agendar Consulta
+                    {getAppointmentButtonText("service", "elaboracao-rescisao")}
                   </Button>
                 </Link>
               </div>
@@ -105,12 +106,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                 <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mb-4">
                   <FileText className="w-6 h-6 text-blue-600" />
                 </div>
-                <CardTitle className="text-xl text-gray-900">
+                <CardTitle className="text-xl !text-primary">
                   Contrato por Tempo Determinado
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <CardDescription className="text-gray-600 leading-relaxed">
+                <CardDescription className="!text-primary leading-relaxed">
                   Contrato com prazo estabelecido, máximo de 2 anos, com ou sem
                   cláusula de renovação.
                 </CardDescription>
@@ -122,12 +123,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                 <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center mb-4">
                   <Clock className="w-6 h-6 text-green-600" />
                 </div>
-                <CardTitle className="text-xl text-gray-900">
+                <CardTitle className="text-xl !text-primary">
                   Contrato por Tempo Indeterminado
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <CardDescription className="text-gray-600 leading-relaxed">
+                <CardDescription className="!text-primary leading-relaxed">
                   Contrato sem prazo estabelecido, forma mais comum de
                   contratação, com maior estabilidade.
                 </CardDescription>
@@ -139,12 +140,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                 <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mb-4">
                   <Shield className="w-6 h-6 text-purple-600" />
                 </div>
-                <CardTitle className="text-xl text-gray-900">
+                <CardTitle className="text-xl !text-primary">
                   Contrato de Experiência
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <CardDescription className="text-gray-600 leading-relaxed">
+                <CardDescription className="!text-primary leading-relaxed">
                   Período de experiência de até 90 dias, podendo ser prorrogado
                   uma vez por igual período.
                 </CardDescription>
@@ -156,12 +157,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                 <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center mb-4">
                   <Edit className="w-6 h-6 text-orange-600" />
                 </div>
-                <CardTitle className="text-xl text-gray-900">
+                <CardTitle className="text-xl !text-primary">
                   Contrato de Estágio
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <CardDescription className="text-gray-600 leading-relaxed">
+                <CardDescription className="!text-primary leading-relaxed">
                   Contrato específico para estudantes, com regras próprias e
                   limitações de carga horária.
                 </CardDescription>
@@ -170,15 +171,15 @@ export default function ElaboracaoRescisaoContratualPage() {
 
             <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
               <CardHeader>
-                <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                  <FileText className="w-6 h-6 text-red-600" />
+                <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                  <FileText className="w-6 h-6 text-white" />
                 </div>
-                <CardTitle className="text-xl text-gray-900">
+                <CardTitle className="text-xl !text-primary">
                   Contrato de Trabalho Intermitente
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <CardDescription className="text-gray-600 leading-relaxed">
+                <CardDescription className="!text-primary leading-relaxed">
                   Modalidade onde o empregado presta serviços de forma
                   esporádica, com chamamentos.
                 </CardDescription>
@@ -190,12 +191,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                 <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center mb-4">
                   <Scale className="w-6 h-6 text-yellow-600" />
                 </div>
-                <CardTitle className="text-xl text-gray-900">
+                <CardTitle className="text-xl !text-primary">
                   Contrato de Teletrabalho
                 </CardTitle>
               </CardHeader>
               <CardContent>
-                <CardDescription className="text-gray-600 leading-relaxed">
+                <CardDescription className="!text-primary leading-relaxed">
                   Contrato para trabalho remoto, com especificações sobre
                   equipamentos e controle de jornada.
                 </CardDescription>
@@ -224,12 +225,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center mb-4">
                     <CheckCircle className="w-6 h-6 text-green-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Demissão sem Justa Causa
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Demissão pelo empregador sem motivo justificado. O empregado
                     tem direito a todas as verbas rescisórias.
                   </CardDescription>
@@ -238,15 +239,15 @@ export default function ElaboracaoRescisaoContratualPage() {
 
               <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
                 <CardHeader>
-                  <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                    <Scale className="w-6 h-6 text-red-600" />
+                  <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                    <Scale className="w-6 h-6 text-white" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Demissão por Justa Causa
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Demissão por falta grave do empregado. Não há direito a
                     aviso prévio e algumas verbas.
                   </CardDescription>
@@ -258,12 +259,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mb-4">
                     <FileText className="w-6 h-6 text-blue-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Pedido de Demissão
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Demissão solicitada pelo empregado. Não há direito a aviso
                     prévio e multa do FGTS.
                   </CardDescription>
@@ -277,12 +278,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mb-4">
                     <Shield className="w-6 h-6 text-purple-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Rescisão Indireta
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Quando o empregado pede demissão por justa causa do
                     empregador. Tem direito a todas as verbas.
                   </CardDescription>
@@ -294,12 +295,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center mb-4">
                     <Clock className="w-6 h-6 text-orange-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Término do Contrato
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Encerramento natural do contrato por prazo determinado ou
                     aposentadoria.
                   </CardDescription>
@@ -311,12 +312,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center mb-4">
                     <Edit className="w-6 h-6 text-yellow-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Rescisão por Acordo
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Acordo entre empregador e empregado para encerramento do
                     contrato, com verbas negociadas.
                   </CardDescription>
@@ -346,12 +347,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-cyan-100 rounded-lg flex items-center justify-center mb-4">
                     <Edit className="w-6 h-6 text-cyan-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Elaboração de Contratos
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Criação de contratos de trabalho personalizados, adequados à
                     legislação vigente e às necessidades da empresa.
                   </CardDescription>
@@ -363,12 +364,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center mb-4">
                     <FileText className="w-6 h-6 text-blue-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Revisão de Contratos
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Análise e revisão de contratos existentes para adequação à
                     legislação e proteção dos direitos.
                   </CardDescription>
@@ -380,12 +381,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center mb-4">
                     <Scale className="w-6 h-6 text-green-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Rescisão Segura
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Orientação para rescisões contratuais seguras, com cálculo
                     correto de todas as verbas devidas.
                   </CardDescription>
@@ -399,12 +400,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center mb-4">
                     <CheckCircle className="w-6 h-6 text-purple-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Acordos Trabalhistas
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Elaboração de acordos para rescisão consensual, com
                     benefícios para ambas as partes.
                   </CardDescription>
@@ -416,12 +417,12 @@ export default function ElaboracaoRescisaoContratualPage() {
                   <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center mb-4">
                     <Shield className="w-6 h-6 text-orange-600" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Consultoria Preventiva
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Orientação para evitar problemas trabalhistas e garantir
                     conformidade legal.
                   </CardDescription>
@@ -430,15 +431,15 @@ export default function ElaboracaoRescisaoContratualPage() {
 
               <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
                 <CardHeader>
-                  <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                    <Clock className="w-6 h-6 text-red-600" />
+                  <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                    <Clock className="w-6 h-6 text-white" />
                   </div>
-                  <CardTitle className="text-xl text-gray-900">
+                  <CardTitle className="text-xl !text-primary">
                     Defesa em Ações
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <CardDescription className="text-gray-600 leading-relaxed">
+                  <CardDescription className="!text-primary leading-relaxed">
                     Representação judicial em ações trabalhistas relacionadas a
                     contratos e rescisões.
                   </CardDescription>

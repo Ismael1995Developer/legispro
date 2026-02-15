@@ -167,8 +167,8 @@ export default function GuardaConvivenciaPage() {
             <div className="space-y-6">
               <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
                 <CardHeader>
-                  <div className="w-12 h-12 bg-pink-100 rounded-lg flex items-center justify-center mb-4">
-                    <Scale className="w-6 h-6 text-pink-600" />
+                  <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                    <Scale className="w-6 h-6 text-white" />
                   </div>
                   <CardTitle className="text-xl text-gray-900">
                     Ações de Guarda
@@ -255,8 +255,8 @@ export default function GuardaConvivenciaPage() {
 
               <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
                 <CardHeader>
-                  <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                    <Heart className="w-6 h-6 text-red-600" />
+                  <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                    <Heart className="w-6 h-6 text-white" />
                   </div>
                   <CardTitle className="text-xl text-gray-900">
                     Alienação Parental

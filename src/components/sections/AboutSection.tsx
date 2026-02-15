@@ -5,29 +5,13 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X, Play } from "lucide-react";
 import ExperienceDisplay from "../ExperienceDisplay";
+import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 
 export default function AboutSection() {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const fullscreenVideoRef = useRef<HTMLVideoElement | null>(null);
   const [videoError, setVideoError] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-
-  // #region agent log
-  useEffect(() => {
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        location: "AboutSection.tsx:useEffect",
-        message: "Component mounted",
-        data: { videoError, isFullscreen },
-        timestamp: Date.now(),
-        runId: "run1",
-        hypothesisId: "A",
-      }),
-    }).catch(() => {});
-  }, [videoError, isFullscreen]);
-  // #endregion
 
   useEffect(() => {
     if (videoError) return;
@@ -217,10 +201,10 @@ export default function AboutSection() {
                     href="https://calendar.app.google/DeqH74XdoJ4CTB1k7"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="border-2 border-primary text-primary px-6 sm:px-8 py-4 rounded-lg font-bold hover:bg-primary hover:text-white transition-all duration-200 text-center text-base sm:text-lg shadow-lg hover:shadow-xl transform hover:-translate-y-1 min-h-[48px] flex items-center justify-center"
+                    className="bg-primary text-white px-6 sm:px-8 py-4 rounded-lg font-bold hover:bg-primary-dark transition-all duration-200 text-center text-base sm:text-lg shadow-lg hover:shadow-xl transform hover:-translate-y-1 min-h-[48px] flex items-center justify-center"
                     aria-label="Agendar consulta jurídica"
                   >
-                    Agendar Consulta
+                    {getAppointmentButtonText("about", "about-section")}
                   </a>
                 </motion.div>
               </motion.div>
@@ -251,30 +235,6 @@ export default function AboutSection() {
                 onClick={handleVideoClick}
                 whileHover={{ scale: 1.02 }}
               >
-                {(() => {
-                  // #region agent log
-                  fetch(
-                    "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-                    {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        location: "AboutSection.tsx:render",
-                        message: "Rendering video thumbnail",
-                        data: {
-                          videoError,
-                          willShowError: videoError,
-                          willShowThumbnail: !videoError,
-                        },
-                        timestamp: Date.now(),
-                        runId: "run1",
-                        hypothesisId: "B",
-                      }),
-                    },
-                  ).catch(() => {});
-                  // #endregion
-                  return null;
-                })()}
                 {videoError ? (
                   <div className="relative">
                     <Image
@@ -308,44 +268,6 @@ export default function AboutSection() {
                         className="object-cover"
                         sizes="(max-width: 768px) 100vw, 50vw"
                         priority
-                        onError={() => {
-                          // #region agent log
-                          fetch(
-                            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-                            {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({
-                                location: "AboutSection.tsx:Image-onError",
-                                message: "Image failed to load",
-                                data: { src: "/images/hero.webp" },
-                                timestamp: Date.now(),
-                                runId: "run1",
-                                hypothesisId: "C",
-                              }),
-                            },
-                          ).catch(() => {});
-                          // #endregion
-                        }}
-                        onLoad={() => {
-                          // #region agent log
-                          fetch(
-                            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-                            {
-                              method: "POST",
-                              headers: { "Content-Type": "application/json" },
-                              body: JSON.stringify({
-                                location: "AboutSection.tsx:Image-onLoad",
-                                message: "Image loaded successfully",
-                                data: { src: "/images/hero.webp" },
-                                timestamp: Date.now(),
-                                runId: "run1",
-                                hypothesisId: "D",
-                              }),
-                            },
-                          ).catch(() => {});
-                          // #endregion
-                        }}
                       />
                       {/* Overlay escuro */}
                       <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />

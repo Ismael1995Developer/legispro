@@ -308,8 +308,8 @@ export default function RegulamentacaoVisitasPage() {
 
               <Card className="border-0 shadow-lg hover:shadow-xl transition-shadow duration-300">
                 <CardHeader>
-                  <div className="w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center mb-4">
-                    <Clock className="w-6 h-6 text-red-600" />
+                  <div className="w-12 h-12 bg-primary rounded-lg flex items-center justify-center mb-4">
+                    <Clock className="w-6 h-6 text-white" />
                   </div>
                   <CardTitle className="text-xl text-gray-900">
                     Cumprimento de Sentença

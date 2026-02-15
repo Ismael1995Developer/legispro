@@ -37,7 +37,7 @@ export default function ExecucaoPenalPage() {
                 href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-white text-primary px-8 py-4 rounded-lg font-bold hover:bg-neutral-light transition-all duration-200 text-center"
+                className="bg-primary text-white px-8 py-4 rounded-lg font-bold hover:bg-primary-dark transition-all duration-200 text-center"
               >
                 Agendar Consulta
               </Link>
@@ -269,7 +269,7 @@ export default function ExecucaoPenalPage() {
                     href="https://wa.me/5551999999999"
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="block border-2 border-primary text-primary px-6 py-3 rounded-lg font-bold hover:bg-primary hover:text-white transition-all duration-200 text-center"
+                    className="block bg-primary text-white px-6 py-3 rounded-lg font-bold hover:bg-primary-dark transition-all duration-200 text-center"
                   >
                     Falar no WhatsApp
                   </Link>
@@ -300,7 +300,7 @@ export default function ExecucaoPenalPage() {
             href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
             target="_blank"
             rel="noopener noreferrer"
-            className="bg-white text-primary px-8 py-4 rounded-lg font-bold hover:bg-neutral-light transition-all duration-200 inline-block"
+            className="bg-primary text-white px-8 py-4 rounded-lg font-bold hover:bg-primary-dark transition-all duration-200 inline-block"
           >
             Consultar Direitos
           </Link>
