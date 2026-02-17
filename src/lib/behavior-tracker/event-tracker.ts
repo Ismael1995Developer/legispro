@@ -9,6 +9,7 @@ import {
   loadBehaviorData,
   type InteractionClickEvent,
 } from "./storage-manager";
+import { behaviorDebug } from "./debug";
 
 export type EventType =
   | "click"
@@ -97,6 +98,8 @@ export function initPageTracking(page: string): void {
 
   window.addEventListener("click", clickListener, { passive: true });
   window.addEventListener("beforeunload", beforeUnloadListener);
+
+  behaviorDebug("page:init", { page });
 }
 
 /**
@@ -151,6 +154,13 @@ export function finalizePageTracking(): void {
     clicks: clickCount,
   });
 
+  behaviorDebug("page:finalize", {
+    page: currentPage,
+    timeOnPage,
+    scrollDepth: maxScrollDepth,
+    clicks: clickCount,
+  });
+
   // Resetar estado para evitar duplicidade em chamadas subsequentes
   currentPage = "";
   pageStartTime = 0;
@@ -175,6 +185,11 @@ export function trackCalculatorUse(data: {
       timestamp: Date.now(),
     },
   });
+
+  behaviorDebug("event:calculator", {
+    hasInputs: Object.keys(data.inputs || {}).length > 0,
+    hasResult: Boolean(data.result),
+  });
 }
 
 /**
@@ -192,6 +207,8 @@ export function trackAssistantUse(flow: string[]): void {
     assistantUsed: true,
     assistantFlow: [...currentFlow, ...flow],
   });
+
+  behaviorDebug("event:assistant", { flowSteps: flow.length });
 }
 
 /**
@@ -218,6 +235,13 @@ export function trackWhatsAppClick(input: string | ClickTrackingData): void {
     whatsappClicks: currentClicks + 1,
     whatsappOrigins: [...currentOrigins, clickData.origin],
     whatsappEvents: [...currentEvents, nextEvent],
+  });
+
+  behaviorDebug("event:whatsapp", {
+    origin: clickData.origin,
+    label: clickData.label || "unknown",
+    elementType: clickData.elementType || "other",
+    total: currentClicks + 1,
   });
 }
 
@@ -246,6 +270,13 @@ export function trackAppointmentClick(input: string | ClickTrackingData): void {
     schedulingOrigins: [...currentOrigins, clickData.origin],
     schedulingEvents: [...currentEvents, nextEvent],
   });
+
+  behaviorDebug("event:appointment", {
+    origin: clickData.origin,
+    label: clickData.label || "unknown",
+    elementType: clickData.elementType || "other",
+    total: currentClicks + 1,
+  });
 }
 
 /**
@@ -257,5 +288,10 @@ export function trackNewsletter(email: string): void {
   updateInteractions({
     newsletter: true,
     newsletterEmail: email,
+  });
+
+  behaviorDebug("event:newsletter", {
+    hasEmail: Boolean(email),
+    emailDomain: email.includes("@") ? email.split("@")[1] : "invalid",
   });
 }

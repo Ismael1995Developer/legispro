@@ -32,6 +32,7 @@ import {
   getOrCreateUserId,
   associateEmailToUserId,
 } from "@/lib/behavior-tracker/uuid-manager";
+import { behaviorDebug } from "@/lib/behavior-tracker/debug";
 
 export interface BehaviorIntelligence {
   data: UserBehaviorData | null;
@@ -85,6 +86,10 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
     if (isConsentLoading) return;
 
     if (!hasConsent || !preferences?.analytics) {
+      behaviorDebug("tracking:disabled_by_consent", {
+        hasConsent,
+        analyticsConsent: Boolean(preferences?.analytics),
+      });
       setIsLoading(false);
       return;
     }
@@ -99,6 +104,12 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       // Classificar
       const classified = classifyCurrentLead();
       setClassification(classified);
+      behaviorDebug("behavior:data_loaded", {
+        visits: loaded.visits.length,
+        score: classified?.scoring.score ?? loaded.score,
+        classification:
+          classified?.scoring.classification ?? loaded.classification,
+      });
     } else {
       // Criar dados iniciais
       const now = Date.now();
@@ -128,6 +139,11 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       };
       saveBehaviorData(initial);
       setData(initial);
+      behaviorDebug("behavior:data_initialized", {
+        userId: initial.userId,
+        score: initial.score,
+        classification: initial.classification,
+      });
     }
 
     setIsLoading(false);
@@ -166,6 +182,12 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
 
     if (classification.shouldAlert) {
       sendHotLeadAlert(classification).then((success) => {
+        behaviorDebug("lead:alert_attempt", {
+          success,
+          shouldAlert: classification.shouldAlert,
+          classification: classification.scoring.classification,
+          score: classification.scoring.score,
+        });
         if (success) {
           // Marcar alerta como enviado
           saveBehaviorData({ alertSent: true });
@@ -174,6 +196,17 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       });
     }
   }, [classification, isLoading]);
+
+  useEffect(() => {
+    if (!classification) return;
+    behaviorDebug("lead:classification_state", {
+      score: classification.scoring.score,
+      classification: classification.scoring.classification,
+      probability: classification.scoring.probability,
+      shouldAlert: classification.shouldAlert,
+      inferredLegalType: classification.inferredLegalType || "unknown",
+    });
+  }, [classification]);
 
   // Funções de tracking
   const trackCalculator = useCallback(

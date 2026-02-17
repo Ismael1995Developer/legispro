@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
       );
       console.error("💡 Dicas:");
       console.error(
-        "   1. Certifique-se de que o arquivo .env.local existe na raiz do projeto",
+        "   1. Certifique-se de que o arquivo .env existe na raiz do projeto",
       );
       console.error(
         "   2. Verifique se não há espaços extras ou aspas nas variáveis",
@@ -464,22 +464,26 @@ export async function GET() {
     process.env.SMTP_FROM_EMAIL?.trim() || process.env.EMAIL_FROM?.trim();
   const fromName =
     process.env.SMTP_FROM_NAME?.trim() || process.env.EMAIL_FROM_NAME?.trim();
+  const requiredSmtpConfig = {
+    SMTP_HOST: !!process.env.SMTP_HOST?.trim(),
+    SMTP_USER: !!process.env.SMTP_USER?.trim(),
+    SMTP_PASSWORD: passwordConfigured,
+    EMAIL_ADMIN: !!process.env.EMAIL_ADMIN?.trim(),
+  };
 
   const smtpConfig = {
-    SMTP_HOST: !!process.env.SMTP_HOST,
-    SMTP_USER: !!process.env.SMTP_USER,
+    SMTP_HOST: requiredSmtpConfig.SMTP_HOST,
+    SMTP_USER: requiredSmtpConfig.SMTP_USER,
     SMTP_PASSWORD: passwordConfigured,
-    SMTP_PASS: !!process.env.SMTP_PASS,
+    SMTP_PASS: !!process.env.SMTP_PASS?.trim(),
     EMAIL_FROM: !!fromEmail,
     EMAIL_FROM_NAME: !!fromName,
-    EMAIL_ADMIN: !!process.env.EMAIL_ADMIN,
+    EMAIL_ADMIN: requiredSmtpConfig.EMAIL_ADMIN,
     SMTP_PORT: process.env.SMTP_PORT || "465 (padrão)",
     SMTP_SECURE: process.env.SMTP_SECURE || "true (padrão)",
   };
 
-  const allConfigured = Object.values(smtpConfig).every(
-    (val) => val === true || typeof val === "string",
-  );
+  const allConfigured = Object.values(requiredSmtpConfig).every(Boolean);
 
   return NextResponse.json({
     success: true,

@@ -201,6 +201,7 @@ temp/
 docs/*
 /src/generated/prisma
 !docs/**/README.md
+!docs/DEBUG_BEHAVIOR_TRACKING.md
 
 #scripts
 scripts/*

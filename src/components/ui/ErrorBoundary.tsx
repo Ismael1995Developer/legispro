@@ -32,10 +32,6 @@ export class ErrorBoundary extends Component<Props, State> {
     );
   }
 
-  public componentDidMount() {
-    console.log("[ErrorBoundary] Componente montado");
-  }
-
   public render() {
     if (this.state.hasError) {
       if (this.props.fallback) {

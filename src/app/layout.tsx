@@ -168,7 +168,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" data-scroll-behavior="smooth">
       <head>
         {/* Hreflang Tags - SEO Internacional */}
         <link rel="alternate" hrefLang="pt-BR" href={env.SITE_URL} />
