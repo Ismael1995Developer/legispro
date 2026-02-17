@@ -40,7 +40,22 @@ export async function sendHotLeadAlert(
     });
 
     if (!response.ok) {
-      console.error("Erro ao enviar alerta de lead quente:", response.status);
+      let details: unknown = null;
+
+      try {
+        const contentType = response.headers.get("content-type") || "";
+        details = contentType.includes("application/json")
+          ? await response.json()
+          : await response.text();
+      } catch {
+        details = null;
+      }
+
+      console.error(
+        "Erro ao enviar alerta de lead quente:",
+        response.status,
+        details,
+      );
       return false;
     }
 

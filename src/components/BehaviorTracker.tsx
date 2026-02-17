@@ -5,9 +5,7 @@
 
 "use client";
 
-import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
-
 export default function BehaviorTracker() {
-  useBehaviorIntelligence();
+  // Tracking global agora é iniciado no BehaviorIntelligenceProvider.
   return null;
 }

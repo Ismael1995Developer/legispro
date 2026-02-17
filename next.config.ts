@@ -165,11 +165,11 @@ const nextConfig: NextConfig = {
                 // 'unsafe-eval' é necessário apenas para Hot Module Replacement
                 // http://127.0.0.1:7242 é necessário para debug logging em desenvolvimento
                 "default-src 'self'; " +
-                "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net; " +
+                "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://static.cloudflareinsights.com; " +
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
-                "connect-src 'self' http://127.0.0.1:7242 https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.facebook.com https://connect.facebook.net; " +
+                "connect-src 'self' http://127.0.0.1:7242 https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.facebook.com https://connect.facebook.net https://cloudflareinsights.com https://static.cloudflareinsights.com; " +
                 "frame-src 'self' https://www.googletagmanager.com https://calendar.app.google; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
@@ -178,11 +178,11 @@ const nextConfig: NextConfig = {
                 // Bloqueia eval(), new Function(), setTimeout(string), setInterval(string)
                 // Protege contra XSS e injeção de código malicioso
                 "default-src 'self'; " +
-                "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net; " +
+                "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://static.cloudflareinsights.com; " +
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
-                "connect-src 'self' https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.facebook.com https://connect.facebook.net; " +
+                "connect-src 'self' https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.facebook.com https://connect.facebook.net https://cloudflareinsights.com https://static.cloudflareinsights.com; " +
                 "frame-src 'self' https://www.googletagmanager.com https://calendar.app.google; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +

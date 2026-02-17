@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
 
 export default function BlogSidebar() {
+  const { trackNewsletter, updateUserData } = useBehaviorTracking();
   const [newsletterData, setNewsletterData] = useState({
     nome: "",
     email: "",
@@ -25,6 +27,12 @@ export default function BlogSidebar() {
     await new Promise((resolve) => setTimeout(resolve, 2000));
 
     setIsSubmitting(false);
+    trackNewsletter(newsletterData.email.trim().toLowerCase());
+    updateUserData({
+      name: newsletterData.nome.trim(),
+      email: newsletterData.email.trim().toLowerCase(),
+      consent: newsletterData.autorizacao,
+    });
     alert("Inscrição realizada com sucesso!");
     setNewsletterData({ nome: "", email: "", autorizacao: false });
   };

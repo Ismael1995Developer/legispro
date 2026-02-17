@@ -10,6 +10,7 @@ import {
 } from "./storage-manager";
 import { scoreBehaviorData, type ScoringResult } from "./scoring";
 import { inferLegalTypeFromVisits } from "./legal-type-inference";
+import { behaviorDebug } from "./debug";
 
 export interface ClassificationResult {
   data: UserBehaviorData;
@@ -45,6 +46,17 @@ export function classifyCurrentLead(): ClassificationResult | null {
     scoring.classification === "hot" &&
     data.providedData.consent &&
     !data.alertSent;
+
+  behaviorDebug("lead:classified", {
+    score: scoring.score,
+    classification: scoring.classification,
+    probability: scoring.probability,
+    shouldAlert,
+    consent: data.providedData.consent,
+    inferredLegalType: inferredLegalType || "unknown",
+    visits: data.visits.length,
+    breakdown: scoring.breakdown,
+  });
 
   return {
     data: updated,

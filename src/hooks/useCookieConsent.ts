@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { behaviorDebug } from "@/lib/behavior-tracker/debug";
 
 export interface CookiePreferences {
   necessary: boolean;
@@ -33,6 +34,12 @@ export function useCookieConsent() {
         const savedPreferences = JSON.parse(savedConsent);
         setPreferences(savedPreferences);
         setHasConsent(true);
+        behaviorDebug("consent:loaded", {
+          hasConsent: true,
+          analytics: Boolean(savedPreferences.analytics),
+          marketing: Boolean(savedPreferences.marketing),
+          functional: Boolean(savedPreferences.functional),
+        });
       }
     } catch (error) {
       console.error("Erro ao carregar consentimento:", error);

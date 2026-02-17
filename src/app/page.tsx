@@ -64,6 +64,7 @@ export const metadata: Metadata = {
     "direito criminal",
     "OAB RS",
     "advogada Porto Alegre",
+    "advogada Caxias do Sul",
     "consultoria jurídica",
   ],
   authors: [{ name: "Dra. Karine Paulino" }],

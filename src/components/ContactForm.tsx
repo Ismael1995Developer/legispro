@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/card";
 import { Phone, Mail, MapPin, Clock } from "lucide-react";
 import toast from "react-hot-toast";
+import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
 
 const contactSchema = z.object({
   name: z.string().min(2, "Nome deve ter pelo menos 2 caracteres"),
@@ -34,6 +35,7 @@ const contactSchema = z.object({
 type ContactFormData = z.infer<typeof contactSchema>;
 
 export default function ContactForm() {
+  const { trackNewsletter, updateUserData } = useBehaviorTracking();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const startedAtRef = useRef<number>(Date.now());
 
@@ -79,6 +81,16 @@ export default function ContactForm() {
         json?.message ||
           "Mensagem enviada com sucesso! Entraremos em contato em breve.",
       );
+      updateUserData({
+        name: formData.name,
+        email: formData.email,
+        phone: formData.phone,
+        consent: formData.lgpdConsent,
+      });
+
+      if (formData.marketingConsent) {
+        trackNewsletter(formData.email.toLowerCase().trim());
+      }
       reset();
       startedAtRef.current = Date.now();
     } catch (err) {

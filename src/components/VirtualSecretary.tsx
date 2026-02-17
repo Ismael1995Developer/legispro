@@ -6,7 +6,7 @@ import { X, Send } from "lucide-react";
 import Image from "next/image";
 import { APPOINTMENT_LINK } from "@/config/lawyer";
 import { useUserBehavior } from "@/hooks/useUserBehavior";
-import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
+import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
 import { getDoubtResponse } from "@/data/virtual-secretary-responses";
 
 const POPUP_STORAGE_KEY = "virtual-secretary-popup-shown";
@@ -120,7 +120,7 @@ export default function VirtualSecretary() {
 
   // Hook de comportamento do usuário
   const { userPreferences } = useUserBehavior();
-  const { trackAssistant, updateUserData } = useBehaviorIntelligence();
+  const { trackAssistant, updateUserData } = useBehaviorTracking();
 
   // Função para determinar grupo A/B de forma determinística
   const getABTestGroup = (): "A" | "B" => {

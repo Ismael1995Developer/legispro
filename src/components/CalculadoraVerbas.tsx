@@ -4,7 +4,7 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { X } from "lucide-react";
 import Link from "next/link";
-import { useBehaviorIntelligence } from "@/hooks/useBehaviorIntelligence";
+import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
 
 interface CalculadoraData {
   salario: number;
@@ -17,7 +17,7 @@ interface CalculadoraData {
 }
 
 export default function CalculadoraVerbas() {
-  const { trackCalculator, updateUserData } = useBehaviorIntelligence();
+  const { trackCalculator, updateUserData } = useBehaviorTracking();
   const [dados, setDados] = useState<CalculadoraData>({
     salario: 0,
     dataAdmissao: "",

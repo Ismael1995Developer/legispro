@@ -63,6 +63,12 @@ interface AlertRequest {
   timestamp: number;
 }
 
+type SmtpError = Error & {
+  code?: string;
+  command?: string;
+  responseCode?: number;
+};
+
 const RATE_LIMIT = new Map<string, number[]>();
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutos
 const RATE_LIMIT_MAX = 3; // 3 alertas por janela
@@ -94,13 +100,23 @@ export async function POST(request: NextRequest) {
     const smtpPassword =
       process.env.SMTP_PASSWORD?.trim() || process.env.SMTP_PASS?.trim();
     const smtpToEmail = LAWYER_CONFIG.email;
+    const missingVars: string[] = [];
 
-    if (!smtpHost || !smtpUser || !smtpPassword) {
+    if (!smtpHost) missingVars.push("SMTP_HOST");
+    if (!smtpUser) missingVars.push("SMTP_USER");
+    if (!smtpPassword) missingVars.push("SMTP_PASSWORD (ou SMTP_PASS)");
+
+    if (missingVars.length > 0) {
+      console.error(
+        "❌ Variáveis de ambiente SMTP não configuradas:",
+        missingVars.join(", "),
+      );
       return NextResponse.json(
         {
           success: false,
           message: "Configuração de email não encontrada",
           error: "SMTP_NOT_CONFIGURED",
+          missingVars: missingVars,
         },
         { status: 500 },
       );
@@ -352,16 +368,21 @@ ${new Date(body.timestamp).toLocaleString("pt-BR", {
       { status: 200 },
     );
   } catch (error) {
-    console.error("❌ ERRO ao enviar alerta de lead quente:", error);
+    const smtpError = error as SmtpError;
+    console.error("❌ ERRO ao enviar alerta de lead quente:", {
+      name: smtpError?.name,
+      message: smtpError?.message,
+      code: smtpError?.code,
+      command: smtpError?.command,
+      responseCode: smtpError?.responseCode,
+    });
 
     return NextResponse.json(
       {
         success: false,
         message: "Erro ao enviar alerta",
-        error:
-          error instanceof Error
-            ? error.message
-            : JSON.stringify(error ?? "Erro desconhecido"),
+        error: smtpError?.message || "Erro desconhecido",
+        errorCode: smtpError?.code || null,
       },
       { status: 500 },
     );
