@@ -85,6 +85,8 @@ function isRateLimited(ip: string) {
 
 export async function POST(request: NextRequest) {
   try {
+    const shouldSendAgentLog = process.env.NODE_ENV === "development";
+
     // Verificar variáveis de ambiente SMTP
     const smtpHost = process.env.SMTP_HOST?.trim();
     const smtpUser = process.env.SMTP_USER?.trim();
@@ -99,27 +101,29 @@ export async function POST(request: NextRequest) {
 
     if (missingVars.length > 0) {
       // #region agent log
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            runId: "pre-fix-1",
-            hypothesisId: "H1",
-            location: "virtual-secretary/route.ts:smtp_env_check",
-            message:
-              "Rota da secretária virtual sem configuração SMTP completa",
-            data: {
-              hasHost: Boolean(smtpHost),
-              hasUser: Boolean(smtpUser),
-              hasPassword: Boolean(smtpPassword),
-              missingVarsCount: missingVars.length,
-            },
-            timestamp: Date.now(),
-          }),
-        },
-      ).catch(() => {});
+      if (shouldSendAgentLog) {
+        fetch(
+          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              runId: "pre-fix-1",
+              hypothesisId: "H1",
+              location: "virtual-secretary/route.ts:smtp_env_check",
+              message:
+                "Rota da secretária virtual sem configuração SMTP completa",
+              data: {
+                hasHost: Boolean(smtpHost),
+                hasUser: Boolean(smtpUser),
+                hasPassword: Boolean(smtpPassword),
+                missingVarsCount: missingVars.length,
+              },
+              timestamp: Date.now(),
+            }),
+          },
+        ).catch(() => {});
+      }
       // #endregion
 
       console.error(

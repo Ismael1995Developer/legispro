@@ -5,7 +5,7 @@
 
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { useCookieConsent } from "./useCookieConsent";
 import {
@@ -74,6 +74,7 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
   const [classification, setClassification] =
     useState<ClassificationResult | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const isAlertDispatchingRef = useRef(false);
 
   // Carregar dados iniciais
   useEffect(() => {
@@ -179,30 +180,10 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
     if (typeof window === "undefined") return;
 
     if (isLoading || !classification) return;
+    const shouldSendAgentLog = process.env.NODE_ENV === "development";
 
     // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        runId: "pre-fix-1",
-        hypothesisId: "H2",
-        location: "useBehaviorIntelligence.ts:alert_effect",
-        message: "Efeito de alerta avaliado",
-        data: {
-          isLoading,
-          shouldAlert: classification.shouldAlert,
-          classification: classification.scoring.classification,
-          score: classification.scoring.score,
-          alertSent: classification.data.alertSent,
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
-    // #endregion
-
-    if (classification.shouldAlert) {
-      // #region agent log
+    if (shouldSendAgentLog) {
       fetch(
         "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
         {
@@ -210,21 +191,36 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             runId: "pre-fix-1",
-            hypothesisId: "H3",
-            location: "useBehaviorIntelligence.ts:alert_dispatch",
-            message: "Disparo de sendHotLeadAlert iniciado",
+            hypothesisId: "H2",
+            location: "useBehaviorIntelligence.ts:alert_effect",
+            message: "Efeito de alerta avaliado",
             data: {
+              isLoading,
+              shouldAlert: classification.shouldAlert,
               classification: classification.scoring.classification,
               score: classification.scoring.score,
+              alertSent: classification.data.alertSent,
             },
             timestamp: Date.now(),
           }),
         },
       ).catch(() => {});
-      // #endregion
+    }
+    // #endregion
 
-      sendHotLeadAlert(classification).then((success) => {
-        // #region agent log
+    if (!classification.shouldAlert) {
+      return;
+    }
+
+    if (isAlertDispatchingRef.current) {
+      return;
+    }
+
+    isAlertDispatchingRef.current = true;
+
+    if (classification.shouldAlert) {
+      // #region agent log
+      if (shouldSendAgentLog) {
         fetch(
           "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
           {
@@ -233,13 +229,38 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
             body: JSON.stringify({
               runId: "pre-fix-1",
               hypothesisId: "H3",
-              location: "useBehaviorIntelligence.ts:alert_dispatch_result",
-              message: "Disparo de sendHotLeadAlert finalizado",
-              data: { success },
+              location: "useBehaviorIntelligence.ts:alert_dispatch",
+              message: "Disparo de sendHotLeadAlert iniciado",
+              data: {
+                classification: classification.scoring.classification,
+                score: classification.scoring.score,
+              },
               timestamp: Date.now(),
             }),
           },
         ).catch(() => {});
+      }
+      // #endregion
+
+      sendHotLeadAlert(classification).then((success) => {
+        // #region agent log
+        if (shouldSendAgentLog) {
+          fetch(
+            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                runId: "pre-fix-1",
+                hypothesisId: "H3",
+                location: "useBehaviorIntelligence.ts:alert_dispatch_result",
+                message: "Disparo de sendHotLeadAlert finalizado",
+                data: { success },
+                timestamp: Date.now(),
+              }),
+            },
+          ).catch(() => {});
+        }
         // #endregion
 
         behaviorDebug("lead:alert_attempt", {
@@ -253,6 +274,8 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
           saveBehaviorData({ alertSent: true });
           setData((prev) => (prev ? { ...prev, alertSent: true } : null));
         }
+      }).finally(() => {
+        isAlertDispatchingRef.current = false;
       });
     }
   }, [classification, isLoading]);
