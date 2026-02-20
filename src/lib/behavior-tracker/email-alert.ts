@@ -15,6 +15,30 @@ export async function sendHotLeadAlert(
   classification: ClassificationResult,
 ): Promise<boolean> {
   try {
+    const resolvedEmail =
+      classification.data.providedData.email || getEmailByUserId();
+
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        runId: "pre-fix-1",
+        hypothesisId: "H3",
+        location: "email-alert.ts:request_start",
+        message: "Preparando requisição para /api/behavior/alert",
+        data: {
+          classification: classification.data.classification,
+          score: classification.scoring.score,
+          probability: classification.scoring.probability,
+          hasName: Boolean(classification.data.providedData.name),
+          hasEmail: Boolean(resolvedEmail),
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+
     const response = await fetch(ALERT_EMAIL_ENDPOINT, {
       method: "POST",
       headers: {
@@ -27,7 +51,7 @@ export async function sendHotLeadAlert(
         probability: classification.scoring.probability,
         inferredLegalType: classification.inferredLegalType,
         name: classification.data.providedData.name,
-        email: classification.data.providedData.email || getEmailByUserId(),
+        email: resolvedEmail,
         phone: classification.data.providedData.phone,
         visits: classification.data.visits.slice(-5), // Últimas 5 visitas
         interactions: classification.data.interactions,
@@ -51,6 +75,38 @@ export async function sendHotLeadAlert(
         details = null;
       }
 
+      const detailsRecord =
+        details && typeof details === "object"
+          ? (details as Record<string, unknown>)
+          : null;
+      const missingVarsCount = Array.isArray(detailsRecord?.missingVars)
+        ? detailsRecord?.missingVars.length
+        : 0;
+      const errorCode =
+        typeof detailsRecord?.error === "string" ? detailsRecord.error : null;
+
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            runId: "pre-fix-1",
+            hypothesisId: "H1",
+            location: "email-alert.ts:response_not_ok",
+            message: "API de alerta retornou erro",
+            data: {
+              status: response.status,
+              errorCode,
+              missingVarsCount,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
+
       console.error(
         "Erro ao enviar alerta de lead quente:",
         response.status,
@@ -61,6 +117,23 @@ export async function sendHotLeadAlert(
 
     return true;
   } catch (error) {
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        runId: "pre-fix-1",
+        hypothesisId: "H4",
+        location: "email-alert.ts:request_exception",
+        message: "Falha ao chamar API de alerta",
+        data: {
+          errorName: error instanceof Error ? error.name : "unknown",
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+
     console.error("Erro ao enviar alerta de lead quente:", error);
     return false;
   }

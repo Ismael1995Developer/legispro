@@ -180,8 +180,68 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
 
     if (isLoading || !classification) return;
 
+    // #region agent log
+    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        runId: "pre-fix-1",
+        hypothesisId: "H2",
+        location: "useBehaviorIntelligence.ts:alert_effect",
+        message: "Efeito de alerta avaliado",
+        data: {
+          isLoading,
+          shouldAlert: classification.shouldAlert,
+          classification: classification.scoring.classification,
+          score: classification.scoring.score,
+          alertSent: classification.data.alertSent,
+        },
+        timestamp: Date.now(),
+      }),
+    }).catch(() => {});
+    // #endregion
+
     if (classification.shouldAlert) {
+      // #region agent log
+      fetch(
+        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            runId: "pre-fix-1",
+            hypothesisId: "H3",
+            location: "useBehaviorIntelligence.ts:alert_dispatch",
+            message: "Disparo de sendHotLeadAlert iniciado",
+            data: {
+              classification: classification.scoring.classification,
+              score: classification.scoring.score,
+            },
+            timestamp: Date.now(),
+          }),
+        },
+      ).catch(() => {});
+      // #endregion
+
       sendHotLeadAlert(classification).then((success) => {
+        // #region agent log
+        fetch(
+          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              runId: "pre-fix-1",
+              hypothesisId: "H3",
+              location: "useBehaviorIntelligence.ts:alert_dispatch_result",
+              message: "Disparo de sendHotLeadAlert finalizado",
+              data: { success },
+              timestamp: Date.now(),
+            }),
+          },
+        ).catch(() => {});
+        // #endregion
+
         behaviorDebug("lead:alert_attempt", {
           success,
           shouldAlert: classification.shouldAlert,
