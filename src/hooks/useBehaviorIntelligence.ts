@@ -242,41 +242,43 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       }
       // #endregion
 
-      sendHotLeadAlert(classification).then((success) => {
-        // #region agent log
-        if (shouldSendAgentLog) {
-          fetch(
-            "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                runId: "pre-fix-1",
-                hypothesisId: "H3",
-                location: "useBehaviorIntelligence.ts:alert_dispatch_result",
-                message: "Disparo de sendHotLeadAlert finalizado",
-                data: { success },
-                timestamp: Date.now(),
-              }),
-            },
-          ).catch(() => {});
-        }
-        // #endregion
+      sendHotLeadAlert(classification)
+        .then((success) => {
+          // #region agent log
+          if (shouldSendAgentLog) {
+            fetch(
+              "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  runId: "pre-fix-1",
+                  hypothesisId: "H3",
+                  location: "useBehaviorIntelligence.ts:alert_dispatch_result",
+                  message: "Disparo de sendHotLeadAlert finalizado",
+                  data: { success },
+                  timestamp: Date.now(),
+                }),
+              },
+            ).catch(() => {});
+          }
+          // #endregion
 
-        behaviorDebug("lead:alert_attempt", {
-          success,
-          shouldAlert: classification.shouldAlert,
-          classification: classification.scoring.classification,
-          score: classification.scoring.score,
+          behaviorDebug("lead:alert_attempt", {
+            success,
+            shouldAlert: classification.shouldAlert,
+            classification: classification.scoring.classification,
+            score: classification.scoring.score,
+          });
+          if (success) {
+            // Marcar alerta como enviado
+            saveBehaviorData({ alertSent: true });
+            setData((prev) => (prev ? { ...prev, alertSent: true } : null));
+          }
+        })
+        .finally(() => {
+          isAlertDispatchingRef.current = false;
         });
-        if (success) {
-          // Marcar alerta como enviado
-          saveBehaviorData({ alertSent: true });
-          setData((prev) => (prev ? { ...prev, alertSent: true } : null));
-        }
-      }).finally(() => {
-        isAlertDispatchingRef.current = false;
-      });
     }
   }, [classification, isLoading]);
 
