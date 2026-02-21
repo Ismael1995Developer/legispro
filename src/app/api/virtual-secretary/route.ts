@@ -11,6 +11,10 @@ function escapeHtml(input: string) {
     .replace(/'/g, "&#039;");
 }
 
+function sanitizeEmailHeader(input: string) {
+  return input.replace(/[\r\n]+/g, " ").trim();
+}
+
 // Configuração do transporter SMTP
 function createTransporter() {
   const host = process.env.SMTP_HOST?.trim();
@@ -58,6 +62,7 @@ interface LeadData {
 
 interface VirtualSecretaryRequest {
   leadData: LeadData;
+  trackingCode?: string;
 }
 
 const RATE_LIMIT = new Map<string, number[]>();
@@ -157,6 +162,10 @@ export async function POST(request: NextRequest) {
     // Parse do body
     const body: VirtualSecretaryRequest = await request.json();
     const { leadData } = body;
+    const trackingCodeRaw =
+      typeof body.trackingCode === "string" && body.trackingCode.trim()
+        ? body.trackingCode.trim()
+        : "não informado";
 
     if (!leadData || !leadData.name || !leadData.email) {
       return NextResponse.json(
@@ -176,6 +185,8 @@ export async function POST(request: NextRequest) {
     const safeName = escapeHtml(leadData.name);
     const safeEmail = escapeHtml(leadData.email);
     const safePhone = escapeHtml(leadData.phone || "Não informado");
+    const safeTrackingCode = escapeHtml(trackingCodeRaw);
+    const trackingCodeForHeader = sanitizeEmailHeader(trackingCodeRaw);
     const safeArea = escapeHtml(leadData.area || "Não informado");
     const safeSubArea = escapeHtml(leadData.subArea || "Não informado");
     const safeSituation = escapeHtml(leadData.situation || "Não informado");
@@ -216,7 +227,7 @@ export async function POST(request: NextRequest) {
     const lastVisitedPage = userBehavior?.lastVisitedPage || "Não informado";
 
     // Assunto do email
-    const subject = `[Lead ${safeLeadStatus}] ${safeName} - ${safeArea} [A/B: ${safeABGroup}]`;
+    const subject = `[Lead ${safeLeadStatus}] [ID: ${trackingCodeForHeader}] ${safeName} - ${safeArea} [A/B: ${safeABGroup}]`;
 
     // Corpo do email (texto)
     const adminText = `
@@ -227,6 +238,7 @@ INFORMAÇÕES DO LEAD
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Nome: ${safeName}
+Código de Rastreio: ${safeTrackingCode}
 Email: ${safeEmail}
 Telefone: ${safePhone}
 
@@ -313,6 +325,10 @@ ${new Date().toLocaleString("pt-BR", {
         <div class="field">
           <span class="field-label">Nome:</span>
           <span class="field-value">${safeName}</span>
+        </div>
+        <div class="field">
+          <span class="field-label">Código de Rastreio:</span>
+          <span class="field-value">${safeTrackingCode}</span>
         </div>
         <div class="field">
           <span class="field-label">Email:</span>
