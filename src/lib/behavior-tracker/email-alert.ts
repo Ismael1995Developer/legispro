@@ -7,6 +7,29 @@ import type { ClassificationResult } from "./classifier";
 import { getEmailByUserId } from "./uuid-manager";
 
 const ALERT_EMAIL_ENDPOINT = "/api/behavior/alert";
+const AGENT_LOG_ENDPOINT =
+  "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44";
+const SHOULD_SEND_AGENT_LOG = process.env.NODE_ENV === "development";
+const SMTP_CONFIG_RETRY_COOLDOWN_MS = 60 * 1000;
+let nextAllowedAttemptAt = 0;
+
+type AgentLogPayload = {
+  runId: string;
+  hypothesisId: string;
+  location: string;
+  message: string;
+  data: Record<string, unknown>;
+  timestamp: number;
+};
+
+function sendAgentLog(payload: AgentLogPayload) {
+  if (!SHOULD_SEND_AGENT_LOG) return;
+  fetch(AGENT_LOG_ENDPOINT, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  }).catch(() => {});
+}
 
 /**
  * Dispara alerta de lead quente via API
@@ -14,29 +37,29 @@ const ALERT_EMAIL_ENDPOINT = "/api/behavior/alert";
 export async function sendHotLeadAlert(
   classification: ClassificationResult,
 ): Promise<boolean> {
+  if (Date.now() < nextAllowedAttemptAt) {
+    return false;
+  }
+
   try {
     const resolvedEmail =
       classification.data.providedData.email || getEmailByUserId();
 
     // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        runId: "pre-fix-1",
-        hypothesisId: "H3",
-        location: "email-alert.ts:request_start",
-        message: "Preparando requisição para /api/behavior/alert",
-        data: {
-          classification: classification.data.classification,
-          score: classification.scoring.score,
-          probability: classification.scoring.probability,
-          hasName: Boolean(classification.data.providedData.name),
-          hasEmail: Boolean(resolvedEmail),
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
+    sendAgentLog({
+      runId: "pre-fix-1",
+      hypothesisId: "H3",
+      location: "email-alert.ts:request_start",
+      message: "Preparando requisição para /api/behavior/alert",
+      data: {
+        classification: classification.data.classification,
+        score: classification.scoring.score,
+        probability: classification.scoring.probability,
+        hasName: Boolean(classification.data.providedData.name),
+        hasEmail: Boolean(resolvedEmail),
+      },
+      timestamp: Date.now(),
+    });
     // #endregion
 
     const response = await fetch(ALERT_EMAIL_ENDPOINT, {
@@ -85,26 +108,23 @@ export async function sendHotLeadAlert(
       const errorCode =
         typeof detailsRecord?.error === "string" ? detailsRecord.error : null;
 
+      if (errorCode === "SMTP_NOT_CONFIGURED") {
+        nextAllowedAttemptAt = Date.now() + SMTP_CONFIG_RETRY_COOLDOWN_MS;
+      }
+
       // #region agent log
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            runId: "pre-fix-1",
-            hypothesisId: "H1",
-            location: "email-alert.ts:response_not_ok",
-            message: "API de alerta retornou erro",
-            data: {
-              status: response.status,
-              errorCode,
-              missingVarsCount,
-            },
-            timestamp: Date.now(),
-          }),
+      sendAgentLog({
+        runId: "pre-fix-1",
+        hypothesisId: "H1",
+        location: "email-alert.ts:response_not_ok",
+        message: "API de alerta retornou erro",
+        data: {
+          status: response.status,
+          errorCode: errorCode ?? "unknown",
+          missingVarsCount,
         },
-      ).catch(() => {});
+        timestamp: Date.now(),
+      });
       // #endregion
 
       console.error(
@@ -115,23 +135,20 @@ export async function sendHotLeadAlert(
       return false;
     }
 
+    nextAllowedAttemptAt = 0;
     return true;
   } catch (error) {
     // #region agent log
-    fetch("http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        runId: "pre-fix-1",
-        hypothesisId: "H4",
-        location: "email-alert.ts:request_exception",
-        message: "Falha ao chamar API de alerta",
-        data: {
-          errorName: error instanceof Error ? error.name : "unknown",
-        },
-        timestamp: Date.now(),
-      }),
-    }).catch(() => {});
+    sendAgentLog({
+      runId: "pre-fix-1",
+      hypothesisId: "H4",
+      location: "email-alert.ts:request_exception",
+      message: "Falha ao chamar API de alerta",
+      data: {
+        errorName: error instanceof Error ? error.name : "unknown",
+      },
+      timestamp: Date.now(),
+    });
     // #endregion
 
     console.error("Erro ao enviar alerta de lead quente:", error);
