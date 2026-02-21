@@ -7,6 +7,7 @@ import Image from "next/image";
 import { APPOINTMENT_LINK } from "@/config/lawyer";
 import { useUserBehavior } from "@/hooks/useUserBehavior";
 import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
+import { getOrCreateUserId } from "@/lib/behavior-tracker/uuid-manager";
 import { getDoubtResponse } from "@/data/virtual-secretary-responses";
 
 const POPUP_STORAGE_KEY = "virtual-secretary-popup-shown";
@@ -416,6 +417,7 @@ export default function VirtualSecretary() {
         },
         body: JSON.stringify({
           leadData: finalLeadData,
+          trackingCode: getOrCreateUserId(),
         }),
       });
 

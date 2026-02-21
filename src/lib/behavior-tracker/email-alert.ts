@@ -4,7 +4,6 @@
  */
 
 import type { ClassificationResult } from "./classifier";
-import { getEmailByUserId } from "./uuid-manager";
 
 const ALERT_EMAIL_ENDPOINT = "/api/behavior/alert";
 const AGENT_LOG_ENDPOINT =
@@ -42,8 +41,8 @@ export async function sendHotLeadAlert(
   }
 
   try {
-    const resolvedEmail =
-      classification.data.providedData.email || getEmailByUserId();
+    const trackingCode = classification.data.userId;
+    const resolvedEmail = classification.data.providedData.email;
 
     // #region agent log
     sendAgentLog({
@@ -57,6 +56,7 @@ export async function sendHotLeadAlert(
         probability: classification.scoring.probability,
         hasName: Boolean(classification.data.providedData.name),
         hasEmail: Boolean(resolvedEmail),
+        trackingCode,
       },
       timestamp: Date.now(),
     });
@@ -69,6 +69,7 @@ export async function sendHotLeadAlert(
       },
       body: JSON.stringify({
         userId: classification.data.userId,
+        trackingCode,
         classification: classification.data.classification,
         score: classification.scoring.score,
         probability: classification.scoring.probability,

@@ -9,6 +9,17 @@ import { getOrCreateUserId } from "./uuid-manager";
 const STORAGE_KEY = "behavior-data";
 const STORAGE_EXPIRY = 90 * 24 * 60 * 60 * 1000; // 90 dias
 
+function normalizeText(value: string | undefined): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim();
+  return normalized || undefined;
+}
+
+function normalizeEmail(value: string | undefined): string | undefined {
+  const normalized = normalizeText(value);
+  return normalized ? normalized.toLowerCase() : undefined;
+}
+
 export interface Visit {
   page: string;
   timeOnPage: number;
@@ -84,13 +95,15 @@ export function loadBehaviorData(): UserBehaviorData | null {
     // Verificar se userId ainda é válido
     const currentUserId = getOrCreateUserId();
     if (data.userId !== currentUserId) {
-      // Usuário diferente - criar novo registro
+      // Usuário diferente - remover registro para evitar mistura indevida.
+      localStorage.removeItem(STORAGE_KEY);
       return null;
     }
 
     return data;
   } catch (error) {
     console.error("Erro ao carregar dados comportamentais:", error);
+    localStorage.removeItem(STORAGE_KEY);
     return null;
   }
 }
@@ -108,6 +121,12 @@ export function saveBehaviorData(data: Partial<UserBehaviorData>): void {
     const userId = getOrCreateUserId();
 
     const now = Date.now();
+    const normalizedName = normalizeText(data.providedData?.name);
+    const normalizedEmail = normalizeEmail(data.providedData?.email);
+    const normalizedPhone = normalizeText(data.providedData?.phone);
+    const normalizedNewsletterEmail = normalizeEmail(
+      data.interactions?.newsletterEmail,
+    );
 
     const updated: UserBehaviorData = {
       userId,
@@ -116,70 +135,64 @@ export function saveBehaviorData(data: Partial<UserBehaviorData>): void {
       visits: data.visits || existing?.visits || [],
       interactions: {
         calculatorUsed:
-          data.interactions?.calculatorUsed ||
-          existing?.interactions.calculatorUsed ||
+          data.interactions?.calculatorUsed ??
+          existing?.interactions.calculatorUsed ??
           false,
         calculatorData:
-          data.interactions?.calculatorData ||
+          data.interactions?.calculatorData ??
           existing?.interactions.calculatorData,
         assistantUsed:
-          data.interactions?.assistantUsed ||
-          existing?.interactions.assistantUsed ||
+          data.interactions?.assistantUsed ??
+          existing?.interactions.assistantUsed ??
           false,
         assistantFlow:
-          data.interactions?.assistantFlow ||
-          existing?.interactions.assistantFlow ||
+          data.interactions?.assistantFlow ??
+          existing?.interactions.assistantFlow ??
           [],
         whatsappClicks:
           data.interactions?.whatsappClicks !== undefined
             ? data.interactions.whatsappClicks
             : existing?.interactions.whatsappClicks || 0,
         whatsappOrigins:
-          data.interactions?.whatsappOrigins ||
-          existing?.interactions.whatsappOrigins ||
+          data.interactions?.whatsappOrigins ??
+          existing?.interactions.whatsappOrigins ??
           [],
         whatsappEvents:
-          data.interactions?.whatsappEvents ||
-          existing?.interactions.whatsappEvents ||
+          data.interactions?.whatsappEvents ??
+          existing?.interactions.whatsappEvents ??
           [],
         schedulingClicks:
           data.interactions?.schedulingClicks !== undefined
             ? data.interactions.schedulingClicks
             : existing?.interactions.schedulingClicks || 0,
         schedulingOrigins:
-          data.interactions?.schedulingOrigins ||
-          existing?.interactions.schedulingOrigins ||
+          data.interactions?.schedulingOrigins ??
+          existing?.interactions.schedulingOrigins ??
           [],
         schedulingEvents:
-          data.interactions?.schedulingEvents ||
-          existing?.interactions.schedulingEvents ||
+          data.interactions?.schedulingEvents ??
+          existing?.interactions.schedulingEvents ??
           [],
         newsletter:
           data.interactions?.newsletter !== undefined
             ? data.interactions.newsletter
             : existing?.interactions.newsletter || false,
         newsletterEmail:
-          data.interactions?.newsletterEmail ||
-          existing?.interactions.newsletterEmail,
+          normalizedNewsletterEmail ?? existing?.interactions.newsletterEmail,
       },
       providedData: {
-        name: data.providedData?.name || existing?.providedData.name,
-        email: data.providedData?.email || existing?.providedData.email,
-        phone: data.providedData?.phone || existing?.providedData.phone,
+        name: normalizedName ?? existing?.providedData.name,
+        email: normalizedEmail ?? existing?.providedData.email,
+        phone: normalizedPhone ?? existing?.providedData.phone,
         consent:
-          data.providedData?.consent !== undefined
-            ? data.providedData.consent
-            : existing?.providedData.consent || false,
+          data.providedData?.consent ?? existing?.providedData.consent ?? false,
         consentTimestamp:
-          data.providedData?.consentTimestamp ||
+          data.providedData?.consentTimestamp ??
           existing?.providedData.consentTimestamp,
       },
       score: data.score !== undefined ? data.score : existing?.score || 0,
-      classification: data.classification || existing?.classification || "cold",
-      alertSent:
-        data.alertSent !== undefined
-          ? data.alertSent
-          : existing?.alertSent || false,
+      classification: data.classification ?? existing?.classification ?? "cold",
+      alertSent: data.alertSent ?? existing?.alertSent ?? false,
       timestamp: now,
     };
 
@@ -251,11 +264,20 @@ export function updateProvidedData(updates: Partial<ProvidedData>): void {
   const providedData = existing?.providedData || {
     consent: false,
   };
+  const normalizedName =
+    updates.name !== undefined ? normalizeText(updates.name) : undefined;
+  const normalizedEmail =
+    updates.email !== undefined ? normalizeEmail(updates.email) : undefined;
+  const normalizedPhone =
+    updates.phone !== undefined ? normalizeText(updates.phone) : undefined;
 
   saveBehaviorData({
     providedData: {
       ...providedData,
       ...updates,
+      name: normalizedName,
+      email: normalizedEmail,
+      phone: normalizedPhone,
     },
   });
 }

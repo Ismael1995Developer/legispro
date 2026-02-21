@@ -16,6 +16,10 @@ function escapeHtml(input: string) {
     .replace(/'/g, "&#039;");
 }
 
+function sanitizeEmailHeader(input: string) {
+  return input.replace(/[\r\n]+/g, " ").trim();
+}
+
 function createTransporter() {
   const host = process.env.SMTP_HOST?.trim();
   const user = process.env.SMTP_USER?.trim();
@@ -37,6 +41,7 @@ function createTransporter() {
 
 interface AlertRequest {
   userId: string;
+  trackingCode?: string;
   classification: "cold" | "warm" | "hot";
   score: number;
   probability: number;
@@ -69,9 +74,39 @@ type SmtpError = Error & {
   responseCode?: number;
 };
 
+interface BotAssessment {
+  isLikelyBot: boolean;
+  reasons: string[];
+  userAgent: string;
+}
+
+interface BotDailyState {
+  count: number;
+  uniqueIps: Set<string>;
+  sampleReasons: string[];
+  updatedAt: number;
+}
+
 const RATE_LIMIT = new Map<string, number[]>();
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 minutos
 const RATE_LIMIT_MAX = 3; // 3 alertas por janela
+const BOT_ALERT_THRESHOLD_PER_DAY =
+  Number(process.env.BOT_ALERT_THRESHOLD_PER_DAY?.trim()) || 5;
+const BOT_ALERT_EMAIL_TO =
+  process.env.BOT_ALERT_EMAIL_TO?.trim() || "ismael1995internacional@gmail.com";
+const BOT_UA_REGEX =
+  /(bot|crawler|spider|headless|selenium|phantom|puppeteer|playwright|scrapy|python-requests|curl|wget)/i;
+const HARD_BOT_REASONS = new Set<string>([
+  "missing_user_agent",
+  "bot_user_agent",
+  "invalid_visits_shape",
+  "invalid_visit_metrics",
+  "invalid_score_range",
+  "invalid_probability_range",
+  "invalid_interactions_shape",
+]);
+const BOT_DAILY_COUNTER = new Map<string, BotDailyState>();
+const BOT_DAILY_NOTIFIED = new Set<string>();
 
 function getClientIp(request: NextRequest) {
   const xff = request.headers.get("x-forwarded-for");
@@ -90,6 +125,222 @@ function isRateLimited(ip: string) {
   recent.push(now);
   RATE_LIMIT.set(ip, recent);
   return recent.length > RATE_LIMIT_MAX;
+}
+
+function getDayKey(timestamp = Date.now()): string {
+  return new Date(timestamp).toLocaleDateString("sv-SE", {
+    timeZone: "America/Sao_Paulo",
+  });
+}
+
+function cleanupBotCounters(now = Date.now()) {
+  const maxAgeMs = 3 * 24 * 60 * 60 * 1000;
+
+  for (const [dayKey, state] of BOT_DAILY_COUNTER.entries()) {
+    if (now - state.updatedAt > maxAgeMs) {
+      BOT_DAILY_COUNTER.delete(dayKey);
+      BOT_DAILY_NOTIFIED.delete(dayKey);
+    }
+  }
+}
+
+function isLikelyBotByReasons(reasons: string[]): boolean {
+  if (reasons.some((reason) => HARD_BOT_REASONS.has(reason))) {
+    return true;
+  }
+
+  const softReasonsCount = reasons.filter(
+    (reason) => !HARD_BOT_REASONS.has(reason),
+  ).length;
+
+  return softReasonsCount >= 3;
+}
+
+function assessHeaderBotSignals(request: NextRequest): BotAssessment {
+  const reasons: string[] = [];
+  const userAgent = request.headers.get("user-agent") || "";
+  const acceptLanguage = request.headers.get("accept-language");
+  const secFetchSite = request.headers.get("sec-fetch-site");
+
+  if (!userAgent.trim()) {
+    reasons.push("missing_user_agent");
+  }
+  if (userAgent && BOT_UA_REGEX.test(userAgent)) {
+    reasons.push("bot_user_agent");
+  }
+  if (!acceptLanguage) {
+    reasons.push("missing_accept_language");
+  }
+  if (!secFetchSite) {
+    reasons.push("missing_sec_fetch_site");
+  }
+
+  return {
+    isLikelyBot: isLikelyBotByReasons(reasons),
+    reasons,
+    userAgent: userAgent || "unknown",
+  };
+}
+
+function assessPayloadBotSignals(
+  body: AlertRequest,
+  userAgent: string,
+): BotAssessment {
+  const reasons: string[] = [];
+
+  const visits = Array.isArray(body.visits) ? body.visits : null;
+  if (!visits) {
+    reasons.push("invalid_visits_shape");
+  } else {
+    if (visits.length === 0) {
+      reasons.push("empty_visits");
+    }
+    if (visits.length > 15) {
+      reasons.push("abnormal_visit_volume");
+    }
+
+    const hasInvalidVisitMetrics = visits.some(
+      (visit) =>
+        visit.timeOnPage < 0 ||
+        visit.timeOnPage > 43200 ||
+        visit.clicks < 0 ||
+        visit.clicks > 300 ||
+        visit.scrollDepth < 0 ||
+        visit.scrollDepth > 100,
+    );
+
+    if (hasInvalidVisitMetrics) {
+      reasons.push("invalid_visit_metrics");
+    }
+  }
+
+  if (body.score < 0 || body.score > 100) {
+    reasons.push("invalid_score_range");
+  }
+  if (body.probability < 0 || body.probability > 100) {
+    reasons.push("invalid_probability_range");
+  }
+
+  if (!body.interactions || typeof body.interactions !== "object") {
+    reasons.push("invalid_interactions_shape");
+  } else {
+    const totalConversionClicks =
+      (body.interactions.whatsappClicks || 0) +
+      (body.interactions.schedulingClicks || 0);
+
+    if (totalConversionClicks > 100) {
+      reasons.push("abnormal_conversion_click_volume");
+    }
+  }
+
+  return {
+    isLikelyBot: isLikelyBotByReasons(reasons),
+    reasons,
+    userAgent: userAgent || "unknown",
+  };
+}
+
+function registerBotIncident(ip: string, reasons: string[]) {
+  cleanupBotCounters();
+
+  const dayKey = getDayKey();
+  const currentState = BOT_DAILY_COUNTER.get(dayKey) || {
+    count: 0,
+    uniqueIps: new Set<string>(),
+    sampleReasons: [],
+    updatedAt: Date.now(),
+  };
+
+  currentState.count += 1;
+  currentState.uniqueIps.add(ip);
+  currentState.updatedAt = Date.now();
+
+  if (reasons.length > 0 && currentState.sampleReasons.length < 10) {
+    currentState.sampleReasons.push(reasons.join(", "));
+  }
+
+  BOT_DAILY_COUNTER.set(dayKey, currentState);
+
+  const shouldNotify =
+    currentState.count >= BOT_ALERT_THRESHOLD_PER_DAY &&
+    !BOT_DAILY_NOTIFIED.has(dayKey);
+
+  if (shouldNotify) {
+    BOT_DAILY_NOTIFIED.add(dayKey);
+  }
+
+  return {
+    dayKey,
+    dailyCount: currentState.count,
+    uniqueIpCount: currentState.uniqueIps.size,
+    sampleReasons: currentState.sampleReasons.slice(0, 5),
+    shouldNotify,
+  };
+}
+
+async function sendBotOverloadAlertEmail(input: {
+  transporter: ReturnType<typeof createTransporter>;
+  latestIp: string;
+  reasons: string[];
+  userAgent: string;
+  dayKey: string;
+  dailyCount: number;
+  uniqueIpCount: number;
+  sampleReasons: string[];
+}) {
+  const fromEmail = process.env.SMTP_USER?.trim();
+  const fromName = LAWYER_CONFIG.name;
+  const reasonsText =
+    input.reasons.length > 0 ? input.reasons.join(", ") : "não informado";
+  const sampleReasonsText =
+    input.sampleReasons.length > 0
+      ? input.sampleReasons.join(" | ")
+      : "sem amostras";
+  const safeSubjectDayKey = sanitizeEmailHeader(input.dayKey);
+  const subject = `🚨 ALERTA BOT [${safeSubjectDayKey}] ${input.dailyCount} eventos suspeitos`;
+
+  const text = `
+ALERTA DE SOBRECARGA DE BOT
+
+Dia: ${input.dayKey}
+Eventos suspeitos (dia): ${input.dailyCount}
+IPs únicos (dia): ${input.uniqueIpCount}
+
+Último IP: ${input.latestIp}
+Último User-Agent: ${input.userAgent}
+Motivos do último bloqueio: ${reasonsText}
+
+Amostras de motivos no dia:
+${sampleReasonsText}
+`.trim();
+
+  const html = `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+</head>
+<body style="font-family: Arial, sans-serif; line-height: 1.6; color: #333;">
+  <h2>🚨 Alerta de Sobrecarga de Bot</h2>
+  <p><strong>Dia:</strong> ${escapeHtml(input.dayKey)}</p>
+  <p><strong>Eventos suspeitos (dia):</strong> ${input.dailyCount}</p>
+  <p><strong>IPs únicos (dia):</strong> ${input.uniqueIpCount}</p>
+  <hr />
+  <p><strong>Último IP:</strong> ${escapeHtml(input.latestIp)}</p>
+  <p><strong>Último User-Agent:</strong> ${escapeHtml(input.userAgent)}</p>
+  <p><strong>Motivos do último bloqueio:</strong> ${escapeHtml(reasonsText)}</p>
+  <p><strong>Amostras de motivos no dia:</strong> ${escapeHtml(sampleReasonsText)}</p>
+</body>
+</html>
+`.trim();
+
+  await input.transporter.sendMail({
+    from: `"${fromName}" <${fromEmail}>`,
+    to: BOT_ALERT_EMAIL_TO,
+    subject,
+    text,
+    html,
+  });
 }
 
 export async function POST(request: NextRequest) {
@@ -149,8 +400,48 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Rate limiting
     const clientIp = getClientIp(request);
+    const headerAssessment = assessHeaderBotSignals(request);
+    if (headerAssessment.isLikelyBot) {
+      const botDailyData = registerBotIncident(
+        clientIp,
+        headerAssessment.reasons,
+      );
+
+      if (botDailyData.shouldNotify) {
+        try {
+          const transporter = createTransporter();
+          await sendBotOverloadAlertEmail({
+            transporter,
+            latestIp: clientIp,
+            reasons: headerAssessment.reasons,
+            userAgent: headerAssessment.userAgent,
+            dayKey: botDailyData.dayKey,
+            dailyCount: botDailyData.dailyCount,
+            uniqueIpCount: botDailyData.uniqueIpCount,
+            sampleReasons: botDailyData.sampleReasons,
+          });
+        } catch (notifyError) {
+          console.error(
+            "Falha ao enviar alerta de sobrecarga de bot:",
+            notifyError,
+          );
+        }
+      }
+
+      return NextResponse.json(
+        {
+          success: false,
+          ignored: true,
+          message: "Tráfego automatizado detectado. Evento descartado.",
+          error: "BOT_TRAFFIC_IGNORED",
+          dailyBotCount: botDailyData.dailyCount,
+        },
+        { status: 202 },
+      );
+    }
+
+    // Rate limiting
     if (isRateLimited(clientIp)) {
       return NextResponse.json(
         {
@@ -176,6 +467,50 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const payloadAssessment = assessPayloadBotSignals(
+      body,
+      headerAssessment.userAgent,
+    );
+    if (payloadAssessment.isLikelyBot) {
+      const botDailyData = registerBotIncident(
+        clientIp,
+        payloadAssessment.reasons,
+      );
+
+      if (botDailyData.shouldNotify) {
+        try {
+          const transporter = createTransporter();
+          await sendBotOverloadAlertEmail({
+            transporter,
+            latestIp: clientIp,
+            reasons: payloadAssessment.reasons,
+            userAgent: payloadAssessment.userAgent,
+            dayKey: botDailyData.dayKey,
+            dailyCount: botDailyData.dailyCount,
+            uniqueIpCount: botDailyData.uniqueIpCount,
+            sampleReasons: botDailyData.sampleReasons,
+          });
+        } catch (notifyError) {
+          console.error(
+            "Falha ao enviar alerta de sobrecarga de bot:",
+            notifyError,
+          );
+        }
+      }
+
+      return NextResponse.json(
+        {
+          success: false,
+          ignored: true,
+          message:
+            "Tráfego automatizado detectado no payload. Evento descartado.",
+          error: "BOT_PAYLOAD_IGNORED",
+          dailyBotCount: botDailyData.dailyCount,
+        },
+        { status: 202 },
+      );
+    }
+
     // Criar transporter
     const transporter = createTransporter();
 
@@ -183,6 +518,11 @@ export async function POST(request: NextRequest) {
     const safeName = escapeHtml(body.name || "Não informado");
     const safeEmail = escapeHtml(body.email || "Não informado");
     const safePhone = escapeHtml(body.phone || "Não informado");
+    const trackingCodeRaw =
+      (typeof body.trackingCode === "string" && body.trackingCode.trim()) ||
+      body.userId;
+    const safeTrackingCode = escapeHtml(trackingCodeRaw);
+    const trackingCodeForHeader = sanitizeEmailHeader(trackingCodeRaw);
     const safeLegalType = escapeHtml(
       body.inferredLegalType || "Não identificado",
     );
@@ -198,7 +538,8 @@ export async function POST(request: NextRequest) {
       .join("\n");
 
     // Assunto do email
-    const subject = `🔥 [LEAD QUENTE] ${safeName} - Score: ${safeScore}/100`;
+    const leadNameForHeader = sanitizeEmailHeader(body.name || "Não informado");
+    const subject = `🔥 LEAD QUENTE [ID: ${trackingCodeForHeader}] ${leadNameForHeader} - Score: ${safeScore}/100`;
 
     // Corpo do email (HTML)
     const adminHtml = `
@@ -301,12 +642,19 @@ export async function POST(request: NextRequest) {
       </div>
 
       <div class="section">
-        <div class="section-title">⏰ Timestamp</div>
+        <div class="section-title">🔍 Detalhes do Lead</div>
+        <div class="field">
+          <span class="field-label">Código de Rastreio:</span>
+          <span class="field-value">${safeTrackingCode}</span>
+        </div>
+      </div>
+      <div class="section">
+        <div class="section-title">Data ultimo acesso:</div>
         <div class="field-value">
           ${new Date(body.timestamp).toLocaleString("pt-BR", {
             timeZone: "America/Sao_Paulo",
             dateStyle: "full",
-            timeStyle: "long",
+            timeStyle: "short",
           })}
         </div>
       </div>
@@ -329,6 +677,7 @@ INFORMAÇÕES DO LEAD
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Nome: ${body.name || "Não informado"}
+Código de Rastreio: ${trackingCodeForHeader}
 Email: ${body.email || "Não informado"}
 Telefone: ${body.phone || "Não informado"}
 Tipo de Direito Provável: ${body.inferredLegalType || "Não identificado"}

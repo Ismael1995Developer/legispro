@@ -32,6 +32,7 @@ import {
   getOrCreateUserId,
   associateEmailToUserId,
 } from "@/lib/behavior-tracker/uuid-manager";
+import { shouldIgnoreTrackingSession } from "@/lib/behavior-tracker/client-bot-guard";
 import { behaviorDebug } from "@/lib/behavior-tracker/debug";
 
 export interface BehaviorIntelligence {
@@ -60,6 +61,24 @@ export interface BehaviorIntelligence {
     phone?: string;
     consent?: boolean;
   }) => void;
+}
+
+function normalizeName(value?: string): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim();
+  return normalized || undefined;
+}
+
+function normalizeEmail(value?: string): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim().toLowerCase();
+  return normalized || undefined;
+}
+
+function normalizePhone(value?: string): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim();
+  return normalized || undefined;
 }
 
 export function useBehaviorIntelligence(): BehaviorIntelligence {
@@ -95,8 +114,16 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       return;
     }
 
-    // Garantir que userId existe
-    getOrCreateUserId();
+    if (shouldIgnoreTrackingSession()) {
+      behaviorDebug("tracking:disabled_bot_session", {
+        reason: "client_bot_guard",
+      });
+      setIsLoading(false);
+      return;
+    }
+
+    // Garantir que código de rastreio existe.
+    const trackingCode = getOrCreateUserId();
 
     // Carregar dados
     const loaded = loadBehaviorData();
@@ -115,7 +142,7 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       // Criar dados iniciais
       const now = Date.now();
       const initial: UserBehaviorData = {
-        userId: getOrCreateUserId(),
+        userId: trackingCode,
         firstVisit: now,
         lastVisit: now,
         visits: [],
@@ -157,6 +184,7 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
 
     if (isLoading || isConsentLoading) return;
     if (!hasConsent || !preferences?.analytics) return;
+    if (shouldIgnoreTrackingSession()) return;
     if (!pathname) return;
 
     // Inicializar tracking da página
@@ -180,6 +208,7 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
     if (typeof window === "undefined") return;
 
     if (isLoading || !classification) return;
+    if (shouldIgnoreTrackingSession()) return;
     const shouldSendAgentLog = process.env.NODE_ENV === "development";
 
     // #region agent log
@@ -300,6 +329,7 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       result?: Record<string, unknown>;
     }) => {
       if (!hasConsent || !preferences?.analytics) return;
+      if (shouldIgnoreTrackingSession()) return;
 
       trackCalculatorUse(trackData);
 
@@ -316,6 +346,7 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
   const trackAssistant = useCallback(
     (flow: string[]) => {
       if (!hasConsent || !preferences?.analytics) return;
+      if (shouldIgnoreTrackingSession()) return;
 
       trackAssistantUse(flow);
 
@@ -336,6 +367,7 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       elementType?: "button" | "link" | "cta" | "other";
     }) => {
       if (!hasConsent || !preferences?.analytics) return;
+      if (shouldIgnoreTrackingSession()) return;
 
       trackWhatsAppClick(input);
 
@@ -356,6 +388,7 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       elementType?: "button" | "link" | "cta" | "other";
     }) => {
       if (!hasConsent || !preferences?.analytics) return;
+      if (shouldIgnoreTrackingSession()) return;
 
       trackAppointmentClick(input);
 
@@ -372,11 +405,15 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
   const trackNewsletter = useCallback(
     (email: string) => {
       if (!hasConsent || !preferences?.analytics) return;
+      if (shouldIgnoreTrackingSession()) return;
+      const normalizedEmail = normalizeEmail(email);
+      if (!normalizedEmail) return;
 
-      trackNewsletterEvent(email);
+      trackNewsletterEvent(normalizedEmail);
 
       // Associar email ao userId
-      associateEmailToUserId(email);
+      associateEmailToUserId(normalizedEmail);
+      updateProvidedData({ email: normalizedEmail });
 
       // Reclassificar
       const classified = classifyCurrentLead();
@@ -396,15 +433,22 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       consent?: boolean;
     }) => {
       if (!hasConsent || !preferences?.analytics) return;
+      if (shouldIgnoreTrackingSession()) return;
+      const normalizedName = normalizeName(userData.name);
+      const normalizedEmail = normalizeEmail(userData.email);
+      const normalizedPhone = normalizePhone(userData.phone);
 
       updateProvidedData({
-        ...userData,
+        name: normalizedName,
+        email: normalizedEmail,
+        phone: normalizedPhone,
+        consent: userData.consent,
         consentTimestamp: userData.consent ? Date.now() : undefined,
       });
 
       // Associar email se fornecido
-      if (userData.email) {
-        associateEmailToUserId(userData.email);
+      if (normalizedEmail) {
+        associateEmailToUserId(normalizedEmail);
       }
 
       // Reclassificar

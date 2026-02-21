@@ -9,6 +9,10 @@ import {
   loadBehaviorData,
   type InteractionClickEvent,
 } from "./storage-manager";
+import {
+  registerClientPageMetrics,
+  shouldIgnoreTrackingSession,
+} from "./client-bot-guard";
 import { behaviorDebug } from "./debug";
 
 export type EventType =
@@ -57,11 +61,55 @@ function normalizeClickTrackingData(
   };
 }
 
+function shouldSkipBotTracking(
+  location: string,
+  data?: Record<string, unknown>,
+): boolean {
+  if (!shouldIgnoreTrackingSession()) return false;
+
+  behaviorDebug("tracking:ignored_bot_session", {
+    location,
+    ...(data || {}),
+  });
+
+  return true;
+}
+
+function clearRuntimeTrackingResources(): void {
+  if (scrollTrackingInterval) {
+    clearInterval(scrollTrackingInterval);
+    scrollTrackingInterval = null;
+  }
+
+  if (typeof window !== "undefined") {
+    if (clickListener) {
+      window.removeEventListener("click", clickListener);
+      clickListener = null;
+    }
+    if (beforeUnloadListener) {
+      window.removeEventListener("beforeunload", beforeUnloadListener);
+      beforeUnloadListener = null;
+    }
+  }
+}
+
+function resetPageTrackingState(): void {
+  currentPage = "";
+  pageStartTime = 0;
+  maxScrollDepth = 0;
+  clickCount = 0;
+}
+
 /**
  * Inicializa tracking de página
  */
 export function initPageTracking(page: string): void {
   if (typeof window === "undefined") return;
+  if (shouldSkipBotTracking("initPageTracking", { page })) {
+    clearRuntimeTrackingResources();
+    resetPageTrackingState();
+    return;
+  }
 
   // Resetar métricas
   currentPage = page;
@@ -130,21 +178,26 @@ function calculateScrollDepth(): number {
 export function finalizePageTracking(): void {
   if (typeof window === "undefined" || !currentPage) return;
 
-  if (scrollTrackingInterval) {
-    clearInterval(scrollTrackingInterval);
-    scrollTrackingInterval = null;
-  }
-
-  if (clickListener) {
-    window.removeEventListener("click", clickListener);
-    clickListener = null;
-  }
-  if (beforeUnloadListener) {
-    window.removeEventListener("beforeunload", beforeUnloadListener);
-    beforeUnloadListener = null;
-  }
+  clearRuntimeTrackingResources();
 
   const timeOnPage = Math.round((Date.now() - pageStartTime) / 1000); // em segundos
+  registerClientPageMetrics({
+    timeOnPage,
+    clicks: clickCount,
+    scrollDepth: maxScrollDepth,
+  });
+
+  if (
+    shouldSkipBotTracking("finalizePageTracking", {
+      page: currentPage,
+      timeOnPage,
+      clicks: clickCount,
+      scrollDepth: maxScrollDepth,
+    })
+  ) {
+    resetPageTrackingState();
+    return;
+  }
 
   // Salvar visita
   addVisit({
@@ -162,10 +215,7 @@ export function finalizePageTracking(): void {
   });
 
   // Resetar estado para evitar duplicidade em chamadas subsequentes
-  currentPage = "";
-  pageStartTime = 0;
-  maxScrollDepth = 0;
-  clickCount = 0;
+  resetPageTrackingState();
 }
 
 /**
@@ -176,6 +226,7 @@ export function trackCalculatorUse(data: {
   result?: Record<string, unknown>;
 }): void {
   if (typeof window === "undefined") return;
+  if (shouldSkipBotTracking("trackCalculatorUse")) return;
 
   updateInteractions({
     calculatorUsed: true,
@@ -197,6 +248,7 @@ export function trackCalculatorUse(data: {
  */
 export function trackAssistantUse(flow: string[]): void {
   if (typeof window === "undefined") return;
+  if (shouldSkipBotTracking("trackAssistantUse")) return;
 
   // Carregar dados existentes
   const existing = loadBehaviorData();
@@ -216,6 +268,7 @@ export function trackAssistantUse(flow: string[]): void {
  */
 export function trackWhatsAppClick(input: string | ClickTrackingData): void {
   if (typeof window === "undefined") return;
+  if (shouldSkipBotTracking("trackWhatsAppClick")) return;
   const clickData = normalizeClickTrackingData(input);
 
   // Carregar dados existentes
@@ -250,6 +303,7 @@ export function trackWhatsAppClick(input: string | ClickTrackingData): void {
  */
 export function trackAppointmentClick(input: string | ClickTrackingData): void {
   if (typeof window === "undefined") return;
+  if (shouldSkipBotTracking("trackAppointmentClick")) return;
   const clickData = normalizeClickTrackingData(input);
 
   // Carregar dados existentes
@@ -284,6 +338,7 @@ export function trackAppointmentClick(input: string | ClickTrackingData): void {
  */
 export function trackNewsletter(email: string): void {
   if (typeof window === "undefined") return;
+  if (shouldSkipBotTracking("trackNewsletter")) return;
 
   updateInteractions({
     newsletter: true,
