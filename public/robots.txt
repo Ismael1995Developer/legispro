@@ -17,8 +17,5 @@ Disallow: /advogado-familiarista-caxias-do-sul
 Disallow: /como-surgiu-a-lei-maria-da-penha
 Disallow: /blog/*.html
 
-# Host
-Host: https://karinepaulinoadvocacia.com.br
-
 # Sitemaps
 Sitemap: https://karinepaulinoadvocacia.com.br/sitemap.xml
