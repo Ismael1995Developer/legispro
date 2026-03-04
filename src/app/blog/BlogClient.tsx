@@ -102,8 +102,10 @@ export default function BlogClient({ posts }: BlogClientProps) {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {featuredPosts.map((post) => (
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+              <div className="lg:col-span-3">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  {featuredPosts.map((post) => (
                 <article
                   key={post.slug}
                   className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow duration-300"
@@ -160,6 +162,15 @@ export default function BlogClient({ posts }: BlogClientProps) {
                   </div>
                 </article>
               ))}
+                </div>
+              </div>
+
+              {/* Sidebar - Sempre visível */}
+              <aside className="lg:col-span-1">
+                <div className="sticky top-8">
+                  <BlogSidebar />
+                </div>
+              </aside>
             </div>
           </div>
         </section>
