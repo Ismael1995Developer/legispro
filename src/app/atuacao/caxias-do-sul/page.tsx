@@ -12,11 +12,12 @@ import { AgendarConsultaButton } from "@/components/ui/buttons";
 import LocalBusinessSchema from "@/components/structured-data/LocalBusinessSchema";
 import { faqsCidades, getFAQSchema } from "@/data/faqs-cidades";
 
+import { env } from "@/config/env";
+
 export const metadata: Metadata = {
-  title:
-    "Advogado Trabalhista Caxias do Sul - em Direito do Trabalho | Dra. Karine Paulino OAB/RS 137.760",
+  title: "Advogada Trabalhista em Caxias do Sul RS | Direitos do Trabalhador",
   description:
-    "⚖️ Advogada Trabalhista em Caxias do Sul ✓ atuante em Rescisões, Verbas Rescisórias e Ações Trabalhistas ✓ OAB/RS 137.760 ✓ Atendimento Presencial e Online ✓ Consulta agendada",
+    "Foi demitido ou não recebeu seus direitos? Problemas no trabalho em Caxias do Sul? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
   keywords: [
     "advogado trabalhista caxias do sul",
     "advogada trabalhista caxias do sul",
@@ -37,20 +38,19 @@ export const metadata: Metadata = {
     "OAB caxias do sul trabalhista",
   ],
   alternates: {
-    canonical: "https://karinepaulinoadvocacia.com.br/atuacao/caxias-do-sul",
+    canonical: `${env.SITE_URL}/atuacao/caxias-do-sul`,
   },
   openGraph: {
-    title:
-      "Advogado Trabalhista Caxias do Sul | Dra. Karine Paulino OAB/RS 137.760",
+    title: "Advogada Trabalhista em Caxias do Sul RS | Direitos do Trabalhador",
     description:
-      "Advogada atuante em Direito do Trabalho em Caxias do Sul. Rescisões, verbas rescisórias, ações trabalhistas. Atendimento presencial e online. Consulta agendada.",
-    url: "https://karinepaulinoadvocacia.com.br/atuacao/caxias-do-sul",
+      "Foi demitido ou não recebeu seus direitos? Problemas no trabalho em Caxias do Sul? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores.",
+    url: `${env.SITE_URL}/atuacao/caxias-do-sul`,
     siteName: "Dra. Karine Paulino Advogada",
     locale: "pt_BR",
     type: "website",
     images: [
       {
-        url: "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
+        url: `${env.SITE_URL}/images/foto-karine-home-page.webp`,
         width: 1200,
         height: 630,
         alt: "Advogada Trabalhista em Caxias do Sul - Dra. Karine Paulino",
@@ -59,12 +59,10 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Advogado Trabalhista Caxias do Sul | Dra. Karine Paulino",
+    title: "Advogada Trabalhista em Caxias do Sul RS | Direitos do Trabalhador",
     description:
-      "Especialista em Direito do Trabalho em Caxias do Sul. OAB/RS 137.760",
-    images: [
-      "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
-    ],
+      "Foi demitido ou não recebeu seus direitos? Problemas no trabalho em Caxias do Sul? Demissão, horas extras, verbas rescisórias.",
+    images: [`${env.SITE_URL}/images/foto-karine-home-page.webp`],
   },
   robots: {
     index: true,
