@@ -19,13 +19,20 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 
-export const metadata: Metadata = {
-  title: "Verbas Rescisórias - Dra. Karine Paulino",
-  description:
-    "Reclamações relacionadas ao não pagamento de direitos no momento da demissão, como saldo de salário, férias, 13°, FGTS e aviso-prévio.",
-  keywords:
-    "verbas rescisórias, saldo salário, férias proporcionais, 13º salário, FGTS, aviso prévio, demissão",
-};
+import { env } from "@/config/env";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return {
+    title: "Verbas Rescisórias - Dra. Karine Paulino",
+    description:
+      "Reclamações relacionadas ao não pagamento de direitos no momento da demissão, como saldo de salário, férias, 13°, FGTS e aviso-prévio.",
+    keywords:
+      "verbas rescisórias, saldo salário, férias proporcionais, 13º salário, FGTS, aviso prévio, demissão",
+    alternates: {
+      canonical: `${env.SITE_URL}/servicos/trabalho/verbas-rescisorias`,
+    },
+  };
+}
 
 export default function VerbasRescisoriasPage() {
   return (

@@ -28,9 +28,9 @@ export const viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.SITE_URL),
-  title: "⚖️ Dra. Karine Paulino | Advogada atuante em Caxias do Sul-RS",
+  title: "Dra. Karine Paulino | Advogada atuante em Caxias do Sul-RS",
   description:
-    "👩‍⚖️ Escritório de advocacia em Caxias do Sul-RS. Atuante em Direito do Trabalho, Família e Criminal. Atendimento humanizado e personalizado. 📱 OAB/RS 137.760 | Consulte via WhatsApp",
+    "Escritório de advocacia em Caxias do Sul-RS. Atuante em Direito do Trabalho, Família e Criminal. Atendimento humanizado e personalizado. OAB/RS 137.760 | Consulte via WhatsApp",
   keywords: [
     "advogados caxias do sul",
     "advogado caxias do sul",
@@ -115,7 +115,7 @@ export const metadata: Metadata = {
     ],
   },
   alternates: {
-    canonical: env.SITE_URL,
+    // Canonical removido do global - será definido por página
     languages: {
       "pt-BR": env.SITE_URL,
       "x-default": env.SITE_URL,

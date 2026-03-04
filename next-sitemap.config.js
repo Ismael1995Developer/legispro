@@ -157,18 +157,17 @@ module.exports = {
       changefreq = "monthly";
     }
 
-    // Obter imagens da página
-    const images = getPageImages(path);
-
     // Obter lastmod dinâmico
     const lastmod = getLastMod(path);
 
+    // Remover imagens do sitemap para evitar problemas com undefined
+    // As imagens já estão no OpenGraph e Schema.org, não precisam estar no sitemap
     return {
       loc: path,
       changefreq,
       priority,
       lastmod, // Lastmod dinâmico
-      images, // Imagens no sitemap
+      // Não incluir images no sitemap para evitar undefined
     };
   },
 };

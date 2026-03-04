@@ -24,73 +24,70 @@ export const faqsCidades = {
   ],
   "flores-da-cunha": [
     {
-      question: "Tem advogado trabalhista em Flores da Cunha?",
+      question: "Existe advogado trabalhista em Flores da Cunha?",
       answer:
-        "Sim, a Dra. Karine Paulino atende Flores da Cunha tanto presencialmente quanto online. Com registro OAB/RS 137.760, oferece consultoria especializada em Direito do Trabalho para trabalhadores e empresas da cidade.",
+        "Sim. A Dra. Karine Paulino atende Flores da Cunha e região com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
     },
     {
-      question: "Como funciona o atendimento trabalhista em Flores da Cunha?",
+      question: "Quais demandas trabalhistas são comuns em Flores da Cunha?",
       answer:
-        "O atendimento pode ser presencial ou online via WhatsApp, videochamada ou e-mail. Isso facilita para quem mora em Flores da Cunha e região, permitindo consultas sem necessidade de deslocamento.",
+        "No município, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras não pagas no setor vitivinícola e condições de trabalho inadequadas nas indústrias e comércio local. Cada situação requer análise personalizada.",
     },
     {
-      question:
-        "Quais empresas de Flores da Cunha mais têm processos trabalhistas?",
+      question: "Como agendar uma consulta trabalhista em Flores da Cunha?",
       answer:
-        "Flores da Cunha possui indústrias vitivinícolas e comércio diversificado. As principais demandas trabalhistas envolvem rescisões, horas extras e condições de trabalho no setor agrícola e industrial.",
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Flores da Cunha.",
     },
   ],
   "sao-marcos": [
     {
-      question: "Advogado trabalhista atende em São Marcos?",
+      question: "Existe advogado trabalhista em São Marcos?",
       answer:
-        "Sim, a Dra. Karine Paulino atende São Marcos com atuação em Direito do Trabalho. Atendimento presencial e online, com OAB/RS 137.760. Agende sua consulta via WhatsApp.",
+        "Sim. A Dra. Karine Paulino atende São Marcos e região com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
     },
     {
-      question: "Quais os principais problemas trabalhistas em São Marcos?",
+      question: "Quais demandas trabalhistas são comuns em São Marcos?",
       answer:
-        "Em São Marcos, casos comuns incluem rescisões contratuais, verbas não pagas, acidentes de trabalho e questões com FGTS. A economia local gera demandas específicas do setor comercial e de serviços.",
+        "No município, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras e questões com FGTS no setor comercial e de serviços. Cada situação requer análise personalizada.",
     },
     {
-      question: "Como entrar com ação trabalhista em São Marcos?",
+      question: "Como agendar uma consulta trabalhista em São Marcos?",
       answer:
-        "Para iniciar uma ação trabalhista, agende uma consulta com advogado. Será feita análise do caso, reunião de documentos e entrada com a ação na Vara do Trabalho competente.",
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em São Marcos.",
     },
   ],
   "bento-goncalves": [
     {
-      question: "Como encontrar advogado trabalhista em Bento Gonçalves?",
+      question: "Existe advogado trabalhista em Bento Gonçalves?",
       answer:
-        "A Dra. Karine Paulino (OAB/RS 137.760) atende Bento Gonçalves com atuação em Direito do Trabalho. Atendimento presencial e online para trabalhadores e empresas da capital do vinho.",
+        "Sim. A Dra. Karine Paulino atende Bento Gonçalves e região com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
     },
     {
-      question:
-        "Quais os direitos dos trabalhadores da indústria vitivinícola?",
+      question: "Quais demandas trabalhistas são comuns em Bento Gonçalves?",
       answer:
-        "Trabalhadores da indústria vitivinícola têm direitos como CTPS assinada, FGTS, 13º salário, férias, adicional de insalubridade quando aplicável e verbas rescisórias em caso de demissão.",
+        "Na capital do vinho, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras não pagas na indústria vitivinícola e condições de trabalho inadequadas. Cada situação requer análise personalizada.",
     },
     {
-      question:
-        "Quanto tempo para receber verbas trabalhistas em Bento Gonçalves?",
+      question: "Como agendar uma consulta trabalhista em Bento Gonçalves?",
       answer:
-        "Verbas rescisórias devem ser pagas em até 10 dias após a rescisão. Em caso de não pagamento, ação judicial pode levar de 1 a 3 anos, mas acordos extrajudiciais podem acelerar o recebimento.",
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Bento Gonçalves.",
     },
   ],
   farroupilha: [
     {
-      question: "Tem advogado trabalhista em Farroupilha?",
+      question: "Existe advogado trabalhista em Farroupilha?",
       answer:
-        "Sim, a Dra. Karine Paulino atende Farroupilha com foco em Direito do Trabalho. Registro OAB/RS 137.760, atendimento presencial e online para toda a região.",
+        "Sim. A Dra. Karine Paulino atende Farroupilha e região com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
     },
     {
-      question: "Quais empresas de Farroupilha têm mais ações trabalhistas?",
+      question: "Quais demandas trabalhistas são comuns em Farroupilha?",
       answer:
-        "Farroupilha possui forte indústria de vinhos e espumantes, além de metalúrgicas. As principais demandas envolvem rescisões, horas extras, acidentes de trabalho e verbas não pagas.",
+        "No município, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras não pagas na indústria vitivinícola, acidentes de trabalho e condições de trabalho inadequadas. Cada situação requer análise personalizada.",
     },
     {
-      question: "Como funciona a rescisão de contrato em Farroupilha?",
+      question: "Como agendar uma consulta trabalhista em Farroupilha?",
       answer:
-        "A rescisão deve seguir a CLT, com pagamento de saldo de salário, férias proporcionais, 13º proporcional, aviso prévio e FGTS quando aplicável. Prazo de 10 dias para pagamento das verbas rescisórias.",
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Farroupilha.",
     },
   ],
   "antonio-prado": [
@@ -112,73 +109,72 @@ export const faqsCidades = {
   ],
   "capao-da-canoa": [
     {
-      question: "Tem advogado trabalhista em Capão da Canoa?",
+      question: "Existe advogado trabalhista em Capão da Canoa?",
       answer:
-        "Sim, a Dra. Karine Paulino atende Capão da Canoa com atuação em Direito do Trabalho. Registro OAB/RS 137.760, atendimento presencial e online para trabalhadores e empresas do Litoral Norte.",
+        "Sim. A Dra. Karine Paulino atende Capão da Canoa e região do Litoral Norte com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
     },
     {
-      question:
-        "Quais são os principais problemas trabalhistas em Capão da Canoa?",
+      question: "Quais demandas trabalhistas são comuns em Capão da Canoa?",
       answer:
-        "Em Capão da Canoa, cidade com forte economia turística, são comuns casos de rescisões contratuais, verbas não pagas, horas extras no setor de turismo e serviços, e questões relacionadas à sazonalidade do trabalho. A Dra. Karine Paulino oferece consultoria especializada para esses casos.",
+        "No Litoral Norte, especialmente em Capão da Canoa, são frequentes casos envolvendo demissões na baixa temporada sem pagamento de verbas, horas extras não pagas durante a temporada, trabalho temporário sem registro, rescisões irregulares e falta de pagamento de direitos trabalhistas. Cada situação requer análise personalizada para garantir seus direitos.",
     },
     {
-      question: "Como funciona o atendimento trabalhista em Capão da Canoa?",
+      question: "Como agendar uma consulta trabalhista em Capão da Canoa?",
       answer:
-        "O atendimento pode ser presencial ou online via WhatsApp, videochamada ou e-mail. Isso facilita para quem mora em Capão da Canoa e região, permitindo consultas sem necessidade de deslocamento. Agende sua consulta pelo WhatsApp (54) 9214-3922.",
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Capão da Canoa. Atendimento presencial e online disponível.",
     },
   ],
   "sao-sebastiao-do-cai": [
     {
-      question: "Advogado trabalhista atende em São Sebastião do Cai?",
+      question: "Existe advogado trabalhista em São Sebastião do Cai?",
       answer:
-        "Sim, a Dra. Karine Paulino atende São Sebastião do Cai com atuação em Direito do Trabalho. Atendimento presencial e online, com OAB/RS 137.760. Agende sua consulta via WhatsApp.",
+        "Sim. A Dra. Karine Paulino atende São Sebastião do Cai e região do Vale do Cai com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
     },
     {
       question:
-        "Quais os principais problemas trabalhistas em São Sebastião do Cai?",
+        "Quais demandas trabalhistas são comuns em São Sebastião do Cai?",
       answer:
-        "Em São Sebastião do Cai, casos comuns incluem rescisões contratuais, verbas não pagas, horas extras, acidentes de trabalho e questões com FGTS. A economia local, baseada em indústria e comércio, gera demandas específicas do setor.",
+        "No Vale do Cai, especialmente em São Sebastião do Cai, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras não pagas, acidentes de trabalho e questões com FGTS nas indústrias e comércio local. Cada situação requer análise personalizada.",
     },
     {
-      question: "Como entrar com ação trabalhista em São Sebastião do Cai?",
+      question:
+        "Como agendar uma consulta trabalhista em São Sebastião do Cai?",
       answer:
-        "Para iniciar uma ação trabalhista, agende uma consulta com a Dra. Karine Paulino. Será feita análise do caso, reunião de documentos e entrada com a ação na Vara do Trabalho competente. Atendimento presencial e online disponível.",
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em São Sebastião do Cai.",
     },
   ],
   "nova-petropolis": [
     {
-      question: "Tem advogado trabalhista em Nova Petrópolis?",
+      question: "Existe advogado trabalhista em Nova Petrópolis?",
       answer:
-        "Sim, a Dra. Karine Paulino atende Nova Petrópolis com foco em Direito do Trabalho. Registro OAB/RS 137.760, atendimento presencial e online para trabalhadores e empresas da Capital Nacional do Cooperativismo.",
+        "Sim. A Dra. Karine Paulino atende Nova Petrópolis e região com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
     },
     {
-      question: "Quais são os direitos trabalhistas em cooperativas?",
+      question: "Quais demandas trabalhistas são comuns em Nova Petrópolis?",
       answer:
-        "Trabalhadores de cooperativas têm os mesmos direitos trabalhistas garantidos pela CLT, incluindo CTPS assinada, FGTS, 13º salário, férias e verbas rescisórias. A Dra. Karine Paulino oferece consultoria especializada em questões trabalhistas relacionadas ao cooperativismo.",
+        "Na Capital Nacional do Cooperativismo, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras não pagas no setor turístico e questões específicas relacionadas ao cooperativismo. Cada situação requer análise personalizada.",
     },
     {
-      question: "Como funciona a rescisão trabalhista em Nova Petrópolis?",
+      question: "Como agendar uma consulta trabalhista em Nova Petrópolis?",
       answer:
-        "A rescisão deve seguir a CLT, com pagamento de saldo de salário, férias proporcionais, 13º proporcional, aviso prévio e FGTS quando aplicável. Prazo de 10 dias para pagamento das verbas rescisórias. Agende uma consulta para análise do seu caso.",
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Nova Petrópolis.",
     },
   ],
   garibaldi: [
     {
-      question: "Como encontrar advogado trabalhista em Garibaldi?",
+      question: "Existe advogado trabalhista em Garibaldi?",
       answer:
-        "A Dra. Karine Paulino (OAB/RS 137.760) atende Garibaldi com atuação em Direito do Trabalho. Atendimento presencial e online para trabalhadores e empresas da Capital Nacional do Espumante.",
+        "Sim. A Dra. Karine Paulino atende Garibaldi e região com atuação em Direito do Trabalho, oferecendo atendimento presencial e online com registro OAB/RS 137.760.",
     },
     {
-      question:
-        "Quais os direitos dos trabalhadores da indústria vitivinícola em Garibaldi?",
+      question: "Quais demandas trabalhistas são comuns em Garibaldi?",
       answer:
-        "Trabalhadores da indústria vitivinícola têm direitos como CTPS assinada, FGTS, 13º salário, férias, adicional de insalubridade quando aplicável e verbas rescisórias em caso de demissão. A Dra. Karine Paulino oferece consultoria especializada para o setor.",
+        "Na Capital Nacional do Espumante, são frequentes casos envolvendo rescisões, verbas atrasadas, horas extras não pagas na indústria vitivinícola e condições de trabalho inadequadas. Cada situação requer análise personalizada.",
     },
     {
-      question: "Quanto tempo para receber verbas trabalhistas em Garibaldi?",
+      question: "Como agendar uma consulta trabalhista em Garibaldi?",
       answer:
-        "Verbas rescisórias devem ser pagas em até 10 dias após a rescisão. Em caso de não pagamento, ação judicial pode levar de 1 a 3 anos, mas acordos extrajudiciais podem acelerar o recebimento. Agende uma consulta para avaliar seu caso.",
+        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Garibaldi.",
     },
   ],
   "carlos-barbosa": [

@@ -1,26 +1,27 @@
 import type { Metadata } from "next";
 import CidadeTemplate from "@/components/pages/CidadeTemplate";
 import { cidadesData } from "@/data/cidades";
+import { env } from "@/config/env";
 
 const cidadeInfo = cidadesData["capao-da-canoa"];
 
 export const metadata: Metadata = {
-  title: `${cidadeInfo.titulo} | Dra. Karine Paulino OAB/RS 137.760`,
+  title: `${cidadeInfo.titulo} | Direitos do Trabalhador`,
   description: cidadeInfo.descricao,
   keywords: cidadeInfo.keywords,
   alternates: {
-    canonical: "https://karinepaulinoadvocacia.com.br/atuacao/capao-da-canoa",
+    canonical: `${env.SITE_URL}/atuacao/capao-da-canoa`,
   },
   openGraph: {
     title: `${cidadeInfo.titulo} | Dra. Karine Paulino`,
     description: cidadeInfo.descricao,
-    url: "https://karinepaulinoadvocacia.com.br/atuacao/capao-da-canoa",
+    url: `${env.SITE_URL}/atuacao/capao-da-canoa`,
     siteName: "Dra. Karine Paulino Advogada",
     type: "website",
     locale: "pt_BR",
     images: [
       {
-        url: "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
+        url: `${env.SITE_URL}/images/foto-karine-home-page.webp`,
         width: 1200,
         height: 630,
         alt: `${cidadeInfo.titulo} - Dra. Karine Paulino`,
@@ -31,9 +32,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${cidadeInfo.titulo} | Dra. Karine Paulino`,
     description: cidadeInfo.descricao,
-    images: [
-      "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
-    ],
+    images: [`${env.SITE_URL}/images/foto-karine-home-page.webp`],
   },
   robots: {
     index: true,

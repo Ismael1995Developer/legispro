@@ -1,26 +1,27 @@
 import type { Metadata } from "next";
 import CidadeTemplate from "@/components/pages/CidadeTemplate";
 import { cidadesData } from "@/data/cidades";
+import { env } from "@/config/env";
 
 const cidadeInfo = cidadesData["farroupilha"];
 
 export const metadata: Metadata = {
-  title: `${cidadeInfo.titulo} | Dra. Karine Paulino OAB/RS 137.760`,
+  title: `${cidadeInfo.titulo} | Direitos do Trabalhador`,
   description: cidadeInfo.descricao,
   keywords: cidadeInfo.keywords,
   alternates: {
-    canonical: "https://karinepaulinoadvocacia.com.br/atuacao/farroupilha",
+    canonical: `${env.SITE_URL}/atuacao/farroupilha`,
   },
   openGraph: {
     title: `${cidadeInfo.titulo} | Dra. Karine Paulino`,
     description: cidadeInfo.descricao,
-    url: "https://karinepaulinoadvocacia.com.br/atuacao/farroupilha",
+    url: `${env.SITE_URL}/atuacao/farroupilha`,
     siteName: "Dra. Karine Paulino Advogada",
     type: "website",
     locale: "pt_BR",
     images: [
       {
-        url: "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
+        url: `${env.SITE_URL}/images/foto-karine-home-page.webp`,
         width: 1200,
         height: 630,
         alt: `${cidadeInfo.titulo} - Dra. Karine Paulino`,
@@ -31,9 +32,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: `${cidadeInfo.titulo} | Dra. Karine Paulino`,
     description: cidadeInfo.descricao,
-    images: [
-      "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
-    ],
+    images: [`${env.SITE_URL}/images/foto-karine-home-page.webp`],
   },
   robots: {
     index: true,

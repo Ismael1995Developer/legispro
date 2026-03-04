@@ -52,62 +52,75 @@ const CTASection = dynamic(() => import("@/components/sections/CTASection"), {
   ssr: true,
 });
 
-// Metadata para SEO e compartilhamento
-export const metadata: Metadata = {
-  title: "Advogada Karine Paulino - Direito Trabalho, Família e Criminal",
-  description:
-    "Advogada especializada em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes. OAB/RS 137.760",
-  keywords: [
-    "advogada",
-    "direito do trabalho",
-    "direito de família",
-    "direito criminal",
-    "OAB RS",
-    "advogada Porto Alegre",
-    "advogada Caxias do Sul",
-    "consultoria jurídica",
-  ],
-  authors: [{ name: "Dra. Karine Paulino" }],
-  creator: "Dra. Karine Paulino",
-  openGraph: {
-    title: "Advogada Karine Paulino - Direito Trabalho, Família e Criminal",
-    description:
-      "Advogada especializada em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes.",
-    type: "website",
-    locale: "pt_BR",
-    siteName: "Dra. Karine Paulino",
-    url: "https://karinepaulino.com.br",
-    images: [
-      {
-        url: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
-        width: 500,
-        height: 500,
-        alt: "Dra. Karine Paulino - Advogada OAB/RS 137.760",
-        type: "image/svg+xml",
-      },
+import { env } from "@/config/env";
+
+// Metadata para SEO e compartilhamento - Foco em Direito Trabalhista para aumentar CTR
+export async function generateMetadata(): Promise<Metadata> {
+  const siteUrl = env.SITE_URL;
+  const title =
+    "Advogada Trabalhista em Caxias do Sul | Direitos do Trabalhador";
+  const description =
+    "Foi demitido, não recebeu verbas rescisórias ou sofreu assédio? Atendimento em Caxias do Sul. Fale com a advogada agora no WhatsApp.";
+
+  return {
+    title,
+    description,
+    keywords: [
+      "advogada trabalhista Caxias do Sul",
+      "direitos do trabalhador",
+      "verbas rescisórias",
+      "assédio moral trabalho",
+      "demissão sem justa causa",
+      "advogada Caxias do Sul",
+      "advogada trabalhista",
+      "direito trabalhista",
+      "consulta trabalhista",
+      "defesa trabalhista",
     ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Advogada Karine Paulino - Direito Trabalho, Família e Criminal",
-    description:
-      "Advogada Atuante em Direito do Trabalho, Família e Criminal. OAB/RS 137.760",
-    images: ["https://karinepaulino.com.br/images/logokarinepaulino.svg"],
-    creator: "@karinepaulino",
-    site: "@karinepaulino",
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
+    authors: [{ name: "Dra. Karine Paulino" }],
+    creator: "Dra. Karine Paulino",
+    alternates: {
+      canonical: `${siteUrl}/`,
+    },
+    openGraph: {
+      title,
+      description,
+      type: "website",
+      locale: "pt_BR",
+      siteName: "Dra. Karine Paulino - Advogada",
+      url: siteUrl,
+      images: [
+        {
+          url: `${siteUrl}/images/social-share-1200x630.webp`,
+          width: 1200,
+          height: 630,
+          alt: "Dra. Karine Paulino - Advogada Trabalhista Caxias do Sul",
+          type: "image/webp",
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description:
+        "Advogada Trabalhista em Caxias do Sul. Defendendo os direitos do trabalhador.",
+      images: [`${siteUrl}/images/social-share-1200x630.webp`],
+      creator: "@karinepaulino",
+      site: "@karinepaulino",
+    },
+    robots: {
       index: true,
       follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
+      googleBot: {
+        index: true,
+        follow: true,
+        "max-video-preview": -1,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+      },
     },
-  },
-};
+  };
+}
 
 // Configuração de revalidação (ISR - Incremental Static Regeneration)
 export const revalidate = 3600; // 1 hora
