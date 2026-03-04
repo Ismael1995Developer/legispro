@@ -246,10 +246,12 @@ export default function BlogClient({ posts }: BlogClientProps) {
               )}
             </div>
 
-            {/* Sidebar */}
-            <div className="lg:col-span-1">
-              <BlogSidebar />
-            </div>
+            {/* Sidebar - Sempre visível */}
+            <aside className="lg:col-span-1">
+              <div className="sticky top-8">
+                <BlogSidebar />
+              </div>
+            </aside>
           </div>
         </div>
       </section>
