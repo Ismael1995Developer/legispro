@@ -256,26 +256,32 @@ export default function AboutSection() {
                   </div>
                 ) : (
                   <div className="relative rounded-2xl overflow-hidden shadow-2xl bg-black w-full">
-                    {/* Poster/Thumbnail do vídeo */}
+                    {/* Vídeo inline */}
                     <div
                       className="relative w-full aspect-video"
                       style={{ minHeight: "300px" }}
                     >
-                      <Image
-                        src="/images/hero.webp"
-                        alt="Dra. Karine Paulino - Vídeo"
-                        fill
-                        className="object-cover"
-                        sizes="(max-width: 768px) 100vw, 50vw"
-                        priority
+                      <video
+                        ref={videoRef}
+                        data-src="/videos/Advogada karine paulino.mp4"
+                        muted
+                        loop
+                        autoPlay
+                        playsInline
+                        preload="none"
+                        className="w-full h-full object-cover"
+                        poster="/images/hero.webp"
+                        aria-label="Vídeo da Dra. Karine Paulino - apresentação"
+                        onError={() => setVideoError(true)}
+                        suppressHydrationWarning
                       />
-                      {/* Overlay escuro */}
-                      <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors" />
+                      {/* Overlay escuro com pointer-events-none para permitir cliques */}
+                      <div className="absolute inset-0 bg-black/30 group-hover:bg-black/20 transition-colors pointer-events-none" />
 
-                      {/* Botão de Play centralizado */}
-                      <div className="absolute inset-0 flex items-center justify-center z-10">
+                      {/* Botão de Play centralizado (sempre visível) */}
+                      <div className="absolute inset-0 flex items-center justify-center z-10 pointer-events-none">
                         <motion.div
-                          className="bg-primary/90 hover:bg-primary text-white rounded-full p-6 sm:p-8 shadow-2xl cursor-pointer"
+                          className="bg-primary/90 hover:bg-primary text-white rounded-full p-6 sm:p-8 shadow-2xl pointer-events-auto cursor-pointer"
                           whileHover={{ scale: 1.1 }}
                           whileTap={{ scale: 0.95 }}
                         >
@@ -283,8 +289,8 @@ export default function AboutSection() {
                         </motion.div>
                       </div>
 
-                      {/* Texto overlay no canto inferior direito (similar à primeira imagem) */}
-                      <div className="absolute bottom-4 right-4 bg-primary/90 text-white px-4 py-2 rounded-lg text-sm font-semibold z-10">
+                      {/* Texto overlay no canto inferior direito */}
+                      <div className="absolute bottom-4 right-4 bg-primary/90 text-white px-4 py-2 rounded-lg text-sm font-semibold z-10 pointer-events-none">
                         <ExperienceDisplay variant="about-home" />
                       </div>
                     </div>
@@ -346,7 +352,7 @@ export default function AboutSection() {
                   <div className="relative w-full h-full flex items-center justify-center">
                     <video
                       ref={fullscreenVideoRef}
-                      data-src="/videos/advogadakarineacumodetarefas.mp4"
+                      data-src="/videos/Advogada karine paulino.mp4"
                       controls
                       autoPlay
                       className="w-full h-full object-contain"

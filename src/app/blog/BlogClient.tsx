@@ -102,64 +102,75 @@ export default function BlogClient({ posts }: BlogClientProps) {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-              {featuredPosts.map((post) => (
-                <article
-                  key={post.slug}
-                  className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow duration-300"
-                >
-                  <div className="relative h-64">
-                    <Image
-                      src={post.image}
-                      alt={post.title}
-                      fill
-                      className="object-cover"
-                    />
-                    <div className="absolute top-4 left-4">
-                      <span className="bg-primary text-white px-3 py-1 rounded-full text-sm font-semibold">
-                        {post.category}
-                      </span>
-                    </div>
-                    <div className="absolute bottom-4 left-4">
-                      <span className="bg-black/50 text-white px-3 py-1 rounded-full text-sm">
-                        {post.readTime}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="p-6">
-                    <div className="flex items-center text-sm text-gray-500 mb-3">
-                      <span>{post.date}</span>
-                      <span className="mx-2">•</span>
-                      <span>{post.author}</span>
-                    </div>
-                    <h3 className="text-xl font-bold text-primary-dark mb-3 line-clamp-2">
-                      {post.title}
-                    </h3>
-                    <p className="text-gray-600 mb-4 line-clamp-3">
-                      {post.excerpt}
-                    </p>
-                    <Link
-                      href={`/blog/${post.slug}`}
-                      className="inline-flex items-center text-primary font-semibold hover:text-primary-dark transition-colors duration-200"
+            <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
+              <div className="lg:col-span-3">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  {featuredPosts.map((post) => (
+                    <article
+                      key={post.slug}
+                      className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow duration-300"
                     >
-                      Ler mais
-                      <svg
-                        className="ml-2 w-4 h-4"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M9 5l7 7-7 7"
+                      <div className="relative h-64">
+                        <Image
+                          src={post.image}
+                          alt={post.title}
+                          fill
+                          className="object-cover"
                         />
-                      </svg>
-                    </Link>
-                  </div>
-                </article>
-              ))}
+                        <div className="absolute top-4 left-4">
+                          <span className="bg-primary text-white px-3 py-1 rounded-full text-sm font-semibold">
+                            {post.category}
+                          </span>
+                        </div>
+                        <div className="absolute bottom-4 left-4">
+                          <span className="bg-black/50 text-white px-3 py-1 rounded-full text-sm">
+                            {post.readTime}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="p-6">
+                        <div className="flex items-center text-sm text-gray-500 mb-3">
+                          <span>{post.date}</span>
+                          <span className="mx-2">•</span>
+                          <span>{post.author}</span>
+                        </div>
+                        <h3 className="text-xl font-bold text-primary-dark mb-3 line-clamp-2">
+                          {post.title}
+                        </h3>
+                        <p className="text-gray-600 mb-4 line-clamp-3">
+                          {post.excerpt}
+                        </p>
+                        <Link
+                          href={`/blog/${post.slug}`}
+                          className="inline-flex items-center text-primary font-semibold hover:text-primary-dark transition-colors duration-200"
+                        >
+                          Ler mais
+                          <svg
+                            className="ml-2 w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M9 5l7 7-7 7"
+                            />
+                          </svg>
+                        </Link>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+
+              {/* Sidebar - Sempre visível */}
+              <aside className="lg:col-span-1">
+                <div className="sticky top-8">
+                  <BlogSidebar />
+                </div>
+              </aside>
             </div>
           </div>
         </section>
@@ -246,10 +257,12 @@ export default function BlogClient({ posts }: BlogClientProps) {
               )}
             </div>
 
-            {/* Sidebar */}
-            <div className="lg:col-span-1">
-              <BlogSidebar />
-            </div>
+            {/* Sidebar - Sempre visível */}
+            <aside className="lg:col-span-1">
+              <div className="sticky top-8">
+                <BlogSidebar />
+              </div>
+            </aside>
           </div>
         </div>
       </section>
