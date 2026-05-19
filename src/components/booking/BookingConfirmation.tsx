@@ -218,7 +218,7 @@ export default function BookingConfirmation({
           </div>
           <div>
             <p>
-              <strong>Endereço:</strong> Caxias do Sul - RS
+              <strong>Endereço:</strong> Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul - RS 95020-261 Brasil
             </p>
             <p>
               <strong>Horário de Atendimento:</strong> Segunda a Sexta, 8h às
