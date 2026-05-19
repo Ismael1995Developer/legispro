@@ -99,7 +99,10 @@ export default function NotFound() {
           <div className="space-y-2 text-sm text-white">
             <p>📞 WhatsApp: (54) 9214-3922</p>
             <p>📧 Email: contato@karinepaulinoadvocacia.com.br</p>
-            <p>📍 Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul - RS 95020-261 Brasil</p>
+            <p>
+              📍 Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul -
+              RS 95020-261 Brasil
+            </p>
           </div>
         </div>
       </div>

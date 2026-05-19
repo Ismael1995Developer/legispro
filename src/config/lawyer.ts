@@ -18,7 +18,8 @@ export const LAWYER_CONFIG = {
   email: "advkarinecorreia@gmail.com",
 
   // Endereço
-  address: "Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul - RS 95020-261 Brasil",
+  address:
+    "Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul - RS 95020-261 Brasil",
 
   // Especializações
   specializations: [
