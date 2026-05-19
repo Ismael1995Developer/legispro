@@ -139,7 +139,7 @@ export default function ContactForm() {
             <MapPin className="h-5 w-5 text-primary" />
             <div>
               <p className="font-semibold text-gray-900">Endereço</p>
-              <p className="text-gray-600">Caxias do Sul - RS</p>
+              <p className="text-gray-600">Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul - RS 95020-261 Brasil</p>
             </div>
           </div>
 

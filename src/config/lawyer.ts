@@ -18,7 +18,7 @@ export const LAWYER_CONFIG = {
   email: "advkarinecorreia@gmail.com",
 
   // Endereço
-  address: "Rua Henrique Leonardi, 645, Bairro Esplanada, Caxias do Sul - RS",
+  address: "Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul - RS 95020-261 Brasil",
 
   // Especializações
   specializations: [

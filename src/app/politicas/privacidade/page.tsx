@@ -175,7 +175,7 @@ export default function PrivacidadePage() {
               <strong>Telefone:</strong> (54) 9214-3922
             </li>
             <li>
-              <strong>Endereço:</strong> Caxias do Sul - RS
+              <strong>Endereço:</strong> Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul - RS 95020-261 Brasil
             </li>
           </ul>
 
