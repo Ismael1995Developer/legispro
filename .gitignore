@@ -205,6 +205,9 @@ docs/*
 
 #scripts
 scripts/*
+# Scripts necessários no repositório (build Docker / seed do blog)
+!scripts/init-db.js
+!scripts/generate-seed-posts.mjs
 
 #modules
 modules/*

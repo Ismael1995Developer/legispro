@@ -5,11 +5,16 @@ import Link from "next/link";
 import Image from "next/image";
 import BlogSidebar from "@/components/BlogSidebar";
 import { blogCategories, type BlogCategory } from "@/data/blogCategories";
-import type { Post } from "@/lib/mdx";
+import type { PublicPost } from "@/lib/blog";
 
 interface BlogClientProps {
-  posts: Post[];
+  posts: PublicPost[];
   categories: BlogCategory[];
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? iso : d.toLocaleDateString("pt-BR");
 }
 
 export default function BlogClient({ posts }: BlogClientProps) {
@@ -130,7 +135,7 @@ export default function BlogClient({ posts }: BlogClientProps) {
                       </div>
                       <div className="p-6">
                         <div className="flex items-center text-sm text-gray-500 mb-3">
-                          <span>{post.date}</span>
+                          <span>{formatDate(post.date)}</span>
                           <span className="mx-2">•</span>
                           <span>{post.author}</span>
                         </div>
@@ -221,7 +226,7 @@ export default function BlogClient({ posts }: BlogClientProps) {
                       </div>
                       <div className="p-6">
                         <div className="flex items-center text-sm text-gray-500 mb-3">
-                          <span>{post.date}</span>
+                          <span>{formatDate(post.date)}</span>
                           <span className="mx-2">•</span>
                           <span>{post.author}</span>
                         </div>

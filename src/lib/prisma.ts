@@ -1,4 +1,18 @@
-// Website não usa Prisma - apenas frontend estático
-// Este arquivo é mantido para compatibilidade, mas não inicializa Prisma
+import { PrismaClient } from "@prisma/client";
 
-export const prisma = null;
+// Singleton do Prisma para evitar múltiplas conexões em dev (hot reload).
+const globalForPrisma = globalThis as unknown as {
+  prisma: PrismaClient | undefined;
+};
+
+export const prisma =
+  globalForPrisma.prisma ??
+  new PrismaClient({
+    log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
+  });
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.prisma = prisma;
+}
+
+export default prisma;

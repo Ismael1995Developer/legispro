@@ -37,6 +37,13 @@ ARG NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
+# Gerar o Prisma Client (inclui engine musl p/ Alpine via binaryTargets)
+RUN npx prisma generate
+
+# Criar um banco SQLite VAZIO já migrado (template). No boot ele é copiado
+# para o volume se ainda não existir — evita rodar a CLI do Prisma em runtime.
+RUN DATABASE_URL="file:/app/prisma/blog.empty.db" npx prisma migrate deploy
+
 # Build da aplicação com standalone
 RUN npm run build
 
@@ -53,9 +60,27 @@ RUN adduser --system --uid 1001 nextjs
 # Copiar arquivos necessários
 COPY --from=builder /app/public ./public
 
-# Copiar arquivos standalone se existirem, senão usar modo normal
+# Copiar arquivos standalone (server.js + node_modules rastreado)
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+
+# --- Prisma (standalone não rastreia o engine gerado; copiamos explicitamente) ---
+# Prisma Client gerado (inclui o query engine musl)
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
+# bcryptjs é usado pelo script de init (que roda fora do bundle do Next)
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/bcryptjs ./node_modules/bcryptjs
+# Schema, migrations, seed de posts e o banco-template já migrado
+COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
+# Script de inicialização de dados (admin + posts)
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/init-db.js ./scripts/init-db.js
+# Entrypoint
+COPY --from=builder --chown=nextjs:nodejs /app/docker-entrypoint.sh ./docker-entrypoint.sh
+RUN chmod +x ./docker-entrypoint.sh
+
+# Diretórios persistentes (montados como volume em produção)
+RUN mkdir -p /app/data /app/public/uploads \
+    && chown -R nextjs:nodejs /app/data /app/public/uploads
 
 USER nextjs
 
@@ -63,6 +88,8 @@ EXPOSE 3000
 
 ENV PORT 3000
 ENV HOSTNAME "0.0.0.0"
+# Banco SQLite no volume persistente (sobrescrevível via compose)
+ENV DATABASE_URL="file:/app/data/blog.db"
 
-# Usar server.js se existir (standalone), senão usar next start
-CMD if [ -f "server.js" ]; then node server.js; else npm start; fi
+# migrate deploy + seed + start
+CMD ["./docker-entrypoint.sh"]

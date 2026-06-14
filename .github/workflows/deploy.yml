@@ -126,9 +126,9 @@ jobs:
               -u ${{ secrets.DOCKERHUB_USERNAME }} \
               --password-stdin
 
-            # Limpar cache do Docker (importante para garantir imagens atualizadas)
+            # Limpar cache do Docker (SEM --volumes para preservar os dados do blog)
             echo "🧹 Limpando cache do Docker..."
-            docker system prune -f --volumes || true
+            docker system prune -f || true
             docker image prune -f || true
 
             # Pull da nova imagem

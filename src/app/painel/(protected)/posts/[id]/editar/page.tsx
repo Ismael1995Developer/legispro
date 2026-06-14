@@ -1,0 +1,50 @@
+import { notFound, redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import PostEditor, {
+  type PostEditorData,
+} from "@/components/painel/PostEditor";
+
+export const dynamic = "force-dynamic";
+
+interface EditarArtigoPageProps {
+  params: Promise<{ id: string }>;
+}
+
+function parseTags(tags: string): string[] {
+  try {
+    const parsed = JSON.parse(tags);
+    return Array.isArray(parsed) ? parsed.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+export default async function EditarArtigoPage({
+  params,
+}: EditarArtigoPageProps) {
+  const { id } = await params;
+  const user = await getCurrentUser();
+  if (!user) return null;
+
+  const post = await prisma.post.findUnique({ where: { id: Number(id) } });
+  if (!post) notFound();
+  if (user.role !== "ADMIN" && post.authorId !== user.id) {
+    redirect("/painel");
+  }
+
+  const initial: PostEditorData = {
+    id: post.id,
+    title: post.title,
+    slug: post.slug,
+    excerpt: post.excerpt,
+    content: post.content,
+    coverImage: post.coverImage,
+    category: post.category,
+    tags: parseTags(post.tags),
+    status: post.status,
+    featured: post.featured,
+  };
+
+  return <PostEditor mode="edit" initial={initial} />;
+}

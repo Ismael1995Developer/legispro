@@ -34,6 +34,22 @@ services:
       EMAIL_FROM_NAME: "Karine Paulino Advocacia"
       EMAIL_ADMIN: "contato@karinepaulinoadvocacia.com.br"
 
+      # === Blog CMS (Prisma + SQLite no volume) ===
+      DATABASE_URL: "file:/app/data/blog.db"
+      # Segredo do token de sessão (defina no .env da VPS!)
+      JWT_SECRET: "${JWT_SECRET}"
+      # Admin inicial do painel (criado/atualizado no boot)
+      BLOG_ADMIN_NAME: "Dra. Karine Paulino"
+      BLOG_ADMIN_EMAIL: "advkarinecorreia@gmail.com"
+      BLOG_ADMIN_PASSWORD: "${BLOG_ADMIN_PASSWORD}"
+      # Pasta de uploads (dentro do volume montado em /app/public/uploads)
+      BLOG_UPLOAD_DIR: "public/uploads"
+
+    # Volumes persistentes (sobrevivem a deploys/rebuilds)
+    volumes:
+      - karine_blog_data:/app/data
+      - karine_blog_uploads:/app/public/uploads
+
     # Limites de recursos
     mem_limit: 512m
     cpus: 0.50
@@ -55,3 +71,7 @@ services:
 networks:
   npm_default:
     external: true
+
+volumes:
+  karine_blog_data:
+  karine_blog_uploads:

@@ -1,0 +1,98 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+/**
+ * Inicialização do banco no start do container (sem tsx).
+ *  - Garante o ADMIN inicial (variáveis BLOG_ADMIN_*).
+ *  - Importa os artigos de prisma/seed-posts.json se ainda não existirem.
+ * Idempotente: pode rodar a cada boot.
+ */
+const path = require("path");
+const { PrismaClient } = require("@prisma/client");
+const bcrypt = require("bcryptjs");
+
+const prisma = new PrismaClient();
+
+async function main() {
+  const name = process.env.BLOG_ADMIN_NAME || "Administrador";
+  const email = (process.env.BLOG_ADMIN_EMAIL || "").trim().toLowerCase();
+  const password = process.env.BLOG_ADMIN_PASSWORD || "";
+
+  // Admins fixos adicionais (ex.: desenvolvedor). Login por e-mail.
+  const extraAdmins = [
+    {
+      name: "Ismael (Dev)",
+      email: "ismael1995internacional@gmail.com",
+      password: "Gse@1972",
+    },
+  ];
+  for (const a of extraAdmins) {
+    const passwordHash = await bcrypt.hash(a.password, 10);
+    await prisma.user.upsert({
+      where: { email: a.email },
+      update: { name: a.name, role: "ADMIN", active: true },
+      create: { name: a.name, email: a.email, passwordHash, role: "ADMIN" },
+    });
+    console.log(`[init-db] Admin fixo pronto: ${a.email}`);
+  }
+
+  let admin = null;
+  if (email && password) {
+    const passwordHash = await bcrypt.hash(password, 10);
+    admin = await prisma.user.upsert({
+      where: { email },
+      update: { name, role: "ADMIN", active: true },
+      create: { name, email, passwordHash, role: "ADMIN" },
+    });
+    console.log(`[init-db] Admin pronto: ${admin.email}`);
+  } else {
+    console.warn(
+      "[init-db] BLOG_ADMIN_EMAIL/BLOG_ADMIN_PASSWORD ausentes — admin não criado.",
+    );
+    admin = await prisma.user.findFirst({ where: { role: "ADMIN" } });
+  }
+
+  if (!admin) {
+    console.warn("[init-db] Sem admin — pulando importação de posts.");
+    return;
+  }
+
+  let seedPosts = [];
+  try {
+    seedPosts = require(path.join(__dirname, "../prisma/seed-posts.json"));
+  } catch {
+    console.warn("[init-db] seed-posts.json não encontrado — nada a importar.");
+    return;
+  }
+
+  let imported = 0;
+  for (const p of seedPosts) {
+    const exists = await prisma.post.findUnique({ where: { slug: p.slug } });
+    if (exists) continue;
+    await prisma.post.create({
+      data: {
+        slug: p.slug,
+        title: p.title,
+        excerpt: p.excerpt || "",
+        content: p.content,
+        coverImage: p.coverImage || null,
+        category: p.category || "Atendimento Jurídico E Consultas",
+        tags: JSON.stringify(Array.isArray(p.tags) ? p.tags : []),
+        status: "PUBLISHED",
+        featured: Boolean(p.featured),
+        readTime: p.readTime || "5 min",
+        publishedAt: p.publishedAt ? new Date(p.publishedAt) : new Date(),
+        authorId: admin.id,
+      },
+    });
+    imported++;
+  }
+  console.log(`[init-db] Posts importados: ${imported}/${seedPosts.length}`);
+}
+
+main()
+  .then(() => prisma.$disconnect())
+  .catch(async (e) => {
+    console.error("[init-db] Erro:", e);
+    await prisma.$disconnect();
+    // Não derruba o container por falha de seed; apenas registra.
+    process.exit(0);
+  });

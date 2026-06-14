@@ -1,3 +1,6 @@
+"use client";
+
+import { usePathname } from "next/navigation";
 import Layout from "@/components/Layout";
 
 interface ConditionalLayoutProps {
@@ -7,6 +10,12 @@ interface ConditionalLayoutProps {
 export default function ConditionalLayout({
   children,
 }: ConditionalLayoutProps) {
-  // Aplicar o Layout geral para todas as páginas
+  const pathname = usePathname();
+
+  // O painel administrativo (/painel) usa o próprio layout, sem header/footer do site.
+  if (pathname?.startsWith("/painel")) {
+    return <>{children}</>;
+  }
+
   return <Layout>{children}</Layout>;
 }

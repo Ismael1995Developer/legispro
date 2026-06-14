@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
 import { useCallback } from "react";
+import { env } from "@/config/env";
 
 export default function ConditionalScripts() {
   const { preferences, hasConsent, isLoading } = useCookieConsent();
@@ -13,14 +14,14 @@ export default function ConditionalScripts() {
   }, []);
 
   const loadMarketingScripts = useCallback(() => {
-    // Facebook Pixel
-    if (process.env.NEXT_PUBLIC_FB_PIXEL_ID) {
-      loadFacebookPixel(process.env.NEXT_PUBLIC_FB_PIXEL_ID);
+    // Facebook Pixel (Meta)
+    if (env.FB_PIXEL_ID) {
+      loadFacebookPixel(env.FB_PIXEL_ID);
     }
 
     // Google Ads
-    if (process.env.NEXT_PUBLIC_GA_ADS_ID) {
-      loadGoogleAds(process.env.NEXT_PUBLIC_GA_ADS_ID);
+    if (env.GA_ADS_ID) {
+      loadGoogleAds(env.GA_ADS_ID);
     }
 
     // Removido console.log - não necessário em produção
