@@ -222,10 +222,10 @@ export default function FloresDaCunhaPage() {
                   <div>
                     <p className="font-semibold text-gray-900">WhatsApp</p>
                     <a
-                      href="https://wa.me/555492143922"
+                      href="https://wa.me/5554992143922"
                       className="text-primary hover:text-primary-dark"
                     >
-                      (54) 9214-3922
+                      (54) 99214-3922
                     </a>
                   </div>
                 </div>

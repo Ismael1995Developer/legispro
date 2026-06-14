@@ -100,7 +100,7 @@ export default function Footer() {
                   </svg>
                 </div>
                 <div>
-                  <p className="text-white text-sm">+55 (54) 9214-3922</p>
+                  <p className="text-white text-sm">+55 (54) 99214-3922</p>
                   <p className="text-white text-xs">WhatsApp</p>
                 </div>
               </div>
@@ -203,7 +203,7 @@ export default function Footer() {
             <h3 className="text-lg font-bold mb-4 text-white">Siga-nos</h3>
             <div className="flex space-x-3 mb-6">
               <a
-                href="https://wa.me/555492143922"
+                href="https://wa.me/5554992143922"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-8 h-8 bg-gray-800 rounded-full flex items-center justify-center hover:bg-secondary hover:scale-110 transition-all duration-200"
@@ -333,8 +333,9 @@ export default function Footer() {
                 direitos reservados.
               </p>
             </div>
-            <div className="flex items-center space-x-4">
+            <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
               <p className="text-white text-xs font-semibold">OAB/RS 137.760</p>
+              <p className="text-white text-xs">CNPJ 67.112.211/0001-97</p>
               <p className="text-white text-xs">Caxias do Sul - RS</p>
             </div>
             <CookieManager />

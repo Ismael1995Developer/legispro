@@ -69,7 +69,7 @@ export default function OnlineServicePolicy() {
           <p className="text-gray-600 mb-6">
             Para agendar seu atendimento online, entre em contato conosco
             através do email: advkarinecorreia@gmail.com ou WhatsApp: (54)
-            9214-3922
+            99214-3922
           </p>
         </div>
       </div>

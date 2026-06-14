@@ -217,7 +217,7 @@ export default function CookiePolicyPage() {
                   <strong>E-mail:</strong> advkarinecorreia@gmail.com
                 </p>
                 <p className="text-gray-700 mb-2">
-                  <strong>Telefone:</strong> (54) 9214-3922
+                  <strong>Telefone:</strong> (54) 99214-3922
                 </p>
                 <p className="text-gray-700">
                   <strong>OAB/RS:</strong> 137.760

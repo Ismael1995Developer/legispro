@@ -97,7 +97,7 @@ export default function NotFound() {
             Precisa de ajuda? Entre em contato:
           </p>
           <div className="space-y-2 text-sm text-white">
-            <p>📞 WhatsApp: (54) 9214-3922</p>
+            <p>📞 WhatsApp: (54) 99214-3922</p>
             <p>📧 Email: contato@karinepaulinoadvocacia.com.br</p>
             <p>
               📍 Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul -

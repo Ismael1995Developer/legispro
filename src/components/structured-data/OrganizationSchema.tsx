@@ -12,8 +12,8 @@ export default function OrganizationSchema() {
     image: `${env.SITE_URL}/images/logo-tranparente-e-circular.webp`,
     description:
       "Escritório de advocacia especializado em Direito do Trabalho, Família e Criminal em Caxias do Sul-RS. OAB/RS 137.760. Atendimento presencial e online.",
-    email: "advkaricorreia@gmail.com",
-    telephone: "+55-54-9214-3922",
+    email: "advkarinecorreia@gmail.com",
+    telephone: "+55-54-99214-3922",
     address: {
       "@type": "PostalAddress",
       addressLocality: "Caxias do Sul",
@@ -27,7 +27,7 @@ export default function OrganizationSchema() {
     },
     contactPoint: {
       "@type": "ContactPoint",
-      telephone: "+55-54-9214-3922",
+      telephone: "+55-54-99214-3922",
       contactType: "customer service",
       areaServed: "BR",
       availableLanguage: "pt-BR",

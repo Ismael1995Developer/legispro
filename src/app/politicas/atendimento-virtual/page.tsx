@@ -349,7 +349,7 @@ export default function AtendimentoVirtualPage() {
                 <div className="grid md:grid-cols-2 gap-4">
                   <div>
                     <p className="font-semibold text-gray-900">WhatsApp:</p>
-                    <p className="text-gray-700">(54) 9214-3922</p>
+                    <p className="text-gray-700">(54) 99214-3922</p>
                   </div>
                   <div>
                     <p className="font-semibold text-gray-900">E-mail:</p>

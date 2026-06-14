@@ -2,6 +2,14 @@ export const cidadesData = {
   "flores-da-cunha": {
     nome: "Flores da Cunha",
     nomeCompleto: "Flores da Cunha - RS",
+    regiao: "Serra Gaúcha",
+    setores: ["Vitivinícola", "Metalúrgica", "Comércio", "Agricultura"],
+    demandasComuns: [
+      "Rescisões e verbas rescisórias no setor vitivinícola",
+      "Horas extras não pagas durante a safra e a vindima",
+      "Adicional de insalubridade e periculosidade na indústria",
+      "Acidentes de trabalho e doenças ocupacionais",
+    ],
     titulo: "Advogada Trabalhista em Flores da Cunha RS",
     descricao:
       "Foi demitido ou não recebeu seus direitos? Problemas no trabalho na Serra Gaúcha? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -23,6 +31,14 @@ export const cidadesData = {
   "sao-marcos": {
     nome: "São Marcos",
     nomeCompleto: "São Marcos - RS",
+    regiao: "Serra Gaúcha",
+    setores: ["Comércio", "Serviços", "Indústria", "Agropecuária"],
+    demandasComuns: [
+      "Rescisões contratuais e verbas rescisórias atrasadas",
+      "Horas extras não pagas no comércio e serviços",
+      "Irregularidades no recolhimento do FGTS",
+      "Reconhecimento de vínculo empregatício",
+    ],
     titulo: "Advogada Trabalhista em São Marcos RS",
     descricao:
       "Foi demitido ou não recebeu seus direitos? Problemas no trabalho em São Marcos? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -44,6 +60,20 @@ export const cidadesData = {
   "bento-goncalves": {
     nome: "Bento Gonçalves",
     nomeCompleto: "Bento Gonçalves - RS",
+    regiao: "Serra Gaúcha",
+    setores: [
+      "Vitivinícola",
+      "Metalúrgica",
+      "Moveleira",
+      "Turismo",
+      "Comércio",
+    ],
+    demandasComuns: [
+      "Horas extras não pagas na indústria do vinho",
+      "Rescisões na metalurgia e no setor moveleiro",
+      "Adicional de insalubridade e periculosidade",
+      "Acidentes de trabalho e doenças ocupacionais",
+    ],
     titulo: "Advogada Trabalhista em Bento Gonçalves RS",
     descricao:
       "Foi demitido na indústria do vinho ou não recebeu seus direitos? Problemas no trabalho em Bento Gonçalves? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -66,6 +96,14 @@ export const cidadesData = {
   farroupilha: {
     nome: "Farroupilha",
     nomeCompleto: "Farroupilha - RS",
+    regiao: "Serra Gaúcha",
+    setores: ["Vitivinícola", "Indústria", "Comércio", "Malharia e Calçados"],
+    demandasComuns: [
+      "Verbas rescisórias não pagas na indústria",
+      "Acidentes de trabalho e doenças ocupacionais",
+      "Horas extras e adicional noturno",
+      "Adicional de insalubridade",
+    ],
     titulo: "Advogada Trabalhista em Farroupilha RS",
     descricao:
       "Foi demitido ou não recebeu seus direitos? Problemas no trabalho em Farroupilha? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -87,6 +125,14 @@ export const cidadesData = {
   "antonio-prado": {
     nome: "Antônio Prado",
     nomeCompleto: "Antônio Prado - RS",
+    regiao: "Serra Gaúcha",
+    setores: ["Indústria", "Comércio", "Serviços", "Agricultura"],
+    demandasComuns: [
+      "Rescisões contratuais e verbas rescisórias",
+      "Horas extras não pagas",
+      "Condições de trabalho inadequadas na indústria",
+      "Irregularidades no FGTS e seguro-desemprego",
+    ],
     titulo: "Advogada Trabalhista em Antônio Prado RS",
     descricao:
       "Foi demitido ou não recebeu seus direitos? Problemas no trabalho? Demissão, horas extras. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -106,6 +152,14 @@ export const cidadesData = {
   "capao-da-canoa": {
     nome: "Capão da Canoa",
     nomeCompleto: "Capão da Canoa - RS",
+    regiao: "Litoral Norte",
+    setores: ["Turismo", "Comércio", "Construção Civil", "Serviços"],
+    demandasComuns: [
+      "Trabalho temporário e sazonal sem registro em carteira",
+      "Demissões na baixa temporada sem pagamento de verbas",
+      "Horas extras não pagas durante a alta temporada",
+      "Rescisões irregulares e direitos não reconhecidos",
+    ],
     titulo: "Advogada Trabalhista em Capão da Canoa RS",
     descricao:
       "Foi demitido na temporada ou não recebeu seus direitos? Problemas no trabalho no Litoral Norte? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -129,6 +183,14 @@ export const cidadesData = {
   "sao-sebastiao-do-cai": {
     nome: "São Sebastião do Cai",
     nomeCompleto: "São Sebastião do Cai - RS",
+    regiao: "Vale do Caí",
+    setores: ["Indústria", "Comércio", "Serviços", "Calçadista"],
+    demandasComuns: [
+      "Rescisões contratuais e verbas rescisórias",
+      "Acidentes de trabalho e doenças ocupacionais",
+      "Horas extras não pagas na indústria",
+      "Irregularidades no recolhimento do FGTS",
+    ],
     titulo: "Advogada Trabalhista em São Sebastião do Cai RS",
     descricao:
       "Foi demitido ou não recebeu seus direitos? Problemas no trabalho no Vale do Cai? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -152,6 +214,14 @@ export const cidadesData = {
   "nova-petropolis": {
     nome: "Nova Petrópolis",
     nomeCompleto: "Nova Petrópolis - RS",
+    regiao: "Serra Gaúcha",
+    setores: ["Turismo", "Cooperativismo", "Comércio", "Indústria têxtil"],
+    demandasComuns: [
+      "Horas extras não pagas no setor turístico e hoteleiro",
+      "Rescisões contratuais e verbas rescisórias",
+      "Questões trabalhistas relacionadas ao cooperativismo",
+      "Trabalho sazonal e contratos temporários",
+    ],
     titulo: "Advogada Trabalhista em Nova Petrópolis RS",
     descricao:
       "Foi demitido ou não recebeu seus direitos? Problemas no trabalho em Nova Petrópolis? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -175,6 +245,14 @@ export const cidadesData = {
   garibaldi: {
     nome: "Garibaldi",
     nomeCompleto: "Garibaldi - RS",
+    regiao: "Serra Gaúcha",
+    setores: ["Vitivinícola e Espumantes", "Metalúrgica", "Comércio"],
+    demandasComuns: [
+      "Horas extras não pagas na indústria do espumante",
+      "Rescisões e verbas rescisórias na metalurgia",
+      "Adicional de insalubridade e periculosidade",
+      "Acidentes de trabalho e doenças ocupacionais",
+    ],
     titulo: "Advogada Trabalhista em Garibaldi RS",
     descricao:
       "Foi demitido na indústria do espumante ou não recebeu seus direitos? Problemas no trabalho em Garibaldi? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",
@@ -198,6 +276,14 @@ export const cidadesData = {
   "carlos-barbosa": {
     nome: "Carlos Barbosa",
     nomeCompleto: "Carlos Barbosa - RS",
+    regiao: "Serra Gaúcha",
+    setores: ["Metalúrgica", "Laticínios e Alimentos", "Comércio"],
+    demandasComuns: [
+      "Rescisões e verbas rescisórias na indústria metalúrgica",
+      "Horas extras e adicional noturno",
+      "Acidentes de trabalho e doenças ocupacionais",
+      "Adicional de insalubridade",
+    ],
     titulo: "Advogada Trabalhista em Carlos Barbosa RS",
     descricao:
       "Foi demitido ou não recebeu seus direitos? Problemas no trabalho em Carlos Barbosa? Demissão, horas extras, verbas rescisórias. Atendimento presencial e online para trabalhadores. OAB/RS 137.760.",

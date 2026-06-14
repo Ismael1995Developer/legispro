@@ -6,11 +6,11 @@ export const defaultMetadata: Metadata = {
   metadataBase: new URL(env.SITE_URL),
   title: {
     default:
-      "⚖️ Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família",
+      "Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família",
     template: "%s | Dra. Karine Paulino Advocacia",
   },
   description:
-    "👩‍⚖️ Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado e consultoria jurídica personalizada em Caxias do Sul-RS. OAB/RS 137.760 📱 Consulte agora!",
+    "Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado e consultoria jurídica personalizada em Caxias do Sul-RS. OAB/RS 137.760 Consulte agora!",
   keywords: [
     "advogada",
     "direito do trabalho",
@@ -22,11 +22,9 @@ export const defaultMetadata: Metadata = {
     "advogado caxias do sul",
     "advogado Bento Gonçalves",
     "advogado São Marcos",
-    "advogado Bento Gonçalves",
     "advogado Flores da Cunha",
     "advogado Bom Princípio",
     "advogado São José do Norte",
-    "advogado Caxias do Sul",
     "advogado Viamão",
     "advogado Canoas",
     "advogado Novo Hamburgo",
@@ -36,7 +34,6 @@ export const defaultMetadata: Metadata = {
     "advogado Pelotas",
     "advogado Santa Cruz do Sul",
     "advogado Jaguarão",
-    "advogado São Marcos",
     "advogado rio grande do sul",
     "oab rs 137.760",
     "karine paulino",
@@ -61,7 +58,10 @@ export const defaultMetadata: Metadata = {
     "medidas protetivas",
   ],
   authors: [
-    { name: "Dra. Karine Paulino", url: "https://karinepaulino.com.br" },
+    {
+      name: "Dra. Karine Paulino",
+      url: "https://karinepaulinoadvocacia.com.br",
+    },
   ],
   creator: "Dra. Karine Paulino",
   publisher: "Dra. Karine Paulino",
@@ -81,9 +81,9 @@ export const defaultMetadata: Metadata = {
   },
   openGraph: {
     title:
-      "⚖️ Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família",
+      "Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família",
     description:
-      "👩‍⚖️ Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado e consultoria jurídica personalizada. OAB/RS 137.760 📱",
+      "Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado e consultoria jurídica personalizada. OAB/RS 137.760 ",
     url: env.SITE_URL,
     siteName: "Dra. Karine Paulino Advocacia",
     locale: "pt_BR",
@@ -109,9 +109,9 @@ export const defaultMetadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title:
-      "⚖️ Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família",
+      "Dra. Karine Paulino | Advogada atuante em Direito Trabalho e Família",
     description:
-      "👩‍⚖️ Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado. OAB/RS 137.760 📱 Agende sua consulta!",
+      "Advogada experiente em Direito do Trabalho, Família e Criminal. Atendimento humanizado. OAB/RS 137.760 Agende sua consulta!",
     images: [`${env.SITE_URL}/images/social-share-1200x630.webp`],
     creator: "@karinepaulino",
     site: "@karinepaulino",
@@ -216,7 +216,11 @@ export function generatePageMetadata({
     referrer: defaultMetadata.referrer,
     formatDetection: defaultMetadata.formatDetection,
     alternates: {
-      canonical: canonical || `${env.SITE_URL}${canonical}`,
+      canonical: canonical
+        ? canonical.startsWith("http")
+          ? canonical
+          : `${env.SITE_URL}${canonical}`
+        : env.SITE_URL,
       languages: defaultMetadata.alternates?.languages,
     },
     openGraph: {
@@ -243,9 +247,9 @@ export function generatePageMetadata({
 // Metadata específicas para serviços
 export const serviceMetadata = {
   trabalho: generatePageMetadata({
-    title: "💼 Direito do Trabalho | Defesa dos Seus Direitos Trabalhistas",
+    title: "Direito do Trabalho | Defesa dos Seus Direitos Trabalhistas",
     description:
-      "⚖️ Atuante em Direito do Trabalho: Verbas rescisórias, acidentes de trabalho, assédio moral e consultoria empresarial. Atendimento personalizado em Caxias do Sul-RS 📱 OAB/RS 137.760",
+      "Atuante em Direito do Trabalho: Verbas rescisórias, acidentes de trabalho, assédio moral e consultoria empresarial. Atendimento personalizado em Caxias do Sul-RS OAB/RS 137.760",
     keywords: [
       "direito trabalhista",
       "acidente trabalho",
@@ -267,9 +271,9 @@ export const serviceMetadata = {
   }),
 
   familia: generatePageMetadata({
-    title: "👨‍👩‍👧 Direito de Família | Cuidando do Que Mais Importa",
+    title: "Direito de Família | Cuidando do Que Mais Importa",
     description:
-      "💙 Advogada sensível e experiente em Direito de Família: Divórcio, guarda compartilhada, pensão alimentícia e regulamentação de visitas. Atendimento humanizado 📞 OAB/RS 137.760",
+      "Advogada sensível e experiente em Direito de Família: Divórcio, guarda compartilhada, pensão alimentícia e regulamentação de visitas. Atendimento humanizado OAB/RS 137.760",
     keywords: [
       "direito família",
       "divórcio",
@@ -292,9 +296,9 @@ export const serviceMetadata = {
   }),
 
   criminal: generatePageMetadata({
-    title: "🛡️ Direito Criminal | Defesa Técnica e Estratégica",
+    title: "Direito Criminal | Defesa Técnica e Estratégica",
     description:
-      "⚖️ Defesa criminal especializada: Habeas corpus, medidas protetivas, execução penal e recursos. Atuação ética e comprometida com seus direitos 📱 OAB/RS 137.760",
+      "Defesa criminal especializada: Habeas corpus, medidas protetivas, execução penal e recursos. Atuação ética e comprometida com seus direitos OAB/RS 137.760",
     keywords: [
       "direito criminal",
       "defesa criminal",
@@ -316,9 +320,9 @@ export const serviceMetadata = {
   }),
 
   previdenciario: generatePageMetadata({
-    title: "👴 Direito Previdenciário | Conquiste Seu Benefício",
+    title: "Direito Previdenciário | Conquiste Seu Benefício",
     description:
-      "🏥 Atuante em Direito Previdenciário: Aposentadorias, auxílio-doença, BPC/LOAS e ações contra o INSS. Experiência em processos previdenciários 📞 OAB/RS 137.760",
+      "Atuante em Direito Previdenciário: Aposentadorias, auxílio-doença, BPC/LOAS e ações contra o INSS. Experiência em processos previdenciários OAB/RS 137.760",
     keywords: [
       "direito previdenciário",
       "aposentadoria",
@@ -332,9 +336,9 @@ export const serviceMetadata = {
   }),
 
   civil: generatePageMetadata({
-    title: "📋 Direito Civil | Soluções Jurídicas Personalizadas",
+    title: "Direito Civil | Soluções Jurídicas Personalizadas",
     description:
-      "⚖️ Atuante em Direito Civil: Cobrança de dívidas, indenizações por danos morais e materiais, negativação indevida. Consultoria e assessoria civil 📱 OAB/RS 137.760",
+      "Atuante em Direito Civil: Cobrança de dívidas, indenizações por danos morais e materiais, negativação indevida. Consultoria e assessoria civil OAB/RS 137.760",
     keywords: [
       "direito civil",
       "cobrança dívidas",
@@ -348,9 +352,9 @@ export const serviceMetadata = {
   }),
 
   empresarial: generatePageMetadata({
-    title: "🏢 Direito Empresarial | Consultoria para Seu Negócio",
+    title: "Direito Empresarial | Consultoria para Seu Negócio",
     description:
-      "💼 Atuante em Consultoria jurídica empresarial: Contratos, compliance, assessoria preventiva e contenciosa. Parceira estratégica do seu negócio 📞 OAB/RS 137.760",
+      "Atuante em Consultoria jurídica empresarial: Contratos, compliance, assessoria preventiva e contenciosa. Parceira estratégica do seu negócio OAB/RS 137.760",
     keywords: [
       "direito empresarial",
       "consultoria jurídica",
@@ -366,9 +370,9 @@ export const serviceMetadata = {
 // Metadata para páginas institucionais
 export const institutionalMetadata = {
   quemSomos: generatePageMetadata({
-    title: "👩‍⚖️ Quem Somos | Conheça a Dra. Karine Paulino",
+    title: "Quem Somos | Conheça a Dra. Karine Paulino",
     description:
-      "💼 Advogada experiente e comprometida com a justiça. Atuante em Direito do Trabalho, Família e Criminal há mais de 3 anos. Atendimento humanizado em Caxias do Sul-RS 📱 OAB/RS 137.760",
+      "Advogada experiente e comprometida com a justiça. Atuante em Direito do Trabalho, Família e Criminal há mais de 3 anos. Atendimento humanizado em Caxias do Sul-RS OAB/RS 137.760",
     keywords: [
       "quem somos",
       "sobre",
@@ -383,9 +387,9 @@ export const institutionalMetadata = {
   }),
 
   servicos: generatePageMetadata({
-    title: "⚖️ Nossos Serviços Jurídicos | Soluções Completas",
+    title: "Nossos Serviços Jurídicos | Soluções Completas",
     description:
-      "📋 Serviços jurídicos atuantes: Direito do Trabalho, Família, Criminal, Previdenciário, Civil e Empresarial. Consultoria personalizada para cada situação 📞 OAB/RS 137.760",
+      "Serviços jurídicos atuantes: Direito do Trabalho, Família, Criminal, Previdenciário, Civil e Empresarial. Consultoria personalizada para cada situação OAB/RS 137.760",
     keywords: [
       "serviços",
       "advocacia",
@@ -398,9 +402,9 @@ export const institutionalMetadata = {
   }),
 
   contato: generatePageMetadata({
-    title: "📱 Contato | Agende Sua Consulta Jurídica Agora",
+    title: "Contato | Agende Sua Consulta Jurídica Agora",
     description:
-      "💬 Fale conosco! Atendimento presencial em Caxias do Sul-RS e online via WhatsApp. Tire suas dúvidas e agende sua consulta jurídica 📞 OAB/RS 137.760",
+      "Fale conosco! Atendimento presencial em Caxias do Sul-RS e online via WhatsApp. Tire suas dúvidas e agende sua consulta jurídica OAB/RS 137.760",
     keywords: [
       "contato",
       "consulta",
@@ -414,9 +418,9 @@ export const institutionalMetadata = {
   }),
 
   agendamento: generatePageMetadata({
-    title: "📅 Agendamento Online | Marque Sua Consulta",
+    title: "Agendamento Online | Marque Sua Consulta",
     description:
-      "⏰ Sistema de agendamento online facilitado. Escolha o melhor horário para sua consulta jurídica. Atendimento em Direito do Trabalho, Família e Criminal 📱 OAB/RS 137.760",
+      "⏰ Sistema de agendamento online facilitado. Escolha o melhor horário para sua consulta jurídica. Atendimento em Direito do Trabalho, Família e Criminal OAB/RS 137.760",
     keywords: [
       "agendamento",
       "consulta jurídica",
@@ -429,9 +433,9 @@ export const institutionalMetadata = {
   }),
 
   blog: generatePageMetadata({
-    title: "📖 Blog Jurídico | Entenda Seus Direitos",
+    title: "Blog Jurídico | Entenda Seus Direitos",
     description:
-      "✍️ Artigos e informações jurídicas atualizadas sobre Direito do Trabalho, Família, Criminal e Previdenciário. Conteúdo esclarecedor e de qualidade 📚 OAB/RS 137.760",
+      "Artigos e informações jurídicas atualizadas sobre Direito do Trabalho, Família, Criminal e Previdenciário. Conteúdo esclarecedor e de qualidade OAB/RS 137.760",
     keywords: [
       "blog jurídico",
       "artigos jurídicos",

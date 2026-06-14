@@ -16,7 +16,7 @@ interface WhatsAppButtonProps {
 }
 
 export default function WhatsAppButton({
-  phoneNumber = "555492143922",
+  phoneNumber = "5554992143922",
   message = "Olá! Gostaria de agendar uma consulta.",
   className,
   children = "Falar no WhatsApp",

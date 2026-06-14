@@ -13,9 +13,12 @@ export const LAWYER_CONFIG = {
   foundingDate: "2022-01-01", // Formato YYYY-MM-DD
 
   // Contato
-  phone: "(54) 9214-3922",
-  whatsapp: "555492143922",
+  phone: "(54) 99214-3922",
+  whatsapp: "5554992143922",
   email: "advkarinecorreia@gmail.com",
+
+  // Dados da empresa
+  cnpj: "67.112.211/0001-97",
 
   // Endereço
   address:

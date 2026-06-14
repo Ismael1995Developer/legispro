@@ -60,7 +60,7 @@ export default function HabeasCorpusPage() {
                   </Button>
                 </Link>
                 <Link
-                  href="https://wa.me/555492143922"
+                  href="https://wa.me/5554992143922"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -433,7 +433,7 @@ export default function HabeasCorpusPage() {
               </Button>
             </Link>
             <Link
-              href="https://wa.me/555492143922"
+              href="https://wa.me/5554992143922"
               target="_blank"
               rel="noopener noreferrer"
             >

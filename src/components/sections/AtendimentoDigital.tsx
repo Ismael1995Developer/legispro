@@ -302,7 +302,7 @@ export default function AtendimentoDigital() {
                 {getAppointmentButtonText("service", "atendimento-digital")}
               </motion.a>
               <motion.a
-                href="https://wa.me/555492143922"
+                href="https://wa.me/5554992143922"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="border border-white text-white px-8 py-4 rounded-xl font-bold hover:bg-white hover:text-primary-dark transition-all duration-200"

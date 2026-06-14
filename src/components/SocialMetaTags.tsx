@@ -17,7 +17,7 @@ export default function SocialMetaTags({
   title = "Dra. Karine Paulino - Advogada Caxias do Sul",
   description = "Advogada atuante em Direito do Trabalho, Família e Criminal. Consulta e atendimento personalizado em Caxias do Sul.",
   image = "/images/social-share-1200x630.webp",
-  url = "https://karinepaulino.com.br",
+  url = "https://karinepaulinoadvocacia.com.br",
   type = "website",
   siteName = "Dra. Karine Paulino - Advogada",
   locale = "pt_BR",
@@ -28,7 +28,7 @@ export default function SocialMetaTags({
   const fullImageUrl = image.startsWith("http") ? image : `${url}${image}`;
   const fullUrl = url.startsWith("http")
     ? url
-    : `https://karinepaulino.com.br${url}`;
+    : `https://karinepaulinoadvocacia.com.br${url}`;
 
   return (
     <Head>

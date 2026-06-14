@@ -18,6 +18,9 @@ interface CidadeTemplateProps {
     nomeCompleto: string;
     titulo: string;
     contexto: string;
+    regiao?: string;
+    setores?: string[];
+    demandasComuns?: string[];
   };
   slug: string;
 }
@@ -101,8 +104,10 @@ export default function CidadeTemplate({ cidade, slug }: CidadeTemplateProps) {
                 </h1>
                 <p className="text-xl text-white/90 mb-8 leading-relaxed">
                   Atendimento especializado em Direito do Trabalho em{" "}
-                  {cidade.nome}. Defesa dos seus direitos trabalhistas com ética
-                  e profissionalismo.
+                  {cidade.nome}
+                  {cidade.regiao ? `, ${cidade.regiao}` : ""}. Defesa dos seus
+                  direitos trabalhistas com ética e profissionalismo, com
+                  atendimento presencial e online para toda a região.
                 </p>
                 <div className="flex flex-col sm:flex-row gap-4">
                   <AgendarConsultaButton
@@ -184,6 +189,56 @@ export default function CidadeTemplate({ cidade, slug }: CidadeTemplateProps) {
           </div>
         </section>
 
+        {/* Demandas e Setores - conteúdo específico da cidade */}
+        {Boolean(cidade.demandasComuns?.length || cidade.setores?.length) && (
+          <section className="py-16 bg-white">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
+                {cidade.demandasComuns && cidade.demandasComuns.length > 0 && (
+                  <div>
+                    <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-6">
+                      Demandas Trabalhistas Mais Comuns em {cidade.nome}
+                    </h2>
+                    <ul className="space-y-4">
+                      {cidade.demandasComuns.map((demanda, index) => (
+                        <li key={index} className="flex items-start">
+                          <CheckCircle className="w-6 h-6 text-primary mr-3 flex-shrink-0 mt-0.5" />
+                          <span className="text-gray-700 leading-relaxed">
+                            {demanda}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {cidade.setores && cidade.setores.length > 0 && (
+                  <div className="bg-gradient-to-br from-gray-50 to-white rounded-2xl p-8 border border-gray-200">
+                    <h3 className="text-xl md:text-2xl font-bold text-gray-900 mb-4">
+                      Setores Econômicos Atendidos em {cidade.nome}
+                    </h3>
+                    <p className="text-gray-600 mb-6">
+                      Atuação voltada às particularidades trabalhistas dos
+                      principais setores da economia local
+                      {cidade.regiao ? ` da ${cidade.regiao}` : ""}.
+                    </p>
+                    <div className="flex flex-wrap gap-3">
+                      {cidade.setores.map((setor, index) => (
+                        <span
+                          key={index}
+                          className="inline-flex items-center px-4 py-2 rounded-full bg-primary/10 text-primary font-medium text-sm"
+                        >
+                          {setor}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )}
+
         {/* FAQs Section */}
         {faqs.length > 0 && (
           <section className="py-16 bg-white">
@@ -244,10 +299,10 @@ export default function CidadeTemplate({ cidade, slug }: CidadeTemplateProps) {
                     <div>
                       <p className="font-semibold text-gray-900">WhatsApp</p>
                       <a
-                        href="https://wa.me/555492143922"
+                        href="https://wa.me/5554992143922"
                         className="text-primary hover:text-primary-dark font-medium"
                       >
-                        (54) 9214-3922
+                        (54) 99214-3922
                       </a>
                     </div>
                   </div>

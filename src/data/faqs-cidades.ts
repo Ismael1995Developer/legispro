@@ -36,7 +36,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em Flores da Cunha?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Flores da Cunha.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Flores da Cunha.",
     },
   ],
   "sao-marcos": [
@@ -53,7 +53,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em São Marcos?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em São Marcos.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em São Marcos.",
     },
   ],
   "bento-goncalves": [
@@ -70,7 +70,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em Bento Gonçalves?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Bento Gonçalves.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Bento Gonçalves.",
     },
   ],
   farroupilha: [
@@ -87,7 +87,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em Farroupilha?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Farroupilha.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Farroupilha.",
     },
   ],
   "antonio-prado": [
@@ -104,7 +104,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em Antônio Prado?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Antônio Prado.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Antônio Prado.",
     },
   ],
   "capao-da-canoa": [
@@ -121,7 +121,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em Capão da Canoa?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Capão da Canoa. Atendimento presencial e online disponível.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Capão da Canoa. Atendimento presencial e online disponível.",
     },
   ],
   "sao-sebastiao-do-cai": [
@@ -140,7 +140,7 @@ export const faqsCidades = {
       question:
         "Como agendar uma consulta trabalhista em São Sebastião do Cai?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em São Sebastião do Cai.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em São Sebastião do Cai.",
     },
   ],
   "nova-petropolis": [
@@ -157,7 +157,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em Nova Petrópolis?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Nova Petrópolis.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Nova Petrópolis.",
     },
   ],
   garibaldi: [
@@ -174,7 +174,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em Garibaldi?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Garibaldi.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Garibaldi.",
     },
   ],
   "carlos-barbosa": [
@@ -191,7 +191,7 @@ export const faqsCidades = {
     {
       question: "Como agendar uma consulta trabalhista em Carlos Barbosa?",
       answer:
-        "Basta entrar em contato pelo WhatsApp (54) 9214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Carlos Barbosa. Atendimento presencial e online disponível.",
+        "Basta entrar em contato pelo WhatsApp (54) 99214-3922 ou pelo e-mail advkarinecorreia@gmail.com para agendar uma avaliação do seu caso trabalhista em Carlos Barbosa. Atendimento presencial e online disponível.",
     },
   ],
 };

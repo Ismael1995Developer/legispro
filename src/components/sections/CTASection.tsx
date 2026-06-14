@@ -52,7 +52,7 @@ export default function CTASection() {
             {getAppointmentButtonText("cta", "main-cta")}
           </motion.a>
           <motion.a
-            href="https://wa.me/555492143922"
+            href="https://wa.me/5554992143922"
             target="_blank"
             rel="noopener noreferrer"
             className="border-2 border-white text-white px-8 py-4 rounded-lg text-lg font-bold hover:bg-white hover:text-primary-dark transition-all duration-200 shadow-lg hover:shadow-xl transform hover:-translate-y-1"

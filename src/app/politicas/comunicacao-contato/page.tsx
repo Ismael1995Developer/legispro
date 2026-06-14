@@ -29,7 +29,7 @@ export default function CommunicationContactPolicy() {
           </p>
           <ul className="list-disc pl-6 text-gray-600 mb-6">
             <li>Email: advkarinecorreia@gmail.com</li>
-            <li>WhatsApp: (54) 9214-3922</li>
+            <li>WhatsApp: (54) 99214-3922</li>
             <li>Instagram: @karinepaulinoadvocacia</li>
             <li>LinkedIn: karinepaulinoadvocacia</li>
           </ul>

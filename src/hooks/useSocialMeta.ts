@@ -17,7 +17,7 @@ export function useSocialMeta({
   type = "website",
   specialization,
 }: UseSocialMetaProps = {}) {
-  const baseUrl = "https://karinepaulino.com.br";
+  const baseUrl = "https://karinepaulinoadvocacia.com.br";
 
   const socialMeta = useMemo(() => {
     // Títulos padrão por especialização

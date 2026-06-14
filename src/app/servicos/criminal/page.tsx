@@ -177,13 +177,13 @@ export default function CriminalPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <a
-              href="tel:+555492143922"
+              href="tel:+5554992143922"
               className="bg-red-600 text-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-red-700 transition-colors duration-200"
             >
-              📞 Ligar Agora: (54) 9214-3922
+              📞 Ligar Agora: (54) 99214-3922
             </a>
             <a
-              href="https://wa.me/555492143922"
+              href="https://wa.me/5554992143922"
               target="_blank"
               rel="noopener noreferrer"
               className="bg-green-600 text-white px-8 py-4 rounded-lg text-lg font-semibold hover:bg-green-700 transition-colors duration-200"

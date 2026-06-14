@@ -123,7 +123,7 @@ export default function ContactForm() {
             <Phone className="h-5 w-5 text-primary" />
             <div>
               <p className="font-semibold text-gray-900">Telefone</p>
-              <p className="text-gray-600">(54) 9214-3922</p>
+              <p className="text-gray-600">(54) 99214-3922</p>
             </div>
           </div>
 

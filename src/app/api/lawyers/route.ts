@@ -9,9 +9,9 @@ const mockLawyers = [
   {
     id: 1,
     name: "Dra. Karine Paulino",
-    email: "karine@karinepaulino.com.br",
+    email: "advkarinecorreia@gmail.com",
     phone: "(54) 99214-3922",
-    whatsapp: "(54) 9214-3922",
+    whatsapp: "(54) 99214-3922",
     oab_number: "137.760",
     oab_state: "RS",
     profile_image: "/images/karine-paulino.webp",
