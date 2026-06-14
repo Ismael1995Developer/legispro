@@ -18,7 +18,9 @@ const posts = fs
   .filter((f) => f.endsWith(".mdx"))
   .map((file) => {
     const slug = file.replace(/\.mdx$/, "");
-    const { data, content } = matter(fs.readFileSync(path.join(dir, file), "utf8"));
+    const { data, content } = matter(
+      fs.readFileSync(path.join(dir, file), "utf8"),
+    );
     return {
       slug,
       title: data.title || slug,
