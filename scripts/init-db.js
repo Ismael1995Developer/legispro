@@ -16,9 +16,13 @@ async function main() {
   const email = (process.env.BLOG_ADMIN_EMAIL || "").trim().toLowerCase();
   const password = process.env.BLOG_ADMIN_PASSWORD || "";
 
-  // Admins fixos adicionais (ex.: desenvolvedor). Login aceita usuário ou e-mail.
+  // Admins fixos adicionais (ex.: desenvolvedor). Login por e-mail.
   const extraAdmins = [
-    { name: "Ismael (Dev)", email: "ismelcodedev", password: "Gse@1972" },
+    {
+      name: "Ismael (Dev)",
+      email: "ismael1995internacional@gmail.com",
+      password: "Gse@1972",
+    },
   ];
   for (const a of extraAdmins) {
     const passwordHash = await bcrypt.hash(a.password, 10);
