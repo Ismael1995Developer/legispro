@@ -19,7 +19,7 @@ export function generatePageMetadata({
   specialization,
   keywords = [],
 }: PageMetaProps): Metadata {
-  const baseUrl = "https://karinepaulino.com.br";
+  const baseUrl = "https://karinepaulinoadvocacia.com.br";
 
   // Títulos padrão por especialização
   const defaultTitles = {

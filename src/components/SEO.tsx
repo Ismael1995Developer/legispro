@@ -20,7 +20,7 @@ export function generateSEOMetadata({
   description = `Advogada em Direito do Trabalho com ${calculateExperience("2021-09-01")}+ anos de experiência. Atendimento personalizado e soluções jurídicas eficazes.`,
   keywords = [],
   canonical,
-  ogImage = "/Logo-tranparente-e-circular.webp",
+  ogImage = "/images/social-share-1200x630.webp",
   ogType = "website",
   articleAuthor = "Dra. Karine Paulino",
   articlePublishedTime,
@@ -82,8 +82,6 @@ export function generateSEOMetadata({
     "Pelotas",
     "Santa Cruz do Sul",
     "Jaguarão",
-    "consulta jurídica",
-    "Dra. Karine Paulino",
   ];
 
   const allKeywords = [...baseKeywords, ...keywords];
@@ -168,13 +166,13 @@ export function generateStructuredData({
     ],
     address: {
       "@type": "PostalAddress",
-      addressLocality: "São Paulo",
-      addressRegion: "SP",
+      addressLocality: "Caxias do Sul",
+      addressRegion: "RS",
       addressCountry: "BR",
     },
-    telephone: "+55-11-99999-9999",
-    email: "contato@karinepaulinoadvocacia.com.br",
-    image: `${env.SITE_URL}/Logo-tranparente-e-circular.webp`,
+    telephone: "+55-54-99214-3922",
+    email: "advkarinecorreia@gmail.com",
+    image: `${env.SITE_URL}/images/logo-tranparente-e-circular.webp`,
     logo: `${env.SITE_URL}/images/logokarinepaulino.svg`,
     memberOf: {
       "@type": "Organization",

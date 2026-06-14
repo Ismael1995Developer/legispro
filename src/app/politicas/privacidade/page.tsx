@@ -172,7 +172,7 @@ export default function PrivacidadePage() {
               <strong>E-mail:</strong> advkarinecorreia@gmail.com
             </li>
             <li>
-              <strong>Telefone:</strong> (54) 9214-3922
+              <strong>Telefone:</strong> (54) 99214-3922
             </li>
             <li>
               <strong>Endereço:</strong> Rua Marquês do Herval, 1439 - Sala 303

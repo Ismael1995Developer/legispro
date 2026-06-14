@@ -210,10 +210,10 @@ export default function BookingConfirmation({
         <div className="grid md:grid-cols-2 gap-4 text-sm text-gray-600">
           <div>
             <p>
-              <strong>Telefone:</strong> (54) 99999-9999
+              <strong>Telefone:</strong> (54) 99214-3922
             </p>
             <p>
-              <strong>Email:</strong> contato@karinepaulino.com.br
+              <strong>Email:</strong> advkarinecorreia@gmail.com
             </p>
           </div>
           <div>

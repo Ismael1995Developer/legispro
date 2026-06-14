@@ -9,7 +9,7 @@ export const faqSEO = [
   {
     question: "Como agendar uma consulta com a advogada?",
     answer:
-      "Você pode agendar sua consulta através do nosso sistema de agendamento online, pelo WhatsApp (54) 9214-3922 ou por e-mail advkarinecorreia@gmail.com. Atendimento presencial em Caxias do Sul e online para todo o Brasil.",
+      "Você pode agendar sua consulta através do nosso sistema de agendamento online, pelo WhatsApp (54) 99214-3922 ou por e-mail advkarinecorreia@gmail.com. Atendimento presencial em Caxias do Sul e online para todo o Brasil.",
   },
   {
     question: "Quanto custa uma consulta jurídica?",
@@ -99,7 +99,7 @@ export const faqSEO = [
   {
     question: "Onde fica o escritório da advogada?",
     answer:
-      "O escritório da Dra. Karine Paulino está localizado na Rua Henrique Leonardi, Bairro Esplanada, em Caxias do Sul - RS. Atendemos presencialmente de segunda a sexta das 9h às 18h e sábados das 8h às 12h. Também oferecemos atendimento online.",
+      "O escritório da Dra. Karine Paulino está localizado na Rua Marquês do Herval, 1439 - Sala 303 - Centro, em Caxias do Sul - RS (CEP 95020-261). Atendemos presencialmente de segunda a sexta das 9h às 18h e sábados das 8h às 12h. Também oferecemos atendimento online.",
   },
   {
     question: "O que é rescisão indireta do contrato de trabalho?",

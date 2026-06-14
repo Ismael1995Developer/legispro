@@ -331,10 +331,10 @@ export default function CaxiasDoSulPage() {
                         Telefone / WhatsApp
                       </p>
                       <a
-                        href="https://wa.me/555492143922"
+                        href="https://wa.me/5554992143922"
                         className="text-primary hover:text-primary-dark font-medium"
                       >
-                        (54) 9214-3922
+                        (54) 99214-3922
                       </a>
                       <p className="text-sm text-gray-500 mt-1">
                         Atendimento rápido via WhatsApp

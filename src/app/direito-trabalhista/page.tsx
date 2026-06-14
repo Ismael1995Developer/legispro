@@ -72,7 +72,7 @@ export default function DireitoTrabalhistaPage() {
               consulta personalizada.
             </p>
             <a
-              href="https://wa.me/555492143922"
+              href="https://wa.me/5554992143922"
               className="inline-flex items-center px-6 py-3 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 transition-colors"
             >
               Consultar via WhatsApp

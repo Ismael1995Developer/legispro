@@ -6,6 +6,7 @@ import {
   MissionVisionValuesSection,
   SpecializationsSection,
   WhyChooseUsSection,
+  DepoimentosSection,
   CTASection,
 } from "./sections";
 
@@ -34,6 +35,7 @@ export default function QuemSomosPage() {
       <MissionVisionValuesSection />
       <SpecializationsSection />
       <WhyChooseUsSection />
+      <DepoimentosSection />
       <CTASection />
     </div>
   );

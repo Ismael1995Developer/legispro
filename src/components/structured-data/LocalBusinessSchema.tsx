@@ -35,7 +35,7 @@ export default function LocalBusinessSchema({
       "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
     logo: "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
     email: "advkarinecorreia@gmail.com",
-    telephone: "+55-54-9214-3922",
+    telephone: "+55-54-99214-3922",
     priceRange: "$$",
     areaServed: {
       "@type": "City",

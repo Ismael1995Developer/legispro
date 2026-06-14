@@ -3,4 +3,5 @@ export { default as AboutSection } from "./AboutSection";
 export { default as MissionVisionValuesSection } from "./MissionVisionValuesSection";
 export { default as SpecializationsSection } from "./SpecializationsSection";
 export { default as WhyChooseUsSection } from "./WhyChooseUsSection";
+export { default as DepoimentosSection } from "./DepoimentosSection";
 export { default as CTASection } from "./CTASection";

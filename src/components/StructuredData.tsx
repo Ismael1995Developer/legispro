@@ -71,7 +71,7 @@ export default function StructuredData({
           datePublished: articleData.date,
           dateModified: articleData.date,
           image: articleData.image,
-          url: `https://karinepaulino.com.br/blog/${articleData.slug}`,
+          url: `https://karinepaulinoadvocacia.com.br/blog/${articleData.slug}`,
         });
 
       case "faq":
@@ -111,8 +111,10 @@ export default function StructuredData({
             (webPageData.name as string) || "Dra. Karine Paulino - Advogada",
           description:
             (webPageData.description as string) || "Advocacia especializada",
-          url: (webPageData.url as string) || "https://karinepaulino.com.br",
-          isPartOf: "https://karinepaulino.com.br/#website",
+          url:
+            (webPageData.url as string) ||
+            "https://karinepaulinoadvocacia.com.br",
+          isPartOf: "https://karinepaulinoadvocacia.com.br/#website",
           about: webPageData.about as Record<string, unknown> | undefined,
           mainEntity: webPageData.mainEntity as
             | Record<string, unknown>

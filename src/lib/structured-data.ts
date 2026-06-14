@@ -25,15 +25,14 @@ export const organizationData = {
   logo: "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
   image:
     "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
-  telephone: "+55-54-9214-3922",
+  telephone: "+55-54-99214-3922",
   email: "advkarinecorreia@gmail.com",
   address: {
     "@type": "PostalAddress",
-    streetAddress:
-      "Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS",
+    streetAddress: "Rua Marquês do Herval, 1439 - Sala 303 - Centro",
     addressLocality: "Caxias do Sul",
     addressRegion: "RS",
-    postalCode: "95095-180",
+    postalCode: "95020-261",
     addressCountry: "BR",
   },
   geo: {
@@ -158,8 +157,8 @@ export const organizationData = {
   foundingDate: "2021-01-01",
   numberOfEmployees: "1-10",
   legalName: "Karine Paulino Advocacia",
-  taxID: "00.000.000/0001-00",
-  vatID: "00.000.000/0001-00",
+  taxID: "67.112.211/0001-97",
+  vatID: "67.112.211/0001-97",
 };
 
 // Google Business Profile com avaliações (Rich Snippets)
@@ -175,14 +174,14 @@ export const localBusinessWithReviews = {
   logo: "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
   image:
     "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
-  telephone: "+55-54-9214-3922",
+  telephone: "+55-54-99214-3922",
   email: "advkarinecorreia@gmail.com",
   address: {
     "@type": "PostalAddress",
-    streetAddress: "Rua Henrique Leonardi, 645, Bairro Esplanada",
+    streetAddress: "Rua Marquês do Herval, 1439 - Sala 303 - Centro",
     addressLocality: "Caxias do Sul",
     addressRegion: "RS",
-    postalCode: "95095-180",
+    postalCode: "95020-261",
     addressCountry: "BR",
   },
   geo: {
@@ -207,61 +206,10 @@ export const localBusinessWithReviews = {
   priceRange: "$$",
   currenciesAccepted: "BRL",
   paymentAccepted: "Cash, Credit Card, Bank Transfer",
-  // Rich Snippets - Avaliações
-  aggregateRating: {
-    "@type": "AggregateRating",
-    ratingValue: "4.8",
-    reviewCount: "127",
-    bestRating: "5",
-    worstRating: "1",
-  },
-  review: [
-    {
-      "@type": "Review",
-      author: {
-        "@type": "Person",
-        name: "Cliente Satisfeito",
-      },
-      datePublished: "2024-01-15",
-      reviewBody:
-        "Excelente atendimento! Dra. Karine é muito competente e dedicada. Recomendo!",
-      reviewRating: {
-        "@type": "Rating",
-        ratingValue: "5",
-        bestRating: "5",
-      },
-    },
-    {
-      "@type": "Review",
-      author: {
-        "@type": "Person",
-        name: "Cliente Anônimo",
-      },
-      datePublished: "2024-02-20",
-      reviewBody:
-        "Profissional muito atenciosa e eficiente. Resolveu meu caso trabalhista com sucesso.",
-      reviewRating: {
-        "@type": "Rating",
-        ratingValue: "5",
-        bestRating: "5",
-      },
-    },
-    {
-      "@type": "Review",
-      author: {
-        "@type": "Person",
-        name: "Cliente",
-      },
-      datePublished: "2024-03-10",
-      reviewBody:
-        "Atendimento humanizado e profissional. Recomendo para questões de família.",
-      reviewRating: {
-        "@type": "Rating",
-        ratingValue: "5",
-        bestRating: "5",
-      },
-    },
-  ],
+  // NOTA: aggregateRating/review removidos por conterem dados fictícios.
+  // Para reexibir rich snippets de avaliação com segurança (política do Google):
+  //   1) usar a nota e a contagem REAIS do Google Business Profile;
+  //   2) as avaliações precisam estar visíveis na própria página.
   areaServed: [
     {
       "@type": "City",
@@ -340,7 +288,7 @@ export const localBusinessWithReviews = {
 export const personData = {
   "@context": "https://schema.org",
   "@type": "Person",
-  "@id": "https://karinepaulino.com.br/#person",
+  "@id": "https://karinepaulinoadvocacia.com.br/#person",
   name: "Dra. Karine Paulino",
   alternateName: "Karine Paulino",
   givenName: "Karine",
@@ -349,17 +297,16 @@ export const personData = {
   jobTitle: "Advogada",
   description:
     "Advogada atuante em Direito do Trabalho, Família e Criminal. OAB/RS 137.760",
-  url: "https://karinepaulino.com.br",
-  image: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
-  telephone: "+55-54-9214-3922",
+  url: "https://karinepaulinoadvocacia.com.br",
+  image: "https://karinepaulinoadvocacia.com.br/images/logokarinepaulino.svg",
+  telephone: "+55-54-99214-3922",
   email: "advkarinecorreia@gmail.com",
   address: {
     "@type": "PostalAddress",
-    streetAddress:
-      "Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS",
+    streetAddress: "Rua Marquês do Herval, 1439 - Sala 303 - Centro",
     addressLocality: "Caxias do Sul",
     addressRegion: "RS",
-    postalCode: "95095-180",
+    postalCode: "95020-261",
     addressCountry: "BR",
   },
   worksFor: {
@@ -461,7 +408,7 @@ export const generateArticleData = ({
     name: "Dra. Karine Paulino - Advogada",
     logo: {
       "@type": "ImageObject",
-      url: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
+      url: "https://karinepaulinoadvocacia.com.br/images/logokarinepaulino.svg",
     },
   },
   datePublished,
@@ -519,19 +466,18 @@ export const generateServiceData = ({
 export const localBusinessData = {
   "@context": "https://schema.org",
   "@type": "LegalService",
-  "@id": "https://karinepaulino.com.br/#business",
+  "@id": "https://karinepaulinoadvocacia.com.br/#business",
   name: "Dra. Karine Paulino - Advogada",
-  image: "https://karinepaulino.com.br/images/logokarinepaulino.svg",
-  telephone: "+55-54-9214-3922",
+  image: "https://karinepaulinoadvocacia.com.br/images/logokarinepaulino.svg",
+  telephone: "+55-54-99214-3922",
   email: "advkarinecorreia@gmail.com",
-  url: "https://karinepaulino.com.br",
+  url: "https://karinepaulinoadvocacia.com.br",
   address: {
     "@type": "PostalAddress",
-    streetAddress:
-      "Rua Henrique Leonardi, Bairro Esplanada, Caxias do Sul - RS",
+    streetAddress: "Rua Marquês do Herval, 1439 - Sala 303 - Centro",
     addressLocality: "Caxias do Sul",
     addressRegion: "RS",
-    postalCode: "95095-180",
+    postalCode: "95020-261",
     addressCountry: "BR",
   },
   geo: {
@@ -567,18 +513,19 @@ export const localBusinessData = {
 export const websiteData = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  "@id": "https://karinepaulino.com.br/#website",
-  url: "https://karinepaulino.com.br",
+  "@id": "https://karinepaulinoadvocacia.com.br/#website",
+  url: "https://karinepaulinoadvocacia.com.br",
   name: "Dra. Karine Paulino - Advogada",
   description: "Advocacia atuante em Direito do Trabalho, Família e Criminal",
   publisher: {
-    "@id": "https://karinepaulino.com.br/#organization",
+    "@id": "https://karinepaulinoadvocacia.com.br/#organization",
   },
   potentialAction: {
     "@type": "SearchAction",
     target: {
       "@type": "EntryPoint",
-      urlTemplate: "https://karinepaulino.com.br/blog?q={search_term_string}",
+      urlTemplate:
+        "https://karinepaulinoadvocacia.com.br/blog?q={search_term_string}",
     },
     "query-input": "required name=search_term_string",
   },
