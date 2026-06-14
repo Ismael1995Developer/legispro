@@ -2,34 +2,27 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { getPostBySlug, getAllPosts } from "@/lib/mdx";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { getPublishedPostBySlug, getRelatedPosts } from "@/lib/blog";
 import BlogSidebar from "@/components/BlogSidebar";
-import { MDXRemote } from "next-mdx-remote/rsc";
 import { generateSEOMetadata } from "@/components/SEO";
 
-interface BlogPostPageProps {
-  params: Promise<{
-    slug: string;
-  }>;
-}
+// Posts são criados em runtime (banco) — renderização dinâmica.
+export const dynamic = "force-dynamic";
 
-export async function generateStaticParams() {
-  const posts = getAllPosts();
-  return posts.map((post) => ({
-    slug: post.slug,
-  }));
+interface BlogPostPageProps {
+  params: Promise<{ slug: string }>;
 }
 
 export async function generateMetadata({
   params,
 }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = await getPublishedPostBySlug(slug);
 
   if (!post) {
-    return {
-      title: "Post não encontrado",
-    };
+    return { title: "Post não encontrado" };
   }
 
   return generateSEOMetadata({
@@ -46,11 +39,14 @@ export async function generateMetadata({
 
 export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const { slug } = await params;
-  const post = getPostBySlug(slug);
+  const post = await getPublishedPostBySlug(slug);
 
   if (!post) {
     notFound();
   }
+
+  const relatedPosts = await getRelatedPosts(post.slug, post.category, 3);
+  const formattedDate = new Date(post.date).toLocaleDateString("pt-BR");
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -72,7 +68,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
             <div className="flex items-center justify-center space-x-6 text-sm text-neutral-light">
               <span>Por {post.author}</span>
               <span>•</span>
-              <span>{new Date(post.date).toLocaleDateString("pt-BR")}</span>
+              <span>{formattedDate}</span>
               <span>•</span>
               <span>{post.readTime} de leitura</span>
             </div>
@@ -114,27 +110,31 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                 </div>
                 <div className="p-8 md:p-12">
                   <div className="prose prose-lg max-w-none">
-                    <MDXRemote source={post.content} />
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {post.content}
+                    </ReactMarkdown>
                   </div>
                 </div>
               </div>
 
               {/* Tags */}
-              <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
-                <h3 className="text-lg font-semibold text-gray-900 mb-4">
-                  Tags
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  {post.tags.map((tag) => (
-                    <span
-                      key={tag}
-                      className="bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-sm hover:bg-primary hover:text-white transition-colors duration-200 cursor-pointer"
-                    >
-                      #{tag}
-                    </span>
-                  ))}
+              {post.tags.length > 0 && (
+                <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
+                  <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                    Tags
+                  </h3>
+                  <div className="flex flex-wrap gap-2">
+                    {post.tags.map((tag) => (
+                      <span
+                        key={tag}
+                        className="bg-gray-100 text-gray-700 px-3 py-1 rounded-full text-sm"
+                      >
+                        #{tag}
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Author Bio */}
               <div className="mt-8 bg-white rounded-xl shadow-lg p-6">
@@ -149,8 +149,7 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                     <p className="text-gray-600 text-sm mb-2">OAB/RS 137.760</p>
                     <p className="text-gray-600 text-sm">
                       Advogada atuante em Direito do Trabalho, Família e Penal.
-                      Mais de 1 ano de experiência defendendo os direitos dos
-                      clientes com ética e dedicação.
+                      Defesa dos direitos dos clientes com ética e dedicação.
                     </p>
                   </div>
                 </div>
@@ -166,18 +165,14 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
       </section>
 
       {/* Related Posts */}
-      <section className="py-16 bg-neutral-cream">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold text-primary-dark mb-8 text-center">
-            Artigos Relacionados
-          </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {getAllPosts()
-              .filter(
-                (p) => p.slug !== post.slug && p.category === post.category,
-              )
-              .slice(0, 3)
-              .map((relatedPost) => (
+      {relatedPosts.length > 0 && (
+        <section className="py-16 bg-neutral-cream">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <h2 className="text-3xl font-bold text-primary-dark mb-8 text-center">
+              Artigos Relacionados
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {relatedPosts.map((relatedPost) => (
                 <article
                   key={relatedPost.slug}
                   className="bg-white rounded-xl shadow-lg overflow-hidden hover:shadow-xl transition-shadow duration-300"
@@ -211,9 +206,10 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
                   </div>
                 </article>
               ))}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

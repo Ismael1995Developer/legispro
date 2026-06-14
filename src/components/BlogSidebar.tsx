@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
 
 export default function BlogSidebar() {
@@ -70,6 +71,21 @@ export default function BlogSidebar() {
 
   return (
     <div className="space-y-6">
+      {/* Área do Autor — acesso ao painel do blog */}
+      <div className="bg-primary rounded-lg p-6 text-white">
+        <h2 className="text-lg font-bold mb-2">Área do Autor</h2>
+        <p className="text-sm text-white/90 mb-4">
+          Acesso restrito da equipe do escritório para publicar e gerenciar os
+          artigos do blog.
+        </p>
+        <Link
+          href="/painel/login"
+          className="inline-flex w-full items-center justify-center bg-white text-primary-dark px-4 py-2.5 rounded-lg font-semibold hover:bg-gray-100 transition-colors"
+        >
+          Acessar painel
+        </Link>
+      </div>
+
       {/* Newsletter Section */}
       <div className="bg-white border border-gray-200 rounded-lg p-6">
         <h2 className="text-lg font-bold text-primary-dark mb-4">

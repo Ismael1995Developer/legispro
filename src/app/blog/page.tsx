@@ -1,8 +1,11 @@
 import { Metadata } from "next";
-import { getAllPosts } from "@/lib/mdx";
+import { getPublishedPosts } from "@/lib/blog";
 import { generateSEOMetadata } from "@/components/SEO";
 import { blogCategories } from "@/data/blogCategories";
 import BlogClient from "./BlogClient";
+
+// Conteúdo vem do banco (criado pelo painel) — renderização dinâmica.
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = generateSEOMetadata({
   title: "Blog - Artigos e Notícias | Dra. Karine Paulino",
@@ -22,8 +25,8 @@ export const metadata: Metadata = generateSEOMetadata({
   canonical: "/blog",
 });
 
-export default function BlogPage() {
-  const allPosts = getAllPosts();
+export default async function BlogPage() {
+  const allPosts = await getPublishedPosts();
 
   return <BlogClient posts={allPosts} categories={blogCategories} />;
 }

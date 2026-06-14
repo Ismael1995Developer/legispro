@@ -1,0 +1,53 @@
+// Schema do Blog (CMS autocontido) — SQLite em volume persistente.
+// Em produção (Docker) o arquivo fica em /app/data/blog.db (volume).
+
+generator client {
+  provider      = "prisma-client-js"
+  // "native" para dev local; alpine (musl) para a imagem Docker de produção.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+/// Autores/administradores do blog. Cadastro é restrito (somente admin convida).
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         String   @default("AUTHOR") // ADMIN | AUTHOR
+  bio          String?
+  avatar       String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  posts Post[]
+}
+
+/// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
+model Post {
+  id          Int       @id @default(autoincrement())
+  slug        String    @unique
+  title       String
+  excerpt     String
+  content     String // Markdown
+  coverImage  String? // caminho da imagem de capa (ex.: /uploads/xxx.webp)
+  category    String
+  tags        String    @default("[]") // JSON array serializado
+  status      String    @default("DRAFT") // DRAFT | PUBLISHED
+  featured    Boolean   @default(false)
+  readTime    String    @default("5 min")
+  publishedAt DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  authorId Int
+  author   User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([status, publishedAt])
+  @@index([category])
+}
