@@ -465,7 +465,7 @@ function ConfirmScheduleModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 border border-gray-300 text-gray-700 py-2.5 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+              className="flex-1 bg-primary text-white py-2.5 rounded-lg font-semibold hover:bg-primary-dark hover:scale-105 active:scale-95 transition-all duration-150"
             >
               Cancelar
             </button>
