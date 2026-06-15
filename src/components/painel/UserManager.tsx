@@ -2,7 +2,15 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, UserPlus, ShieldCheck, User } from "lucide-react";
+import {
+  Loader2,
+  UserPlus,
+  ShieldCheck,
+  User,
+  Pencil,
+  Trash2,
+  X,
+} from "lucide-react";
 
 export interface PanelUser {
   id: number;
@@ -13,8 +21,21 @@ export interface PanelUser {
   postCount: number;
 }
 
-export default function UserManager({ users }: { users: PanelUser[] }) {
+interface UserManagerProps {
+  users: PanelUser[];
+  currentUserId: number;
+}
+
+const inputCls =
+  "w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent";
+
+export default function UserManager({
+  users,
+  currentUserId,
+}: UserManagerProps) {
   const router = useRouter();
+
+  // criação
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -23,8 +44,9 @@ export default function UserManager({ users }: { users: PanelUser[] }) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  const inputCls =
-    "w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent";
+  // edição / exclusão
+  const [editing, setEditing] = useState<PanelUser | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +72,27 @@ export default function UserManager({ users }: { users: PanelUser[] }) {
     }
   };
 
+  const handleDelete = async (u: PanelUser) => {
+    if (
+      !confirm(
+        `Excluir o usuário "${u.name}"? Esta ação não pode ser desfeita.`,
+      )
+    ) {
+      return;
+    }
+    setDeletingId(u.id);
+    const res = await fetch(`/api/painel/usuarios/${u.id}`, {
+      method: "DELETE",
+    });
+    setDeletingId(null);
+    if (res.ok) {
+      router.refresh();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "Não foi possível excluir o usuário.");
+    }
+  };
+
   return (
     <div>
       <h1 className="text-2xl font-bold text-gray-900 mb-6">Usuários</h1>
@@ -62,14 +105,27 @@ export default function UserManager({ users }: { users: PanelUser[] }) {
               <tr>
                 <th className="px-4 py-3 font-medium">Nome</th>
                 <th className="px-4 py-3 font-medium">Perfil</th>
-                <th className="px-4 py-3 font-medium text-right">Artigos</th>
+                <th className="px-4 py-3 font-medium text-center">Artigos</th>
+                <th className="px-4 py-3 font-medium text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
               {users.map((u) => (
                 <tr key={u.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
-                    <p className="font-medium text-gray-900">{u.name}</p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-medium text-gray-900">{u.name}</p>
+                      {u.id === currentUserId && (
+                        <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">
+                          você
+                        </span>
+                      )}
+                      {!u.active && (
+                        <span className="text-[10px] bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded-full">
+                          inativo
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-gray-400">{u.email}</p>
                   </td>
                   <td className="px-4 py-3">
@@ -88,8 +144,35 @@ export default function UserManager({ users }: { users: PanelUser[] }) {
                       {u.role === "ADMIN" ? "Administrador" : "Autor"}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-right text-gray-600">
+                  <td className="px-4 py-3 text-center text-gray-600">
                     {u.postCount}
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        onClick={() => setEditing(u)}
+                        title="Editar"
+                        className="p-2 text-gray-400 hover:text-primary rounded-lg hover:bg-gray-100"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(u)}
+                        disabled={deletingId === u.id || u.id === currentUserId}
+                        title={
+                          u.id === currentUserId
+                            ? "Você não pode excluir a si mesmo"
+                            : "Excluir"
+                        }
+                        className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100 disabled:opacity-30 disabled:hover:text-gray-400 disabled:hover:bg-transparent"
+                      >
+                        {deletingId === u.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -98,7 +181,7 @@ export default function UserManager({ users }: { users: PanelUser[] }) {
         </div>
 
         {/* Formulário de criação */}
-        <div className="bg-white rounded-xl border border-gray-200 p-5">
+        <div className="bg-white rounded-xl border border-gray-200 p-5 h-fit">
           <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-4">
             <UserPlus className="w-5 h-5 text-primary" />
             Cadastrar autor
@@ -175,6 +258,183 @@ export default function UserManager({ users }: { users: PanelUser[] }) {
             </button>
           </form>
         </div>
+      </div>
+
+      {/* Modal de edição */}
+      {editing && (
+        <EditUserModal
+          user={editing}
+          isSelf={editing.id === currentUserId}
+          onClose={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            router.refresh();
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Modal de edição ---------------- */
+
+function EditUserModal({
+  user,
+  isSelf,
+  onClose,
+  onSaved,
+}: {
+  user: PanelUser;
+  isSelf: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [name, setName] = useState(user.name);
+  const [email, setEmail] = useState(user.email);
+  const [role, setRole] = useState(user.role);
+  const [active, setActive] = useState(user.active);
+  const [password, setPassword] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSaving(true);
+    const res = await fetch(`/api/painel/usuarios/${user.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        email,
+        role,
+        active,
+        ...(password ? { password } : {}),
+      }),
+    });
+    setSaving(false);
+    if (res.ok) {
+      onSaved();
+    } else {
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Não foi possível salvar as alterações.");
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-xl w-full max-w-md"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+          <h2 className="text-lg font-bold text-gray-900">Editar usuário</h2>
+          <button
+            onClick={onClose}
+            className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSave} className="p-6 space-y-4">
+          {error && (
+            <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Nome
+            </label>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              E-mail
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Perfil
+            </label>
+            <select
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              disabled={isSelf}
+              className={`${inputCls} disabled:bg-gray-50 disabled:text-gray-400`}
+            >
+              <option value="AUTHOR">Autor (cria e edita os próprios)</option>
+              <option value="ADMIN">Administrador (gerencia tudo)</option>
+            </select>
+            {isSelf && (
+              <p className="text-xs text-gray-400 mt-1">
+                Você não pode alterar o próprio perfil.
+              </p>
+            )}
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Nova senha (opcional)
+            </label>
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              minLength={8}
+              placeholder="Deixe em branco para manter a atual"
+              className={inputCls}
+            />
+          </div>
+          <label
+            className={`flex items-center gap-2 text-sm ${
+              isSelf ? "text-gray-400" : "text-gray-700"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={active}
+              disabled={isSelf}
+              onChange={(e) => setActive(e.target.checked)}
+              className="rounded"
+            />
+            Usuário ativo (pode acessar o painel)
+          </label>
+
+          <div className="flex gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 bg-primary text-white py-2.5 rounded-lg font-semibold hover:bg-primary-dark hover:scale-105 active:scale-95 transition-all duration-150"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 bg-primary text-white py-2.5 rounded-lg font-semibold hover:bg-primary-dark transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              Salvar
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

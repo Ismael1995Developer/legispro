@@ -33,5 +33,5 @@ export default async function UsuariosPage() {
     postCount: u._count.posts,
   }));
 
-  return <UserManager users={data} />;
+  return <UserManager users={data} currentUserId={user.id} />;
 }

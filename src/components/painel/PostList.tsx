@@ -3,7 +3,15 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2, ExternalLink, PlusCircle } from "lucide-react";
+import {
+  Pencil,
+  Trash2,
+  ExternalLink,
+  PlusCircle,
+  FileText,
+  CheckCircle2,
+  FileEdit,
+} from "lucide-react";
 
 export interface PanelPost {
   id: number;
@@ -30,9 +38,38 @@ function StatusBadge({ status }: { status: string }) {
   );
 }
 
+function StatCard({
+  icon,
+  label,
+  value,
+  accent,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  value: number;
+  accent: string;
+}) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-3">
+      <div
+        className={`w-10 h-10 rounded-lg flex items-center justify-center ${accent}`}
+      >
+        {icon}
+      </div>
+      <div className="leading-tight">
+        <p className="text-2xl font-bold text-gray-900">{value}</p>
+        <p className="text-xs text-gray-500">{label}</p>
+      </div>
+    </div>
+  );
+}
+
 export default function PostList({ posts }: { posts: PanelPost[] }) {
   const router = useRouter();
   const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  const publishedCount = posts.filter((p) => p.status === "PUBLISHED").length;
+  const draftCount = posts.length - publishedCount;
 
   const handleDelete = async (post: PanelPost) => {
     if (
@@ -72,6 +109,30 @@ export default function PostList({ posts }: { posts: PanelPost[] }) {
           Novo artigo
         </Link>
       </div>
+
+      {/* Estatísticas */}
+      {posts.length > 0 && (
+        <div className="grid grid-cols-3 gap-4 mb-6">
+          <StatCard
+            icon={<FileText className="w-5 h-5 text-primary" />}
+            label="Total de artigos"
+            value={posts.length}
+            accent="bg-primary/10"
+          />
+          <StatCard
+            icon={<CheckCircle2 className="w-5 h-5 text-green-600" />}
+            label="Publicados"
+            value={publishedCount}
+            accent="bg-green-100"
+          />
+          <StatCard
+            icon={<FileEdit className="w-5 h-5 text-yellow-600" />}
+            label="Rascunhos"
+            value={draftCount}
+            accent="bg-yellow-100"
+          />
+        </div>
+      )}
 
       {posts.length === 0 ? (
         <div className="bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center">
