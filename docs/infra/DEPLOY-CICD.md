@@ -7,7 +7,7 @@ de deploy e o porquê de ele ser assim.
 
 A rede da **Hostinger descarta conexões vindas de datacenters** (Azure, onde
 rodam os runners do GitHub Actions; também AWS/GCP) **antes de chegarem na
-VPS** — é a camada de proteção anti-DDoS deles, que age *acima* do firewall do
+VPS** — é a camada de proteção anti-DDoS deles, que age _acima_ do firewall do
 hPanel e do UFW.
 
 Diagnóstico que comprovou isso (2026-06-15):
@@ -87,7 +87,7 @@ Arquivo: `/opt/projects/watchtower/docker-compose.yml` (cópia de referência em
    configurar — nenhuma porta, nenhum secret de SSH.
 
 > Importante: a imagem precisa usar uma **tag mutável** (ex.: `:latest`). O
-> Watchtower detecta quando o *digest* daquela tag muda no registry. Se o
+> Watchtower detecta quando o _digest_ daquela tag muda no registry. Se o
 > compose usar uma tag fixa por SHA, o Watchtower nunca verá mudança.
 
 ## Segurança
