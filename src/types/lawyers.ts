@@ -58,6 +58,7 @@ export interface BookingRequest {
   notes?: string;
   consultation_type: "presencial" | "online";
   additional_notes?: string;
+  lgpd_consent: boolean;
   status: string;
   created_at: string;
   updated_at: string;

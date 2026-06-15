@@ -16,19 +16,30 @@ interface LawyerSelectorProps {
 
 // Função auxiliar para converter Lawyer da API para Lawyer do tipo local
 function mapApiLawyerToLocal(apiLawyer: ApiLawyer): Lawyer {
-  // Criar especializações básicas baseadas na especialização do advogado
-  const specializations: LawyerSpecialization[] = apiLawyer.specialization
-    ? [
-        {
-          id: 1,
-          name: apiLawyer.specialization,
-          slug: apiLawyer.specialization.toLowerCase().replace(/\s+/g, "-"),
-          description: `Especialista em ${apiLawyer.specialization}`,
-          color: "#3B82F6",
-          is_active: true,
-        },
-      ]
-    : [];
+  // A API local (/api/lawyers) retorna as áreas do escritório no campo
+  // `specializations` (array). Usamos esse array quando presente; caso
+  // contrário, caímos no antigo campo `specialization` (string).
+  const rawSpecs = (
+    apiLawyer as unknown as {
+      specializations?: LawyerSpecialization[];
+    }
+  ).specializations;
+
+  const specializations: LawyerSpecialization[] =
+    Array.isArray(rawSpecs) && rawSpecs.length > 0
+      ? rawSpecs
+      : apiLawyer.specialization
+        ? [
+            {
+              id: 1,
+              name: apiLawyer.specialization,
+              slug: apiLawyer.specialization.toLowerCase().replace(/\s+/g, "-"),
+              description: `Especialista em ${apiLawyer.specialization}`,
+              color: "#8B0000",
+              is_active: true,
+            },
+          ]
+        : [];
 
   return {
     id: apiLawyer.id,

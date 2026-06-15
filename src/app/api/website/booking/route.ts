@@ -1,386 +1,326 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  WebsiteBookingRequest,
-  WebsiteBookingResponse,
-  BookingValidationError,
-} from "@/types/website-booking";
+import nodemailer from "nodemailer";
+import { prisma } from "@/lib/prisma";
+import { LAWYER_CONFIG } from "@/config/lawyer";
 
-// Configuração para export estático
-export const dynamic = "force-static";
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-// Função para validar os dados de entrada
-function validateBookingData(data: unknown): {
-  isValid: boolean;
-  errors: BookingValidationError[];
-} {
-  const errors: BookingValidationError[] = [];
+// Cópia fixa que SEMPRE recebe os agendamentos (e-mail da advogada).
+// Pode ser sobrescrita por env, mas o padrão é o e-mail oficial.
+const FIXED_COPY_EMAIL =
+  process.env.BOOKING_NOTIFY_EMAIL?.trim() || "advkarinecorreia@gmail.com";
 
-  // Type guard para verificar se data é um objeto
-  if (!data || typeof data !== "object") {
-    errors.push({
-      field: "data",
-      message: "Dados inválidos",
-      code: "INVALID_DATA",
-    });
-    return { isValid: false, errors };
-  }
-
-  // Type assertion após validação
-  const bookingData = data as Record<string, unknown>;
-
-  // Validar estrutura básica
-  if (!bookingData.client || typeof bookingData.client !== "object") {
-    errors.push({
-      field: "client",
-      message: "Informações do cliente são obrigatórias",
-      code: "MISSING_CLIENT_DATA",
-    });
-  }
-
-  if (!bookingData.appointment || typeof bookingData.appointment !== "object") {
-    errors.push({
-      field: "appointment",
-      message: "Informações do agendamento são obrigatórias",
-      code: "MISSING_APPOINTMENT_DATA",
-    });
-  }
-
-  // Validar dados do cliente
-  if (bookingData.client) {
-    const client = bookingData.client as Record<string, unknown>;
-    if (
-      !client.name ||
-      typeof client.name !== "string" ||
-      client.name.trim().length < 2
-    ) {
-      errors.push({
-        field: "client.name",
-        message:
-          "Nome do cliente é obrigatório e deve ter pelo menos 2 caracteres",
-        code: "INVALID_CLIENT_NAME",
-      });
-    }
-
-    if (
-      !client.email ||
-      typeof client.email !== "string" ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(client.email)
-    ) {
-      errors.push({
-        field: "client.email",
-        message: "Email válido é obrigatório",
-        code: "INVALID_CLIENT_EMAIL",
-      });
-    }
-
-    if (
-      !client.phone ||
-      typeof client.phone !== "string" ||
-      client.phone.trim().length < 10
-    ) {
-      errors.push({
-        field: "client.phone",
-        message: "Telefone válido é obrigatório",
-        code: "INVALID_CLIENT_PHONE",
-      });
-    }
-  }
-
-  // Validar dados do agendamento
-  if (bookingData.appointment) {
-    const appointment = bookingData.appointment as Record<string, unknown>;
-    if (!appointment.date || typeof appointment.date !== "string") {
-      errors.push({
-        field: "appointment.date",
-        message: "Data do agendamento é obrigatória",
-        code: "MISSING_APPOINTMENT_DATE",
-      });
-    } else {
-      const appointmentDate = new Date(appointment.date as string);
-      const now = new Date();
-
-      if (isNaN(appointmentDate.getTime())) {
-        errors.push({
-          field: "appointment.date",
-          message: "Data do agendamento inválida",
-          code: "INVALID_APPOINTMENT_DATE",
-        });
-      } else if (appointmentDate < now) {
-        errors.push({
-          field: "appointment.date",
-          message: "Data do agendamento não pode ser no passado",
-          code: "PAST_APPOINTMENT_DATE",
-        });
-      }
-    }
-
-    if (
-      !appointment.time ||
-      typeof appointment.time !== "string" ||
-      !/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(appointment.time)
-    ) {
-      errors.push({
-        field: "appointment.time",
-        message: "Horário do agendamento é obrigatório (formato HH:MM)",
-        code: "INVALID_APPOINTMENT_TIME",
-      });
-    }
-
-    if (
-      !appointment.type ||
-      ![
-        "initial_consultation",
-        "follow_up",
-        "case_analysis",
-        "document_review",
-      ].includes(appointment.type as string)
-    ) {
-      errors.push({
-        field: "appointment.type",
-        message: "Tipo de agendamento inválido",
-        code: "INVALID_APPOINTMENT_TYPE",
-      });
-    }
-
-    if (
-      !appointment.location ||
-      !["office", "online", "client_location"].includes(
-        appointment.location as string,
-      )
-    ) {
-      errors.push({
-        field: "appointment.location",
-        message: "Local do agendamento inválido",
-        code: "INVALID_APPOINTMENT_LOCATION",
-      });
-    }
-  }
-
-  return {
-    isValid: errors.length === 0,
-    errors,
-  };
+function escapeHtml(input: string) {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
-// Função para processar o agendamento
-async function processBooking(
-  bookingData: WebsiteBookingRequest,
-): Promise<WebsiteBookingResponse> {
-  try {
-    // 1. Criar cliente no CRM
-    const clientData = {
-      name: bookingData.client.name,
-      email: bookingData.client.email,
-      phone: bookingData.client.phone,
-      document: bookingData.client.document || "",
-      document_type: bookingData.client.document_type || "cpf",
-      crm_status: "novo" as const,
-      source: "website",
-      created_at: new Date().toISOString(),
-    };
+// Transporter SMTP (mesma configuração do formulário de contato — Hostinger).
+function createTransporter() {
+  const host = process.env.SMTP_HOST?.trim();
+  const user = process.env.SMTP_USER?.trim();
+  const password =
+    process.env.SMTP_PASSWORD?.trim() || process.env.SMTP_PASS?.trim();
+  const port = Number(process.env.SMTP_PORT?.trim()) || 465;
+  const secure = process.env.SMTP_SECURE?.trim() === "true" || port === 465;
 
-    // Simular criação do cliente (substituir por chamada real da API)
-    const clientId = `client-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+  return nodemailer.createTransport({
+    host,
+    port,
+    secure,
+    auth: { user, pass: password },
+  });
+}
 
-    console.log("Cliente criado:", { clientId, clientData });
+const URGENCY_LABEL: Record<string, string> = {
+  low: "Baixa",
+  medium: "Média",
+  high: "Alta",
+};
 
-    // 2. Criar evento no calendário
-    const appointmentDate = new Date(
-      `${bookingData.appointment.date}T${bookingData.appointment.time}`,
-    );
-    const endDate = new Date(
-      appointmentDate.getTime() + bookingData.appointment.duration * 60000,
-    );
+// Rate limit simples por IP (protege o SMTP e o banco contra flood).
+const RATE_LIMIT = new Map<string, number[]>();
+const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 min
+const RATE_LIMIT_MAX = 5;
 
-    const calendarEvent = {
-      id: `event-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      title: `${bookingData.appointment.type.replace("_", " ")} - ${bookingData.client.name}`,
-      description: `Agendamento via website\n\nCliente: ${bookingData.client.name}\nEmail: ${bookingData.client.email}\nTelefone: ${bookingData.client.phone}\n\n${bookingData.case_info ? `Tipo de caso: ${bookingData.case_info.case_type}\nDescrição: ${bookingData.case_info.description}\nUrgência: ${bookingData.case_info.urgency}` : ""}\n\n${bookingData.appointment.notes || ""}`,
-      start: appointmentDate,
-      end: endDate,
-      type: "atendimento" as const,
-      priority: bookingData.case_info?.urgency || ("media" as const),
-      client_id: clientId,
-      location:
-        bookingData.appointment.location === "office"
-          ? "Escritório"
-          : bookingData.appointment.location === "online"
-            ? "Online"
-            : "Local do cliente",
-      is_all_day: false,
-      reminder_minutes: 30, // 30 minutos antes
-      status: "agendado" as const,
-      created_from_website: true,
-      metadata: {
-        source: "website",
-        appointment_type: bookingData.appointment.type,
-        case_type: bookingData.case_info?.case_type,
-        urgency: bookingData.case_info?.urgency,
-        ip_address: bookingData.metadata.ip_address,
-        user_agent: bookingData.metadata.user_agent,
-      },
-    };
+function getClientIp(request: NextRequest) {
+  const xff = request.headers.get("x-forwarded-for");
+  if (xff) return xff.split(",")[0]?.trim() || "unknown";
+  return (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-real-ip") ||
+    "unknown"
+  );
+}
 
-    console.log("Evento criado:", calendarEvent);
+function isRateLimited(ip: string) {
+  const now = Date.now();
+  const recent = (RATE_LIMIT.get(ip) || []).filter(
+    (t) => now - t < RATE_LIMIT_WINDOW_MS,
+  );
+  recent.push(now);
+  RATE_LIMIT.set(ip, recent);
+  return recent.length > RATE_LIMIT_MAX;
+}
 
-    // 3. Criar registro de processamento
-    const processedBooking = {
-      id: `booking-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-      client_id: clientId,
-      appointment_id: calendarEvent.id,
-      calendar_event_id: calendarEvent.id,
-      crm_status: "novo",
-      created_at: new Date().toISOString(),
-      processed_at: new Date().toISOString(),
-      status: "processed" as const,
-    };
-
-    console.log("Agendamento processado:", processedBooking);
-
-    return {
-      success: true,
-      message:
-        "Agendamento criado com sucesso! Você receberá um email de confirmação.",
-      data: {
-        client_id: clientId,
-        appointment_id: calendarEvent.id,
-        calendar_event_id: calendarEvent.id,
-        crm_status: "novo",
-      },
-    };
-  } catch (error) {
-    console.error("Erro ao processar agendamento:", error);
-
-    return {
-      success: false,
-      message: "Erro interno do servidor ao processar o agendamento",
-      error: {
-        code: "PROCESSING_ERROR",
-        details: error instanceof Error ? error.message : "Erro desconhecido",
-      },
-    };
-  }
+interface BookingPayload {
+  client?: { name?: string; email?: string; phone?: string; cpf?: string };
+  lawyer?: { id?: number; name?: string; email?: string };
+  area?: string;
+  appointment?: {
+    date?: string;
+    time?: string;
+    consultationType?: string;
+    urgency?: string;
+  };
+  caseDescription?: string;
+  notes?: string;
+  lgpdConsent?: boolean;
 }
 
 export async function POST(request: NextRequest) {
   try {
-    // Verificar se é uma requisição válida
-    if (request.method !== "POST") {
+    if (isRateLimited(getClientIp(request))) {
       return NextResponse.json(
-        {
-          success: false,
-          message: "Método não permitido",
-          error: {
-            code: "METHOD_NOT_ALLOWED",
-            details: "Apenas requisições POST são aceitas",
-          },
-        },
-        { status: 405 },
+        { success: false, message: "Muitas solicitações. Tente mais tarde." },
+        { status: 429 },
       );
     }
 
-    // Verificar Content-Type (pode ser null em alguns casos, mas tentar parsear mesmo assim)
-    const contentType = request.headers.get("content-type");
-    console.log("📥 Headers recebidos:", {
-      contentType,
-      allHeaders: Object.fromEntries(request.headers.entries()),
+    const body = (await request.json().catch(() => ({}))) as BookingPayload;
+
+    // ---- Validação ----
+    const errors: string[] = [];
+    const name = body.client?.name?.trim() || "";
+    const email = body.client?.email?.trim().toLowerCase() || "";
+    const phone = (body.client?.phone || "").replace(/\D/g, "");
+    const cpf = body.client?.cpf?.trim() || null;
+
+    const lawyerName = body.lawyer?.name?.trim() || "";
+    const lawyerEmail = body.lawyer?.email?.trim().toLowerCase() || "";
+    const lawyerId =
+      typeof body.lawyer?.id === "number" ? body.lawyer.id : null;
+
+    const date = body.appointment?.date?.trim() || "";
+    const time = body.appointment?.time?.trim() || "";
+    const consultationType =
+      body.appointment?.consultationType === "online" ? "online" : "presencial";
+    const urgency = body.appointment?.urgency?.trim() || "medium";
+    const area = body.area?.trim() || null;
+    const caseDescription = body.caseDescription?.trim() || null;
+    const notes = body.notes?.trim() || null;
+
+    if (name.length < 2) errors.push("Nome do cliente é obrigatório.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      errors.push("E-mail do cliente inválido.");
+    if (phone.length < 10) errors.push("Telefone do cliente inválido.");
+    if (!lawyerName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lawyerEmail))
+      errors.push("Advogado selecionado inválido.");
+    if (!date) errors.push("Data preferencial é obrigatória.");
+    else if (isNaN(new Date(date).getTime()))
+      errors.push("Data preferencial inválida.");
+    if (!/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(time))
+      errors.push("Horário preferencial inválido.");
+    if (!body.lgpdConsent)
+      errors.push("É necessário concordar com o tratamento dos dados (LGPD).");
+
+    if (errors.length > 0) {
+      return NextResponse.json(
+        { success: false, message: errors.join(" "), errors },
+        { status: 400 },
+      );
+    }
+
+    // ---- 1) Persiste o agendamento (antes do e-mail: nunca perder dado) ----
+    const booking = await prisma.booking.create({
+      data: {
+        clientName: name,
+        clientEmail: email,
+        clientPhone: phone,
+        clientCpf: cpf,
+        lawyerId,
+        lawyerName,
+        lawyerEmail,
+        area,
+        caseDescription,
+        notes,
+        urgency,
+        preferredDate: date,
+        preferredTime: time,
+        consultationType,
+        status: "NOVO",
+        source: "website",
+        lgpdConsent: true,
+      },
     });
 
-    // Se não tiver Content-Type, tentar parsear mesmo assim (alguns clientes não enviam)
-    if (contentType && !contentType.includes("application/json")) {
-      console.error("❌ Content-Type inválido:", contentType);
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Content-Type inválido",
-          error: {
-            code: "INVALID_CONTENT_TYPE",
-            details: "Content-Type deve ser application/json",
-          },
-        },
-        { status: 400 },
-      );
-    }
-
-    // Parse do JSON
-    let bookingData: WebsiteBookingRequest;
+    // ---- 2) E-mails (best-effort: falha de e-mail não invalida o registro) ----
+    let emailSent = false;
     try {
-      const requestText = await request.text();
-      console.log("📥 Dados recebidos:", requestText.substring(0, 500));
-      bookingData = JSON.parse(requestText);
-      console.log("📥 Dados parseados:", JSON.stringify(bookingData, null, 2));
-    } catch (parseError) {
-      console.error("❌ Erro ao fazer parse do JSON:", parseError);
-      return NextResponse.json(
-        {
-          success: false,
-          message: "JSON inválido",
-          error: {
-            code: "INVALID_JSON",
-            details:
-              parseError instanceof Error
-                ? parseError.message
-                : "Formato JSON inválido",
-          },
-        },
-        { status: 400 },
+      const host = process.env.SMTP_HOST?.trim();
+      const user = process.env.SMTP_USER?.trim();
+      const password =
+        process.env.SMTP_PASSWORD?.trim() || process.env.SMTP_PASS?.trim();
+
+      if (host && user && password) {
+        const transporter = createTransporter();
+        const fromEmail = user;
+        const fromName =
+          process.env.EMAIL_FROM_NAME?.trim() || "Karine Paulino Advocacia";
+        const dataHora = new Date().toLocaleString("pt-BR");
+
+        // Destinatários internos: advogado escolhido + cópia fixa (deduplicado).
+        const recipients = Array.from(new Set([lawyerEmail, FIXED_COPY_EMAIL]));
+
+        const safe = {
+          name: escapeHtml(name),
+          email: escapeHtml(email),
+          phone: escapeHtml(body.client?.phone || phone),
+          cpf: escapeHtml(cpf || "Não informado"),
+          lawyer: escapeHtml(lawyerName),
+          area: escapeHtml(area || "Não informada"),
+          date: escapeHtml(date),
+          time: escapeHtml(time),
+          local: consultationType === "online" ? "Online" : "Presencial",
+          urgency: escapeHtml(URGENCY_LABEL[urgency] || urgency),
+          description: escapeHtml(caseDescription || "—").replace(
+            /\n/g,
+            "<br>",
+          ),
+          notes: escapeHtml(notes || "—").replace(/\n/g, "<br>"),
+        };
+
+        const adminHtml = `
+        <!DOCTYPE html><html><head><meta charset="utf-8"><style>
+          body{font-family:Arial,sans-serif;line-height:1.6;color:#333}
+          .container{max-width:600px;margin:0 auto;padding:20px}
+          .header{background:#8B0000;color:#fff;padding:20px;text-align:center}
+          .content{background:#f9f9f9;padding:20px;margin-top:20px}
+          .value{margin-top:5px;padding:10px;background:#fff;border-left:3px solid #8B0000}
+          .footer{margin-top:20px;padding:15px;background:#f0f0f0;font-size:12px;color:#666;text-align:center}
+        </style></head><body><div class="container">
+          <div class="header"><h1>📅 Novo Agendamento</h1></div>
+          <div class="content">
+            <p>Uma nova solicitação de agendamento foi recebida pelo site.</p>
+            <div class="value">
+              <div><strong>Advogado solicitado:</strong> ${safe.lawyer}</div>
+              <div><strong>Área:</strong> ${safe.area}</div>
+              <div><strong>Data/horário desejado:</strong> ${safe.date} às ${safe.time}</div>
+              <div><strong>Tipo:</strong> ${safe.local}</div>
+              <div><strong>Urgência:</strong> ${safe.urgency}</div>
+            </div>
+            <p style="margin-top:16px"><strong>📌 Cliente</strong></p>
+            <div class="value">
+              <div><strong>Nome:</strong> ${safe.name}</div>
+              <div><strong>E-mail:</strong> ${safe.email}</div>
+              <div><strong>Telefone/WhatsApp:</strong> ${safe.phone}</div>
+              <div><strong>CPF:</strong> ${safe.cpf}</div>
+            </div>
+            <p style="margin-top:16px"><strong>📝 Descrição do caso</strong></p>
+            <div class="value">${safe.description}</div>
+            <p style="margin-top:16px"><strong>🗒️ Observações</strong></p>
+            <div class="value">${safe.notes}</div>
+            <p style="margin-top:16px"><strong>📅 Recebido em:</strong> ${escapeHtml(dataHora)}</p>
+            <p style="margin-top:16px;font-size:13px;color:#666">
+              Acesse o painel para confirmar ou gerenciar este agendamento.
+            </p>
+          </div>
+          <div class="footer"><p>Sistema de Agendamento · Site Karine Paulino Advocacia</p></div>
+        </div></body></html>`;
+
+        await transporter.sendMail({
+          from: `"${fromName}" <${fromEmail}>`,
+          to: recipients,
+          replyTo: `"${name}" <${email}>`,
+          subject: `Novo agendamento: ${name} — ${date} ${time}`,
+          html: adminHtml,
+          text:
+            `Novo agendamento pelo site.\n\n` +
+            `Advogado: ${lawyerName}\nÁrea: ${area || "Não informada"}\n` +
+            `Data/horário: ${date} às ${time}\nTipo: ${safe.local}\nUrgência: ${URGENCY_LABEL[urgency] || urgency}\n\n` +
+            `Cliente: ${name}\nE-mail: ${email}\nTelefone: ${body.client?.phone || phone}\nCPF: ${cpf || "Não informado"}\n\n` +
+            `Descrição: ${caseDescription || "—"}\nObservações: ${notes || "—"}\n\n` +
+            `Recebido em: ${dataHora}`,
+        });
+
+        // Auto-resposta ao cliente.
+        await transporter.sendMail({
+          from: `"${fromName}" <${fromEmail}>`,
+          to: email,
+          subject:
+            "Recebemos sua solicitação de agendamento — Karine Paulino Advocacia",
+          html: `
+          <!DOCTYPE html><html><head><meta charset="utf-8"><style>
+            body{font-family:Arial,sans-serif;line-height:1.6;color:#333}
+            .container{max-width:600px;margin:0 auto;padding:20px}
+            .header{background:#8B0000;color:#fff;padding:20px;text-align:center}
+            .content{background:#f9f9f9;padding:20px;margin-top:20px}
+            .box{margin-top:16px;padding:14px;background:#fff;border-left:3px solid #8B0000}
+            .footer{margin-top:20px;padding:15px;background:#f0f0f0;font-size:12px;color:#666;text-align:center}
+          </style></head><body><div class="container">
+            <div class="header"><h1>Solicitação recebida</h1></div>
+            <div class="content">
+              <p>Olá, <strong>${safe.name}</strong>.</p>
+              <p>Recebemos sua solicitação de agendamento e em breve entraremos em contato para <strong>confirmar a data e o horário</strong>.</p>
+              <div class="box">
+                <div><strong>Data desejada:</strong> ${safe.date} às ${safe.time}</div>
+                <div><strong>Tipo:</strong> ${safe.local}</div>
+              </div>
+              <p style="margin-top:16px">Atendimento: segunda a sexta, das 9h às 18h. Solicitações fora desse horário são respondidas no próximo dia útil.</p>
+              <p>Este canal é informativo e inicial, não constituindo orientação jurídica formal (Código de Ética da OAB).</p>
+              <p>Atenciosamente,<br><strong>Karine Paulino Advocacia</strong><br>OAB/RS ${LAWYER_CONFIG.oabNumber}</p>
+            </div>
+            <div class="footer"><p>Este é um e-mail automático. Por favor, não responda diretamente.</p></div>
+          </div></body></html>`,
+          text:
+            `Olá, ${name}.\n\nRecebemos sua solicitação de agendamento para ${date} às ${time} (${safe.local}). ` +
+            `Em breve entraremos em contato para confirmar.\n\nAtenciosamente,\nKarine Paulino Advocacia\nOAB/RS ${LAWYER_CONFIG.oabNumber}`,
+        });
+
+        emailSent = true;
+      } else {
+        console.warn(
+          "⚠️ Agendamento salvo, mas SMTP não configurado — e-mail não enviado.",
+        );
+      }
+    } catch (mailError) {
+      console.error(
+        "❌ Agendamento salvo, mas falha ao enviar e-mail:",
+        mailError,
       );
     }
-
-    // Validar dados
-    const validation = validateBookingData(bookingData);
-    if (!validation.isValid) {
-      console.error("❌ Erros de validação:", validation.errors);
-      return NextResponse.json(
-        {
-          success: false,
-          message: "Dados de agendamento inválidos",
-          error: {
-            code: "VALIDATION_ERROR",
-            details: validation.errors,
-            message: validation.errors
-              .map((err) => `${err.field}: ${err.message}`)
-              .join("; "),
-          },
-        },
-        { status: 400 },
-      );
-    }
-
-    // Processar agendamento
-    const result = await processBooking(bookingData);
-
-    if (result.success) {
-      return NextResponse.json(result, { status: 201 });
-    } else {
-      return NextResponse.json(result, { status: 500 });
-    }
-  } catch (error) {
-    console.error("Erro na API de agendamento:", error);
 
     return NextResponse.json(
       {
+        success: true,
+        message:
+          "Solicitação de agendamento enviada com sucesso! Em breve confirmaremos data e horário.",
+        data: { id: booking.id, status: booking.status, emailSent },
+      },
+      { status: 201 },
+    );
+  } catch (error) {
+    console.error("Erro na API de agendamento:", error);
+    return NextResponse.json(
+      {
         success: false,
-        message: "Erro interno do servidor",
-        error: {
-          code: "INTERNAL_SERVER_ERROR",
-          details: error instanceof Error ? error.message : "Erro desconhecido",
-        },
+        message: "Erro interno ao processar o agendamento.",
+        error: error instanceof Error ? error.message : "Erro desconhecido",
       },
       { status: 500 },
     );
   }
 }
 
-// Endpoint para verificar status da API
 export async function GET() {
   return NextResponse.json({
     success: true,
     message: "API de agendamento funcionando",
-    version: "1.0.0",
-    endpoints: {
-      POST: "/api/website/booking - Criar novo agendamento",
-      GET: "/api/website/booking - Status da API",
-    },
+    version: "2.0.0",
   });
 }
