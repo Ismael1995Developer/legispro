@@ -147,6 +147,15 @@ const nextConfig: NextConfig = {
             key: "Referrer-Policy",
             value: "origin-when-cross-origin",
           },
+          // Cross-Origin-Opener-Policy: isola a janela de nível superior
+          // (proteção contra ataques via window.opener / tabnabbing).
+          // Usamos "same-origin-allow-popups" e NÃO "same-origin" porque o
+          // agendamento abre o Google Calendar (calendar.app.google) em popup,
+          // que precisa manter a referência à janela que o abriu.
+          {
+            key: "Cross-Origin-Opener-Policy",
+            value: "same-origin-allow-popups",
+          },
           // Content Security Policy
           // SEGURANÇA: Política restritiva em produção, mais permissiva apenas em desenvolvimento
           //
