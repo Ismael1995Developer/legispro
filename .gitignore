@@ -202,6 +202,9 @@ docs/*
 /src/generated/prisma
 !docs/**/README.md
 !docs/DEBUG_BEHAVIOR_TRACKING.md
+# Documentação de infra/CI-CD (deploy pull-based, watchtower) — versionada
+!docs/infra/
+!docs/infra/*
 
 #scripts
 scripts/*
