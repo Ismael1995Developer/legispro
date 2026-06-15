@@ -204,27 +204,19 @@ export default function RootLayout({
           }}
         />
 
-        {/* Preload da imagem LCP (Largest Contentful Paint) - CRÍTICO */}
-        {/* Este preload garante que a imagem seja detectável no HTML inicial */}
-        <link
-          rel="preload"
-          href="/images/foto-karine-home-page.webp"
-          as="image"
-          type="image/webp"
-        />
+        {/* Preload da imagem LCP: NÃO fazer manualmente aqui.
+            O <Image priority> do Hero já gera o preload correto (com
+            imagesrcset do /_next/image). Um preload manual de caminho cru
+            apontava para .webp enquanto o Hero renderiza via otimizador,
+            causando download desperdiçado + warning de "preload não usado". */}
 
-        {/* Preload de fontes adicionais não críticas - carregar após fontes críticas */}
-        <link
-          rel="preload"
-          href="/fonts/Lora-Regular.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
+        {/* Lora (serif) NÃO é preloaded: não aparece no above-the-fold
+            (é usada em artigos do blog). Preload aqui competia banda com a
+            imagem LCP. Carrega via @font-face com font-display: swap. */}
 
         {/* Meta tags para compartilhamento social */}
-        <meta name="theme-color" content="#1e40af" />
-        <meta name="msapplication-TileColor" content="#1e40af" />
+        <meta name="theme-color" content="#8B0000" />
+        <meta name="msapplication-TileColor" content="#8B0000" />
         <meta name="msapplication-config" content="/browserconfig.xml" />
         <meta name="apple-mobile-web-app-title" content="Dra. Karine Paulino" />
         <meta name="mobile-web-app-capable" content="yes" />
