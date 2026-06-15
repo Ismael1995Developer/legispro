@@ -114,20 +114,6 @@ docker logs watchtower --tail 20
 # Linha "Updated=1" confirma que o container foi atualizado
 ```
 
-## Variáveis de Ambiente
-
-Copie `.env.example` e configure na VPS:
-
-```env
-DATABASE_URL="file:./prisma/prod.db"
-JWT_SECRET="..."
-BLOG_ADMIN_PASSWORD="..."
-SMTP_HOST="..."
-SMTP_USER="..."
-SMTP_PASS="..."
-SITE_URL="https://www.karinepaulinoadvocacia.com.br"
-GOOGLE_SITE_VERIFICATION="..."
-```
 
 ## Performance e SEO
 
