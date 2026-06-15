@@ -6,6 +6,11 @@ services:
     container_name: website_karine
     restart: unless-stopped
 
+    # Watchtower vigia este container e faz o redeploy quando a imagem
+    # :latest mudar no Docker Hub (deploy automático sem SSH de entrada).
+    labels:
+      - "com.centurylinklabs.watchtower.enable=true"
+
     ports:
       - "3000:3000"
 

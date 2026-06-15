@@ -1,0 +1,41 @@
+# Watchtower GLOBAL da VPS — deploy automático "pull-based".
+#
+# Fica em /opt/projects/watchtower/docker-compose.yml na VPS.
+# Um único Watchtower atende TODOS os sites da VPS. Ele só atualiza os
+# containers que tiverem a label:
+#
+#     com.centurylinklabs.watchtower.enable=true
+#
+# Para ativar o deploy automático de qualquer outro site, basta adicionar
+# essa label ao container dele no respectivo docker-compose.yml e recriar.
+# Os demais containers (sem a label) ficam intocados.
+#
+# Fluxo: GitHub Actions faz build + push da imagem :latest no Docker Hub ->
+# o Watchtower (na VPS) detecta o novo digest e recria o container -> sem
+# nenhuma porta/SSH de entrada (a VPS só faz conexões de SAÍDA ao Docker Hub).
+
+services:
+  watchtower:
+    image: containrrr/watchtower:latest
+    container_name: watchtower
+    restart: unless-stopped
+
+    environment:
+      # Só vigia containers marcados com a label watchtower.enable=true
+      WATCHTOWER_LABEL_ENABLE: "true"
+      # Remove imagens antigas após atualizar (economiza disco)
+      WATCHTOWER_CLEANUP: "true"
+      # Verifica o Docker Hub a cada 120s
+      WATCHTOWER_POLL_INTERVAL: "120"
+      # Menos ruído no log
+      WATCHTOWER_NO_STARTUP_MESSAGE: "true"
+      TZ: "America/Sao_Paulo"
+      # Daemon novo da VPS exige API >= 1.44 (o cliente padrão do watchtower
+      # usa 1.25 e é recusado). Força a versão suportada.
+      DOCKER_API_VERSION: "1.44"
+
+    volumes:
+      # Necessário para o Watchtower gerenciar os containers
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Credenciais do Docker Hub para puxar imagens privadas
+      - /home/deployer/.docker/config.json:/config.json:ro

@@ -48,8 +48,15 @@ jobs:
           echo "❌ Problemas de lint encontrados. Por favor, corrija manualmente e faça commit das correções."
           exit 1
 
-  # Job de deploy (só executa se CI passar)
-  build-and-deploy:
+  # Job de build & push (só executa se CI passar)
+  #
+  # ⚠️ NÃO há mais passo de SSH para a VPS. A rede da Hostinger descarta
+  # conexões vindas de datacenters (Azure/GitHub) antes de chegarem na VPS,
+  # então o GitHub não consegue conectar via SSH. O deploy passou a ser
+  # PUXADO pela própria VPS: o Watchtower (rodando na VPS) detecta a nova
+  # imagem :latest no Docker Hub e recria o container automaticamente em ~2min.
+  # Ver docs/DEPLOY-CICD.md para o padrão completo (replicável em outros sites).
+  build-and-push:
     needs: ci
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -77,8 +84,9 @@ jobs:
           echo "short_sha=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
           echo "full_sha=$(git rev-parse HEAD)" >> $GITHUB_OUTPUT
 
-      # 5️⃣ Build da imagem Docker com build args
-      - name: Build da imagem Docker
+      # 5️⃣ Build + push da imagem Docker
+      #    A tag :latest é a que o Watchtower vigia na VPS.
+      - name: Build e push da imagem Docker
         uses: docker/build-push-action@v5
         with:
           context: .
@@ -92,76 +100,7 @@ jobs:
           cache-from: type=registry,ref=ismaelcodedev/website-juridico-karine:buildcache
           cache-to: type=registry,ref=ismaelcodedev/website-juridico-karine:buildcache,mode=max
 
-      # 6️⃣ Deploy na VPS
-      - name: Deploy na VPS
-        uses: appleboy/ssh-action@v1.0.0
-        with:
-          command_timeout: 15m
-          timeout: 60s
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          port: ${{ secrets.SSH_PORT }}
-          key: ${{ secrets.SSH_KEY }}
-          envs: DOCKERHUB_TOKEN,DOCKERHUB_USERNAME
-          script: |
-            set -e
-
-            echo "🚀 Iniciando deploy na VPS..."
-
-            # Ir para o diretório da aplicação
-            echo "📂 Indo para APP_PATH"
-            cd ${{ secrets.APP_PATH }}
-
-            # Validar que docker-compose.yml existe
-            if [ ! -f "docker-compose.yml" ]; then
-              echo "❌ Erro: docker-compose.yml não encontrado em ${{ secrets.APP_PATH }}"
-              exit 1
-            fi
-
-            echo "✅ docker-compose.yml encontrado"
-
-            # Login no Docker Hub
-            echo "🔐 Login no Docker Hub"
-            echo "${{ secrets.DOCKERHUB_TOKEN }}" | docker login \
-              -u ${{ secrets.DOCKERHUB_USERNAME }} \
-              --password-stdin
-
-            # Limpar cache do Docker (SEM --volumes para preservar os dados do blog)
-            echo "🧹 Limpando cache do Docker..."
-            docker system prune -f || true
-            docker image prune -f || true
-
-            # Pull da nova imagem
-            echo "📥 Fazendo pull da nova imagem..."
-            docker pull ismaelcodedev/website-juridico-karine:latest
-
-            # Parar containers existentes
-            echo "🛑 Parando containers existentes..."
-            docker compose down || true
-
-            # Subir novos containers (preserva docker-compose.yml e network npm_default)
-            echo "⬆️ Subindo novos containers..."
-            docker compose up -d --remove-orphans
-
-            # Aguardar containers iniciarem
-            echo "⏳ Aguardando containers iniciarem..."
-            sleep 10
-
-            # Verificar saúde dos containers
-            echo "🏥 Verificando saúde dos containers..."
-            docker compose ps
-
-            # Verificar se o container está rodando
-            if ! docker compose ps | grep -q "Up"; then
-              echo "❌ Erro: Container não está rodando!"
-              docker compose logs --tail=50
-              exit 1
-            fi
-
-            # Limpar imagens não utilizadas (exceto a atual)
-            echo "🧹 Limpando imagens antigas não utilizadas..."
-            docker image prune -f || true
-
-            echo "✅ Deploy finalizado com sucesso! 🚀"
-            echo "📊 Status final dos containers:"
-            docker compose ps
+      - name: Resumo
+        run: |
+          echo "✅ Imagem publicada no Docker Hub (:latest e :sha-${{ steps.commit.outputs.short_sha }})."
+          echo "⏳ O Watchtower na VPS fará o redeploy automático em até ~2 min."
