@@ -68,6 +68,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Prisma Client gerado (inclui o query engine musl)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
+# CLI do Prisma — necessário para `prisma migrate deploy` no docker-entrypoint.sh
+# (aplica migrations pendentes no banco do volume a cada start). Depende apenas
+# de @prisma/config e @prisma/engines, já copiados acima via @prisma.
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/prisma ./node_modules/prisma
 # bcryptjs é usado pelo script de init (que roda fora do bundle do Next)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/bcryptjs ./node_modules/bcryptjs
 # Schema, migrations, seed de posts e o banco-template já migrado
