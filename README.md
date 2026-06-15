@@ -114,7 +114,6 @@ docker logs watchtower --tail 20
 # Linha "Updated=1" confirma que o container foi atualizado
 ```
 
-
 ## Performance e SEO
 
 Otimizações aplicadas:
