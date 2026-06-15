@@ -587,7 +587,7 @@ export default function Hero() {
               style={{ willChange: "transform" }}
             >
               <Image
-                src="/images/foto-karine-home-page.jpeg"
+                src="/images/foto-karine-home-page.webp"
                 alt="Dra. Karine Paulino - Advogada"
                 width={400}
                 height={500}
