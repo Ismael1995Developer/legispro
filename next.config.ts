@@ -37,8 +37,9 @@ const nextConfig: NextConfig = {
       dynamic: 0,
       static: 180,
     },
-    // Nota: optimizeCss requer critters, que não está instalado
-    // O Next.js já otimiza CSS automaticamente
+    // optimizeCss (critters) foi testado e descartado: no App Router o CSS
+    // é gerenciado pelo React via data-precedence e o critters não o
+    // intercepta nem no build nem em runtime — efeito zero. Não reativar.
   },
 
   // Otimizações de JS

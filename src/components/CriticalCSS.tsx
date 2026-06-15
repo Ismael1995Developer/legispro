@@ -62,14 +62,6 @@ export default function CriticalCSS() {
           background-color: #fff;
         }
         
-        /* Preload de imagens críticas */
-        .hero-section {
-          background-image: url('/images/foto-karine-home-page.webp');
-          background-size: cover;
-          background-position: center;
-          background-repeat: no-repeat;
-        }
-        
         /* Otimizações de layout */
         .container {
           max-width: 1200px;
