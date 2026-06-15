@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, type ReactElement } from "react";
+import { type ReactElement } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
 import ExperienceDisplay from "./ExperienceDisplay";
@@ -214,23 +214,13 @@ export default function Hero() {
     return variations;
   };
 
-  // Selecionar variação do título baseada em comportamento ou aleatória
+  // LCP estável: sempre a primeira variação (determinística no SSR e no cliente).
+  // Removida a seleção ALEATÓRIA que trocava o texto do H1 após a hidratação —
+  // isso mudava o conteúdo do elemento LCP e gerava layout shift (CLS) sem ganho.
+  // A personalização por área de atuação continua via getTitleVariations()
+  // (quando há histórico de navegação), mas agora sem aleatoriedade.
   const titleVariations = getTitleVariations();
-
-  // Usar estado para garantir que a seleção aleatória só aconteça no cliente
-  const [titleIndex, setTitleIndex] = useState<number | null>(null);
-
-  useEffect(() => {
-    // Só selecionar índice aleatório no cliente após hidratação
-    if (hasData && primaryService) {
-      setTitleIndex(0); // Usar primeira variação específica se houver serviço visitado
-    } else {
-      setTitleIndex(Math.floor(Math.random() * titleVariations.length)); // Aleatória se não houver
-    }
-  }, [hasData, primaryService, titleVariations.length]);
-
-  // Usar índice 0 como fallback durante SSR para evitar hydration mismatch
-  const selectedTitle = titleVariations[titleIndex ?? 0];
+  const selectedTitle = titleVariations[0];
 
   // Título dinâmico mais persuasivo baseado em localização (apenas Brasil)
   const getDynamicTitle = () => {
