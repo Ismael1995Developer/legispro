@@ -1,6 +1,7 @@
 // Configurações centralizadas da Dra. Karine Paulino
-// Link do Google Calendar para agendamento
-export const APPOINTMENT_LINK = "https://calendar.app.google/DeqH74XdoJ4CTB1k7";
+// Página interna de agendamento (substitui o antigo link do Google Calendar,
+// que foi desativado). Todos os botões "Agendar" apontam para cá.
+export const APPOINTMENT_LINK = "/agendamento";
 
 export const LAWYER_CONFIG = {
   // Dados pessoais

@@ -33,7 +33,7 @@ export default function CTASection() {
           transition={{ duration: 0.6, delay: 0.4, ease: [0.25, 0.1, 0.25, 1] }}
         >
           <motion.a
-            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+            href="/agendamento"
             className="bg-white text-primary-dark px-8 py-4 rounded-lg text-lg font-bold border border-primary/60 hover:text-primary-dark transition-all duration-200"
             initial={{ scale: 0.8, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}

@@ -48,7 +48,7 @@ export default function DefesaCriminalPage() {
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
-                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  href="/agendamento"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -348,11 +348,7 @@ export default function DefesaCriminalPage() {
             24 horas para atendimento de emergência.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link
-              href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
-              target="_blank"
-              rel="noopener noreferrer"
-            >
+            <Link href="/agendamento" target="_blank" rel="noopener noreferrer">
               <Button
                 size="lg"
                 className="bg-primary text-white hover:bg-primary-dark font-semibold px-8 py-4"

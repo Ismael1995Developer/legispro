@@ -198,7 +198,7 @@ export default function AboutSection() {
                   whileTap={{ scale: 0.95 }}
                 >
                   <a
-                    href="https://calendar.app.google/DeqH74XdoJ4CTB1k7"
+                    href="/agendamento"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="bg-primary text-white px-6 sm:px-8 py-4 rounded-lg font-bold hover:bg-primary-dark transition-all duration-200 text-center text-base sm:text-lg shadow-lg hover:shadow-xl transform hover:-translate-y-1 min-h-[48px] flex items-center justify-center"

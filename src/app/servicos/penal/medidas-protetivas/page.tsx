@@ -253,7 +253,7 @@ export default function MedidasProtetivasPage() {
                 </p>
                 <div className="space-y-4">
                   <Link
-                    href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                    href="/agendamento"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="block bg-primary text-white px-6 py-3 rounded-lg font-bold hover:bg-primary-dark transition-all duration-200 text-center"

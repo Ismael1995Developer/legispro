@@ -41,7 +41,7 @@ export default function AcidenteTrabalhoPage() {
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
-                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  href="/agendamento"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -227,11 +227,7 @@ export default function AcidenteTrabalhoPage() {
             Não perca tempo! Quanto antes buscarmos seus direitos, melhor será o
             resultado.
           </p>
-          <Link
-            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <Link href="/agendamento" target="_blank" rel="noopener noreferrer">
             <Button
               size="lg"
               className="bg-white text-blue-800 hover:bg-blue-50 font-semibold px-8 py-4"

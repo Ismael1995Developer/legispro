@@ -199,7 +199,7 @@ export default function Header() {
 
             {/* CTA Button */}
             <a
-              href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+              href="/agendamento"
               target="_blank"
               rel="noopener noreferrer"
               className="bg-primary text-white px-6 py-3 rounded-lg text-sm font-semibold hover:bg-primary-dark transition-colors duration-200 shadow-md min-h-[44px] flex items-center justify-center"

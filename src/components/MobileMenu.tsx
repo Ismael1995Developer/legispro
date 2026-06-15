@@ -103,7 +103,7 @@ export default function MobileMenu({
           {/* CTA Button */}
           <div className="p-3 sm:p-4 border-t border-gray-200 flex-shrink-0">
             <a
-              href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+              href="/agendamento"
               target="_blank"
               rel="noopener noreferrer"
               className="bg-primary text-white px-3 sm:px-4 py-2.5 sm:py-3 rounded-lg text-sm sm:text-base font-semibold hover:bg-primary-dark shadow-md text-center transition-colors min-h-[44px] flex items-center justify-center"
