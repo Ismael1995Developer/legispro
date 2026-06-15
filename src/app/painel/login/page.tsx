@@ -37,7 +37,7 @@ export default function PainelLoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-dark via-primary to-primary-light px-4">
+    <div className="flex items-center justify-center bg-gradient-to-br from-primary-dark via-primary to-primary-light px-4 py-16 md:py-24 min-h-[70vh]">
       <div className="w-full max-w-md">
         <div className="bg-white rounded-2xl shadow-2xl p-8">
           <div className="text-center mb-8">

@@ -12,8 +12,12 @@ export default function ConditionalLayout({
 }: ConditionalLayoutProps) {
   const pathname = usePathname();
 
-  // O painel administrativo (/painel) usa o próprio layout, sem header/footer do site.
-  if (pathname?.startsWith("/painel")) {
+  // O painel protegido (/painel/...) usa o próprio chrome de admin, sem header/footer do site.
+  // A tela de login (/painel/login) é pública e mantém o header/nav do site.
+  const isProtectedPanel =
+    pathname?.startsWith("/painel") && pathname !== "/painel/login";
+
+  if (isProtectedPanel) {
     return <>{children}</>;
   }
 

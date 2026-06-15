@@ -2,31 +2,45 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import {
+  Lock,
+  Mail,
+  Search,
+  Scale,
+  FileText,
+  ChevronDown,
+  ExternalLink,
+  Loader2,
+} from "lucide-react";
 import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
+
+type ConsultaTab = "jusbrasil" | "cnj" | "stf";
+
+const usefulLinks = [
+  { label: "Jusbrasil", href: "https://www.jusbrasil.com.br" },
+  { label: "Conselho Nacional de Justiça", href: "https://www.cnj.jus.br" },
+  { label: "Supremo Tribunal Federal", href: "https://www.stf.jus.br" },
+  { label: "Superior Tribunal de Justiça", href: "https://www.stj.jus.br" },
+  { label: "Tribunal Superior do Trabalho", href: "https://www.tst.jus.br" },
+];
 
 export default function BlogSidebar() {
   const { trackNewsletter, updateUserData } = useBehaviorTracking();
+
   const [newsletterData, setNewsletterData] = useState({
     nome: "",
     email: "",
     autorizacao: false,
   });
-
-  const [consultaData, setConsultaData] = useState({
-    processo: "",
-    cnj: "",
-    stf: "",
-  });
-
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const [consultaTab, setConsultaTab] = useState<ConsultaTab>("jusbrasil");
+  const [consultaQuery, setConsultaQuery] = useState("");
 
   const handleNewsletterSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-
-    // Simular envio do formulário
-    await new Promise((resolve) => setTimeout(resolve, 2000));
-
+    await new Promise((resolve) => setTimeout(resolve, 1500));
     setIsSubmitting(false);
     trackNewsletter(newsletterData.email.trim().toLowerCase());
     updateUserData({
@@ -38,30 +52,15 @@ export default function BlogSidebar() {
     setNewsletterData({ nome: "", email: "", autorizacao: false });
   };
 
-  const handleConsultaChange = (field: string, value: string) => {
-    setConsultaData((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
-  };
-
-  const handleJusbrasilConsulta = () => {
-    if (consultaData.processo.trim()) {
-      const query = encodeURIComponent(consultaData.processo);
+  const handleConsulta = () => {
+    const q = consultaQuery.trim();
+    if (!q) return;
+    const query = encodeURIComponent(q);
+    if (consultaTab === "jusbrasil") {
       window.open(`https://www.jusbrasil.com.br/busca?q=${query}`, "_blank");
-    }
-  };
-
-  const handleCNJConsulta = () => {
-    if (consultaData.cnj.trim()) {
-      // const query = encodeURIComponent(consultaData.cnj);
-      window.open(`https://www.cnj.jus.br/transparencia/`, "_blank");
-    }
-  };
-
-  const handleSTFConsulta = () => {
-    if (consultaData.stf.trim()) {
-      const query = encodeURIComponent(consultaData.stf);
+    } else if (consultaTab === "cnj") {
+      window.open("https://www.cnj.jus.br/transparencia/", "_blank");
+    } else {
       window.open(
         `https://jurisprudencia.stf.jus.br/pages/search?base=acordaos&sinonimo=true&plural=true&page=1&p=1&q=${query}`,
         "_blank",
@@ -69,67 +68,79 @@ export default function BlogSidebar() {
     }
   };
 
+  const tabs: { id: ConsultaTab; label: string }[] = [
+    { id: "jusbrasil", label: "Jusbrasil" },
+    { id: "cnj", label: "CNJ" },
+    { id: "stf", label: "STF/STJ" },
+  ];
+
+  const placeholders: Record<ConsultaTab, string> = {
+    jusbrasil: "Nº do processo ou nome...",
+    cnj: "O que deseja consultar...",
+    stf: "Tema (ex: alimentos, guarda...)",
+  };
+
   return (
-    <div className="space-y-6">
-      {/* Área do Autor — acesso ao painel do blog */}
-      <div className="bg-primary rounded-lg p-6 text-white">
-        <h2 className="text-lg font-bold mb-2">Área do Autor</h2>
-        <p className="text-sm text-white/90 mb-4">
+    <div className="space-y-5">
+      {/* Área do Autor */}
+      <div className="bg-gradient-to-br from-primary to-primary-dark rounded-2xl p-5 text-white shadow-sm">
+        <div className="flex items-center gap-2 mb-1.5">
+          <Lock className="w-4 h-4" />
+          <h2 className="text-base font-bold">Área do Autor</h2>
+        </div>
+        <p className="text-sm text-white/85 mb-4 leading-relaxed">
           Acesso restrito da equipe do escritório para publicar e gerenciar os
           artigos do blog.
         </p>
         <Link
           href="/painel/login"
-          className="inline-flex w-full items-center justify-center bg-white text-primary-dark px-4 py-2.5 rounded-lg font-semibold hover:bg-gray-100 transition-colors"
+          className="inline-flex w-full items-center justify-center bg-white text-primary-dark px-4 py-2.5 rounded-lg font-semibold text-sm hover:bg-gray-100 transition-colors"
         >
           Acessar painel
         </Link>
       </div>
 
-      {/* Newsletter Section */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <h2 className="text-lg font-bold text-primary-dark mb-4">
-          Orientações Legais E Novidades Do Escritório
-        </h2>
-        <form onSubmit={handleNewsletterSubmit} className="space-y-4">
-          <div>
-            <label htmlFor="newsletter-nome" className="sr-only">
-              Nome completo
-            </label>
-            <input
-              id="newsletter-nome"
-              type="text"
-              placeholder="Digite seu nome completo"
-              value={newsletterData.nome}
-              onChange={(e) =>
-                setNewsletterData((prev) => ({ ...prev, nome: e.target.value }))
-              }
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
-              required
-              aria-label="Digite seu nome completo"
-            />
-          </div>
-          <div>
-            <label htmlFor="newsletter-email" className="sr-only">
-              E-mail
-            </label>
-            <input
-              id="newsletter-email"
-              type="email"
-              placeholder="Digite seu E-mail"
-              value={newsletterData.email}
-              onChange={(e) =>
-                setNewsletterData((prev) => ({
-                  ...prev,
-                  email: e.target.value,
-                }))
-              }
-              className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
-              required
-              aria-label="Digite seu e-mail"
-            />
-          </div>
-          <div className="flex items-start">
+      {/* Newsletter */}
+      <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+        <div className="flex items-center gap-2 mb-3">
+          <Mail className="w-4 h-4 text-primary" />
+          <h2 className="text-base font-bold text-primary-dark">
+            Receba orientações jurídicas
+          </h2>
+        </div>
+        <p className="text-sm text-gray-500 mb-4">
+          Novidades do escritório e dicas direto no seu e-mail.
+        </p>
+        <form onSubmit={handleNewsletterSubmit} className="space-y-3">
+          <label htmlFor="newsletter-nome" className="sr-only">
+            Nome completo
+          </label>
+          <input
+            id="newsletter-nome"
+            type="text"
+            placeholder="Seu nome completo"
+            value={newsletterData.nome}
+            onChange={(e) =>
+              setNewsletterData((prev) => ({ ...prev, nome: e.target.value }))
+            }
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+            required
+          />
+          <label htmlFor="newsletter-email" className="sr-only">
+            E-mail
+          </label>
+          <input
+            id="newsletter-email"
+            type="email"
+            placeholder="Seu melhor e-mail"
+            value={newsletterData.email}
+            onChange={(e) =>
+              setNewsletterData((prev) => ({ ...prev, email: e.target.value }))
+            }
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+            required
+          />
+          <div className="flex items-start gap-2">
             <input
               type="checkbox"
               id="autorizacao"
@@ -140,180 +151,131 @@ export default function BlogSidebar() {
                   autorizacao: e.target.checked,
                 }))
               }
-              className="mt-1 mr-3"
+              className="mt-0.5"
               required
             />
-            <label htmlFor="autorizacao" className="text-sm text-gray-600">
-              Autorizo o uso dos meus dados. E-mail e nome para o envio de
-              conteúdos, novidades e orientações jurídicas, conforme a Lei Geral
-              de Proteção de Dados (LGPD).
+            <label htmlFor="autorizacao" className="text-xs text-gray-500">
+              Autorizo o uso do meu nome e e-mail para envio de conteúdos,
+              conforme a LGPD.
             </label>
           </div>
           <button
             type="submit"
             disabled={isSubmitting}
-            className="w-full bg-primary text-white px-6 py-3 rounded-lg font-semibold hover:bg-primary-dark transition-colors duration-200 disabled:opacity-50"
-            aria-label={
-              isSubmitting
-                ? "Enviando formulário de newsletter"
-                : "Enviar formulário de newsletter"
-            }
+            className="w-full bg-primary text-white px-6 py-2.5 rounded-lg font-semibold text-sm hover:bg-primary-dark transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
           >
-            {isSubmitting ? "Enviando..." : "Enviar"}
+            {isSubmitting && <Loader2 className="w-4 h-4 animate-spin" />}
+            {isSubmitting ? "Enviando..." : "Inscrever-se"}
           </button>
         </form>
       </div>
 
-      {/* Jusbrasil Section */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <h2 className="text-lg font-bold text-primary-dark mb-4">
-          CONSULTE SEU PROCESSO NO JUSBRASIL
-        </h2>
-        <div className="space-y-4">
-          <label htmlFor="jusbrasil-processo" className="sr-only">
-            Número do processo ou nome
-          </label>
-          <input
-            id="jusbrasil-processo"
-            type="text"
-            placeholder="Digite número do processo ou nome..."
-            value={consultaData.processo}
-            onChange={(e) => handleConsultaChange("processo", e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
-            aria-label="Digite número do processo ou nome para consulta no Jusbrasil"
-          />
-          <button
-            onClick={handleJusbrasilConsulta}
-            className="w-full bg-primary text-white px-6 py-3 rounded-lg font-semibold hover:bg-primary-dark transition-colors duration-200"
-            aria-label="Consultar processo no Jusbrasil"
-          >
-            Consultar No Jusbrasil
-          </button>
+      {/* Consultas processuais — abas */}
+      <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
+        <div className="flex items-center gap-2 mb-3">
+          <Search className="w-4 h-4 text-primary" />
+          <h2 className="text-base font-bold text-primary-dark">
+            Consultas processuais
+          </h2>
         </div>
-      </div>
 
-      {/* CNJ Section */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <h2 className="text-lg font-bold text-primary-dark mb-4">
-          CONSULTA PÚBLICA - CNJ / PORTAL DA TRANSPARÊNCIA
-        </h2>
-        <div className="space-y-4">
-          <label htmlFor="cnj-consulta" className="sr-only">
-            Consulta CNJ
-          </label>
-          <input
-            id="cnj-consulta"
-            type="text"
-            placeholder="Digite o que deseja consultar..."
-            value={consultaData.cnj}
-            onChange={(e) => handleConsultaChange("cnj", e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
-            aria-label="Digite o que deseja consultar no CNJ"
-          />
-          <button
-            onClick={handleCNJConsulta}
-            className="w-full bg-primary text-white px-6 py-3 rounded-lg font-semibold hover:bg-primary-dark transition-colors duration-200"
-            aria-label="Consultar no CNJ"
-          >
-            Consultar No CNJ
-          </button>
-        </div>
-      </div>
-
-      {/* STF/STJ Section */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <h2 className="text-lg font-bold text-primary-dark mb-4">
-          CONSULTE JURISPRUDÊNCIA NO STF E STJ
-        </h2>
-        <div className="space-y-4">
-          <label htmlFor="stf-consulta" className="sr-only">
-            Busca STF/STJ
-          </label>
-          <input
-            id="stf-consulta"
-            type="text"
-            placeholder="Buscar no STF (ex: alimentos, guarda...)"
-            value={consultaData.stf}
-            onChange={(e) => handleConsultaChange("stf", e.target.value)}
-            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
-            aria-label="Buscar jurisprudência no STF e STJ"
-          />
-          <button
-            onClick={handleSTFConsulta}
-            className="w-full bg-primary text-white px-6 py-3 rounded-lg font-semibold hover:bg-primary-dark transition-colors duration-200"
-            aria-label="Consultar jurisprudência no STF"
-          >
-            Consultar No STF
-          </button>
-        </div>
-      </div>
-
-      {/* Gerador de Procuração Simples */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <h2 className="text-lg font-bold text-primary-dark mb-4">
-          Gerador de Procuração Simples
-        </h2>
-        <p className="text-sm text-gray-600 mb-4">
-          Gere uma procuração simples para representação em processos
-          administrativos.
-        </p>
-        <button
-          onClick={() => alert("Funcionalidade em desenvolvimento")}
-          className="w-full bg-secondary text-primary-dark px-6 py-3 rounded-lg font-semibold hover:bg-secondary-dark transition-colors duration-200"
-          aria-label="Gerador de procuração em desenvolvimento"
+        <div
+          role="tablist"
+          aria-label="Tipo de consulta"
+          className="flex gap-1 p-1 bg-gray-100 rounded-lg mb-4"
         >
-          Gerar Procuração
-        </button>
-      </div>
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              role="tab"
+              aria-selected={consultaTab === t.id}
+              onClick={() => setConsultaTab(t.id)}
+              className={`flex-1 px-2 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                consultaTab === t.id
+                  ? "bg-white text-primary shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
 
-      {/* Links Úteis */}
-      <div className="bg-white border border-gray-200 rounded-lg p-6">
-        <h2 className="text-lg font-bold text-primary-dark mb-4">
-          Links Úteis
-        </h2>
         <div className="space-y-3">
-          <a
-            href="https://www.jusbrasil.com.br"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block text-sm text-primary hover:text-primary-dark underline hover:no-underline transition-colors duration-200"
+          <label htmlFor="consulta-input" className="sr-only">
+            Termo de consulta
+          </label>
+          <input
+            id="consulta-input"
+            type="text"
+            placeholder={placeholders[consultaTab]}
+            value={consultaQuery}
+            onChange={(e) => setConsultaQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && handleConsulta()}
+            className="w-full px-4 py-2.5 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+          />
+          <button
+            onClick={handleConsulta}
+            className="w-full bg-primary text-white px-6 py-2.5 rounded-lg font-semibold text-sm hover:bg-primary-dark transition-colors flex items-center justify-center gap-2"
           >
-            • Jusbrasil
-          </a>
-          <a
-            href="https://www.cnj.jus.br"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block text-sm text-primary hover:text-primary-dark underline hover:no-underline transition-colors duration-200"
-          >
-            • Conselho Nacional de Justiça
-          </a>
-          <a
-            href="https://www.stf.jus.br"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block text-sm text-primary hover:text-primary-dark underline hover:no-underline transition-colors duration-200"
-          >
-            • Supremo Tribunal Federal
-          </a>
-          <a
-            href="https://www.stj.jus.br"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block text-sm text-primary hover:text-primary-dark underline hover:no-underline transition-colors duration-200"
-          >
-            • Superior Tribunal de Justiça
-          </a>
-          <a
-            href="https://www.tst.jus.br"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="block text-sm text-primary hover:text-primary-dark underline hover:no-underline transition-colors duration-200"
-          >
-            • Tribunal Superior do Trabalho
-          </a>
+            <Search className="w-4 h-4" />
+            Consultar
+          </button>
         </div>
       </div>
+
+      {/* Mais ferramentas — recolhível */}
+      <details className="group bg-white border border-gray-100 rounded-2xl shadow-sm overflow-hidden">
+        <summary className="flex items-center justify-between gap-2 p-5 cursor-pointer list-none select-none">
+          <span className="flex items-center gap-2 text-base font-bold text-primary-dark">
+            <Scale className="w-4 h-4 text-primary" />
+            Mais ferramentas
+          </span>
+          <ChevronDown className="w-5 h-5 text-gray-400 transition-transform group-open:rotate-180" />
+        </summary>
+
+        <div className="px-5 pb-5 space-y-5 border-t border-gray-100 pt-5">
+          {/* Gerador de Procuração */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <FileText className="w-4 h-4 text-gray-400" />
+              <h3 className="text-sm font-semibold text-gray-800">
+                Gerador de Procuração
+              </h3>
+            </div>
+            <p className="text-xs text-gray-500 mb-3">
+              Gere uma procuração simples para processos administrativos.
+            </p>
+            <button
+              onClick={() => alert("Funcionalidade em desenvolvimento")}
+              className="w-full bg-secondary text-primary-dark px-4 py-2 rounded-lg font-semibold text-sm hover:bg-secondary-dark transition-colors"
+            >
+              Gerar Procuração
+            </button>
+          </div>
+
+          {/* Links Úteis */}
+          <div>
+            <h3 className="text-sm font-semibold text-gray-800 mb-3">
+              Links úteis
+            </h3>
+            <div className="space-y-2">
+              {usefulLinks.map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1.5 text-sm text-gray-600 hover:text-primary transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  {link.label}
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }
