@@ -38,11 +38,13 @@ const FIRM_SPECIALIZATIONS = [
   },
 ];
 
-// GET - Lista advogados ativos (usuários do painel) para o agendamento.
+// GET - Lista advogados disponíveis para o agendamento.
+// Mostra apenas usuários ativos marcados como "agendáveis" (bookable):
+// LAWYER é sempre agendável; ADMIN só quando habilitado; AUTHOR nunca.
 export async function GET() {
   try {
     const users = await prisma.user.findMany({
-      where: { active: true },
+      where: { active: true, bookable: true },
       select: { id: true, name: true, email: true, bio: true, avatar: true },
       orderBy: { createdAt: "asc" },
     });

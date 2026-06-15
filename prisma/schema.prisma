@@ -18,10 +18,13 @@ model User {
   name         String
   email        String   @unique
   passwordHash String
-  role         String   @default("AUTHOR") // ADMIN | AUTHOR
+  role         String   @default("AUTHOR") // ADMIN | AUTHOR | LAWYER
   bio          String?
   avatar       String?
   active       Boolean  @default(true)
+  // Se aparece na seleção de advogados do agendamento. LAWYER é sempre true;
+  // ADMIN só quando habilitado; AUTHOR (editor do blog) nunca.
+  bookable     Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 

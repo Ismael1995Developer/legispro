@@ -7,6 +7,8 @@ import {
   UserPlus,
   ShieldCheck,
   User,
+  Scale,
+  CalendarCheck,
   Pencil,
   Trash2,
   X,
@@ -18,6 +20,7 @@ export interface PanelUser {
   email: string;
   role: string;
   active: boolean;
+  bookable: boolean;
   postCount: number;
 }
 
@@ -28,6 +31,19 @@ interface UserManagerProps {
 
 const inputCls =
   "w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent";
+
+// Os 3 perfis disponíveis.
+const ROLE_OPTIONS = [
+  { value: "AUTHOR", label: "Editor do blog (cria e edita artigos)" },
+  { value: "LAWYER", label: "Advogado (recebe agendamentos)" },
+  { value: "ADMIN", label: "Administrador (gerencia tudo)" },
+];
+
+function roleLabel(role: string) {
+  if (role === "ADMIN") return "Administrador";
+  if (role === "LAWYER") return "Advogado";
+  return "Editor do blog";
+}
 
 export default function UserManager({
   users,
@@ -40,6 +56,7 @@ export default function UserManager({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState("AUTHOR");
+  const [bookable, setBookable] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
@@ -56,7 +73,7 @@ export default function UserManager({
     const res = await fetch("/api/painel/usuarios", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, password, role }),
+      body: JSON.stringify({ name, email, password, role, bookable }),
     });
     setSaving(false);
     const data = await res.json().catch(() => ({}));
@@ -66,6 +83,7 @@ export default function UserManager({
       setEmail("");
       setPassword("");
       setRole("AUTHOR");
+      setBookable(false);
       router.refresh();
     } else {
       setError(data.error || "Não foi possível criar o usuário.");
@@ -129,20 +147,35 @@ export default function UserManager({
                     <p className="text-xs text-gray-400">{u.email}</p>
                   </td>
                   <td className="px-4 py-3">
-                    <span
-                      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                        u.role === "ADMIN"
-                          ? "bg-primary/10 text-primary"
-                          : "bg-gray-100 text-gray-700"
-                      }`}
-                    >
-                      {u.role === "ADMIN" ? (
-                        <ShieldCheck className="w-3 h-3" />
-                      ) : (
-                        <User className="w-3 h-3" />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                          u.role === "ADMIN"
+                            ? "bg-primary/10 text-primary"
+                            : u.role === "LAWYER"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {u.role === "ADMIN" ? (
+                          <ShieldCheck className="w-3 h-3" />
+                        ) : u.role === "LAWYER" ? (
+                          <Scale className="w-3 h-3" />
+                        ) : (
+                          <User className="w-3 h-3" />
+                        )}
+                        {roleLabel(u.role)}
+                      </span>
+                      {u.bookable && (
+                        <span
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-700"
+                          title="Aparece na seleção de advogados do agendamento"
+                        >
+                          <CalendarCheck className="w-3 h-3" />
+                          agendável
+                        </span>
                       )}
-                      {u.role === "ADMIN" ? "Administrador" : "Autor"}
-                    </span>
+                    </div>
                   </td>
                   <td className="px-4 py-3 text-center text-gray-600">
                     {u.postCount}
@@ -184,7 +217,7 @@ export default function UserManager({
         <div className="bg-white rounded-xl border border-gray-200 p-5 h-fit">
           <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-4">
             <UserPlus className="w-5 h-5 text-primary" />
-            Cadastrar autor
+            Cadastrar usuário
           </h2>
 
           {error && (
@@ -244,10 +277,29 @@ export default function UserManager({
                 onChange={(e) => setRole(e.target.value)}
                 className={inputCls}
               >
-                <option value="AUTHOR">Autor (cria e edita os próprios)</option>
-                <option value="ADMIN">Administrador (gerencia tudo)</option>
+                {ROLE_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
               </select>
             </div>
+            {role === "ADMIN" && (
+              <label className="flex items-start gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={bookable}
+                  onChange={(e) => setBookable(e.target.checked)}
+                  className="mt-0.5 rounded"
+                />
+                Disponível para agendamento (aparece na seleção de advogados)
+              </label>
+            )}
+            {role === "LAWYER" && (
+              <p className="text-xs text-gray-400">
+                Advogados sempre aparecem na seleção de agendamento.
+              </p>
+            )}
             <button
               type="submit"
               disabled={saving}
@@ -293,6 +345,7 @@ function EditUserModal({
   const [email, setEmail] = useState(user.email);
   const [role, setRole] = useState(user.role);
   const [active, setActive] = useState(user.active);
+  const [bookable, setBookable] = useState(user.bookable);
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -309,6 +362,7 @@ function EditUserModal({
         email,
         role,
         active,
+        bookable,
         ...(password ? { password } : {}),
       }),
     });
@@ -380,8 +434,11 @@ function EditUserModal({
               disabled={isSelf}
               className={`${inputCls} disabled:bg-gray-50 disabled:text-gray-400`}
             >
-              <option value="AUTHOR">Autor (cria e edita os próprios)</option>
-              <option value="ADMIN">Administrador (gerencia tudo)</option>
+              {ROLE_OPTIONS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
             </select>
             {isSelf && (
               <p className="text-xs text-gray-400 mt-1">
@@ -389,6 +446,22 @@ function EditUserModal({
               </p>
             )}
           </div>
+          {role === "ADMIN" && (
+            <label className="flex items-start gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={bookable}
+                onChange={(e) => setBookable(e.target.checked)}
+                className="mt-0.5 rounded"
+              />
+              Disponível para agendamento (aparece na seleção de advogados)
+            </label>
+          )}
+          {role === "LAWYER" && (
+            <p className="text-xs text-gray-400">
+              Advogados sempre aparecem na seleção de agendamento.
+            </p>
+          )}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Nova senha (opcional)
