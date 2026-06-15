@@ -41,7 +41,7 @@ export default function GuardaConvivenciaPage() {
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <Link
-                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  href="/agendamento"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
@@ -411,11 +411,7 @@ export default function GuardaConvivenciaPage() {
             tenham o melhor cuidado possível, sempre priorizando o bem-estar e
             desenvolvimento da criança.
           </p>
-          <Link
-            href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <Link href="/agendamento" target="_blank" rel="noopener noreferrer">
             <Button
               size="lg"
               className="bg-white text-pink-800 hover:bg-pink-50 font-semibold px-8 py-4"

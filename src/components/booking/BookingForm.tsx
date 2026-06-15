@@ -23,6 +23,7 @@ export default function BookingForm({
     client_name: "",
     client_email: "",
     client_phone: "",
+    client_cpf: "",
     preferred_date: "",
     preferred_time: "",
     case_description: "",
@@ -31,6 +32,7 @@ export default function BookingForm({
     notes: "",
     consultation_type: "presencial" as "presencial" | "online",
     additional_notes: "",
+    lgpd_consent: false,
   });
 
   const [loading, setLoading] = useState(false);
@@ -91,6 +93,11 @@ export default function BookingForm({
 
     if (!formData.case_description.trim()) {
       newErrors.case_description = "Descrição do caso é obrigatória";
+    }
+
+    if (!formData.lgpd_consent) {
+      newErrors.lgpd_consent =
+        "É necessário concordar com o tratamento dos dados pessoais";
     }
 
     setErrors(newErrors);
@@ -291,6 +298,25 @@ export default function BookingForm({
               )}
             </div>
 
+            {/* CPF (opcional) */}
+            <div className="w-full">
+              <label
+                htmlFor="client_cpf"
+                className="block text-xs sm:text-sm font-medium text-gray-700 mb-1 sm:mb-2"
+              >
+                CPF (opcional)
+              </label>
+              <input
+                type="text"
+                id="client_cpf"
+                name="client_cpf"
+                value={formData.client_cpf}
+                onChange={handleInputChange}
+                placeholder="000.000.000-00"
+                className="w-full px-2 sm:px-3 py-2 sm:py-3 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs sm:text-sm lg:text-base"
+              />
+            </div>
+
             {/* Urgência */}
             <div className="w-full">
               <label
@@ -410,6 +436,43 @@ export default function BookingForm({
               className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 resize-vertical"
             />
           </div>
+        </div>
+
+        {/* Consentimento LGPD */}
+        <div className="bg-white rounded-lg shadow-md p-4 sm:p-6 w-full">
+          <label className="flex items-start gap-3 cursor-pointer">
+            <input
+              type="checkbox"
+              name="lgpd_consent"
+              checked={formData.lgpd_consent}
+              onChange={(e) => {
+                setFormData((prev) => ({
+                  ...prev,
+                  lgpd_consent: e.target.checked,
+                }));
+                if (errors.lgpd_consent) {
+                  setErrors((prev) => ({ ...prev, lgpd_consent: "" }));
+                }
+              }}
+              className="mt-1 h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded flex-shrink-0"
+            />
+            <span className="text-xs sm:text-sm text-gray-700">
+              Autorizo o tratamento dos meus dados pessoais para fins de contato
+              e agendamento, conforme a{" "}
+              <a
+                href="/politicas/privacidade"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 underline"
+              >
+                Política de Privacidade
+              </a>{" "}
+              (LGPD). *
+            </span>
+          </label>
+          {errors.lgpd_consent && (
+            <p className="mt-2 text-sm text-red-600">{errors.lgpd_consent}</p>
+          )}
         </div>
 
         {/* Botão de Envio */}

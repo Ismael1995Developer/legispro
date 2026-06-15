@@ -39,7 +39,15 @@ export async function POST(req: NextRequest) {
       .trim()
       .toLowerCase();
     const password = String(body.password || "");
-    const role = body.role === "ADMIN" ? "ADMIN" : "AUTHOR";
+    const role =
+      body.role === "ADMIN" || body.role === "LAWYER" ? body.role : "AUTHOR";
+    // LAWYER sempre agendável; AUTHOR nunca; ADMIN conforme a opção marcada.
+    const bookable =
+      role === "LAWYER"
+        ? true
+        : role === "AUTHOR"
+          ? false
+          : Boolean(body.bookable);
 
     if (!name || !email || !password) {
       return NextResponse.json(
@@ -68,8 +76,16 @@ export async function POST(req: NextRequest) {
         email,
         passwordHash: await hashPassword(password),
         role,
+        bookable,
       },
-      select: { id: true, name: true, email: true, role: true, active: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+        bookable: true,
+      },
     });
 
     return NextResponse.json({ user }, { status: 201 });

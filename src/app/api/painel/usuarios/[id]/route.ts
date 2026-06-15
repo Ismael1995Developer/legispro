@@ -45,9 +45,19 @@ export async function PUT(req: NextRequest, { params }: Params) {
         { status: 400 },
       );
     }
-    if (role !== "ADMIN" && role !== "AUTHOR") {
+    if (role !== "ADMIN" && role !== "AUTHOR" && role !== "LAWYER") {
       return NextResponse.json({ error: "Perfil inválido." }, { status: 400 });
     }
+
+    // LAWYER sempre agendável; AUTHOR nunca; ADMIN conforme a opção marcada.
+    const bookable =
+      role === "LAWYER"
+        ? true
+        : role === "AUTHOR"
+          ? false
+          : body.bookable !== undefined
+            ? Boolean(body.bookable)
+            : target.bookable;
     if (password !== undefined && password.length > 0 && password.length < 8) {
       return NextResponse.json(
         { error: "A nova senha deve ter ao menos 8 caracteres." },
@@ -101,11 +111,19 @@ export async function PUT(req: NextRequest, { params }: Params) {
         email,
         role,
         active,
+        bookable,
         ...(password && password.length >= 8
           ? { passwordHash: await hashPassword(password) }
           : {}),
       },
-      select: { id: true, name: true, email: true, role: true, active: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        active: true,
+        bookable: true,
+      },
     });
 
     return NextResponse.json({ user });

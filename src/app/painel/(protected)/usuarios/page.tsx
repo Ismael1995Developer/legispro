@@ -20,6 +20,7 @@ export default async function UsuariosPage() {
       email: true,
       role: true,
       active: true,
+      bookable: true,
       _count: { select: { posts: true } },
     },
   });
@@ -30,6 +31,7 @@ export default async function UsuariosPage() {
     email: u.email,
     role: u.role,
     active: u.active,
+    bookable: u.bookable,
     postCount: u._count.posts,
   }));
 

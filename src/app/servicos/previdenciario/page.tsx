@@ -46,7 +46,7 @@ export default function PrevidenciarioPage() {
               </p>
               <div className="flex flex-col sm:flex-row gap-4">
                 <a
-                  href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+                  href="/agendamento"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="bg-white text-primary-dark px-8 py-4 rounded-lg text-lg font-semibold hover:bg-gray-100 transition-colors duration-200 text-center border-2 border-white shadow-lg"
@@ -249,7 +249,7 @@ export default function PrevidenciarioPage() {
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <a
-              href="https://calendar.app.google/qaGD7BLZwWuPNpaH9"
+              href="/agendamento"
               target="_blank"
               rel="noopener noreferrer"
               className="bg-white text-primary-dark px-8 py-4 rounded-lg text-lg font-semibold hover:bg-gray-100 transition-colors duration-200 border-2 border-white shadow-lg"

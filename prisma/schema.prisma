@@ -18,10 +18,13 @@ model User {
   name         String
   email        String   @unique
   passwordHash String
-  role         String   @default("AUTHOR") // ADMIN | AUTHOR
+  role         String   @default("AUTHOR") // ADMIN | AUTHOR | LAWYER
   bio          String?
   avatar       String?
   active       Boolean  @default(true)
+  // Se aparece na seleção de advogados do agendamento. LAWYER é sempre true;
+  // ADMIN só quando habilitado; AUTHOR (editor do blog) nunca.
+  bookable     Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
@@ -50,4 +53,43 @@ model Post {
 
   @@index([status, publishedAt])
   @@index([category])
+}
+
+/// Solicitações de agendamento feitas pelo site público.
+/// Substitui a antiga integração com ERP/Google Calendar: os dados ficam aqui
+/// e são notificados por e-mail; a confirmação é feita manualmente no painel.
+model Booking {
+  id Int @id @default(autoincrement())
+
+  // Cliente
+  clientName  String
+  clientEmail String
+  clientPhone String
+  clientCpf   String?
+
+  // Advogado escolhido (snapshot — desacoplado de User p/ preservar histórico)
+  lawyerId    Int?
+  lawyerName  String
+  lawyerEmail String
+
+  // Caso / área
+  area            String? // área de atuação escolhida
+  caseDescription String?
+  notes           String?
+  urgency         String  @default("medium") // low | medium | high
+
+  // Agendamento solicitado (preferência do cliente; confirmação é manual)
+  preferredDate    String // YYYY-MM-DD
+  preferredTime    String // HH:MM
+  consultationType String @default("presencial") // presencial | online
+
+  // Gestão
+  status      String  @default("NOVO") // NOVO | CONFIRMADO | CONCLUIDO | CANCELADO
+  source      String  @default("website")
+  lgpdConsent Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
 }

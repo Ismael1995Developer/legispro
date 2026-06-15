@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { FileText, PlusCircle, Users, ExternalLink } from "lucide-react";
+import {
+  FileText,
+  PlusCircle,
+  Users,
+  CalendarDays,
+  ExternalLink,
+} from "lucide-react";
 
 interface PanelNavProps {
   isAdmin: boolean;
@@ -34,6 +40,13 @@ export default function PanelNav({ isAdmin }: PanelNavProps) {
       >
         <PlusCircle className="w-5 h-5" />
         Novo artigo
+      </Link>
+      <Link
+        href="/painel/agendamentos"
+        className={cls(isActive("/painel/agendamentos"))}
+      >
+        <CalendarDays className="w-5 h-5" />
+        Agendamentos
       </Link>
       {isAdmin && (
         <Link

@@ -58,26 +58,12 @@ class BookingService {
   private fallbackToLocal: boolean;
 
   constructor() {
-    // Usar a URL da API do backend (ERP)
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL;
-
-    // Se não houver URL configurada, usar as rotas Next.js locais
-    this.useLocalApi = !apiUrl;
-    this.fallbackToLocal = false; // Será ativado se houver erro 404 no backend
-
-    if (this.useLocalApi) {
-      // Usar rotas Next.js locais (relativas)
-      this.baseURL = "";
-    } else {
-      // Usar backend externo
-      this.baseURL = apiUrl || "http://localhost:3001";
-    }
-
-    console.log(`🔧 BookingService configurado:`, {
-      baseURL: this.baseURL || "rotas Next.js locais",
-      useLocalApi: this.useLocalApi,
-      apiUrl: apiUrl || "não configurada",
-    });
+    // O ERP foi descontinuado: o agendamento agora é 100% local (rotas Next.js
+    // do próprio site, que persistem no banco do painel e enviam e-mail).
+    // Forçamos rotas locais independente de NEXT_PUBLIC_API_URL.
+    this.useLocalApi = true;
+    this.fallbackToLocal = false;
+    this.baseURL = "";
   }
 
   private async request<T>(
