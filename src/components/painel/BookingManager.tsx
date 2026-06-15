@@ -11,7 +11,9 @@ import {
   Scale,
   Clock,
   CalendarDays,
+  CalendarClock,
   MapPin,
+  X,
 } from "lucide-react";
 
 export interface PanelBooking {
@@ -96,6 +98,7 @@ export default function BookingManager({
   const router = useRouter();
   const [filter, setFilter] = useState("TODOS");
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<PanelBooking | null>(null);
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {
@@ -218,6 +221,15 @@ export default function BookingManager({
                   </div>
 
                   <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => setConfirming(b)}
+                      disabled={busy}
+                      title="Confirmar / ajustar horário e avisar o cliente por e-mail"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-sm font-medium bg-primary text-white hover:bg-primary-dark disabled:opacity-50"
+                    >
+                      <CalendarClock className="w-4 h-4" />
+                      <span className="hidden sm:inline">Confirmar</span>
+                    </button>
                     <select
                       value={b.status}
                       disabled={busy}
@@ -306,6 +318,168 @@ export default function BookingManager({
           })}
         </div>
       )}
+
+      {confirming && (
+        <ConfirmScheduleModal
+          booking={confirming}
+          onClose={() => setConfirming(null)}
+          onDone={(emailSent) => {
+            setConfirming(null);
+            router.refresh();
+            if (!emailSent) {
+              alert(
+                "Horário confirmado, mas o e-mail ao cliente não foi enviado (verifique o SMTP).",
+              );
+            }
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ---------------- Modal: confirmar / ajustar horário ---------------- */
+
+const modalInputCls =
+  "w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent text-sm";
+
+function ConfirmScheduleModal({
+  booking,
+  onClose,
+  onDone,
+}: {
+  booking: PanelBooking;
+  onClose: () => void;
+  onDone: (emailSent: boolean) => void;
+}) {
+  const [date, setDate] = useState(booking.preferredDate);
+  const [time, setTime] = useState(booking.preferredTime);
+  const [type, setType] = useState(booking.consultationType);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSaving(true);
+    const res = await fetch(`/api/painel/agendamentos/${booking.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        preferredDate: date,
+        preferredTime: time,
+        consultationType: type,
+        status: "CONFIRMADO",
+        notifyClient: true,
+      }),
+    });
+    setSaving(false);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      onDone(Boolean(data.emailSent));
+    } else {
+      setError(data.error || "Não foi possível confirmar o agendamento.");
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl shadow-xl w-full max-w-md"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
+          <h2 className="text-lg font-bold text-gray-900">Confirmar horário</h2>
+          <button
+            onClick={onClose}
+            className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={submit} className="p-6 space-y-4">
+          {error && (
+            <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2">
+              {error}
+            </div>
+          )}
+
+          <p className="text-sm text-gray-600">
+            Cliente <strong>{booking.clientName}</strong> solicitou{" "}
+            {formatDate(booking.preferredDate)} às {booking.preferredTime}.
+            Ajuste abaixo se necessário.
+          </p>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Data
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                required
+                className={modalInputCls}
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Horário
+              </label>
+              <input
+                type="time"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+                required
+                className={modalInputCls}
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Atendimento
+            </label>
+            <select
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+              className={modalInputCls}
+            >
+              <option value="presencial">Presencial</option>
+              <option value="online">Online</option>
+            </select>
+          </div>
+
+          <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs px-3 py-2">
+            Ao confirmar, o status muda para <strong>Confirmado</strong> e o
+            cliente recebe um e-mail com este horário e a orientação de cancelar
+            ou remarcar pelo WhatsApp.
+          </div>
+
+          <div className="flex gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 border border-gray-300 text-gray-700 py-2.5 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex-1 bg-primary text-white py-2.5 rounded-lg font-semibold hover:bg-primary-dark transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+            >
+              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+              Confirmar e avisar cliente
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
