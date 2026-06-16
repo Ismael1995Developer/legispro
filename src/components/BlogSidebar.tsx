@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import {
-  Lock,
   Mail,
   Search,
   Scale,
@@ -82,24 +80,6 @@ export default function BlogSidebar() {
 
   return (
     <div className="space-y-5">
-      {/* Área do Autor */}
-      <div className="bg-gradient-to-br from-primary to-primary-dark rounded-2xl p-5 text-white shadow-sm">
-        <div className="flex items-center gap-2 mb-1.5">
-          <Lock className="w-4 h-4" />
-          <h2 className="text-base font-bold">Área do Autor</h2>
-        </div>
-        <p className="text-sm text-white/85 mb-4 leading-relaxed">
-          Acesso restrito da equipe do escritório para publicar e gerenciar os
-          artigos do blog.
-        </p>
-        <Link
-          href="/painel/login"
-          className="inline-flex w-full items-center justify-center bg-white text-primary-dark px-4 py-2.5 rounded-lg font-semibold text-sm hover:bg-gray-100 transition-colors"
-        >
-          Acessar painel
-        </Link>
-      </div>
-
       {/* Newsletter */}
       <div className="bg-white border border-gray-100 rounded-2xl p-5 shadow-sm">
         <div className="flex items-center gap-2 mb-3">

@@ -8,7 +8,6 @@ import CookieBanner from "@/components/CookieBanner";
 import ConditionalScripts from "@/components/ConditionalScripts";
 import CriticalCSS from "@/components/CriticalCSS";
 import ResourcePreloader from "@/components/ResourcePreloader";
-import DebugERPUrl from "@/components/DebugERPUrl";
 import GoogleAnalyticsClient from "@/components/GoogleAnalyticsClient";
 import GoogleBusinessProfile from "@/components/GoogleBusinessProfile";
 import VirtualSecretaryClient from "@/components/VirtualSecretaryClient";
@@ -284,7 +283,6 @@ export default function RootLayout({
           <VirtualSecretaryClient />
           <PageViewTrackerClient />
           <BehaviorTrackerClient />
-          {process.env.NODE_ENV === "development" && <DebugERPUrl />}
         </BehaviorIntelligenceProvider>
       </body>
     </html>
