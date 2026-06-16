@@ -44,9 +44,9 @@ export default function PainelLoginPage() {
             <div className="mx-auto w-14 h-14 bg-primary rounded-full flex items-center justify-center mb-4">
               <Lock className="w-7 h-7 text-white" />
             </div>
-            <h1 className="text-2xl font-bold text-gray-900">Painel do Blog</h1>
+            <h1 className="text-2xl font-bold text-gray-900">Sistema</h1>
             <p className="text-gray-500 text-sm mt-1">
-              Acesso restrito a autores do escritório
+              Acesso restrito à equipe do escritório
             </p>
           </div>
 

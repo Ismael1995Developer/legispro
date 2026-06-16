@@ -50,6 +50,12 @@ services:
       # Pasta de uploads (dentro do volume montado em /app/public/uploads)
       BLOG_UPLOAD_DIR: "public/uploads"
 
+      # === Cloudflare (purge automático do cache a cada deploy) ===
+      # Defina os dois no .env da VPS. Vazios = purge desativado (o site sobe
+      # normalmente, só não limpa a borda automaticamente).
+      CF_ZONE_ID: "${CF_ZONE_ID}"
+      CF_API_TOKEN: "${CF_API_TOKEN}"
+
     # Volumes persistentes (sobrevivem a deploys/rebuilds)
     volumes:
       - karine_blog_data:/app/data

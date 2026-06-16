@@ -175,18 +175,14 @@ export default function Header() {
           {/* CTA Buttons and Icons */}
           <div className="hidden md:flex items-center space-x-4">
             {/* Login Icon */}
-            <a
-              href={
-                process.env.NEXT_PUBLIC_ERP_FRONTEND_URL ||
-                "https://admin.karinepaulinoadvocacia.com.br/login"
-              }
+            <Link
+              href="/painel/login"
               className="text-gray-700 hover:text-primary-dark transition-colors duration-200 p-2 rounded-lg hover:bg-gray-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
-              title="Acessar Sistema ERP"
-              target="_blank"
-              rel="noopener noreferrer"
+              title="Sistema"
+              aria-label="Sistema"
             >
               <User className="h-5 w-5" />
-            </a>
+            </Link>
 
             {/* Message Icon */}
             <Link
