@@ -69,9 +69,11 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
 # CLI do Prisma — necessário para `prisma migrate deploy` no docker-entrypoint.sh
-# (aplica migrations pendentes no banco do volume a cada start). Depende apenas
-# de @prisma/config e @prisma/engines, já copiados acima via @prisma.
+# (aplica migrations pendentes no banco do volume a cada start).
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/prisma ./node_modules/prisma
+# `effect` é dependência de runtime de @prisma/config (Prisma 6) — sem ela o CLI falha
+# com "Cannot find module 'effect'" antes mesmo de rodar as migrations.
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/effect ./node_modules/effect
 # bcryptjs é usado pelo script de init (que roda fora do bundle do Next)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/bcryptjs ./node_modules/bcryptjs
 # Schema, migrations, seed de posts e o banco-template já migrado
