@@ -8,6 +8,8 @@ import { APPOINTMENT_LINK } from "@/config/lawyer";
 import { useUserBehavior } from "@/hooks/useUserBehavior";
 import { useBehaviorTracking } from "@/components/BehaviorIntelligenceProvider";
 import { getOrCreateUserId } from "@/lib/behavior-tracker/uuid-manager";
+import { loadBehaviorData } from "@/lib/behavior-tracker/storage-manager";
+import { getTurnstileToken } from "@/lib/security/turnstile-client";
 import { getDoubtResponse } from "@/data/virtual-secretary-responses";
 
 const POPUP_STORAGE_KEY = "virtual-secretary-popup-shown";
@@ -410,20 +412,49 @@ export default function VirtualSecretary() {
         linkClicked: linkClickedRef.current,
       };
 
-      const response = await fetch("/api/virtual-secretary", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          leadData: finalLeadData,
-          trackingCode: getOrCreateUserId(),
-        }),
-      });
+      // Espelha o lead da assistente no CRM (paralelo ao e-mail; best-effort).
+      try {
+        const behavior = loadBehaviorData();
+        const turnstileToken = await getTurnstileToken();
+        const crmResponse = await fetch("/api/crm/track", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          keepalive: true,
+          body: JSON.stringify({
+            trackingCode: getOrCreateUserId(),
+            consent: true,
+            source: "assistant",
+            turnstileToken,
+            snapshot: {
+              firstVisit: behavior?.firstVisit ?? Date.now(),
+              lastVisit: Date.now(),
+              visits: behavior?.visits ?? [],
+              interactions: behavior?.interactions ?? {
+                calculatorUsed: false,
+                assistantUsed: true,
+                whatsappClicks: 0,
+                schedulingClicks: 0,
+                newsletter: false,
+              },
+              providedData: {
+                name: finalLeadData.name,
+                email: finalLeadData.email,
+                phone: finalLeadData.phone,
+                consent: true,
+              },
+            },
+            declared: {
+              area: finalLeadData.area,
+              intent: finalLeadData.intention,
+              situation: finalLeadData.situation,
+              context: finalLeadData.context,
+            },
+          }),
+        });
 
-      if (response.ok) {
-        // Limpar dados do localStorage após envio bem-sucedido
+        // Lead registrado no CRM: limpa o rascunho local em caso de sucesso.
         if (
+          crmResponse.ok &&
           typeof window !== "undefined" &&
           typeof localStorage !== "undefined"
         ) {
@@ -435,12 +466,9 @@ export default function VirtualSecretary() {
             }
           }
         }
-      } else {
-        // Se falhar, manter dados no localStorage para possível retry
+      } catch (error) {
         if (process.env.NODE_ENV === "development") {
-          console.warn(
-            "Falha ao enviar dados do lead, mantendo no localStorage",
-          );
+          console.error("Erro ao registrar lead no CRM:", error);
         }
       }
     } catch (error) {

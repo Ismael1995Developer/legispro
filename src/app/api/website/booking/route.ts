@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/prisma";
 import { LAWYER_CONFIG } from "@/config/lawyer";
+import { linkLeadConversion } from "@/lib/crm/lead-repository";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -81,6 +82,7 @@ interface BookingPayload {
   caseDescription?: string;
   notes?: string;
   lgpdConsent?: boolean;
+  trackingCode?: string;
 }
 
 export async function POST(request: NextRequest) {
@@ -158,6 +160,19 @@ export async function POST(request: NextRequest) {
         lgpdConsent: true,
       },
     });
+
+    // ---- CRM: liga o agendamento ao lead (conversão = semente de ML) ----
+    // Best-effort: nunca invalida o agendamento. Liga por trackingCode e, em
+    // fallback, pelo e-mail do cliente.
+    try {
+      await linkLeadConversion({
+        trackingCode: body.trackingCode,
+        email,
+        bookingId: booking.id,
+      });
+    } catch (linkError) {
+      console.error("Agendamento salvo, mas falha ao ligar lead:", linkError);
+    }
 
     // ---- 2) E-mails (best-effort: falha de e-mail não invalida o registro) ----
     let emailSent = false;

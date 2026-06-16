@@ -7,6 +7,7 @@ import {
   PlusCircle,
   Users,
   CalendarDays,
+  Flame,
   ExternalLink,
 } from "lucide-react";
 
@@ -47,6 +48,10 @@ export default function PanelNav({ isAdmin }: PanelNavProps) {
       >
         <CalendarDays className="w-5 h-5" />
         Agendamentos
+      </Link>
+      <Link href="/painel/crm" className={cls(isActive("/painel/crm"))}>
+        <Flame className="w-5 h-5" />
+        CRM · Leads
       </Link>
       {isAdmin && (
         <Link

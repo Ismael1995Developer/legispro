@@ -29,6 +29,10 @@ model User {
   updatedAt    DateTime @updatedAt
 
   posts Post[]
+
+  // CRM (captação de leads)
+  assignedLeads Lead[]     @relation("LeadAssignee")
+  leadNotes     LeadNote[] @relation("LeadNoteAuthor")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -92,4 +96,94 @@ model Booking {
   updatedAt DateTime @updatedAt
 
   @@index([status, createdAt])
+}
+
+/// Lead do CRM — um registro por visitante (chaveado por trackingCode).
+/// Agrega comportamento passivo + dados declarados (assistente/formulários).
+/// Os campos JSON são String serializada (SQLite não tem JSON nativo).
+model Lead {
+  id           Int    @id @default(autoincrement())
+  trackingCode String @unique // UUID do uuid-manager (localStorage do visitante)
+
+  // Contato (preenchido quando fornecido)
+  name  String?
+  email String?
+  phone String?
+
+  // Qualificação (recalculada SEMPRE no servidor)
+  temperature    String  @default("cold") // cold | warm | hot
+  score          Int     @default(0)
+  probability    Int     @default(0)
+  scoreBreakdown String? // JSON (auditoria / calibração futura)
+
+  // Área de interesse
+  inferredArea String? // por navegação
+  declaredArea String? // pela assistente (prioritária)
+  intent       String? // appointment | doubt
+  situation    String?
+  context      String?
+
+  // Origem
+  firstReferrer String?
+  utm           String? // JSON
+  landingPage   String?
+
+  // Agregados de comportamento
+  totalVisits  Int     @default(0)
+  totalTimeSec Int     @default(0)
+  topPages     String? // JSON
+  interactions String? // JSON (whatsapp/agendamento/calculadora/newsletter/assistant)
+
+  // Anti-bot / LGPD
+  isBot     Boolean   @default(false)
+  botScore  Int       @default(0)
+  consent   Boolean   @default(false)
+  consentAt DateTime?
+
+  // Gestão CRM
+  status             String @default("NOVO") // NOVO | EM_CONTATO | QUALIFICADO | GANHO | PERDIDO
+  assignedToId       Int?
+  assignedTo         User?  @relation("LeadAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  convertedBookingId Int? // liga ao Booking quando vira cliente (semente de ML)
+
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  events LeadEvent[]
+  notes  LeadNote[]
+
+  @@index([temperature, lastSeenAt])
+  @@index([status, lastSeenAt])
+  @@index([email])
+}
+
+/// Evento de valor na linha do tempo do lead (append-only).
+model LeadEvent {
+  id         Int      @id @default(autoincrement())
+  leadId     Int
+  lead       Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  type       String // whatsapp | appointment | calculator | assistant | newsletter | form | conversion | pageview_key
+  page       String?
+  payload    String? // JSON
+  occurredAt DateTime // timestamp do evento no cliente
+  createdAt  DateTime @default(now())
+
+  @@unique([leadId, type, occurredAt]) // idempotência do sync
+  @@index([leadId, occurredAt])
+}
+
+/// Anotação manual da equipe sobre um lead.
+model LeadNote {
+  id       Int    @id @default(autoincrement())
+  leadId   Int
+  lead     Lead   @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  authorId Int
+  author   User   @relation("LeadNoteAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  body     String
+
+  createdAt DateTime @default(now())
+
+  @@index([leadId, createdAt])
 }
