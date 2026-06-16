@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentType, SVGProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -13,8 +14,11 @@ import {
   Scale,
   Wallet,
   CalendarClock,
-  type LucideIcon,
 } from "lucide-react";
+
+// Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
+// quebra com o optimizePackageImports do Next (ele tenta resolver como ícone).
+type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 
 interface PanelNavProps {
   isAdmin: boolean;
@@ -25,7 +29,7 @@ interface PanelNavProps {
 interface NavItem {
   name: string;
   href: string;
-  icon: LucideIcon;
+  icon: IconType;
   exact?: boolean;
   adminOnly?: boolean;
   external?: boolean;
