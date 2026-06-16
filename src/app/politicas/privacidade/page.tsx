@@ -43,7 +43,21 @@ export default function PrivacidadePage() {
             <li>Número de telefone</li>
             <li>Informações sobre sua questão jurídica</li>
             <li>Dados de navegação no site (cookies)</li>
+            <li>
+              Dados de comportamento e qualificação: páginas visitadas, tempo de
+              permanência, interações (calculadora, assistente virtual, cliques
+              em WhatsApp/agendamento) e a classificação automática resultante
+              (lead frio, morno ou quente)
+            </li>
           </ul>
+          <p className="text-gray-600 mb-4">
+            Os dados de comportamento são associados a um identificador
+            pseudônimo gerado no seu navegador e tratados com base no{" "}
+            <strong>interesse legítimo</strong> de compreender a demanda e
+            aprimorar o atendimento. Essa coleta depende do seu consentimento de
+            cookies de análise e pode ser interrompida a qualquer momento ao
+            recusá-los.
+          </p>
 
           <h2 className="text-2xl font-bold text-gray-900 mt-8 mb-4">
             3. Finalidade do Tratamento
@@ -140,6 +154,10 @@ export default function PrivacidadePage() {
           <ul className="list-disc pl-6 text-gray-600 mb-4">
             <li>Dados de clientes: 5 anos após o término do contrato</li>
             <li>Dados de navegação: 12 meses</li>
+            <li>
+              Leads de captação não convertidos: até 180 dias após o último
+              acesso, quando são automaticamente eliminados
+            </li>
             <li>Dados para cumprimento legal: conforme legislação aplicável</li>
           </ul>
 

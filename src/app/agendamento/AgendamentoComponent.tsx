@@ -5,6 +5,7 @@ import LawyerSelector from "@/components/booking/LawyerSelector";
 import BookingForm from "@/components/booking/BookingForm";
 import { Lawyer, LawyerSpecialization, BookingRequest } from "@/types/lawyers";
 import { LAWYER_CONFIG } from "@/config/lawyer";
+import { getOrCreateUserId } from "@/lib/behavior-tracker/uuid-manager";
 
 interface BookingResult {
   id: number;
@@ -58,6 +59,7 @@ export default function AgendamentoComponent() {
         caseDescription: bookingData.case_description,
         notes: bookingData.additional_notes || undefined,
         lgpdConsent: bookingData.lgpd_consent,
+        trackingCode: getOrCreateUserId(),
       };
 
       const res = await fetch("/api/website/booking", {

@@ -5,7 +5,7 @@
 
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { usePathname } from "next/navigation";
 import { useCookieConsent } from "./useCookieConsent";
 import {
@@ -27,13 +27,16 @@ import {
   classifyCurrentLead,
   type ClassificationResult,
 } from "@/lib/behavior-tracker/classifier";
-import { sendHotLeadAlert } from "@/lib/behavior-tracker/email-alert";
 import {
   getOrCreateUserId,
   associateEmailToUserId,
 } from "@/lib/behavior-tracker/uuid-manager";
 import { shouldIgnoreTrackingSession } from "@/lib/behavior-tracker/client-bot-guard";
 import { behaviorDebug } from "@/lib/behavior-tracker/debug";
+import {
+  bindCrmSyncFlush,
+  scheduleCrmSync,
+} from "@/lib/behavior-tracker/crm-sync";
 
 export interface BehaviorIntelligence {
   data: UserBehaviorData | null;
@@ -93,7 +96,6 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
   const [classification, setClassification] =
     useState<ClassificationResult | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const isAlertDispatchingRef = useRef(false);
 
   // Carregar dados iniciais
   useEffect(() => {
@@ -124,6 +126,9 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
 
     // Garantir que código de rastreio existe.
     const trackingCode = getOrCreateUserId();
+
+    // Liga o flush do CRM ao sair da página (registrado uma única vez).
+    bindCrmSyncFlush();
 
     // Carregar dados
     const loaded = loadBehaviorData();
@@ -202,114 +207,8 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
     isConsentLoading,
   ]);
 
-  // Verificar e disparar alertas
-  useEffect(() => {
-    // Só executar no cliente
-    if (typeof window === "undefined") return;
-
-    if (isLoading || !classification) return;
-    if (shouldIgnoreTrackingSession()) return;
-    const shouldSendAgentLog = process.env.NODE_ENV === "development";
-
-    // #region agent log
-    if (shouldSendAgentLog) {
-      fetch(
-        "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            runId: "pre-fix-1",
-            hypothesisId: "H2",
-            location: "useBehaviorIntelligence.ts:alert_effect",
-            message: "Efeito de alerta avaliado",
-            data: {
-              isLoading,
-              shouldAlert: classification.shouldAlert,
-              classification: classification.scoring.classification,
-              score: classification.scoring.score,
-              alertSent: classification.data.alertSent,
-            },
-            timestamp: Date.now(),
-          }),
-        },
-      ).catch(() => {});
-    }
-    // #endregion
-
-    if (!classification.shouldAlert) {
-      return;
-    }
-
-    if (isAlertDispatchingRef.current) {
-      return;
-    }
-
-    isAlertDispatchingRef.current = true;
-
-    if (classification.shouldAlert) {
-      // #region agent log
-      if (shouldSendAgentLog) {
-        fetch(
-          "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              runId: "pre-fix-1",
-              hypothesisId: "H3",
-              location: "useBehaviorIntelligence.ts:alert_dispatch",
-              message: "Disparo de sendHotLeadAlert iniciado",
-              data: {
-                classification: classification.scoring.classification,
-                score: classification.scoring.score,
-              },
-              timestamp: Date.now(),
-            }),
-          },
-        ).catch(() => {});
-      }
-      // #endregion
-
-      sendHotLeadAlert(classification)
-        .then((success) => {
-          // #region agent log
-          if (shouldSendAgentLog) {
-            fetch(
-              "http://127.0.0.1:7242/ingest/fc9872cf-f5d8-422e-aef8-5b694b8abf44",
-              {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  runId: "pre-fix-1",
-                  hypothesisId: "H3",
-                  location: "useBehaviorIntelligence.ts:alert_dispatch_result",
-                  message: "Disparo de sendHotLeadAlert finalizado",
-                  data: { success },
-                  timestamp: Date.now(),
-                }),
-              },
-            ).catch(() => {});
-          }
-          // #endregion
-
-          behaviorDebug("lead:alert_attempt", {
-            success,
-            shouldAlert: classification.shouldAlert,
-            classification: classification.scoring.classification,
-            score: classification.scoring.score,
-          });
-          if (success) {
-            // Marcar alerta como enviado
-            saveBehaviorData({ alertSent: true });
-            setData((prev) => (prev ? { ...prev, alertSent: true } : null));
-          }
-        })
-        .finally(() => {
-          isAlertDispatchingRef.current = false;
-        });
-    }
-  }, [classification, isLoading]);
+  // Alertas de lead quente por e-mail foram removidos (Fase 4):
+  // a captação agora é persistida no CRM via crm-sync (scheduleCrmSync).
 
   useEffect(() => {
     if (!classification) return;
@@ -320,6 +219,9 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       shouldAlert: classification.shouldAlert,
       inferredLegalType: classification.inferredLegalType || "unknown",
     });
+
+    // Sincroniza o estado completo com o CRM (debounced; em paralelo ao e-mail).
+    scheduleCrmSync();
   }, [classification]);
 
   // Funções de tracking
