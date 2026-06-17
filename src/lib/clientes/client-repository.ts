@@ -1,0 +1,149 @@
+/**
+ * Repositório do módulo de Clientes — persistência no PostgreSQL (Prisma).
+ * CRUD paginado + conversão idempotente de Agendamentos/Leads em Clientes.
+ */
+
+import { prisma } from "@/lib/prisma";
+import type { Client, Prisma } from "@prisma/client";
+import type { ClientDTO, ClientListFilters, ClientListResult } from "./types";
+import type { ClientCreateInput, ClientUpdateInput } from "./validation";
+import { bookingToClientInput, leadToClientInput } from "./mappers";
+
+const PAGE_SIZE = 20;
+
+/** Erro de recurso inexistente — `handleApiError` o mapeia para HTTP 404. */
+export class NotFoundError extends Error {
+  status = 404;
+  constructor(message = "Recurso não encontrado") {
+    super(message);
+  }
+}
+
+/** Serializa um Client do Prisma para o DTO da UI (datas em ISO). */
+export function toClientDTO(c: Client): ClientDTO {
+  return {
+    ...c,
+    createdAt: c.createdAt.toISOString(),
+    updatedAt: c.updatedAt.toISOString(),
+  };
+}
+
+/** Lista paginada de clientes + estatísticas globais por tipo/status. */
+export async function listClients(
+  filters: ClientListFilters,
+): Promise<ClientListResult> {
+  const page = Math.max(1, filters.page ?? 1);
+
+  const where: Prisma.ClientWhereInput = {};
+  if (filters.type) where.type = filters.type;
+  if (typeof filters.isActive === "boolean") where.isActive = filters.isActive;
+
+  if (filters.q) {
+    const q = filters.q.trim();
+    const digits = q.replace(/\D/g, "");
+    where.OR = [
+      { name: { contains: q, mode: "insensitive" } },
+      { email: { contains: q, mode: "insensitive" } },
+      ...(digits
+        ? [
+            { cpf: { contains: digits } },
+            { cnpj: { contains: digits } },
+            { phone: { contains: digits } },
+            { cellphone: { contains: digits } },
+          ]
+        : []),
+    ];
+  }
+
+  const [total, rows, pf, pj, inactive] = await Promise.all([
+    prisma.client.count({ where }),
+    prisma.client.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+    }),
+    prisma.client.count({ where: { type: "PF" } }),
+    prisma.client.count({ where: { type: "PJ" } }),
+    prisma.client.count({ where: { isActive: false } }),
+  ]);
+
+  return {
+    total,
+    page,
+    pageSize: PAGE_SIZE,
+    stats: { total: pf + pj, pf, pj, inactive },
+    clients: rows.map(toClientDTO),
+  };
+}
+
+export async function getClient(id: number): Promise<ClientDTO | null> {
+  const c = await prisma.client.findUnique({ where: { id } });
+  return c ? toClientDTO(c) : null;
+}
+
+export async function createClient(
+  input: ClientCreateInput,
+  userId?: number,
+): Promise<ClientDTO> {
+  const c = await prisma.client.create({
+    data: { ...input, createdById: userId ?? null },
+  });
+  return toClientDTO(c);
+}
+
+export async function updateClient(
+  id: number,
+  input: ClientUpdateInput,
+): Promise<ClientDTO> {
+  const c = await prisma.client.update({ where: { id }, data: input });
+  return toClientDTO(c);
+}
+
+export async function deleteClient(id: number): Promise<void> {
+  await prisma.client.delete({ where: { id } });
+}
+
+export interface ConversionResult {
+  client: ClientDTO;
+  /** false quando o cliente de origem já existia (operação idempotente). */
+  created: boolean;
+}
+
+/** Cria (ou retorna) o Cliente de um Agendamento. Idempotente por bookingId. */
+export async function createClientFromBooking(
+  bookingId: number,
+  userId?: number,
+): Promise<ConversionResult> {
+  const existing = await prisma.client.findUnique({
+    where: { convertedFromBookingId: bookingId },
+  });
+  if (existing) return { client: toClientDTO(existing), created: false };
+
+  const booking = await prisma.booking.findUnique({ where: { id: bookingId } });
+  if (!booking) throw new NotFoundError("Agendamento não encontrado");
+
+  const c = await prisma.client.create({
+    data: { ...bookingToClientInput(booking), createdById: userId ?? null },
+  });
+  return { client: toClientDTO(c), created: true };
+}
+
+/** Cria (ou retorna) o Cliente de um Lead do CRM. Idempotente por leadId. */
+export async function createClientFromLead(
+  leadId: number,
+  userId?: number,
+): Promise<ConversionResult> {
+  const existing = await prisma.client.findFirst({
+    where: { convertedFromLeadId: leadId },
+  });
+  if (existing) return { client: toClientDTO(existing), created: false };
+
+  const lead = await prisma.lead.findUnique({ where: { id: leadId } });
+  if (!lead) throw new NotFoundError("Lead não encontrado");
+
+  const c = await prisma.client.create({
+    data: { ...leadToClientInput(lead), createdById: userId ?? null },
+  });
+  return { client: toClientDTO(c), created: true };
+}
