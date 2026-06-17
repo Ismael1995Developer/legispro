@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   website_karine:
     image: ismaelcodedev/website-juridico-karine:latest
@@ -10,6 +8,11 @@ services:
     # :latest mudar no Docker Hub (deploy automático sem SSH de entrada).
     labels:
       - "com.centurylinklabs.watchtower.enable=true"
+
+    # Sobe só depois do Postgres estar saudável
+    depends_on:
+      postgres:
+        condition: service_healthy
 
     ports:
       - "3000:3000"
@@ -39,8 +42,9 @@ services:
       EMAIL_FROM_NAME: "Karine Paulino Advocacia"
       EMAIL_ADMIN: "contato@karinepaulinoadvocacia.com.br"
 
-      # === Blog CMS (Prisma + SQLite no volume) ===
-      DATABASE_URL: "file:/app/data/blog.db"
+      # === Banco de dados (Prisma + PostgreSQL) ===
+      # Host = nome do serviço `postgres` na rede do compose.
+      DATABASE_URL: "postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public"
       # Segredo do token de sessão (defina no .env da VPS!)
       JWT_SECRET: "${JWT_SECRET}"
       # Admin inicial do painel (criado/atualizado no boot)
@@ -58,7 +62,6 @@ services:
 
     # Volumes persistentes (sobrevivem a deploys/rebuilds)
     volumes:
-      - karine_blog_data:/app/data
       - karine_blog_uploads:/app/public/uploads
 
     # Limites de recursos
@@ -79,10 +82,33 @@ services:
     networks:
       - npm_default
 
+  # === Banco PostgreSQL (persistido em volume na VPS) ===
+  postgres:
+    image: postgres:16-alpine
+    container_name: karine_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "${POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
+      POSTGRES_DB: "${POSTGRES_DB}"
+    volumes:
+      - karine_pg_data:/var/lib/postgresql/data
+    mem_limit: 512m
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - npm_default
+
 networks:
   npm_default:
     external: true
 
 volumes:
-  karine_blog_data:
+  karine_pg_data:
   karine_blog_uploads:

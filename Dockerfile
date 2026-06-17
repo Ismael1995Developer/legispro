@@ -40,10 +40,6 @@ ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 # Gerar o Prisma Client (inclui engine musl p/ Alpine via binaryTargets)
 RUN npx prisma generate
 
-# Criar um banco SQLite VAZIO já migrado (template). No boot ele é copiado
-# para o volume se ainda não existir — evita rodar a CLI do Prisma em runtime.
-RUN DATABASE_URL="file:/app/prisma/blog.empty.db" npx prisma migrate deploy
-
 # Build da aplicação com standalone
 RUN npm run build
 
@@ -79,7 +75,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules/prisma ./node_module
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/effect ./node_modules/effect
 # bcryptjs é usado pelo script de init (que roda fora do bundle do Next)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/bcryptjs ./node_modules/bcryptjs
-# Schema, migrations, seed de posts e o banco-template já migrado
+# Schema, migrations e seed de posts (necessários para migrate deploy + init)
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 # Script de inicialização de dados (admin + posts)
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/init-db.js ./scripts/init-db.js
@@ -87,9 +83,9 @@ COPY --from=builder --chown=nextjs:nodejs /app/scripts/init-db.js ./scripts/init
 COPY --from=builder --chown=nextjs:nodejs /app/docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
 
-# Diretórios persistentes (montados como volume em produção)
-RUN mkdir -p /app/data /app/public/uploads \
-    && chown -R nextjs:nodejs /app/data /app/public/uploads
+# Diretório de uploads (montado como volume em produção)
+RUN mkdir -p /app/public/uploads \
+    && chown -R nextjs:nodejs /app/public/uploads
 
 USER nextjs
 
@@ -97,8 +93,7 @@ EXPOSE 3000
 
 ENV PORT 3000
 ENV HOSTNAME "0.0.0.0"
-# Banco SQLite no volume persistente (sobrescrevível via compose)
-ENV DATABASE_URL="file:/app/data/blog.db"
+# DATABASE_URL (PostgreSQL) é fornecido pelo docker-compose em runtime.
 
 # migrate deploy + seed + start
 CMD ["./docker-entrypoint.sh"]

@@ -1,5 +1,5 @@
 /**
- * Repositório do CRM — persistência de leads no SQLite (Prisma).
+ * Repositório do CRM — persistência de leads no PostgreSQL (Prisma).
  *
  * Responsável por: recalcular score no servidor, inferir área, agregar métricas
  * de comportamento e fazer upsert do Lead por `trackingCode`, além de gravar a
