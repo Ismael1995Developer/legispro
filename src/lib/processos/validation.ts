@@ -1,0 +1,116 @@
+/**
+ * Schemas de validação (Zod) do módulo de Processos — fonte única de verdade
+ * para a API e os formulários. Campos vazios ("") viram `undefined`; o número
+ * CNJ é normalizado para dígitos.
+ */
+
+import { z } from "zod";
+import {
+  PROCESS_AREAS,
+  PROCESS_STATUSES,
+  PROCESS_PRIORITIES,
+  HEARING_STATUSES,
+  HEARING_TYPES,
+} from "./types";
+
+const emptyToUndef = (v: unknown): unknown =>
+  typeof v === "string" && v.trim() === "" ? undefined : v;
+
+const optStr = (max = 255) =>
+  z.preprocess(emptyToUndef, z.string().trim().max(max).optional());
+
+/** Número opcional (aceita string com vírgula decimal). */
+const optNumber = z.preprocess((v) => {
+  if (v === "" || v == null) return undefined;
+  if (typeof v === "string") return Number(v.replace(",", "."));
+  return v;
+}, z.number().nonnegative("Valor inválido").optional());
+
+/** Id opcional (ex.: responsável): "" → undefined; senão number. */
+const optId = z.preprocess(
+  (v) => (v === "" || v == null ? undefined : Number(v)),
+  z.number().int().positive().optional(),
+);
+
+/** Data (string) obrigatória e parseável. */
+const requiredDate = (msg: string) =>
+  z.preprocess(
+    (v) => (v == null ? "" : v),
+    z
+      .string()
+      .min(1, msg)
+      .refine((v) => !Number.isNaN(new Date(v).getTime()), "Data inválida"),
+  );
+
+const optDate = z.preprocess(
+  emptyToUndef,
+  z
+    .string()
+    .refine((v) => !Number.isNaN(new Date(v).getTime()), "Data inválida")
+    .optional(),
+);
+
+/* ----------------------------- Processo ----------------------------- */
+
+const processBase = z.object({
+  processNumber: z.preprocess(
+    (v) => (v == null ? "" : String(v).replace(/\D/g, "")),
+    z
+      .string()
+      .min(1, "Informe o número do processo (CNJ)")
+      .refine((d) => d.length === 20, "Número CNJ deve ter 20 dígitos"),
+  ),
+  internalNumber: optStr(60),
+  clientId: z.coerce.number().int().positive("Selecione o cliente"),
+  area: z.enum(PROCESS_AREAS),
+  court: optStr(180),
+  district: optStr(120),
+  status: z.enum(PROCESS_STATUSES).optional(),
+  priority: z.enum(PROCESS_PRIORITIES).optional(),
+  claimValue: optNumber,
+  opposingParty: optStr(180),
+  responsibleLawyerId: optId,
+  description: optStr(5000),
+  notes: optStr(5000),
+});
+
+export const createProcessSchema = processBase;
+export const updateProcessSchema = processBase.partial();
+
+/* ------------------------------ Prazo ------------------------------- */
+
+export const createDeadlineSchema = z.object({
+  title: z.string().trim().min(2, "Informe o título do prazo").max(180),
+  description: optStr(2000),
+  dueDate: requiredDate("Informe a data do prazo"),
+});
+
+export const updateDeadlineSchema = z.object({
+  title: optStr(180),
+  description: optStr(2000),
+  dueDate: optDate,
+  /** Alterna concluído/reaberto — o repositório define completedAt. */
+  completed: z.boolean().optional(),
+});
+
+/* ---------------------------- Audiência ----------------------------- */
+
+export const createHearingSchema = z.object({
+  date: requiredDate("Informe a data da audiência"),
+  type: z.enum(HEARING_TYPES),
+  location: optStr(180),
+  court: optStr(180),
+  status: z.enum(HEARING_STATUSES).optional(),
+  result: optStr(2000),
+  notes: optStr(2000),
+  responsibleId: optId,
+});
+
+export const updateHearingSchema = createHearingSchema.partial();
+
+export type ProcessCreateInput = z.infer<typeof createProcessSchema>;
+export type ProcessUpdateInput = z.infer<typeof updateProcessSchema>;
+export type DeadlineCreateInput = z.infer<typeof createDeadlineSchema>;
+export type DeadlineUpdateInput = z.infer<typeof updateDeadlineSchema>;
+export type HearingCreateInput = z.infer<typeof createHearingSchema>;
+export type HearingUpdateInput = z.infer<typeof updateHearingSchema>;

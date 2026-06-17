@@ -1,0 +1,121 @@
+/**
+ * Tipos compartilhados do módulo de Processos (ERP — Fase D).
+ * Os tipos de entrada (create/update) são inferidos dos schemas Zod em
+ * `./validation`. O status do prazo é derivado em `./deadline-status`.
+ */
+
+import type { Deadline, Hearing, Process } from "@prisma/client";
+import type { DeadlineStatus } from "./deadline-status";
+
+export const PROCESS_AREAS = [
+  "civil",
+  "trabalhista",
+  "penal",
+  "previdenciario",
+  "familia",
+  "empresarial",
+  "criminal",
+  "outros",
+] as const;
+export type ProcessArea = (typeof PROCESS_AREAS)[number];
+
+export const PROCESS_STATUSES = [
+  "em_andamento",
+  "suspenso",
+  "arquivado",
+  "finalizado",
+] as const;
+export type ProcessStatus = (typeof PROCESS_STATUSES)[number];
+
+export const PROCESS_PRIORITIES = [
+  "baixa",
+  "normal",
+  "alta",
+  "urgente",
+] as const;
+export type ProcessPriority = (typeof PROCESS_PRIORITIES)[number];
+
+export const HEARING_STATUSES = [
+  "agendada",
+  "realizada",
+  "adiada",
+  "cancelada",
+] as const;
+export type HearingStatus = (typeof HEARING_STATUSES)[number];
+
+export const HEARING_TYPES = [
+  "Conciliação",
+  "Instrução",
+  "UNA",
+  "Julgamento",
+  "Outra",
+] as const;
+
+/** Processo serializado (datas ISO) + nomes de joins úteis para a UI. */
+export interface ProcessDTO extends Omit<Process, "createdAt" | "updatedAt"> {
+  createdAt: string;
+  updatedAt: string;
+  clientName?: string | null;
+  responsibleLawyerName?: string | null;
+}
+
+export interface DeadlineDTO
+  extends Omit<
+    Deadline,
+    "dueDate" | "completedAt" | "createdAt" | "updatedAt"
+  > {
+  dueDate: string;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Derivado de dueDate/completedAt (não persistido). */
+  status: DeadlineStatus;
+}
+
+export interface HearingDTO
+  extends Omit<Hearing, "date" | "createdAt" | "updatedAt"> {
+  date: string;
+  createdAt: string;
+  updatedAt: string;
+  responsibleName?: string | null;
+}
+
+export interface ProcessDetailDTO extends ProcessDTO {
+  deadlines: DeadlineDTO[];
+  hearings: HearingDTO[];
+}
+
+export interface ProcessListFilters {
+  q?: string;
+  clientId?: number;
+  area?: string;
+  status?: string;
+  page?: number;
+}
+
+export interface ProcessListRow {
+  id: number;
+  processNumber: string;
+  clientId: number;
+  clientName: string | null;
+  area: string;
+  status: string;
+  priority: string;
+  responsibleLawyerName: string | null;
+  createdAt: string;
+}
+
+export interface ProcessListStats {
+  total: number;
+  emAndamento: number;
+  arquivado: number;
+  finalizado: number;
+}
+
+export interface ProcessListResult {
+  total: number;
+  page: number;
+  pageSize: number;
+  stats: ProcessListStats;
+  processes: ProcessListRow[];
+}

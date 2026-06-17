@@ -1,0 +1,51 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth";
+import { handleApiError } from "@/lib/api";
+import {
+  listProcesses,
+  createProcess,
+} from "@/lib/processos/process-repository";
+import { createProcessSchema } from "@/lib/processos/validation";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** GET /api/painel/processos — lista paginada + filtros + estatísticas. */
+export async function GET(req: NextRequest) {
+  try {
+    await requireAuth();
+
+    const { searchParams } = new URL(req.url);
+    const q = searchParams.get("q")?.trim() || undefined;
+    const clientId = Number(searchParams.get("clientId")) || undefined;
+    const area = searchParams.get("area")?.trim() || undefined;
+    const status = searchParams.get("status")?.trim() || undefined;
+    const page = Math.max(1, Number(searchParams.get("page")) || 1);
+
+    const result = await listProcesses({ q, clientId, area, status, page });
+    return NextResponse.json(result);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+/** POST /api/painel/processos — cria um processo. */
+export async function POST(req: NextRequest) {
+  try {
+    const user = await requireAuth();
+    const body = await req.json();
+
+    const parsed = createProcessSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Dados inválidos.", issues: parsed.error.issues },
+        { status: 400 },
+      );
+    }
+
+    const process = await createProcess(parsed.data, user.id);
+    return NextResponse.json({ process }, { status: 201 });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
