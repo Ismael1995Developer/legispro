@@ -211,6 +211,7 @@ scripts/*
 # Scripts necessários no repositório (build Docker / seed do blog)
 !scripts/init-db.js
 !scripts/generate-seed-posts.mjs
+!scripts/migrate-sqlite-to-postgres.js
 
 #modules
 modules/*

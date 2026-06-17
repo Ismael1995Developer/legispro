@@ -1,5 +1,6 @@
-// Schema do Blog (CMS autocontido) — SQLite em volume persistente.
-// Em produção (Docker) o arquivo fica em /app/data/blog.db (volume).
+// Schema do Sistema (painel ERP + site) — PostgreSQL.
+// Dev local: container `karine_pg_dev` (docker-compose.dev.yml).
+// Produção: serviço `postgres` no docker-compose da VPS.
 
 generator client {
   provider      = "prisma-client-js"
@@ -8,7 +9,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -100,7 +101,8 @@ model Booking {
 
 /// Lead do CRM — um registro por visitante (chaveado por trackingCode).
 /// Agrega comportamento passivo + dados declarados (assistente/formulários).
-/// Os campos JSON são String serializada (SQLite não tem JSON nativo).
+/// Os campos "JSON" são String serializada (mantidos assim na migração para
+/// Postgres; podem virar `jsonb` numa otimização futura).
 model Lead {
   id           Int    @id @default(autoincrement())
   trackingCode String @unique // UUID do uuid-manager (localStorage do visitante)

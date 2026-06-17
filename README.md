@@ -22,7 +22,7 @@ Website desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e 
 | Framework      | Next.js 15.5 (App Router)                            |
 | Linguagem      | TypeScript (strict)                                  |
 | Estilização    | Tailwind CSS                                         |
-| Banco de dados | Prisma 6 + SQLite                                    |
+| Banco de dados | Prisma 6 + PostgreSQL                                |
 | Autenticação   | JWT (httpOnly cookies) + bcrypt                      |
 | Formulários    | React Hook Form + Zod                                |
 | Email          | Nodemailer (SMTP)                                    |
