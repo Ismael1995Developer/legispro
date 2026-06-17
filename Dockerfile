@@ -73,6 +73,12 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules/prisma ./node_module
 # `effect` é dependência de runtime de @prisma/config (Prisma 6) — sem ela o CLI falha
 # com "Cannot find module 'effect'" antes mesmo de rodar as migrations.
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/effect ./node_modules/effect
+# Dependências transitivas do `effect` (carregadas por @prisma/config). Sem elas o
+# CLI do Prisma quebra com "Cannot find module 'fast-check'" e o migrate deploy nunca
+# roda (causa raiz dos hotfix-migrate-deploy anteriores).
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/fast-check ./node_modules/fast-check
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/pure-rand ./node_modules/pure-rand
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@standard-schema ./node_modules/@standard-schema
 # bcryptjs é usado pelo script de init (que roda fora do bundle do Next)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/bcryptjs ./node_modules/bcryptjs
 # Schema, migrations e seed de posts (necessários para migrate deploy + init)
