@@ -34,6 +34,9 @@ model User {
   // CRM (captação de leads)
   assignedLeads Lead[]     @relation("LeadAssignee")
   leadNotes     LeadNote[] @relation("LeadNoteAuthor")
+
+  // ERP — clientes cadastrados por este usuário
+  createdClients Client[] @relation("ClientCreatedBy")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -188,4 +191,69 @@ model LeadNote {
   createdAt DateTime @default(now())
 
   @@index([leadId, createdAt])
+}
+
+/// Cliente do escritório (ERP — Fase C). Escopo single-office: sem tenant.
+/// Suporta Pessoa Física (PF) e Jurídica (PJ); campos PF/PJ convivem e o
+/// formulário alterna conforme `type`. Pode nascer da conversão de um
+/// Agendamento (Booking) ou Lead capturado pelo site.
+model Client {
+  id   Int    @id @default(autoincrement())
+  type String @default("PF") // PF | PJ
+
+  // Identificação
+  name String // nome completo (PF) ou razão social (PJ)
+  cpf  String? // PF
+  cnpj String? // PJ
+  rg   String?
+
+  // Contato
+  email     String?
+  phone     String?
+  cellphone String?
+  whatsapp  String?
+
+  // Dados pessoais (PF)
+  birthDate     String? // YYYY-MM-DD
+  gender        String? // M | F | O
+  maritalStatus String? // solteiro | casado | divorciado | viuvo | uniao_estavel
+  profession    String?
+  nationality   String? @default("Brasileira")
+  company       String? // empresa onde trabalha (PF) ou nome fantasia (PJ)
+  companyCnpj   String?
+
+  // Endereço
+  zipCode      String?
+  address      String?
+  number       String?
+  complement   String?
+  neighborhood String?
+  city         String?
+  state        String?
+  country      String  @default("Brasil")
+
+  // Socioeconômico (gratuidade de justiça)
+  isUnderprivileged Boolean @default(false)
+  monthlyIncome     Float?
+  dependents        Int     @default(0)
+
+  // Gestão
+  isActive Boolean @default(true)
+  notes    String?
+
+  // Origem / conversão (semente já existente no CRM/Agendamentos)
+  convertedFromBookingId Int? @unique
+  convertedFromLeadId    Int?
+
+  // Auditoria
+  createdById Int?
+  createdBy   User?    @relation("ClientCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([type, isActive])
+  @@index([name])
+  @@index([cpf])
+  @@index([cnpj])
+  @@index([email])
 }

@@ -1,0 +1,56 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth";
+import { handleApiError } from "@/lib/api";
+import { listClients, createClient } from "@/lib/clientes/client-repository";
+import { createClientSchema } from "@/lib/clientes/validation";
+import type { ClientType } from "@/lib/clientes/types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** GET /api/painel/clientes — lista paginada de clientes + filtros + estatísticas. */
+export async function GET(req: NextRequest) {
+  try {
+    await requireAuth();
+
+    const { searchParams } = new URL(req.url);
+    const q = searchParams.get("q")?.trim() || undefined;
+    const typeParam = searchParams.get("type");
+    const type: ClientType | undefined =
+      typeParam === "PF" || typeParam === "PJ" ? typeParam : undefined;
+    const statusParam = searchParams.get("status"); // active | inactive
+    const isActive =
+      statusParam === "active"
+        ? true
+        : statusParam === "inactive"
+          ? false
+          : undefined;
+    const page = Math.max(1, Number(searchParams.get("page")) || 1);
+
+    const result = await listClients({ q, type, isActive, page });
+    return NextResponse.json(result);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+/** POST /api/painel/clientes — cria um novo cliente. */
+export async function POST(req: NextRequest) {
+  try {
+    const user = await requireAuth();
+    const body = await req.json();
+
+    const parsed = createClientSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Dados inválidos.", issues: parsed.error.issues },
+        { status: 400 },
+      );
+    }
+
+    const client = await createClient(parsed.data, user.id);
+    return NextResponse.json({ client }, { status: 201 });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

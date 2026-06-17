@@ -74,21 +74,21 @@ export default function PanelShell({
       {/* Coluna de conteúdo */}
       <div className="lg:pl-64">
         {/* Topbar */}
-        <header className="sticky top-0 z-30 h-16 bg-white border-b border-gray-200 flex items-center gap-3 px-4 sm:px-6 lg:px-8">
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            className="lg:hidden p-1.5 rounded-lg hover:bg-gray-100 text-gray-600"
-            aria-label="Abrir menu"
-          >
-            <Menu className="w-6 h-6" />
-          </button>
-          <div className="lg:hidden">
-            <Brand />
+        <header className="sticky top-0 z-30 h-16 bg-white border-b border-gray-200 flex items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="lg:hidden p-1.5 rounded-lg hover:bg-gray-100 text-gray-600"
+              aria-label="Abrir menu"
+            >
+              <Menu className="w-6 h-6" />
+            </button>
+            <div className="lg:hidden">
+              <Brand />
+            </div>
           </div>
-          <div className="ml-auto">
-            <UserMenu name={user.name} email={user.email} role={user.role} />
-          </div>
+          <UserMenu name={user.name} email={user.email} role={user.role} />
         </header>
 
         {/* Conteúdo (largura total) */}

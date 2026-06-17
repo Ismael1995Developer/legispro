@@ -49,7 +49,6 @@ const sections: NavSection[] = [
         name: "Clientes",
         href: "/painel/clientes",
         icon: UserSquare2,
-        soon: true,
       },
       { name: "Processos", href: "/painel/processos", icon: Scale, soon: true },
       {

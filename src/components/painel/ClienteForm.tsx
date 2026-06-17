@@ -1,0 +1,568 @@
+"use client";
+
+import { useEffect, useState, type ReactNode } from "react";
+import { useForm } from "react-hook-form";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import {
+  UserSquare2,
+  Phone,
+  MapPin,
+  HandCoins,
+  FileText,
+  ChevronDown,
+  Loader2,
+} from "lucide-react";
+import { createClientSchema } from "@/lib/clientes/validation";
+import { maskCpf, maskCnpj } from "@/lib/clientes/cpf-cnpj";
+import { MARITAL_STATUSES, type ClientDTO } from "@/lib/clientes/types";
+
+interface FormValues {
+  type: "PF" | "PJ";
+  name: string;
+  cpf: string;
+  cnpj: string;
+  rg: string;
+  email: string;
+  phone: string;
+  cellphone: string;
+  whatsapp: string;
+  birthDate: string;
+  gender: "" | "M" | "F" | "O";
+  maritalStatus: "" | (typeof MARITAL_STATUSES)[number];
+  profession: string;
+  nationality: string;
+  company: string;
+  companyCnpj: string;
+  zipCode: string;
+  address: string;
+  number: string;
+  complement: string;
+  neighborhood: string;
+  city: string;
+  state: string;
+  country: string;
+  isUnderprivileged: boolean;
+  monthlyIncome: string;
+  dependents: string;
+  isActive: boolean;
+  notes: string;
+}
+
+const EMPTY: FormValues = {
+  type: "PF",
+  name: "",
+  cpf: "",
+  cnpj: "",
+  rg: "",
+  email: "",
+  phone: "",
+  cellphone: "",
+  whatsapp: "",
+  birthDate: "",
+  gender: "",
+  maritalStatus: "",
+  profession: "",
+  nationality: "",
+  company: "",
+  companyCnpj: "",
+  zipCode: "",
+  address: "",
+  number: "",
+  complement: "",
+  neighborhood: "",
+  city: "",
+  state: "",
+  country: "",
+  isUnderprivileged: false,
+  monthlyIncome: "",
+  dependents: "",
+  isActive: true,
+  notes: "",
+};
+
+const MARITAL_LABELS: Record<(typeof MARITAL_STATUSES)[number], string> = {
+  solteiro: "Solteiro(a)",
+  casado: "Casado(a)",
+  divorciado: "Divorciado(a)",
+  viuvo: "Viúvo(a)",
+  uniao_estavel: "União estável",
+};
+
+function dtoToForm(c: ClientDTO): FormValues {
+  const s = (v: string | null): string => v ?? "";
+  return {
+    type: c.type === "PJ" ? "PJ" : "PF",
+    name: c.name,
+    cpf: c.cpf ? maskCpf(c.cpf) : "",
+    cnpj: c.cnpj ? maskCnpj(c.cnpj) : "",
+    rg: s(c.rg),
+    email: s(c.email),
+    phone: s(c.phone),
+    cellphone: s(c.cellphone),
+    whatsapp: s(c.whatsapp),
+    birthDate: s(c.birthDate),
+    gender: (c.gender as FormValues["gender"]) ?? "",
+    maritalStatus: (c.maritalStatus as FormValues["maritalStatus"]) ?? "",
+    profession: s(c.profession),
+    nationality: s(c.nationality),
+    company: s(c.company),
+    companyCnpj: c.companyCnpj ? maskCnpj(c.companyCnpj) : "",
+    zipCode: s(c.zipCode),
+    address: s(c.address),
+    number: s(c.number),
+    complement: s(c.complement),
+    neighborhood: s(c.neighborhood),
+    city: s(c.city),
+    state: s(c.state),
+    country: s(c.country),
+    isUnderprivileged: c.isUnderprivileged,
+    monthlyIncome: c.monthlyIncome != null ? String(c.monthlyIncome) : "",
+    dependents: String(c.dependents ?? 0),
+    isActive: c.isActive,
+    notes: s(c.notes),
+  };
+}
+
+function maskPhone(v: string): string {
+  const d = v.replace(/\D/g, "").slice(0, 11);
+  if (d.length <= 10) {
+    return d
+      .replace(/(\d{2})(\d)/, "($1) $2")
+      .replace(/(\d{4})(\d{1,4})$/, "$1-$2");
+  }
+  return d
+    .replace(/(\d{2})(\d)/, "($1) $2")
+    .replace(/(\d{5})(\d{1,4})$/, "$1-$2");
+}
+
+function maskCep(v: string): string {
+  return v
+    .replace(/\D/g, "")
+    .slice(0, 8)
+    .replace(/(\d{5})(\d{1,3})$/, "$1-$2");
+}
+
+const inputClass =
+  "w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary";
+
+export default function ClienteForm({ clienteId }: { clienteId?: number }) {
+  const router = useRouter();
+  const isEdit = clienteId != null;
+
+  const {
+    register,
+    handleSubmit,
+    watch,
+    setValue,
+    setError,
+    clearErrors,
+    reset,
+    formState: { errors },
+  } = useForm<FormValues>({ defaultValues: EMPTY });
+
+  const [loading, setLoading] = useState(isEdit);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const tipo = watch("type");
+
+  useEffect(() => {
+    if (!isEdit) return;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/painel/clientes/${clienteId}`);
+        if (res.ok && active) {
+          const { client } = await res.json();
+          reset(dtoToForm(client));
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [clienteId, isEdit, reset]);
+
+  const onSubmit = async (values: FormValues) => {
+    clearErrors();
+    setSubmitError(null);
+
+    const parsed = createClientSchema.safeParse(values);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0];
+        if (typeof key === "string") {
+          setError(key as keyof FormValues, { message: issue.message });
+        }
+      }
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch(
+        isEdit ? `/api/painel/clientes/${clienteId}` : "/api/painel/clientes",
+        {
+          method: isEdit ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(parsed.data),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setSubmitError(data.error || "Não foi possível salvar o cliente.");
+        return;
+      }
+      router.push(`/painel/clientes/${data.client.id}`);
+      router.refresh();
+    } catch {
+      setSubmitError("Erro de rede ao salvar o cliente.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 text-gray-400 py-20 justify-center">
+        <Loader2 className="w-5 h-5 animate-spin" /> Carregando cliente…
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 max-w-3xl">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">
+            {isEdit ? "Editar cliente" : "Novo cliente"}
+          </h1>
+          <p className="text-sm text-gray-500">
+            Dados cadastrais do cliente do escritório.
+          </p>
+        </div>
+        <Link
+          href={isEdit ? `/painel/clientes/${clienteId}` : "/painel/clientes"}
+          className="text-sm text-gray-500 hover:text-gray-700"
+        >
+          Cancelar
+        </Link>
+      </div>
+
+      {/* Tipo PF / PJ */}
+      <div className="flex gap-2">
+        {(["PF", "PJ"] as const).map((t) => (
+          <label
+            key={t}
+            className={`flex-1 cursor-pointer rounded-xl border px-4 py-3 text-sm font-medium transition-colors ${
+              tipo === t
+                ? "border-primary bg-primary/5 text-primary-dark"
+                : "border-gray-200 text-gray-600 hover:bg-gray-50"
+            }`}
+          >
+            <input
+              type="radio"
+              value={t}
+              {...register("type")}
+              className="sr-only"
+            />
+            {t === "PF" ? "Pessoa Física" : "Pessoa Jurídica"}
+          </label>
+        ))}
+      </div>
+
+      {/* Identificação */}
+      <Section title="Identificação" icon={UserSquare2}>
+        <Field
+          full
+          label={tipo === "PJ" ? "Razão social" : "Nome completo"}
+          error={errors.name?.message}
+        >
+          <input
+            {...register("name")}
+            className={inputClass}
+            placeholder={tipo === "PJ" ? "Empresa LTDA" : "Nome do cliente"}
+          />
+        </Field>
+
+        {tipo === "PF" ? (
+          <>
+            <Field label="CPF" error={errors.cpf?.message}>
+              <input
+                {...register("cpf")}
+                onChange={(e) => setValue("cpf", maskCpf(e.target.value))}
+                inputMode="numeric"
+                className={inputClass}
+                placeholder="000.000.000-00"
+              />
+            </Field>
+            <Field label="RG" error={errors.rg?.message}>
+              <input {...register("rg")} className={inputClass} />
+            </Field>
+          </>
+        ) : (
+          <>
+            <Field label="CNPJ" error={errors.cnpj?.message}>
+              <input
+                {...register("cnpj")}
+                onChange={(e) => setValue("cnpj", maskCnpj(e.target.value))}
+                inputMode="numeric"
+                className={inputClass}
+                placeholder="00.000.000/0000-00"
+              />
+            </Field>
+            <Field label="Inscrição estadual / RG" error={errors.rg?.message}>
+              <input {...register("rg")} className={inputClass} />
+            </Field>
+          </>
+        )}
+      </Section>
+
+      {/* Contato */}
+      <Section title="Contato" icon={Phone}>
+        <Field full label="E-mail" error={errors.email?.message}>
+          <input
+            {...register("email")}
+            type="email"
+            className={inputClass}
+            placeholder="cliente@email.com"
+          />
+        </Field>
+        <Field label="Telefone" error={errors.phone?.message}>
+          <input
+            {...register("phone")}
+            onChange={(e) => setValue("phone", maskPhone(e.target.value))}
+            inputMode="numeric"
+            className={inputClass}
+            placeholder="(00) 0000-0000"
+          />
+        </Field>
+        <Field label="Celular" error={errors.cellphone?.message}>
+          <input
+            {...register("cellphone")}
+            onChange={(e) => setValue("cellphone", maskPhone(e.target.value))}
+            inputMode="numeric"
+            className={inputClass}
+            placeholder="(00) 00000-0000"
+          />
+        </Field>
+        <Field label="WhatsApp" error={errors.whatsapp?.message}>
+          <input
+            {...register("whatsapp")}
+            onChange={(e) => setValue("whatsapp", maskPhone(e.target.value))}
+            inputMode="numeric"
+            className={inputClass}
+            placeholder="(00) 00000-0000"
+          />
+        </Field>
+      </Section>
+
+      {/* Dados pessoais (PF) */}
+      {tipo === "PF" && (
+        <Section title="Dados pessoais" icon={UserSquare2} defaultOpen={false}>
+          <Field label="Data de nascimento" error={errors.birthDate?.message}>
+            <input
+              {...register("birthDate")}
+              type="date"
+              className={inputClass}
+            />
+          </Field>
+          <Field label="Sexo" error={errors.gender?.message}>
+            <select {...register("gender")} className={inputClass}>
+              <option value="">—</option>
+              <option value="M">Masculino</option>
+              <option value="F">Feminino</option>
+              <option value="O">Outro</option>
+            </select>
+          </Field>
+          <Field label="Estado civil" error={errors.maritalStatus?.message}>
+            <select {...register("maritalStatus")} className={inputClass}>
+              <option value="">—</option>
+              {MARITAL_STATUSES.map((m) => (
+                <option key={m} value={m}>
+                  {MARITAL_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Profissão" error={errors.profession?.message}>
+            <input {...register("profession")} className={inputClass} />
+          </Field>
+          <Field label="Nacionalidade" error={errors.nationality?.message}>
+            <input
+              {...register("nationality")}
+              className={inputClass}
+              placeholder="Brasileira"
+            />
+          </Field>
+          <Field label="Empresa onde trabalha" error={errors.company?.message}>
+            <input {...register("company")} className={inputClass} />
+          </Field>
+        </Section>
+      )}
+
+      {/* Endereço */}
+      <Section title="Endereço" icon={MapPin} defaultOpen={false}>
+        <Field label="CEP" error={errors.zipCode?.message}>
+          <input
+            {...register("zipCode")}
+            onChange={(e) => setValue("zipCode", maskCep(e.target.value))}
+            inputMode="numeric"
+            className={inputClass}
+            placeholder="00000-000"
+          />
+        </Field>
+        <Field label="Logradouro" error={errors.address?.message}>
+          <input {...register("address")} className={inputClass} />
+        </Field>
+        <Field label="Número" error={errors.number?.message}>
+          <input {...register("number")} className={inputClass} />
+        </Field>
+        <Field label="Complemento" error={errors.complement?.message}>
+          <input {...register("complement")} className={inputClass} />
+        </Field>
+        <Field label="Bairro" error={errors.neighborhood?.message}>
+          <input {...register("neighborhood")} className={inputClass} />
+        </Field>
+        <Field label="Cidade" error={errors.city?.message}>
+          <input {...register("city")} className={inputClass} />
+        </Field>
+        <Field label="UF" error={errors.state?.message}>
+          <input
+            {...register("state")}
+            className={inputClass}
+            maxLength={2}
+            placeholder="RS"
+          />
+        </Field>
+      </Section>
+
+      {/* Socioeconômico */}
+      <Section title="Socioeconômico" icon={HandCoins} defaultOpen={false}>
+        <Field full label="" error={errors.isUnderprivileged?.message}>
+          <label className="flex items-center gap-2 text-sm text-gray-700">
+            <input type="checkbox" {...register("isUnderprivileged")} />
+            Beneficiário da gratuidade de justiça
+          </label>
+        </Field>
+        <Field label="Renda mensal (R$)" error={errors.monthlyIncome?.message}>
+          <input
+            {...register("monthlyIncome")}
+            inputMode="decimal"
+            className={inputClass}
+            placeholder="0,00"
+          />
+        </Field>
+        <Field label="Dependentes" error={errors.dependents?.message}>
+          <input
+            {...register("dependents")}
+            inputMode="numeric"
+            className={inputClass}
+            placeholder="0"
+          />
+        </Field>
+      </Section>
+
+      {/* Observações */}
+      <Section title="Observações" icon={FileText} defaultOpen={false}>
+        <Field full label="Anotações internas" error={errors.notes?.message}>
+          <textarea {...register("notes")} rows={4} className={inputClass} />
+        </Field>
+        {isEdit && (
+          <Field full label="" error={errors.isActive?.message}>
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" {...register("isActive")} />
+              Cliente ativo
+            </label>
+          </Field>
+        )}
+      </Section>
+
+      {submitError && (
+        <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+          {submitError}
+        </p>
+      )}
+
+      <div className="flex items-center gap-3">
+        <button
+          type="submit"
+          disabled={submitting}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-60 transition-colors"
+        >
+          {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+          {isEdit ? "Salvar alterações" : "Cadastrar cliente"}
+        </button>
+        <Link
+          href={isEdit ? `/painel/clientes/${clienteId}` : "/painel/clientes"}
+          className="text-sm text-gray-500 hover:text-gray-700"
+        >
+          Cancelar
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+function Section({
+  title,
+  icon: Icon,
+  children,
+  defaultOpen = true,
+}: {
+  title: string;
+  icon: typeof UserSquare2;
+  children: ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50"
+      >
+        <span className="flex items-center gap-2 font-medium text-gray-900">
+          <Icon className="w-4 h-4 text-primary" />
+          {title}
+        </span>
+        <ChevronDown
+          className={`w-4 h-4 text-gray-400 transition-transform ${open ? "" : "-rotate-90"}`}
+        />
+      </button>
+      {open && (
+        <div className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {children}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Field({
+  label,
+  error,
+  children,
+  full,
+}: {
+  label: string;
+  error?: string;
+  children: ReactNode;
+  full?: boolean;
+}) {
+  return (
+    <div className={full ? "sm:col-span-2" : ""}>
+      {label && (
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          {label}
+        </label>
+      )}
+      {children}
+      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+    </div>
+  );
+}
