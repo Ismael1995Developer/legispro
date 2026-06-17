@@ -1,5 +1,6 @@
 "use client";
 
+import type { ComponentType, SVGProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,68 +10,183 @@ import {
   CalendarDays,
   Flame,
   ExternalLink,
+  UserSquare2,
+  Scale,
+  Wallet,
+  CalendarClock,
 } from "lucide-react";
+
+// Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
+// quebra com o optimizePackageImports do Next (ele tenta resolver como ícone).
+type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 
 interface PanelNavProps {
   isAdmin: boolean;
+  /** Chamado ao clicar em um link — usado para fechar o menu no mobile. */
+  onNavigate?: () => void;
 }
 
-const linkBase =
-  "flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors";
+interface NavItem {
+  name: string;
+  href: string;
+  icon: IconType;
+  exact?: boolean;
+  adminOnly?: boolean;
+  external?: boolean;
+  soon?: boolean;
+}
 
-export default function PanelNav({ isAdmin }: PanelNavProps) {
+interface NavSection {
+  label: string;
+  items: NavItem[];
+}
+
+const sections: NavSection[] = [
+  {
+    label: "Gestão",
+    items: [
+      {
+        name: "Clientes",
+        href: "/painel/clientes",
+        icon: UserSquare2,
+        soon: true,
+      },
+      { name: "Processos", href: "/painel/processos", icon: Scale, soon: true },
+      {
+        name: "Financeiro",
+        href: "/painel/financeiro",
+        icon: Wallet,
+        soon: true,
+      },
+      {
+        name: "Agenda",
+        href: "/painel/agenda",
+        icon: CalendarClock,
+        soon: true,
+      },
+    ],
+  },
+  {
+    label: "Relacionamento",
+    items: [
+      { name: "CRM · Leads", href: "/painel/crm", icon: Flame },
+      {
+        name: "Agendamentos",
+        href: "/painel/agendamentos",
+        icon: CalendarDays,
+      },
+    ],
+  },
+  {
+    label: "Conteúdo",
+    items: [
+      { name: "Artigos", href: "/painel", icon: FileText, exact: true },
+      { name: "Novo artigo", href: "/painel/posts/novo", icon: PlusCircle },
+    ],
+  },
+  {
+    label: "Administração",
+    items: [
+      {
+        name: "Usuários",
+        href: "/painel/usuarios",
+        icon: Users,
+        adminOnly: true,
+      },
+    ],
+  },
+];
+
+const linkBase =
+  "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors";
+
+export default function PanelNav({ isAdmin, onNavigate }: PanelNavProps) {
   const pathname = usePathname();
 
   const isActive = (href: string, exact = false) =>
-    exact ? pathname === href : pathname?.startsWith(href);
-
-  const cls = (active?: boolean) =>
-    `${linkBase} ${
-      active ? "bg-primary text-white" : "text-gray-700 hover:bg-gray-100"
-    }`;
+    exact ? pathname === href : (pathname?.startsWith(href) ?? false);
 
   return (
-    <nav className="space-y-1">
-      <Link href="/painel" className={cls(isActive("/painel", true))}>
-        <FileText className="w-5 h-5" />
-        Meus artigos
-      </Link>
-      <Link
-        href="/painel/posts/novo"
-        className={cls(isActive("/painel/posts/novo"))}
-      >
-        <PlusCircle className="w-5 h-5" />
-        Novo artigo
-      </Link>
-      <Link
-        href="/painel/agendamentos"
-        className={cls(isActive("/painel/agendamentos"))}
-      >
-        <CalendarDays className="w-5 h-5" />
-        Agendamentos
-      </Link>
-      <Link href="/painel/crm" className={cls(isActive("/painel/crm"))}>
-        <Flame className="w-5 h-5" />
-        CRM · Leads
-      </Link>
-      {isAdmin && (
-        <Link
-          href="/painel/usuarios"
-          className={cls(isActive("/painel/usuarios"))}
+    <nav className="space-y-6">
+      {sections.map((section) => {
+        const items = section.items.filter((i) => !i.adminOnly || isAdmin);
+        if (items.length === 0) return null;
+
+        return (
+          <div key={section.label}>
+            <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+              {section.label}
+            </p>
+            <div className="space-y-1">
+              {items.map((item) => {
+                const Icon = item.icon;
+
+                if (item.soon) {
+                  return (
+                    <span
+                      key={item.name}
+                      className={`${linkBase} text-gray-400 cursor-not-allowed select-none`}
+                      title="Em breve"
+                    >
+                      <Icon className="w-5 h-5 shrink-0" />
+                      <span className="flex-1">{item.name}</span>
+                      <span className="text-[10px] font-semibold uppercase bg-gray-100 text-gray-400 px-1.5 py-0.5 rounded">
+                        em breve
+                      </span>
+                    </span>
+                  );
+                }
+
+                if (item.external) {
+                  return (
+                    <a
+                      key={item.name}
+                      href={item.href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={onNavigate}
+                      className={`${linkBase} text-gray-700 hover:bg-gray-100`}
+                    >
+                      <Icon className="w-5 h-5 shrink-0" />
+                      {item.name}
+                    </a>
+                  );
+                }
+
+                const active = isActive(item.href, item.exact);
+                return (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    onClick={onNavigate}
+                    className={`${linkBase} ${
+                      active
+                        ? "bg-primary text-white"
+                        : "text-gray-700 hover:bg-gray-100"
+                    }`}
+                  >
+                    <Icon className="w-5 h-5 shrink-0" />
+                    {item.name}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+
+      <div className="pt-2 border-t border-gray-100">
+        <a
+          href="/"
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={onNavigate}
+          className={`${linkBase} text-gray-700 hover:bg-gray-100`}
         >
-          <Users className="w-5 h-5" />
-          Usuários
-        </Link>
-      )}
-      <a
-        href="/blog"
-        target="_blank"
-        rel="noopener noreferrer"
-        className={cls(false)}
-      >
-        <ExternalLink className="w-5 h-5" />
-        Ver blog
-      </a>
+          <ExternalLink className="w-5 h-5 shrink-0" />
+          Ver site
+        </a>
+      </div>
     </nav>
   );
 }
