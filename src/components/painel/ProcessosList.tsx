@@ -1,0 +1,249 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { Search, Plus, ChevronLeft, ChevronRight } from "lucide-react";
+import { formatCnj } from "@/lib/processos/cnj";
+import {
+  AREA_LABELS,
+  PROCESS_STATUS_LABELS,
+  PROCESS_STATUS_CLASS,
+  PRIORITY_LABELS,
+  PRIORITY_CLASS,
+} from "@/lib/processos/labels";
+import {
+  PROCESS_AREAS,
+  PROCESS_STATUSES,
+  type ProcessListResult,
+} from "@/lib/processos/types";
+
+export default function ProcessosList() {
+  const [data, setData] = useState<ProcessListResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [area, setArea] = useState("");
+  const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(1);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (area) params.set("area", area);
+      if (status) params.set("status", status);
+      if (q.trim()) params.set("q", q.trim());
+      params.set("page", String(page));
+
+      const res = await fetch(`/api/painel/processos?${params.toString()}`);
+      if (res.ok) setData(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  }, [area, status, q, page]);
+
+  useEffect(() => {
+    const t = setTimeout(load, 300);
+    return () => clearTimeout(t);
+  }, [load]);
+
+  const totalPages = data
+    ? Math.max(1, Math.ceil(data.total / data.pageSize))
+    : 1;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">Processos</h1>
+          <p className="text-sm text-gray-500">
+            Processos jurídicos do escritório, vinculados aos clientes.
+          </p>
+        </div>
+        <Link
+          href="/painel/processos/novo"
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
+        >
+          <Plus className="w-4 h-4" /> Novo processo
+        </Link>
+      </div>
+
+      {data && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <StatCard label="Total" value={data.stats.total} />
+          <StatCard label="Em andamento" value={data.stats.emAndamento} />
+          <StatCard label="Arquivados" value={data.stats.arquivado} muted />
+          <StatCard label="Finalizados" value={data.stats.finalizado} muted />
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-center gap-3">
+        <select
+          value={area}
+          onChange={(e) => {
+            setArea(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
+        >
+          <option value="">Todas as áreas</option>
+          {PROCESS_AREAS.map((a) => (
+            <option key={a} value={a}>
+              {AREA_LABELS[a]}
+            </option>
+          ))}
+        </select>
+
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value);
+            setPage(1);
+          }}
+          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
+        >
+          <option value="">Todos os status</option>
+          {PROCESS_STATUSES.map((s) => (
+            <option key={s} value={s}>
+              {PROCESS_STATUS_LABELS[s]}
+            </option>
+          ))}
+        </select>
+
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Buscar por número, cliente ou parte contrária…"
+            className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-200 text-sm"
+          />
+        </div>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50 text-gray-500 text-left">
+              <tr>
+                <th className="px-4 py-3 font-medium">Processo</th>
+                <th className="px-4 py-3 font-medium">Cliente</th>
+                <th className="px-4 py-3 font-medium">Área</th>
+                <th className="px-4 py-3 font-medium">Responsável</th>
+                <th className="px-4 py-3 font-medium">Prioridade</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {loading && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-4 py-10 text-center text-gray-400"
+                  >
+                    Carregando…
+                  </td>
+                </tr>
+              )}
+              {!loading && data?.processes.length === 0 && (
+                <tr>
+                  <td
+                    colSpan={6}
+                    className="px-4 py-10 text-center text-gray-400"
+                  >
+                    Nenhum processo encontrado com esses filtros.
+                  </td>
+                </tr>
+              )}
+              {!loading &&
+                data?.processes.map((p) => (
+                  <tr key={p.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/painel/processos/${p.id}`}
+                        className="font-medium text-primary-dark hover:underline"
+                      >
+                        {formatCnj(p.processNumber)}
+                      </Link>
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">
+                      {p.clientName || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">
+                      {AREA_LABELS[p.area] || p.area}
+                    </td>
+                    <td className="px-4 py-3 text-gray-600">
+                      {p.responsibleLawyerName || "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`font-medium ${PRIORITY_CLASS[p.priority] || "text-gray-600"}`}
+                      >
+                        {PRIORITY_LABELS[p.priority] || p.priority}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-medium ${PROCESS_STATUS_CLASS[p.status] || "bg-gray-100 text-gray-600"}`}
+                      >
+                        {PROCESS_STATUS_LABELS[p.status] || p.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+
+        {data && data.total > data.pageSize && (
+          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-sm text-gray-500">
+            <span>
+              {data.total} processos · página {data.page} de {totalPages}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="p-1.5 rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="p-1.5 rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  muted,
+}: {
+  label: string;
+  value: number;
+  muted?: boolean;
+}) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-200 p-4">
+      <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">
+        {label}
+      </p>
+      <p
+        className={`text-2xl font-bold ${muted ? "text-gray-400" : "text-gray-900"}`}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}

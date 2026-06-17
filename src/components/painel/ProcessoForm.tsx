@@ -1,0 +1,474 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Loader2, Search, X } from "lucide-react";
+import { createProcessSchema } from "@/lib/processos/validation";
+import { maskCnj } from "@/lib/processos/cnj";
+import {
+  AREA_LABELS,
+  PROCESS_STATUS_LABELS,
+  PRIORITY_LABELS,
+} from "@/lib/processos/labels";
+import {
+  PROCESS_AREAS,
+  PROCESS_STATUSES,
+  PROCESS_PRIORITIES,
+  type ProcessArea,
+  type ProcessStatus,
+  type ProcessPriority,
+} from "@/lib/processos/types";
+
+interface FormValues {
+  processNumber: string;
+  internalNumber: string;
+  area: ProcessArea;
+  court: string;
+  district: string;
+  status: ProcessStatus;
+  priority: ProcessPriority;
+  claimValue: string;
+  opposingParty: string;
+  responsibleLawyerId: string;
+  description: string;
+  notes: string;
+}
+
+const EMPTY: FormValues = {
+  processNumber: "",
+  internalNumber: "",
+  area: "civil",
+  court: "",
+  district: "",
+  status: "em_andamento",
+  priority: "normal",
+  claimValue: "",
+  opposingParty: "",
+  responsibleLawyerId: "",
+  description: "",
+  notes: "",
+};
+
+interface Lawyer {
+  id: number;
+  name: string;
+}
+interface ClientOption {
+  id: number;
+  name: string;
+}
+
+const inputClass =
+  "w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary";
+
+export default function ProcessoForm({
+  processId,
+  initialClientId,
+}: {
+  processId?: number;
+  initialClientId?: number;
+}) {
+  const router = useRouter();
+  const isEdit = processId != null;
+
+  const {
+    register,
+    handleSubmit,
+    setValue,
+    setError,
+    clearErrors,
+    reset,
+    formState: { errors },
+  } = useForm<FormValues>({ defaultValues: EMPTY });
+
+  const [loading, setLoading] = useState(isEdit);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const [lawyers, setLawyers] = useState<Lawyer[]>([]);
+
+  // Cliente (combobox)
+  const [clientId, setClientId] = useState<number | null>(null);
+  const [clientName, setClientName] = useState("");
+  const [clientQuery, setClientQuery] = useState("");
+  const [clientResults, setClientResults] = useState<ClientOption[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [clientError, setClientError] = useState<string | null>(null);
+
+  // Carrega advogados (responsável)
+  useEffect(() => {
+    fetch("/api/painel/advogados")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setLawyers(d.users))
+      .catch(() => {});
+  }, []);
+
+  // Edição: carrega o processo
+  useEffect(() => {
+    if (!isEdit) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`/api/painel/processos/${processId}`);
+        if (res.ok && active) {
+          const { process } = await res.json();
+          reset({
+            processNumber: maskCnj(process.processNumber),
+            internalNumber: process.internalNumber ?? "",
+            area: process.area,
+            court: process.court ?? "",
+            district: process.district ?? "",
+            status: process.status,
+            priority: process.priority,
+            claimValue:
+              process.claimValue != null ? String(process.claimValue) : "",
+            opposingParty: process.opposingParty ?? "",
+            responsibleLawyerId:
+              process.responsibleLawyerId != null
+                ? String(process.responsibleLawyerId)
+                : "",
+            description: process.description ?? "",
+            notes: process.notes ?? "",
+          });
+          setClientId(process.clientId);
+          setClientName(process.clientName ?? `Cliente #${process.clientId}`);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [processId, isEdit, reset]);
+
+  // Pré-vínculo de cliente (novo processo a partir da ficha do cliente)
+  useEffect(() => {
+    if (isEdit || !initialClientId) return;
+    fetch(`/api/painel/clientes/${initialClientId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.client) {
+          setClientId(d.client.id);
+          setClientName(d.client.name);
+        }
+      })
+      .catch(() => {});
+  }, [initialClientId, isEdit]);
+
+  // Busca de clientes (combobox)
+  useEffect(() => {
+    if (clientId) return; // já selecionado
+    const term = clientQuery.trim();
+    if (!term) {
+      setClientResults([]);
+      return;
+    }
+    setSearching(true);
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(
+          `/api/painel/clientes?status=active&q=${encodeURIComponent(term)}`,
+        );
+        if (res.ok) {
+          const d = await res.json();
+          setClientResults(
+            d.clients.map((c: { id: number; name: string }) => ({
+              id: c.id,
+              name: c.name,
+            })),
+          );
+        }
+      } finally {
+        setSearching(false);
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [clientQuery, clientId]);
+
+  const selectClient = (c: ClientOption) => {
+    setClientId(c.id);
+    setClientName(c.name);
+    setClientQuery("");
+    setClientResults([]);
+    setClientError(null);
+  };
+
+  const clearClient = () => {
+    setClientId(null);
+    setClientName("");
+  };
+
+  const onSubmit = async (values: FormValues) => {
+    clearErrors();
+    setSubmitError(null);
+    setClientError(null);
+
+    if (!clientId) {
+      setClientError("Selecione o cliente do processo.");
+      return;
+    }
+
+    const parsed = createProcessSchema.safeParse({ ...values, clientId });
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0];
+        if (typeof key === "string" && key in EMPTY) {
+          setError(key as keyof FormValues, { message: issue.message });
+        }
+      }
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const res = await fetch(
+        isEdit ? `/api/painel/processos/${processId}` : "/api/painel/processos",
+        {
+          method: isEdit ? "PATCH" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(parsed.data),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok) {
+        setSubmitError(data.error || "Não foi possível salvar o processo.");
+        return;
+      }
+      router.push(`/painel/processos/${data.process.id}`);
+      router.refresh();
+    } catch {
+      setSubmitError("Erro de rede ao salvar o processo.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 text-gray-400 py-20 justify-center">
+        <Loader2 className="w-5 h-5 animate-spin" /> Carregando processo…
+      </div>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 max-w-3xl">
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">
+            {isEdit ? "Editar processo" : "Novo processo"}
+          </h1>
+          <p className="text-sm text-gray-500">
+            Dados do processo e vínculo com o cliente.
+          </p>
+        </div>
+        <Link
+          href={isEdit ? `/painel/processos/${processId}` : "/painel/processos"}
+          className="text-sm text-gray-500 hover:text-gray-700"
+        >
+          Cancelar
+        </Link>
+      </div>
+
+      <div className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Cliente */}
+        <div className="sm:col-span-2">
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Cliente
+          </label>
+          {clientId ? (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
+              <span className="text-sm text-gray-800">{clientName}</span>
+              <button
+                type="button"
+                onClick={clearClient}
+                className="text-gray-400 hover:text-gray-700"
+                title="Trocar cliente"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={clientQuery}
+                onChange={(e) => setClientQuery(e.target.value)}
+                placeholder="Buscar cliente por nome, e-mail ou CPF/CNPJ…"
+                className={`${inputClass} pl-9`}
+              />
+              {(clientResults.length > 0 || searching) && (
+                <ul className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-56 overflow-auto">
+                  {searching && (
+                    <li className="px-3 py-2 text-sm text-gray-400">
+                      Buscando…
+                    </li>
+                  )}
+                  {clientResults.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => selectClient(c)}
+                        className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                      >
+                        {c.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {clientError && (
+            <p className="text-xs text-red-600 mt-1">{clientError}</p>
+          )}
+        </div>
+
+        <Field
+          label="Número do processo (CNJ)"
+          error={errors.processNumber?.message}
+        >
+          <input
+            {...register("processNumber")}
+            onChange={(e) => setValue("processNumber", maskCnj(e.target.value))}
+            inputMode="numeric"
+            className={inputClass}
+            placeholder="0000000-00.0000.0.00.0000"
+          />
+        </Field>
+        <Field label="Número interno" error={errors.internalNumber?.message}>
+          <input {...register("internalNumber")} className={inputClass} />
+        </Field>
+
+        <Field label="Área" error={errors.area?.message}>
+          <select {...register("area")} className={inputClass}>
+            {PROCESS_AREAS.map((a) => (
+              <option key={a} value={a}>
+                {AREA_LABELS[a]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="Advogado responsável"
+          error={errors.responsibleLawyerId?.message}
+        >
+          <select {...register("responsibleLawyerId")} className={inputClass}>
+            <option value="">—</option>
+            {lawyers.map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+
+        <Field label="Vara / Tribunal" error={errors.court?.message}>
+          <input {...register("court")} className={inputClass} />
+        </Field>
+        <Field label="Comarca" error={errors.district?.message}>
+          <input {...register("district")} className={inputClass} />
+        </Field>
+
+        <Field label="Valor da causa (R$)" error={errors.claimValue?.message}>
+          <input
+            {...register("claimValue")}
+            inputMode="decimal"
+            className={inputClass}
+            placeholder="0,00"
+          />
+        </Field>
+        <Field label="Parte contrária" error={errors.opposingParty?.message}>
+          <input {...register("opposingParty")} className={inputClass} />
+        </Field>
+
+        <Field label="Prioridade" error={errors.priority?.message}>
+          <select {...register("priority")} className={inputClass}>
+            {PROCESS_PRIORITIES.map((p) => (
+              <option key={p} value={p}>
+                {PRIORITY_LABELS[p]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {isEdit && (
+          <Field label="Status" error={errors.status?.message}>
+            <select {...register("status")} className={inputClass}>
+              {PROCESS_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {PROCESS_STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+
+        <Field
+          full
+          label="Descrição / objeto"
+          error={errors.description?.message}
+        >
+          <textarea
+            {...register("description")}
+            rows={3}
+            className={inputClass}
+          />
+        </Field>
+        <Field full label="Observações internas" error={errors.notes?.message}>
+          <textarea {...register("notes")} rows={3} className={inputClass} />
+        </Field>
+      </div>
+
+      {submitError && (
+        <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+          {submitError}
+        </p>
+      )}
+
+      <div className="flex items-center gap-3">
+        <button
+          type="submit"
+          disabled={submitting}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-60 transition-colors"
+        >
+          {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+          {isEdit ? "Salvar alterações" : "Cadastrar processo"}
+        </button>
+        <Link
+          href={isEdit ? `/painel/processos/${processId}` : "/painel/processos"}
+          className="text-sm text-gray-500 hover:text-gray-700"
+        >
+          Cancelar
+        </Link>
+      </div>
+    </form>
+  );
+}
+
+function Field({
+  label,
+  error,
+  children,
+  full,
+}: {
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+  full?: boolean;
+}) {
+  return (
+    <div className={full ? "sm:col-span-2" : ""}>
+      <label className="block text-sm font-medium text-gray-700 mb-1">
+        {label}
+      </label>
+      {children}
+      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+    </div>
+  );
+}
