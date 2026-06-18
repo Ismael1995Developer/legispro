@@ -55,7 +55,6 @@ const sections: NavSection[] = [
         name: "Financeiro",
         href: "/painel/financeiro",
         icon: Wallet,
-        soon: true,
       },
       {
         name: "Agenda",

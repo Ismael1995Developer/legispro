@@ -1,0 +1,81 @@
+/**
+ * Schemas de validação (Zod) do módulo Financeiro — fonte única para API e
+ * formulário. Campos vazios viram `undefined`; `installmentCount` > 1 indica
+ * um título parcelado (o repositório gera as parcelas).
+ */
+
+import { z } from "zod";
+import { ENTRY_TYPES, PAYMENT_METHODS } from "./types";
+
+const emptyToUndef = (v: unknown): unknown =>
+  typeof v === "string" && v.trim() === "" ? undefined : v;
+
+const optStr = (max = 255) =>
+  z.preprocess(emptyToUndef, z.string().trim().max(max).optional());
+
+const optId = z.preprocess(
+  (v) => (v === "" || v == null ? undefined : Number(v)),
+  z.number().int().positive().optional(),
+);
+
+const requiredDate = (msg: string) =>
+  z.preprocess(
+    (v) => (v == null ? "" : v),
+    z
+      .string()
+      .min(1, msg)
+      .refine((v) => !Number.isNaN(new Date(v).getTime()), "Data inválida"),
+  );
+
+const optDate = z.preprocess(
+  emptyToUndef,
+  z
+    .string()
+    .refine((v) => !Number.isNaN(new Date(v).getTime()), "Data inválida")
+    .optional(),
+);
+
+const toMoney = (v: unknown): unknown => {
+  if (v === "" || v == null) return undefined;
+  if (typeof v === "string") return Number(v.replace(",", "."));
+  return v;
+};
+
+const optMethod = z.preprocess(
+  emptyToUndef,
+  z.enum(PAYMENT_METHODS).optional(),
+);
+
+export const createEntrySchema = z.object({
+  type: z.enum(ENTRY_TYPES),
+  description: z.string().trim().min(2, "Informe a descrição").max(255),
+  amount: z.preprocess(toMoney, z.number().positive("Informe um valor válido")),
+  dueDate: requiredDate("Informe o vencimento"),
+  category: optStr(60),
+  paymentMethod: optMethod,
+  clientId: optId,
+  processId: optId,
+  notes: optStr(2000),
+  /** > 1 gera um título parcelado a partir de `amount` (valor total). */
+  installmentCount: z.preprocess(
+    (v) => (v === "" || v == null ? undefined : Number(v)),
+    z.number().int().min(1).max(120).optional(),
+  ),
+});
+
+export const updateEntrySchema = z.object({
+  description: optStr(255),
+  amount: z.preprocess(
+    toMoney,
+    z.number().positive("Informe um valor válido").optional(),
+  ),
+  dueDate: optDate,
+  category: optStr(60),
+  paymentMethod: optMethod,
+  notes: optStr(2000),
+  /** Dar baixa (true) ou reabrir (false): o repositório define `paidAt`. */
+  paid: z.boolean().optional(),
+});
+
+export type EntryCreateInput = z.infer<typeof createEntrySchema>;
+export type EntryUpdateInput = z.infer<typeof updateEntrySchema>;

@@ -1,4 +1,4 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,6 +17,7 @@ import {
   Scale,
 } from "lucide-react";
 import Link from "next/link";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = {
   title: "Defesa Criminal - Dra. Karine Paulino",
@@ -27,8 +28,15 @@ export const metadata: Metadata = {
 };
 
 export default function DefesaCriminalPage() {
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito Penal", url: "/servicos/penal" },
+    { name: "Defesa Criminal", url: "/servicos/penal/defesa-criminal" },
+  ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="relative py-20 bg-gradient-to-r from-red-600 via-red-700 to-red-800 text-white overflow-hidden">
         <div className="absolute inset-0 bg-white/5"></div>

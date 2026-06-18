@@ -1,10 +1,11 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import Image from "next/image";
 import FAQ from "@/components/FAQ";
 import { getServiceById } from "@/data/services";
 import { getFAQsByCategory } from "@/data/faqs";
 import { generateSEOMetadata } from "@/components/SEO";
 import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = generateSEOMetadata({
   title: "Direito de Família - Advogado Atuante | Dra. Karine Paulino",
@@ -31,8 +32,14 @@ export default function FamiliaPage() {
     return <div>Serviço não encontrado</div>;
   }
 
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito de Família", url: "/servicos/familia" },
+  ];
   return (
     <div className="min-h-screen bg-white">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="bg-gradient-to-r from-primary-dark via-primary to-primary-light text-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -57,7 +64,7 @@ export default function FamiliaPage() {
             </div>
             <div className="relative">
               <Image
-                src="/images/Bolsa-familia.webp"
+                src="/images/Servicos/Bolsa-familia.webp"
                 alt="Família representando o Direito de Família"
                 width={500}
                 height={400}

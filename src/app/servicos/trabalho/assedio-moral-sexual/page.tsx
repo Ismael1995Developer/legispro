@@ -1,4 +1,4 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,6 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import Link from "next/link";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = {
   title: "Assédio Moral e Sexual - Dra. Karine Paulino",
@@ -27,8 +28,18 @@ export const metadata: Metadata = {
 };
 
 export default function AssedioMoralSexualPage() {
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito do Trabalho", url: "/servicos/trabalho" },
+    {
+      name: "Assédio Moral e Sexual",
+      url: "/servicos/trabalho/assedio-moral-sexual",
+    },
+  ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="relative py-20 bg-gradient-to-r from-pink-600 via-pink-700 to-pink-800 text-white overflow-hidden">
         <div className="absolute inset-0 bg-white/5"></div>

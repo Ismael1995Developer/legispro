@@ -1,4 +1,4 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -17,6 +17,7 @@ import {
   CheckCircle,
 } from "lucide-react";
 import Link from "next/link";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = {
   title: "Consultoria Trabalhista para Empresas - Dra. Karine Paulino",
@@ -27,8 +28,18 @@ export const metadata: Metadata = {
 };
 
 export default function ConsultoriaEmpresasPage() {
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito do Trabalho", url: "/servicos/trabalho" },
+    {
+      name: "Consultoria para Empresas",
+      url: "/servicos/trabalho/consultoria-empresas",
+    },
+  ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="relative py-20 bg-gradient-to-r from-green-600 via-green-700 to-green-800 text-white overflow-hidden">
         <div className="absolute inset-0 bg-white/5"></div>

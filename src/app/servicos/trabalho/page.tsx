@@ -70,7 +70,7 @@ export default function TrabalhoPage() {
             </div>
             <div className="relative">
               <Image
-                src="/images/trabalhador-brasileiro.webp"
+                src="/images/Servicos/Servico-trabalhador.webp"
                 alt="Profissional representando o trabalhador brasileiro"
                 width={500}
                 height={400}

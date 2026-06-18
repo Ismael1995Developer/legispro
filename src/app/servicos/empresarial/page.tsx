@@ -1,10 +1,11 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import Image from "next/image";
 import FAQ from "@/components/FAQ";
 import { getServiceById } from "@/data/services";
 import { getFAQsByCategory } from "@/data/faqs";
 import { generateSEOMetadata } from "@/components/SEO";
 import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = generateSEOMetadata({
   title: "Direito Empresarial - Advogado atuante | Dra. Karine Paulino",
@@ -31,8 +32,14 @@ export default function EmpresarialPage() {
     return <div>Serviço não encontrado</div>;
   }
 
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito Empresarial", url: "/servicos/empresarial" },
+  ];
   return (
     <div className="min-h-screen bg-white">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="bg-primary-dark text-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -57,11 +64,12 @@ export default function EmpresarialPage() {
             </div>
             <div className="relative">
               <Image
-                src={service.icon}
+                src="/images/Servicos/Servico-empresarial.webp"
                 alt="Direito Empresarial"
-                width={400}
-                height={300}
-                className="w-full h-auto rounded-2xl shadow-xl"
+                width={500}
+                height={400}
+                className="w-full h-auto rounded-2xl shadow-xl object-cover"
+                priority
               />
             </div>
           </div>

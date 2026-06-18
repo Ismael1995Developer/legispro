@@ -1,4 +1,4 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
 import {
@@ -20,6 +20,7 @@ import {
 import Link from "next/link";
 
 import { env } from "@/config/env";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -35,8 +36,18 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function VerbasRescisoriasPage() {
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito do Trabalho", url: "/servicos/trabalho" },
+    {
+      name: "Verbas Rescisórias",
+      url: "/servicos/trabalho/verbas-rescisorias",
+    },
+  ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="relative py-20 bg-gradient-to-r from-indigo-600 via-indigo-700 to-indigo-800 text-white overflow-hidden">
         <div className="absolute inset-0 bg-white/5"></div>

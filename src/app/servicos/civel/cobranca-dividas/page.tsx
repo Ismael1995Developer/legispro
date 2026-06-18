@@ -1,4 +1,4 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = {
   title: "Cobrança de Dívidas - Dra. Karine Paulino",
@@ -28,8 +29,15 @@ export const metadata: Metadata = {
 };
 
 export default function CobrancaDividasPage() {
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito Civil", url: "/servicos/civel" },
+    { name: "Cobrança de Dívidas", url: "/servicos/civel/cobranca-dividas" },
+  ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="relative py-20 bg-gradient-to-r from-emerald-600 via-emerald-700 to-emerald-800 text-white overflow-hidden">
         <div className="absolute inset-0 bg-white/5"></div>
