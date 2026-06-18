@@ -2,27 +2,8 @@
 
 import Link from "next/link";
 import { MapPin, ArrowRight, Scale } from "lucide-react";
-import { cidadesData } from "@/data/cidades";
 
 export default function CidadesAtuacao() {
-  // Função para extrair descrição persuasiva do contexto
-  const getDescricao = (contexto: string | undefined): string => {
-    if (!contexto) {
-      return "Atendimento especializado em Direito do Trabalho com experiência local e qualidade jurídica comprovada.";
-    }
-
-    // Pegar as primeiras 2-3 frases do contexto para manter persuasão e tamanho adequado
-    const frases = contexto.split(".").filter((f) => f.trim().length > 0);
-
-    // Se tiver 2 ou mais frases, pegar as primeiras 2
-    if (frases.length >= 2) {
-      return `${frases[0]}. ${frases[1]}.`;
-    }
-
-    // Se tiver apenas 1 frase, usar ela completa
-    return frases[0] ? `${frases[0]}.` : contexto;
-  };
-
   const cidades = [
     {
       nome: "Caxias do Sul",
@@ -30,77 +11,87 @@ export default function CidadesAtuacao() {
       destaque: true,
       tipoDireito: "Direito Trabalhista",
       descricao:
-        "Caxias do Sul é a maior cidade da Serra Gaúcha, com forte economia baseada em indústria metalúrgica, automotiva e comércio. Nossa atuação oferece suporte jurídico completo em Direito do Trabalho para trabalhadores e empresas da região.",
+        "Caxias do Sul é a maior cidade da Serra Gaúcha, com forte economia baseada em indústria metalúrgica, automotiva e comércio. Atuamos em rescisões, verbas rescisórias, horas extras e ações trabalhistas para trabalhadores e empresas da região.",
     },
     {
       nome: "Flores da Cunha",
       slug: "flores-da-cunha",
       destaque: false,
       tipoDireito: "Direito de Família",
-      descricao: getDescricao(cidadesData["flores-da-cunha"]?.contexto),
+      descricao:
+        "Flores da Cunha possui forte tradição familiar e comunitária na Serra Gaúcha. Atuamos em divórcios, guarda de filhos, pensão alimentícia, inventários e questões de herança para famílias da região.",
     },
     {
       nome: "São Marcos",
       slug: "sao-marcos",
       destaque: false,
       tipoDireito: "Direito Criminal",
-      descricao: getDescricao(cidadesData["sao-marcos"]?.contexto),
+      descricao:
+        "São Marcos é uma cidade em crescimento com comunidade ativa na Serra Gaúcha. Defendemos os direitos de pessoas investigadas ou acusadas, atuando em habeas corpus, medidas protetivas e defesa criminal.",
     },
     {
       nome: "Bento Gonçalves",
       slug: "bento-goncalves",
       destaque: false,
       tipoDireito: "Direito Civil",
-      descricao: getDescricao(cidadesData["bento-goncalves"]?.contexto),
+      descricao:
+        "Bento Gonçalves, capital brasileira do vinho, possui intensa atividade comercial e empresarial. Atuamos em contratos, cobranças de dívidas, indenizações por danos morais e defesa do consumidor.",
     },
     {
       nome: "Farroupilha",
       slug: "farroupilha",
       destaque: false,
       tipoDireito: "Direito Previdenciário",
-      descricao: getDescricao(cidadesData.farroupilha?.contexto),
+      descricao:
+        "Farroupilha possui forte setor industrial com muitos trabalhadores expostos a riscos. Auxiliamos na obtenção de aposentadorias, auxílio-doença, BPC/LOAS e ações contra o INSS para moradores da região.",
     },
     {
       nome: "Antônio Prado",
       slug: "antonio-prado",
       destaque: false,
       tipoDireito: "Direito Empresarial",
-      descricao: getDescricao(cidadesData["antonio-prado"]?.contexto),
+      descricao:
+        "Antônio Prado possui importante atividade industrial e comercial na Serra Gaúcha. Atuamos em contratos empresariais, constituição de empresas, recuperação de crédito e consultoria jurídica preventiva.",
     },
     {
       nome: "Capão da Canoa",
       slug: "capao-da-canoa",
       destaque: false,
       tipoDireito: "Direito Trabalhista",
-      descricao: getDescricao(cidadesData["capao-da-canoa"]?.contexto),
+      descricao:
+        "Capão da Canoa, no Litoral Norte gaúcho, tem forte sazonalidade e trabalho temporário. Atuamos em rescisões irregulares, verbas rescisórias, horas extras e direitos de trabalhadores da temporada.",
     },
     {
       nome: "São Sebastião do Cai",
       slug: "sao-sebastiao-do-cai",
       destaque: false,
       tipoDireito: "Direito de Família",
-      descricao: getDescricao(cidadesData["sao-sebastiao-do-cai"]?.contexto),
+      descricao:
+        "São Sebastião do Caí, no Vale do Caí, possui forte vida familiar e comunitária. Atuamos em divórcios, pensão alimentícia, guarda compartilhada, inventários e regularização de heranças.",
     },
     {
       nome: "Nova Petrópolis",
       slug: "nova-petropolis",
       destaque: false,
       tipoDireito: "Direito Criminal",
-      descricao: getDescricao(cidadesData["nova-petropolis"]?.contexto),
+      descricao:
+        "Nova Petrópolis, a Capital Nacional do Cooperativismo, tem forte tradição comunitária. Atuamos na defesa criminal, habeas corpus, medidas protetivas e acompanhamento de inquéritos policiais.",
     },
     {
       nome: "Garibaldi",
       slug: "garibaldi",
       destaque: false,
       tipoDireito: "Direito Civil",
-      descricao: getDescricao(cidadesData.garibaldi?.contexto),
+      descricao:
+        "Garibaldi, Capital Nacional do Espumante, tem intensa atividade comercial e industrial. Atuamos em cobranças de dívidas, contratos, indenizações por danos morais e defesa do consumidor.",
     },
     {
       nome: "Carlos Barbosa",
       slug: "carlos-barbosa",
       destaque: false,
       tipoDireito: "Direito Previdenciário",
-      descricao: getDescricao(cidadesData["carlos-barbosa"]?.contexto),
+      descricao:
+        "Carlos Barbosa possui forte setor metalúrgico com trabalhadores expostos a riscos ocupacionais. Auxiliamos na obtenção de aposentadorias, benefícios por incapacidade e ações contra o INSS.",
     },
   ];
 
