@@ -1,12 +1,12 @@
 ﻿import { Metadata } from "next";
 import { generateSEOMetadata } from "@/components/SEO";
 import {
-import Breadcrumbs from "@/components/Breadcrumbs";
   HeroSection,
   ServicesGridSection,
   WhyChooseUsSection,
   CTASection,
 } from "./sections";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = generateSEOMetadata({
   title:
@@ -27,7 +27,6 @@ export const metadata: Metadata = generateSEOMetadata({
 });
 
 export default function ServicosPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
