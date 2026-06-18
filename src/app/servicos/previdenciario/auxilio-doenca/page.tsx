@@ -20,7 +20,6 @@ export const metadata: Metadata = generateSEOMetadata({
 });
 
 export default function AuxilioDoencaPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

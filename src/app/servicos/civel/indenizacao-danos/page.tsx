@@ -28,7 +28,6 @@ export const metadata: Metadata = {
 };
 
 export default function IndenizacaoDanosPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

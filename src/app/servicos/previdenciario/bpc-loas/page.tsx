@@ -21,7 +21,6 @@ export const metadata: Metadata = {
 };
 
 export default function BPCLOASPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

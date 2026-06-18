@@ -21,7 +21,6 @@ export const metadata: Metadata = generateSEOMetadata({
 });
 
 export default function AssedioPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

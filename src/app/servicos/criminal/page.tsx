@@ -32,7 +32,6 @@ export default function CriminalPage() {
     return <div>Serviço não encontrado</div>;
   }
 
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

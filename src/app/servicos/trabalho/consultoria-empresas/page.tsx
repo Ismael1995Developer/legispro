@@ -28,12 +28,14 @@ export const metadata: Metadata = {
 };
 
 export default function ConsultoriaEmpresasPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito do Trabalho", url: "/servicos/trabalho" },
-    { name: "Consultoria para Empresas", url: "/servicos/trabalho/consultoria-empresas" },
+    {
+      name: "Consultoria para Empresas",
+      url: "/servicos/trabalho/consultoria-empresas",
+    },
   ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">

@@ -19,12 +19,14 @@ export const metadata: Metadata = generateSEOMetadata({
 });
 
 export default function AcaoContraInssPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito Previdenciário", url: "/servicos/previdenciario" },
-    { name: "Ação Contra o INSS", url: "/servicos/previdenciario/acao-contra-inss" },
+    {
+      name: "Ação Contra o INSS",
+      url: "/servicos/previdenciario/acao-contra-inss",
+    },
   ];
   return (
     <div className="min-h-screen bg-gray-50">

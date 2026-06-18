@@ -19,7 +19,6 @@ export const metadata: Metadata = generateSEOMetadata({
 });
 
 export default function ExecucaoPenalPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

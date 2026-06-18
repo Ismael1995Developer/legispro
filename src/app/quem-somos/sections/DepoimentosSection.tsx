@@ -89,7 +89,9 @@ export default function DepoimentosSection() {
                 )}
                 <div>
                   <Stars rating={d.rating} />
-                  <p className="mt-0.5 font-semibold text-gray-900 text-sm">{d.author}</p>
+                  <p className="mt-0.5 font-semibold text-gray-900 text-sm">
+                    {d.author}
+                  </p>
                 </div>
               </div>
             </div>

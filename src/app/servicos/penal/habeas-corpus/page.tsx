@@ -28,7 +28,6 @@ export const metadata: Metadata = {
 };
 
 export default function HabeasCorpusPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

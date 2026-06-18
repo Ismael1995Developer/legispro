@@ -29,7 +29,6 @@ export const metadata: Metadata = {
 };
 
 export default function CobrancaDividasPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

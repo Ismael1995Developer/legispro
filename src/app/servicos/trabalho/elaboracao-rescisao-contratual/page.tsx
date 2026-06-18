@@ -29,12 +29,14 @@ export const metadata: Metadata = {
 };
 
 export default function ElaboracaoRescisaoContratualPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito do Trabalho", url: "/servicos/trabalho" },
-    { name: "Elaboração e Rescisão Contratual", url: "/servicos/trabalho/elaboracao-rescisao-contratual" },
+    {
+      name: "Elaboração e Rescisão Contratual",
+      url: "/servicos/trabalho/elaboracao-rescisao-contratual",
+    },
   ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">

@@ -28,7 +28,6 @@ export const metadata: Metadata = {
 };
 
 export default function DefesaCriminalPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

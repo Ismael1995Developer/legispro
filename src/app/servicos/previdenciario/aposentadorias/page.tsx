@@ -28,7 +28,6 @@ export const metadata: Metadata = {
 };
 
 export default function AposentadoriasPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },

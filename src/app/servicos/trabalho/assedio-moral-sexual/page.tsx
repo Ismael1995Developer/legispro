@@ -28,12 +28,14 @@ export const metadata: Metadata = {
 };
 
 export default function AssedioMoralSexualPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito do Trabalho", url: "/servicos/trabalho" },
-    { name: "Assédio Moral e Sexual", url: "/servicos/trabalho/assedio-moral-sexual" },
+    {
+      name: "Assédio Moral e Sexual",
+      url: "/servicos/trabalho/assedio-moral-sexual",
+    },
   ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">

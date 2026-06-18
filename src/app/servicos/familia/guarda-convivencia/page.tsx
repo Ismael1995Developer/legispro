@@ -21,12 +21,14 @@ export const metadata: Metadata = {
 };
 
 export default function GuardaConvivenciaPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito de Família", url: "/servicos/familia" },
-    { name: "Guarda e Convivência", url: "/servicos/familia/guarda-convivencia" },
+    {
+      name: "Guarda e Convivência",
+      url: "/servicos/familia/guarda-convivencia",
+    },
   ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">

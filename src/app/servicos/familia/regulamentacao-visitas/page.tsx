@@ -28,12 +28,14 @@ export const metadata: Metadata = {
 };
 
 export default function RegulamentacaoVisitasPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito de Família", url: "/servicos/familia" },
-    { name: "Regulamentação de Visitas", url: "/servicos/familia/regulamentacao-visitas" },
+    {
+      name: "Regulamentação de Visitas",
+      url: "/servicos/familia/regulamentacao-visitas",
+    },
   ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">

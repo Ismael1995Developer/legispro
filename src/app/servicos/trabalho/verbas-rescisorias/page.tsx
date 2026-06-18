@@ -36,12 +36,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function VerbasRescisoriasPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito do Trabalho", url: "/servicos/trabalho" },
-    { name: "Verbas Rescisórias", url: "/servicos/trabalho/verbas-rescisorias" },
+    {
+      name: "Verbas Rescisórias",
+      url: "/servicos/trabalho/verbas-rescisorias",
+    },
   ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">

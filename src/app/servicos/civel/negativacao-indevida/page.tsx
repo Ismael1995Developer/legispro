@@ -28,12 +28,14 @@ export const metadata: Metadata = {
 };
 
 export default function NegativacaoIndevidaPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito Civil", url: "/servicos/civel" },
-    { name: "Negativação Indevida", url: "/servicos/civel/negativacao-indevida" },
+    {
+      name: "Negativação Indevida",
+      url: "/servicos/civel/negativacao-indevida",
+    },
   ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">

@@ -21,12 +21,14 @@ export const metadata: Metadata = {
 };
 
 export default function AcidenteTrabalhoPage() {
-
   const breadcrumbItems = [
     { name: "Home", url: "/" },
     { name: "Serviços", url: "/servicos" },
     { name: "Direito do Trabalho", url: "/servicos/trabalho" },
-    { name: "Acidente de Trabalho", url: "/servicos/trabalho/acidente-trabalho" },
+    {
+      name: "Acidente de Trabalho",
+      url: "/servicos/trabalho/acidente-trabalho",
+    },
   ];
   return (
     <div className="min-h-screen bg-gradient-to-br from-gray-50 to-white">
