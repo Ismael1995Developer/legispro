@@ -1,0 +1,700 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Loader2,
+  Search,
+  X,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  FileSignature,
+  UserPlus,
+} from "lucide-react";
+import { PROCESS_AREAS } from "@/lib/processos/types";
+import { AREA_LABELS } from "@/lib/processos/labels";
+import { getChecklist } from "@/data/atendimento-checklists";
+import type { AttendanceAnswers } from "@/lib/atendimentos/types";
+
+const inputClass =
+  "w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary";
+const primaryBtn =
+  "inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-60 transition-colors";
+const ghostBtn =
+  "inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50";
+
+const STEPS = ["Cliente", "Caso", "Processo", "Honorários", "Conclusão"];
+
+interface NewClient {
+  type: "PF" | "PJ";
+  name: string;
+  cpf: string;
+  cnpj: string;
+  phone: string;
+  email: string;
+}
+const EMPTY_CLIENT: NewClient = {
+  type: "PF",
+  name: "",
+  cpf: "",
+  cnpj: "",
+  phone: "",
+  email: "",
+};
+
+export default function AtendimentoWizard() {
+  const [step, setStep] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<{ clientId: number } | null>(null);
+
+  // Passo 1 — cliente
+  const [mode, setMode] = useState<"existing" | "new">("existing");
+  const [clientId, setClientId] = useState<number | null>(null);
+  const [clientName, setClientName] = useState("");
+  const [clientQuery, setClientQuery] = useState("");
+  const [clientResults, setClientResults] = useState<
+    { id: number; name: string }[]
+  >([]);
+  const [newClient, setNewClient] = useState<NewClient>(EMPTY_CLIENT);
+
+  // Passo 2 — área + checklist
+  const [area, setArea] = useState<string>("trabalhista");
+  const [summary, setSummary] = useState("");
+  const [answers, setAnswers] = useState<AttendanceAnswers>({});
+
+  // Passo 3 — processo
+  const [criarProcesso, setCriarProcesso] = useState(false);
+  const [processNumber, setProcessNumber] = useState("");
+  const [court, setCourt] = useState("");
+  const [district, setDistrict] = useState("");
+  const [claimValue, setClaimValue] = useState("");
+  const [opposingParty, setOpposingParty] = useState("");
+
+  // Passo 4 — honorários
+  const [criarHonorarios, setCriarHonorarios] = useState(false);
+  const [amount, setAmount] = useState("");
+  const [dueDate, setDueDate] = useState("");
+  const [installmentCount, setInstallmentCount] = useState("1");
+
+  const areaLabel = AREA_LABELS[area] ?? area;
+  const checklist = getChecklist(area);
+
+  // Busca de clientes (combobox)
+  useEffect(() => {
+    if (mode !== "existing" || clientId) return;
+    const term = clientQuery.trim();
+    if (!term) {
+      setClientResults([]);
+      return;
+    }
+    const t = setTimeout(async () => {
+      const res = await fetch(
+        `/api/painel/clientes?status=active&q=${encodeURIComponent(term)}`,
+      );
+      if (res.ok) {
+        const d = await res.json();
+        setClientResults(
+          d.clients.map((c: { id: number; name: string }) => ({
+            id: c.id,
+            name: c.name,
+          })),
+        );
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [clientQuery, clientId, mode]);
+
+  function setAnswer(id: string, value: string | number | boolean) {
+    setAnswers((a) => ({ ...a, [id]: value }));
+  }
+
+  function canAdvance(): boolean {
+    if (step === 0) {
+      return mode === "existing"
+        ? clientId != null
+        : newClient.name.trim().length >= 2;
+    }
+    if (step === 2 && criarProcesso) return processNumber.trim().length > 0;
+    if (step === 3 && criarHonorarios)
+      return amount.trim() !== "" && dueDate.trim() !== "";
+    return true;
+  }
+
+  async function concluir() {
+    setSubmitting(true);
+    setError(null);
+    try {
+      // 1) cliente
+      let cid = clientId;
+      if (mode === "new") {
+        const res = await fetch("/api/painel/clientes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: newClient.type,
+            name: newClient.name,
+            cpf: newClient.cpf || undefined,
+            cnpj: newClient.cnpj || undefined,
+            phone: newClient.phone || undefined,
+            email: newClient.email || undefined,
+          }),
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d?.error ?? "Falha ao cadastrar cliente.");
+        cid = d.client.id;
+      }
+      if (!cid) throw new Error("Selecione ou cadastre um cliente.");
+
+      // 2) processo (opcional)
+      let pid: number | undefined;
+      if (criarProcesso) {
+        const res = await fetch("/api/painel/processos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            processNumber,
+            clientId: cid,
+            area,
+            court: court || undefined,
+            district: district || undefined,
+            claimValue: claimValue || undefined,
+            opposingParty: opposingParty || undefined,
+          }),
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d?.error ?? "Falha ao criar o processo.");
+        pid = d.process.id;
+      }
+
+      // 3) honorários (opcional) → financeiro
+      if (criarHonorarios) {
+        const res = await fetch("/api/painel/financeiro", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "receita",
+            description: `Honorários — ${areaLabel}`,
+            amount,
+            dueDate,
+            category: "honorarios_contratuais",
+            clientId: cid,
+            processId: pid,
+            installmentCount: installmentCount || "1",
+          }),
+        });
+        const d = await res.json();
+        if (!res.ok)
+          throw new Error(d?.error ?? "Falha no lançamento de honorários.");
+      }
+
+      // 4) registro do atendimento
+      const res = await fetch("/api/painel/atendimentos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId: cid,
+          area,
+          summary: summary || undefined,
+          answers,
+          estimatedValue: criarHonorarios ? amount : undefined,
+          processId: pid,
+        }),
+      });
+      const d = await res.json();
+      if (!res.ok)
+        throw new Error(d?.error ?? "Falha ao registrar o atendimento.");
+
+      setResult({ clientId: cid });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Erro inesperado.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  // ----- Tela de sucesso -----
+  if (result) {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-6">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+            <div>
+              <h2 className="font-semibold text-emerald-900">
+                Atendimento concluído
+              </h2>
+              <p className="text-sm text-emerald-800 mt-1">
+                Cliente, {criarProcesso ? "processo, " : ""}
+                {criarHonorarios ? "honorários " : ""}e o registro do
+                atendimento foram salvos.
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 mt-4">
+            <Link
+              href={`/painel/documentos/gerar?clienteId=${result.clientId}`}
+              className={primaryBtn}
+            >
+              <FileSignature className="w-4 h-4" /> Gerar documento
+            </Link>
+            <Link
+              href={`/painel/clientes/${result.clientId}`}
+              className={ghostBtn}
+            >
+              Ver cliente
+            </Link>
+            <Link href="/painel/atendimentos" className={ghostBtn}>
+              Ver atendimentos
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-3xl mx-auto">
+      <Link
+        href="/painel/atendimentos"
+        className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 mb-4"
+      >
+        <ArrowLeft className="w-4 h-4" /> Atendimentos
+      </Link>
+
+      {/* Stepper */}
+      <ol className="flex items-center gap-2 mb-6 text-xs">
+        {STEPS.map((label, i) => (
+          <li key={label} className="flex items-center gap-2">
+            <span
+              className={`flex items-center justify-center w-6 h-6 rounded-full font-semibold ${
+                i === step
+                  ? "bg-primary text-white"
+                  : i < step
+                    ? "bg-emerald-100 text-emerald-700"
+                    : "bg-gray-100 text-gray-400"
+              }`}
+            >
+              {i + 1}
+            </span>
+            <span className={i === step ? "text-gray-900" : "text-gray-400"}>
+              {label}
+            </span>
+            {i < STEPS.length - 1 && <span className="text-gray-300">—</span>}
+          </li>
+        ))}
+      </ol>
+
+      <div className="bg-white border border-gray-200 rounded-xl p-5 space-y-4">
+        {/* Passo 1 — Cliente */}
+        {step === 0 && (
+          <>
+            <h2 className="font-semibold text-gray-900">Cliente</h2>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setMode("existing")}
+                className={mode === "existing" ? primaryBtn : ghostBtn}
+              >
+                <Search className="w-4 h-4" /> Existente
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("new")}
+                className={mode === "new" ? primaryBtn : ghostBtn}
+              >
+                <UserPlus className="w-4 h-4" /> Novo
+              </button>
+            </div>
+
+            {mode === "existing" ? (
+              clientId ? (
+                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
+                  <span className="text-sm text-gray-800">{clientName}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setClientId(null);
+                      setClientName("");
+                      setClientQuery("");
+                    }}
+                    className="text-gray-400 hover:text-gray-600"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <div className="flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-200">
+                    <Search className="w-4 h-4 text-gray-400" />
+                    <input
+                      value={clientQuery}
+                      onChange={(e) => setClientQuery(e.target.value)}
+                      placeholder="Buscar cliente por nome…"
+                      className="flex-1 text-sm focus:outline-none bg-transparent"
+                    />
+                  </div>
+                  {clientResults.length > 0 && (
+                    <ul className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-56 overflow-auto">
+                      {clientResults.map((c) => (
+                        <li key={c.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setClientId(c.id);
+                              setClientName(c.name);
+                              setClientResults([]);
+                            }}
+                            className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                          >
+                            {c.name}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <select
+                  value={newClient.type}
+                  onChange={(e) =>
+                    setNewClient({
+                      ...newClient,
+                      type: e.target.value as "PF" | "PJ",
+                    })
+                  }
+                  className={inputClass}
+                >
+                  <option value="PF">Pessoa Física</option>
+                  <option value="PJ">Pessoa Jurídica</option>
+                </select>
+                <input
+                  value={newClient.name}
+                  onChange={(e) =>
+                    setNewClient({ ...newClient, name: e.target.value })
+                  }
+                  placeholder={
+                    newClient.type === "PF" ? "Nome completo" : "Razão social"
+                  }
+                  className={inputClass}
+                />
+                {newClient.type === "PF" ? (
+                  <input
+                    value={newClient.cpf}
+                    onChange={(e) =>
+                      setNewClient({ ...newClient, cpf: e.target.value })
+                    }
+                    placeholder="CPF"
+                    className={inputClass}
+                  />
+                ) : (
+                  <input
+                    value={newClient.cnpj}
+                    onChange={(e) =>
+                      setNewClient({ ...newClient, cnpj: e.target.value })
+                    }
+                    placeholder="CNPJ"
+                    className={inputClass}
+                  />
+                )}
+                <input
+                  value={newClient.phone}
+                  onChange={(e) =>
+                    setNewClient({ ...newClient, phone: e.target.value })
+                  }
+                  placeholder="Telefone / WhatsApp"
+                  className={inputClass}
+                />
+                <input
+                  value={newClient.email}
+                  onChange={(e) =>
+                    setNewClient({ ...newClient, email: e.target.value })
+                  }
+                  placeholder="E-mail"
+                  className={`${inputClass} sm:col-span-2`}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Passo 2 — Caso + checklist */}
+        {step === 1 && (
+          <>
+            <h2 className="font-semibold text-gray-900">Caso</h2>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Área
+              </label>
+              <select
+                value={area}
+                onChange={(e) => {
+                  setArea(e.target.value);
+                  setAnswers({});
+                }}
+                className={inputClass}
+              >
+                {PROCESS_AREAS.map((a) => (
+                  <option key={a} value={a}>
+                    {AREA_LABELS[a] ?? a}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Resumo do atendimento
+              </label>
+              <textarea
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                rows={3}
+                placeholder="O que o cliente procura?"
+                className={inputClass}
+              />
+            </div>
+
+            <div className="space-y-3 border-t border-gray-100 pt-3">
+              <p className="text-sm font-medium text-gray-700">
+                Checklist — {areaLabel}
+              </p>
+              {checklist.map((q) => (
+                <div key={q.id}>
+                  <label className="block text-sm text-gray-700 mb-1">
+                    {q.label}
+                  </label>
+                  {q.type === "boolean" ? (
+                    <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(answers[q.id])}
+                        onChange={(e) => setAnswer(q.id, e.target.checked)}
+                        className="rounded border-gray-300"
+                      />
+                      Sim
+                    </label>
+                  ) : q.type === "select" ? (
+                    <select
+                      value={String(answers[q.id] ?? "")}
+                      onChange={(e) => setAnswer(q.id, e.target.value)}
+                      className={inputClass}
+                    >
+                      <option value="">Selecione…</option>
+                      {q.options?.map((o) => (
+                        <option key={o} value={o}>
+                          {o}
+                        </option>
+                      ))}
+                    </select>
+                  ) : q.type === "textarea" ? (
+                    <textarea
+                      value={String(answers[q.id] ?? "")}
+                      onChange={(e) => setAnswer(q.id, e.target.value)}
+                      rows={2}
+                      className={inputClass}
+                    />
+                  ) : (
+                    <input
+                      type={
+                        q.type === "number"
+                          ? "number"
+                          : q.type === "date"
+                            ? "date"
+                            : "text"
+                      }
+                      value={String(answers[q.id] ?? "")}
+                      onChange={(e) =>
+                        setAnswer(
+                          q.id,
+                          q.type === "number"
+                            ? Number(e.target.value)
+                            : e.target.value,
+                        )
+                      }
+                      className={inputClass}
+                    />
+                  )}
+                  {q.help && (
+                    <p className="text-xs text-gray-400 mt-1">{q.help}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {/* Passo 3 — Processo */}
+        {step === 2 && (
+          <>
+            <h2 className="font-semibold text-gray-900">Processo (opcional)</h2>
+            <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={criarProcesso}
+                onChange={(e) => setCriarProcesso(e.target.checked)}
+                className="rounded border-gray-300"
+              />
+              Cadastrar um processo para este cliente
+            </label>
+            {criarProcesso && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  value={processNumber}
+                  onChange={(e) => setProcessNumber(e.target.value)}
+                  placeholder="Número do processo (CNJ)"
+                  className={`${inputClass} sm:col-span-2`}
+                />
+                <input
+                  value={court}
+                  onChange={(e) => setCourt(e.target.value)}
+                  placeholder="Vara / tribunal"
+                  className={inputClass}
+                />
+                <input
+                  value={district}
+                  onChange={(e) => setDistrict(e.target.value)}
+                  placeholder="Comarca"
+                  className={inputClass}
+                />
+                <input
+                  value={claimValue}
+                  onChange={(e) => setClaimValue(e.target.value)}
+                  placeholder="Valor da causa (R$)"
+                  className={inputClass}
+                />
+                <input
+                  value={opposingParty}
+                  onChange={(e) => setOpposingParty(e.target.value)}
+                  placeholder="Parte contrária"
+                  className={inputClass}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Passo 4 — Honorários */}
+        {step === 3 && (
+          <>
+            <h2 className="font-semibold text-gray-900">
+              Honorários (opcional)
+            </h2>
+            <label className="inline-flex items-center gap-2 text-sm text-gray-700">
+              <input
+                type="checkbox"
+                checked={criarHonorarios}
+                onChange={(e) => setCriarHonorarios(e.target.checked)}
+                className="rounded border-gray-300"
+              />
+              Lançar honorários no Financeiro
+            </label>
+            {criarHonorarios && (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <input
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="Valor total (R$)"
+                  className={inputClass}
+                />
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className={inputClass}
+                />
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={installmentCount}
+                  onChange={(e) => setInstallmentCount(e.target.value)}
+                  placeholder="Parcelas"
+                  className={inputClass}
+                />
+              </div>
+            )}
+          </>
+        )}
+
+        {/* Passo 5 — Revisão */}
+        {step === 4 && (
+          <>
+            <h2 className="font-semibold text-gray-900">Conclusão</h2>
+            <ul className="text-sm text-gray-700 space-y-1.5">
+              <li>
+                <strong>Cliente:</strong>{" "}
+                {mode === "existing" ? clientName : newClient.name} (
+                {mode === "existing" ? "existente" : "novo"})
+              </li>
+              <li>
+                <strong>Área:</strong> {areaLabel}
+              </li>
+              {summary && (
+                <li>
+                  <strong>Resumo:</strong> {summary}
+                </li>
+              )}
+              <li>
+                <strong>Processo:</strong>{" "}
+                {criarProcesso ? processNumber || "(sem número)" : "não"}
+              </li>
+              <li>
+                <strong>Honorários:</strong>{" "}
+                {criarHonorarios
+                  ? `R$ ${amount} em ${installmentCount}x`
+                  : "não"}
+              </li>
+            </ul>
+            <p className="text-xs text-gray-400">
+              Ao concluir, o sistema cadastra o cliente
+              {criarProcesso ? ", o processo" : ""}
+              {criarHonorarios ? " e os honorários" : ""} e registra o
+              atendimento.
+            </p>
+          </>
+        )}
+
+        {error && (
+          <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+            {error}
+          </p>
+        )}
+
+        {/* Navegação */}
+        <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+          <button
+            type="button"
+            onClick={() => setStep((s) => Math.max(0, s - 1))}
+            disabled={step === 0 || submitting}
+            className={`${ghostBtn} disabled:opacity-40`}
+          >
+            <ArrowLeft className="w-4 h-4" /> Voltar
+          </button>
+          {step < STEPS.length - 1 ? (
+            <button
+              type="button"
+              onClick={() => setStep((s) => s + 1)}
+              disabled={!canAdvance()}
+              className={`${primaryBtn} disabled:opacity-40`}
+            >
+              Próximo <ArrowRight className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={concluir}
+              disabled={submitting}
+              className={primaryBtn}
+            >
+              {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+              Concluir atendimento
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

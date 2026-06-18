@@ -17,6 +17,7 @@ import type { ClientDTO } from "@/lib/clientes/types";
 import ClienteProcessos from "./ClienteProcessos";
 import ClienteFinanceiro from "./ClienteFinanceiro";
 import ClienteDocumentos from "./ClienteDocumentos";
+import ClienteAtendimentos from "./ClienteAtendimentos";
 
 const MARITAL_LABELS: Record<string, string> = {
   solteiro: "Solteiro(a)",
@@ -287,6 +288,9 @@ export default function ClienteDetail({ clienteId }: { clienteId: number }) {
 
       {/* Documentos do cliente (Fase F) */}
       <ClienteDocumentos clienteId={clienteId} />
+
+      {/* Atendimentos do cliente (Fase H) */}
+      <ClienteAtendimentos clienteId={clienteId} />
     </div>
   );
 }
