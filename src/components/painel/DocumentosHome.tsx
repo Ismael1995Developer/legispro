@@ -104,7 +104,7 @@ export default function DocumentosHome() {
           </Link>
           <Link
             href="/painel/documentos/modelos/novo"
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
           >
             <Plus className="w-4 h-4" /> Novo modelo
           </Link>

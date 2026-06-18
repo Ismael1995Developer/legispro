@@ -210,13 +210,13 @@ export default function DocumentGenerator({
                   resetClient();
                   setProcessId("");
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
               >
                 Gerar outro
               </button>
               <Link
                 href="/painel/documentos"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
               >
                 Voltar aos documentos
               </Link>
@@ -376,7 +376,7 @@ export default function DocumentGenerator({
 function DocumentPaper({ content }: { content: string }) {
   return (
     <div className="mt-4 bg-white border border-gray-200 rounded-xl p-6 shadow-sm max-h-[70vh] overflow-auto">
-      <pre className="whitespace-pre-wrap font-serif text-[13px] leading-relaxed text-gray-800">
+      <pre className="whitespace-pre-wrap font-serif text-sm leading-relaxed text-gray-800">
         {content}
       </pre>
     </div>

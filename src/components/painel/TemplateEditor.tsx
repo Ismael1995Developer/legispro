@@ -217,7 +217,7 @@ export default function TemplateEditor({
               onChange={(e) => setContent(e.target.value)}
               rows={18}
               placeholder="Escreva o texto do documento. Use variáveis como {{nome_cliente}}."
-              className={`${inputClass} font-mono text-[13px] leading-relaxed`}
+              className={`${inputClass} font-mono text-sm leading-relaxed`}
             />
             <p className="text-xs text-gray-400 mt-1">
               Variáveis no formato{" "}
@@ -263,10 +263,10 @@ export default function TemplateEditor({
             <div className="space-y-3 max-h-72 overflow-auto pr-1">
               {VARIABLE_CATEGORY_ORDER.map((cat) => (
                 <div key={cat}>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400 mb-1">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">
                     {VARIABLE_CATEGORY_LABELS[cat]}
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="flex flex-wrap gap-2">
                     {DOCUMENT_VARIABLES.filter((v) => v.category === cat).map(
                       (v) => (
                         <button
@@ -274,9 +274,9 @@ export default function TemplateEditor({
                           type="button"
                           onClick={() => insertVariable(v.key)}
                           title={v.description}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-50 border border-gray-200 text-[12px] text-gray-700 hover:bg-primary/10 hover:border-primary/30"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-primary text-sm font-medium text-white hover:bg-primary-dark transition-colors"
                         >
-                          <Plus className="w-3 h-3" /> {v.label}
+                          <Plus className="w-3.5 h-3.5" /> {v.label}
                         </button>
                       ),
                     )}
@@ -292,7 +292,7 @@ export default function TemplateEditor({
             </p>
             <div className="bg-white border border-gray-200 rounded-xl p-5 shadow-sm max-h-80 overflow-auto">
               {content.trim() ? (
-                <pre className="whitespace-pre-wrap font-serif text-[12.5px] leading-relaxed text-gray-800">
+                <pre className="whitespace-pre-wrap font-serif text-sm leading-relaxed text-gray-800">
                   {preview}
                 </pre>
               ) : (
