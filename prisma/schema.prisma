@@ -48,6 +48,7 @@ model User {
   createdFinancialEntries   FinancialEntry[]    @relation("FinancialEntryCreatedBy")
   createdDocumentTemplates  DocumentTemplate[]  @relation("DocumentTemplateCreatedBy")
   createdGeneratedDocuments GeneratedDocument[] @relation("GeneratedDocumentCreatedBy")
+  createdAttendances        Attendance[]        @relation("AttendanceCreatedBy")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -271,6 +272,9 @@ model Client {
   // ERP — documentos gerados do cliente (Fase F)
   generatedDocuments GeneratedDocument[]
 
+  // ERP — atendimentos/consultas do cliente (Fase H)
+  attendances Attendance[]
+
   @@index([type, isActive])
   @@index([name])
   @@index([cpf])
@@ -314,6 +318,7 @@ model Process {
   hearings           Hearing[]
   financialEntries   FinancialEntry[]
   generatedDocuments GeneratedDocument[]
+  attendances        Attendance[]
 
   @@index([clientId])
   @@index([status])
@@ -455,4 +460,32 @@ model GeneratedDocument {
   @@index([type])
   @@index([clientId])
   @@index([processId])
+}
+
+/// Atendimento/consulta (ERP — Fase H). Registra uma consulta: cliente, área,
+/// respostas do checklist (JSON), resumo e os vínculos criados (processo,
+/// honorários no financeiro). Serve de histórico e ponto de partida para gerar
+/// documentos.
+model Attendance {
+  id             Int     @id @default(autoincrement())
+  clientId       Int
+  client         Client  @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  area           String // trabalhista | familia | criminal | civil | previdenciario | empresarial | outros
+  status         String  @default("concluido") // em_andamento | concluido
+  summary        String? // resumo da necessidade do cliente
+  answers        Json? // respostas do checklist { perguntaId: valor }
+  estimatedValue Float? // honorários estimados
+  notes          String?
+
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  createdById Int?
+  createdBy   User?    @relation("AttendanceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([area])
+  @@index([createdAt])
 }

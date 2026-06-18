@@ -16,6 +16,7 @@ import {
   CalendarClock,
   FileSignature,
   LayoutDashboard,
+  ClipboardList,
 } from "lucide-react";
 
 // Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
@@ -51,6 +52,11 @@ const sections: NavSection[] = [
         name: "Visão geral",
         href: "/painel/dashboard",
         icon: LayoutDashboard,
+      },
+      {
+        name: "Atendimentos",
+        href: "/painel/atendimentos",
+        icon: ClipboardList,
       },
       {
         name: "Clientes",
