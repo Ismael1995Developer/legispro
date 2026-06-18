@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
 import { ErrorBoundary } from "@/components/ui/ErrorBoundary";
 
@@ -12,8 +13,14 @@ const VirtualSecretary = dynamic(() => import("./VirtualSecretary"), {
 });
 
 export default function VirtualSecretaryClient() {
+  const pathname = usePathname();
   const { hasConsent, isLoading: isConsentLoading } = useCookieConsent();
   const [shouldRender, setShouldRender] = useState(false);
+
+  // A assistente é exclusiva das páginas públicas do site. No painel
+  // administrativo (/painel, exceto a tela de login pública) ela não aparece.
+  const isPanel =
+    pathname?.startsWith("/painel") && pathname !== "/painel/login";
 
   // Aguardar consentimento ser carregado
   useEffect(() => {
@@ -32,8 +39,8 @@ export default function VirtualSecretaryClient() {
     return () => clearTimeout(timer);
   }, [hasConsent, isConsentLoading]);
 
-  // Não renderizar até que o consentimento seja verificado
-  if (!shouldRender || isConsentLoading) {
+  // Não renderizar no painel administrativo nem antes do consentimento.
+  if (isPanel || !shouldRender || isConsentLoading) {
     return null;
   }
 
