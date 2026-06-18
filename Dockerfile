@@ -63,28 +63,15 @@ COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 
-# --- Prisma (standalone não rastreia o engine gerado; copiamos explicitamente) ---
-# Prisma Client gerado (inclui o query engine musl)
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
-# CLI do Prisma — necessário para `prisma migrate deploy` no docker-entrypoint.sh
-# (aplica migrations pendentes no banco do volume a cada start).
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/prisma ./node_modules/prisma
-# `effect` é dependência de runtime de @prisma/config (Prisma 6) — sem ela o CLI falha
-# com "Cannot find module 'effect'" antes mesmo de rodar as migrations.
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/effect ./node_modules/effect
-# Dependências transitivas do `effect` (carregadas por @prisma/config). Sem elas o
-# CLI do Prisma quebra com "Cannot find module 'fast-check'" e o migrate deploy nunca
-# roda (causa raiz dos hotfix-migrate-deploy anteriores).
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/fast-check ./node_modules/fast-check
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/pure-rand ./node_modules/pure-rand
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@standard-schema ./node_modules/@standard-schema
-# `empathic` é outra dep de runtime do @prisma/config (Prisma 6) — zero-dep, mas
-# não rastreada pelo bundle do Next; sem ela o migrate deploy quebra com
-# "Cannot find module 'empathic/package'" e as migrations nunca rodam no boot.
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/empathic ./node_modules/empathic
-# bcryptjs é usado pelo script de init (que roda fora do bundle do Next)
-COPY --from=builder --chown=nextjs:nodejs /app/node_modules/bcryptjs ./node_modules/bcryptjs
+# --- node_modules completo (Prisma CLI + deps do @prisma/config) ---
+# O `output: standalone` do Next só rastreia o que a APP importa, não o
+# `prisma migrate deploy` (CLI). As deps do @prisma/config (Prisma 6) —
+# c12, deepmerge-ts, effect, empathic e suas transitivas — nunca entram no
+# trace, então copiar pacote a pacote virava "whack-a-mole" (effect →
+# empathic → c12 → ...). Copiamos o node_modules INTEIRO do builder, que já
+# tem todas as deps + o Prisma Client gerado (`prisma generate` rodou lá).
+# Sobrescreve o node_modules enxuto do standalone (que é um subconjunto).
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 # Schema, migrations e seed de posts (necessários para migrate deploy + init)
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 # Script de inicialização de dados (admin + posts)
