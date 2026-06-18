@@ -79,6 +79,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules/effect ./node_module
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/fast-check ./node_modules/fast-check
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/pure-rand ./node_modules/pure-rand
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@standard-schema ./node_modules/@standard-schema
+# `empathic` é outra dep de runtime do @prisma/config (Prisma 6) — zero-dep, mas
+# não rastreada pelo bundle do Next; sem ela o migrate deploy quebra com
+# "Cannot find module 'empathic/package'" e as migrations nunca rodam no boot.
+COPY --from=builder --chown=nextjs:nodejs /app/node_modules/empathic ./node_modules/empathic
 # bcryptjs é usado pelo script de init (que roda fora do bundle do Next)
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/bcryptjs ./node_modules/bcryptjs
 # Schema, migrations e seed de posts (necessários para migrate deploy + init)
