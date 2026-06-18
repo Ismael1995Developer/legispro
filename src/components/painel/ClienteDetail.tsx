@@ -16,6 +16,7 @@ import { formatCpfCnpj } from "@/lib/clientes/cpf-cnpj";
 import type { ClientDTO } from "@/lib/clientes/types";
 import ClienteProcessos from "./ClienteProcessos";
 import ClienteFinanceiro from "./ClienteFinanceiro";
+import ClienteDocumentos from "./ClienteDocumentos";
 
 const MARITAL_LABELS: Record<string, string> = {
   solteiro: "Solteiro(a)",
@@ -283,6 +284,9 @@ export default function ClienteDetail({ clienteId }: { clienteId: number }) {
 
       {/* Financeiro do cliente (Fase E) */}
       <ClienteFinanceiro clienteId={clienteId} />
+
+      {/* Documentos do cliente (Fase F) */}
+      <ClienteDocumentos clienteId={clienteId} />
     </div>
   );
 }

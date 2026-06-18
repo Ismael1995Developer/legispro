@@ -14,6 +14,7 @@ import {
   Scale,
   Wallet,
   CalendarClock,
+  FileSignature,
 } from "lucide-react";
 
 // Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
@@ -55,6 +56,11 @@ const sections: NavSection[] = [
         name: "Financeiro",
         href: "/painel/financeiro",
         icon: Wallet,
+      },
+      {
+        name: "Documentos",
+        href: "/painel/documentos",
+        icon: FileSignature,
       },
       {
         name: "Agenda",

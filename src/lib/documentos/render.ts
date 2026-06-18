@@ -1,0 +1,113 @@
+/**
+ * Renderização de documentos: substituição de `{{variavel}}` e montagem do
+ * contexto de valores a partir de Cliente/Processo + dados do escritório.
+ */
+
+import type { Client, Process } from "@prisma/client";
+import { formatBRL } from "@/lib/financeiro/labels";
+import { AREA_LABELS, MARITAL_STATUS_LABELS } from "./labels";
+import { OFFICE } from "./office";
+
+const MESES = [
+  "janeiro",
+  "fevereiro",
+  "março",
+  "abril",
+  "maio",
+  "junho",
+  "julho",
+  "agosto",
+  "setembro",
+  "outubro",
+  "novembro",
+  "dezembro",
+];
+
+export function formatDateBR(d: Date): string {
+  return d.toLocaleDateString("pt-BR");
+}
+
+export function formatDateExtenso(d: Date): string {
+  return `${d.getDate()} de ${MESES[d.getMonth()]} de ${d.getFullYear()}`;
+}
+
+/** Monta o endereço do cliente em uma linha, omitindo partes vazias. */
+export function composeClientAddress(c: Client): string {
+  const line1 = [c.address, c.number].filter(Boolean).join(", ");
+  const parts = [
+    [line1, c.complement].filter(Boolean).join(" - "),
+    c.neighborhood,
+    [c.city, c.state].filter(Boolean).join(" - "),
+    c.zipCode ? `CEP ${c.zipCode}` : "",
+  ].filter((p) => p && p.trim() !== "");
+  return parts.join(", ");
+}
+
+/**
+ * Substitui `{{variavel}}` pelos valores em `data`. Variáveis sem valor são
+ * mantidas como estão (para a advogada perceber o que falta preencher).
+ */
+export function replaceVariables(
+  text: string,
+  data: Record<string, string>,
+): string {
+  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (match, key: string) => {
+    const value = data[key];
+    return value === undefined || value === null || value === ""
+      ? match
+      : value;
+  });
+}
+
+/**
+ * Constrói o dicionário de valores a partir do cliente, processo (opcional) e
+ * dos dados fixos do escritório/sistema. Chaves sem origem ficam string vazia.
+ */
+export function buildContext(
+  client: Client,
+  process: Process | null,
+  now = new Date(),
+): Record<string, string> {
+  const ctx: Record<string, string> = {
+    // Cliente
+    nome_cliente: client.name ?? "",
+    cpf: client.cpf ?? "",
+    cnpj: client.cnpj ?? "",
+    rg: client.rg ?? "",
+    nacionalidade: client.nationality ?? "",
+    estado_civil: client.maritalStatus
+      ? (MARITAL_STATUS_LABELS[client.maritalStatus] ?? client.maritalStatus)
+      : "",
+    profissao: client.profession ?? "",
+    endereco_cliente: composeClientAddress(client),
+    telefone_cliente: client.cellphone ?? client.phone ?? client.whatsapp ?? "",
+    email_cliente: client.email ?? "",
+    renda_mensal:
+      client.monthlyIncome != null ? formatBRL(client.monthlyIncome) : "",
+
+    // Processo
+    numero_processo: process?.processNumber ?? "",
+    tipo_acao: process?.area ? (AREA_LABELS[process.area] ?? process.area) : "",
+    vara: process?.court ?? "",
+    comarca: process?.district ?? "",
+    valor_causa:
+      process?.claimValue != null ? formatBRL(process.claimValue) : "",
+    parte_contraria: process?.opposingParty ?? "",
+
+    // Escritório / advogada
+    nome_escritorio: OFFICE.name,
+    nome_advogado: OFFICE.lawyerName,
+    oab: OFFICE.oab,
+    cnpj_escritorio: OFFICE.cnpj,
+    endereco_escritorio: OFFICE.address,
+    telefone_escritorio: OFFICE.phone,
+    email_escritorio: OFFICE.email,
+
+    // Sistema
+    data_atual: formatDateBR(now),
+    data_extenso: formatDateExtenso(now),
+    local_data: `${OFFICE.city}, ${formatDateExtenso(now)}`,
+  };
+
+  return ctx;
+}
