@@ -55,6 +55,46 @@ async function main() {
     return;
   }
 
+  // Modelos de documento (ERP — Fase F). Idempotente: cria se o nome não existir.
+  let docTemplates = [];
+  try {
+    docTemplates = require(
+      path.join(__dirname, "../prisma/seed-document-templates.json"),
+    );
+  } catch {
+    docTemplates = [];
+  }
+  let tplCreated = 0;
+  for (const t of docTemplates) {
+    const exists = await prisma.documentTemplate.findFirst({
+      where: { name: t.name },
+    });
+    if (exists) continue;
+    const variables = [
+      ...new Set(
+        [...String(t.content).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(
+          (m) => m[1],
+        ),
+      ),
+    ];
+    await prisma.documentTemplate.create({
+      data: {
+        name: t.name,
+        type: t.type || "outros",
+        area: t.area ?? null,
+        content: t.content,
+        variables,
+        category: t.category ?? null,
+        isActive: true,
+        createdById: admin.id,
+      },
+    });
+    tplCreated++;
+  }
+  console.log(
+    `[init-db] Modelos de documento criados: ${tplCreated}/${docTemplates.length}`,
+  );
+
   let seedPosts = [];
   try {
     seedPosts = require(path.join(__dirname, "../prisma/seed-posts.json"));

@@ -1,0 +1,23 @@
+[
+  {
+    "name": "Contrato de Honorários Advocatícios",
+    "type": "contrato",
+    "area": "outros",
+    "category": "honorarios_contratuais",
+    "content": "CONTRATO DE PRESTAÇÃO DE SERVIÇOS ADVOCATÍCIOS\n\nCONTRATANTE: {{nome_cliente}}, {{nacionalidade}}, {{estado_civil}}, {{profissao}}, inscrito(a) no CPF sob o nº {{cpf}}, portador(a) do RG nº {{rg}}, residente e domiciliado(a) em {{endereco_cliente}}.\n\nCONTRATADA: {{nome_escritorio}}, inscrita no CNPJ sob o nº {{cnpj_escritorio}}, com sede em {{endereco_escritorio}}, neste ato representada pela advogada {{nome_advogado}}, {{oab}}.\n\nAs partes acima identificadas têm, entre si, justo e contratado o presente Contrato de Prestação de Serviços Advocatícios, que se regerá pelas cláusulas seguintes:\n\nCLÁUSULA 1ª — DO OBJETO\nA CONTRATADA prestará à CONTRATANTE serviços de assessoria e representação jurídica referentes a {{tipo_acao}}, podendo atuar em todas as fases e instâncias do processo.\n\nCLÁUSULA 2ª — DOS HONORÁRIOS\nPelos serviços prestados, a CONTRATANTE pagará à CONTRATADA honorários no valor de R$ ____________ (______________________________), na forma e nas condições ajustadas entre as partes.\n\nCLÁUSULA 3ª — DAS OBRIGAÇÕES DA CONTRATADA\nA CONTRATADA obriga-se a empregar zelo e diligência na defesa dos interesses da CONTRATANTE, mantendo-a informada acerca do andamento da causa.\n\nCLÁUSULA 4ª — DO FORO\nFica eleito o foro da comarca de {{comarca}} para dirimir quaisquer questões oriundas do presente contrato.\n\nE, por estarem assim justas e contratadas, firmam o presente instrumento em duas vias de igual teor.\n\n{{local_data}}\n\n\n_____________________________________\n{{nome_cliente}}\nCONTRATANTE\n\n\n_____________________________________\n{{nome_advogado}} — {{oab}}\nCONTRATADA"
+  },
+  {
+    "name": "Procuração Ad Judicia et Extra",
+    "type": "procuracao",
+    "area": "outros",
+    "category": null,
+    "content": "PROCURAÇÃO AD JUDICIA ET EXTRA\n\nOUTORGANTE: {{nome_cliente}}, {{nacionalidade}}, {{estado_civil}}, {{profissao}}, inscrito(a) no CPF sob o nº {{cpf}}, portador(a) do RG nº {{rg}}, residente e domiciliado(a) em {{endereco_cliente}}.\n\nOUTORGADA: {{nome_advogado}}, advogada inscrita na {{oab}}, com escritório profissional situado em {{endereco_escritorio}}.\n\nPODERES: Pelo presente instrumento particular de mandato, o(a) OUTORGANTE nomeia e constitui sua bastante procuradora a advogada acima qualificada, a quem confere os poderes da cláusula \"ad judicia et extra\", para o foro em geral, em qualquer Juízo, Instância ou Tribunal, podendo propor as ações competentes e defendê-lo(a) nas contrárias, seguindo umas e outras até final decisão, usando dos recursos legais e acompanhando-os, conferindo-lhe, ainda, poderes especiais para confessar, desistir, transigir, firmar compromissos ou acordos, receber e dar quitação, substabelecer esta a outrem, com ou sem reserva de poderes, e praticar todos os demais atos necessários ao fiel cumprimento do presente mandato, especialmente para fins de {{tipo_acao}}.\n\n{{local_data}}\n\n\n_____________________________________\n{{nome_cliente}}"
+  },
+  {
+    "name": "Declaração de Hipossuficiência",
+    "type": "declaracao",
+    "area": "outros",
+    "category": null,
+    "content": "DECLARAÇÃO DE HIPOSSUFICIÊNCIA\n\nEu, {{nome_cliente}}, inscrito(a) no CPF sob o nº {{cpf}}, portador(a) do RG nº {{rg}}, residente e domiciliado(a) em {{endereco_cliente}}, DECLARO, para os devidos fins de direito e sob as penas da lei, que não possuo condições de arcar com as custas e despesas processuais, tampouco com os honorários advocatícios, sem prejuízo do meu próprio sustento e do de minha família, nos termos do art. 98 do Código de Processo Civil e da Lei nº 1.060/1950.\n\nDeclaro, ainda, que minha renda mensal é de {{renda_mensal}}.\n\nPor ser expressão da verdade, firmo a presente declaração, ciente de que a falsidade do aqui declarado configura o crime previsto no art. 299 do Código Penal.\n\n{{local_data}}\n\n\n_____________________________________\n{{nome_cliente}}"
+  }
+]

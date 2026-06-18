@@ -45,7 +45,9 @@ model User {
   responsibleHearings  Hearing[]  @relation("HearingResponsible")
 
   // ERP — financeiro (Fase E)
-  createdFinancialEntries FinancialEntry[] @relation("FinancialEntryCreatedBy")
+  createdFinancialEntries   FinancialEntry[]    @relation("FinancialEntryCreatedBy")
+  createdDocumentTemplates  DocumentTemplate[]  @relation("DocumentTemplateCreatedBy")
+  createdGeneratedDocuments GeneratedDocument[] @relation("GeneratedDocumentCreatedBy")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -266,6 +268,9 @@ model Client {
   // ERP — financeiro do cliente (Fase E)
   financialEntries FinancialEntry[]
 
+  // ERP — documentos gerados do cliente (Fase F)
+  generatedDocuments GeneratedDocument[]
+
   @@index([type, isActive])
   @@index([name])
   @@index([cpf])
@@ -298,16 +303,17 @@ model Process {
   responsibleLawyer   User? @relation("ProcessResponsibleLawyer", fields: [responsibleLawyerId], references: [id], onDelete: SetNull)
 
   description String?
-  notes      String?
+  notes       String?
 
   createdById Int?
   createdBy   User?    @relation("ProcessCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  deadlines        Deadline[]
-  hearings         Hearing[]
-  financialEntries FinancialEntry[]
+  deadlines          Deadline[]
+  hearings           Hearing[]
+  financialEntries   FinancialEntry[]
+  generatedDocuments GeneratedDocument[]
 
   @@index([clientId])
   @@index([status])
@@ -365,7 +371,7 @@ model Hearing {
 /// mesmo título compartilham `installmentGroupId`. O status (pago/vencido/
 /// pendente) é DERIVADO de `paidAt`/`dueDate` no servidor — sem coluna.
 model FinancialEntry {
-  id          Int     @id @default(autoincrement())
+  id          Int       @id @default(autoincrement())
   type        String // receita | despesa
   description String
   amount      Float
@@ -377,8 +383,8 @@ model FinancialEntry {
   notes         String?
 
   // Vínculos (opcionais)
-  clientId Int?
-  client   Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  clientId  Int?
+  client    Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
   processId Int?
   process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
 
@@ -397,4 +403,56 @@ model FinancialEntry {
   @@index([processId])
   @@index([installmentGroupId])
   @@index([paidAt])
+}
+
+/// Modelo de documento reutilizável (ERP — Fase F). Texto com placeholders
+/// `{{variavel}}` que são substituídos por dados de cliente/processo/escritório
+/// no momento da geração. `type` agrupa por finalidade.
+model DocumentTemplate {
+  id        Int      @id @default(autoincrement())
+  name      String
+  type      String   @default("outros") // contrato | procuracao | declaracao | outros
+  area      String? // trabalhista | civil | familia | criminal | previdenciario | empresarial | outros
+  content   String // texto com placeholders {{variavel}}
+  variables String[] // chaves de variáveis usadas (cache p/ a UI)
+  category  String?
+  isActive  Boolean  @default(true)
+
+  createdById Int?
+  createdBy   User?    @relation("DocumentTemplateCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  generated GeneratedDocument[]
+
+  @@index([type])
+  @@index([area])
+  @@index([isActive])
+}
+
+/// Documento gerado a partir de um modelo (ERP — Fase F). Guarda o conteúdo
+/// final já resolvido + os dados usados, vinculado a cliente/processo.
+model GeneratedDocument {
+  id      Int    @id @default(autoincrement())
+  title   String
+  type    String @default("outros") // herdado do modelo
+  content String // conteúdo final com as variáveis já substituídas
+  data    Json? // snapshot dos valores usados na geração
+
+  templateId Int?
+  template   DocumentTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+
+  clientId  Int?
+  client    Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  createdById Int?
+  createdBy   User?    @relation("GeneratedDocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([type])
+  @@index([clientId])
+  @@index([processId])
 }
