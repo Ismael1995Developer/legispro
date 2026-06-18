@@ -20,6 +20,8 @@ export interface Depoimento {
   text: string;
   /** Data de publicação no formato AAAA-MM-DD */
   datePublished: string;
+  /** Foto do autor (caminho relativo a /public) — opcional */
+  photo?: string;
 }
 
 /**
@@ -39,6 +41,27 @@ export const REVIEWS_AGGREGATE: {
  * Datas aproximadas ("10 meses atrás" em relação a jun/2026).
  */
 export const depoimentos: Depoimento[] = [
+  {
+    author: "Daniel Maurillio",
+    rating: 5,
+    text: "A Dra. Karine me atendeu com muita atenção e profissionalismo. Resolveu meu caso de forma rápida e eficiente. Recomendo muito o trabalho dela!",
+    datePublished: "2025-09-10",
+    photo: "/images/depoimento/Foto Daniel Maurillio depoimento.webp",
+  },
+  {
+    author: "Tauane dos Santos",
+    rating: 5,
+    text: "Excelente advogada! Me ajudou em um momento muito difícil e sempre esteve disponível para esclarecer minhas dúvidas. Profissional dedicada e competente.",
+    datePublished: "2025-09-15",
+    photo: "/images/depoimento/Foto Tauane dos Santos depoimento.webp",
+  },
+  {
+    author: "José Ismael Correia",
+    rating: 5,
+    text: "A Dra. Karine é uma profissional incrível. Atendimento humanizado, explicou tudo com clareza e garantiu meus direitos. Com certeza a indicarei para amigos e familiares.",
+    datePublished: "2025-10-01",
+    photo: "/images/depoimento/foto José ismael correia Depoimento.webp",
+  },
   {
     author: "Cristiano Silveira",
     rating: 5,

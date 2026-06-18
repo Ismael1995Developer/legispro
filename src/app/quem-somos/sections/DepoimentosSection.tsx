@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { Star, Quote } from "lucide-react";
 import {
   depoimentos,
@@ -70,9 +71,26 @@ export default function DepoimentosSection() {
             >
               <Quote className="w-8 h-8 text-primary/20 mb-3" />
               <p className="text-gray-700 leading-relaxed flex-1">{d.text}</p>
-              <div className="mt-4 pt-4 border-t border-gray-100">
-                <Stars rating={d.rating} />
-                <p className="mt-2 font-semibold text-gray-900">{d.author}</p>
+              <div className="mt-4 pt-4 border-t border-gray-100 flex items-center gap-3">
+                {d.photo ? (
+                  <Image
+                    src={d.photo}
+                    alt={`Foto de ${d.author}`}
+                    width={44}
+                    height={44}
+                    className="w-11 h-11 rounded-full object-cover shrink-0"
+                  />
+                ) : (
+                  <div className="w-11 h-11 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                    <span className="text-primary font-bold text-sm">
+                      {d.author.charAt(0).toUpperCase()}
+                    </span>
+                  </div>
+                )}
+                <div>
+                  <Stars rating={d.rating} />
+                  <p className="mt-0.5 font-semibold text-gray-900 text-sm">{d.author}</p>
+                </div>
               </div>
             </div>
           ))}
