@@ -1,0 +1,63 @@
+import { NextRequest, NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth";
+import { handleApiError } from "@/lib/api";
+import {
+  listEntries,
+  createEntries,
+} from "@/lib/financeiro/finance-repository";
+import { createEntrySchema } from "@/lib/financeiro/validation";
+import type { EntryStatus } from "@/lib/financeiro/entry-status";
+import type { EntryType } from "@/lib/financeiro/types";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** GET /api/painel/financeiro — lista paginada + filtros + resumo de caixa. */
+export async function GET(req: NextRequest) {
+  try {
+    await requireAuth();
+
+    const { searchParams } = new URL(req.url);
+    const q = searchParams.get("q")?.trim() || undefined;
+    const typeParam = searchParams.get("type");
+    const type: EntryType | undefined =
+      typeParam === "receita" || typeParam === "despesa"
+        ? typeParam
+        : undefined;
+    const statusParam = searchParams.get("status");
+    const status: EntryStatus | undefined =
+      statusParam === "pago" ||
+      statusParam === "vencido" ||
+      statusParam === "pendente"
+        ? statusParam
+        : undefined;
+    const clientId = Number(searchParams.get("clientId")) || undefined;
+    const page = Math.max(1, Number(searchParams.get("page")) || 1);
+
+    const result = await listEntries({ q, type, status, clientId, page });
+    return NextResponse.json(result);
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+/** POST /api/painel/financeiro — cria um lançamento avulso ou um título parcelado. */
+export async function POST(req: NextRequest) {
+  try {
+    const user = await requireAuth();
+    const body = await req.json();
+
+    const parsed = createEntrySchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: "Dados inválidos.", issues: parsed.error.issues },
+        { status: 400 },
+      );
+    }
+
+    const entries = await createEntries(parsed.data, user.id);
+    return NextResponse.json({ entries }, { status: 201 });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}

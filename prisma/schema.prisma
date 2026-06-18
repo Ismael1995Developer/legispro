@@ -43,6 +43,9 @@ model User {
   createdProcesses     Process[]  @relation("ProcessCreatedBy")
   completedDeadlines   Deadline[] @relation("DeadlineCompletedBy")
   responsibleHearings  Hearing[]  @relation("HearingResponsible")
+
+  // ERP — financeiro (Fase E)
+  createdFinancialEntries FinancialEntry[] @relation("FinancialEntryCreatedBy")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -260,6 +263,9 @@ model Client {
   // ERP — processos do cliente (Fase D)
   processes Process[]
 
+  // ERP — financeiro do cliente (Fase E)
+  financialEntries FinancialEntry[]
+
   @@index([type, isActive])
   @@index([name])
   @@index([cpf])
@@ -299,8 +305,9 @@ model Process {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  deadlines Deadline[]
-  hearings  Hearing[]
+  deadlines        Deadline[]
+  hearings         Hearing[]
+  financialEntries FinancialEntry[]
 
   @@index([clientId])
   @@index([status])
@@ -351,4 +358,43 @@ model Hearing {
   @@index([processId])
   @@index([date])
   @@index([status])
+}
+
+/// Lançamento financeiro (ERP — Fase E). Unificado: `type` distingue receita
+/// (honorários/cobranças) de despesa. Cada parcela é um lançamento; parcelas do
+/// mesmo título compartilham `installmentGroupId`. O status (pago/vencido/
+/// pendente) é DERIVADO de `paidAt`/`dueDate` no servidor — sem coluna.
+model FinancialEntry {
+  id          Int     @id @default(autoincrement())
+  type        String // receita | despesa
+  description String
+  amount      Float
+  dueDate     DateTime
+  paidAt      DateTime?
+
+  category      String? // custas_processuais | honorarios_contratuais | sucumbenciais | consulta | ...
+  paymentMethod String? // pix | transferencia | dinheiro | boleto | cartao | cheque
+  notes         String?
+
+  // Vínculos (opcionais)
+  clientId Int?
+  client   Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  // Parcelamento (avulso = título de 1 parcela)
+  installmentGroupId String?
+  installmentNumber  Int     @default(1)
+  installmentTotal   Int     @default(1)
+
+  createdById Int?
+  createdBy   User?    @relation("FinancialEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([type, dueDate])
+  @@index([clientId])
+  @@index([processId])
+  @@index([installmentGroupId])
+  @@index([paidAt])
 }

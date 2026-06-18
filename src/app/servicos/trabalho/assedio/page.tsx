@@ -1,8 +1,9 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import Link from "next/link";
 import { generateSEOMetadata } from "@/components/SEO";
 import { CheckCircle, Clock, AlertTriangle } from "lucide-react";
 import { getAppointmentButtonText } from "@/lib/appointment-button-texts";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = generateSEOMetadata({
   title:
@@ -20,8 +21,16 @@ export const metadata: Metadata = generateSEOMetadata({
 });
 
 export default function AssedioPage() {
+
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito do Trabalho", url: "/servicos/trabalho" },
+    { name: "Assédio", url: "/servicos/trabalho/assedio" },
+  ];
   return (
     <div className="min-h-screen bg-gray-50">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="bg-gradient-to-r from-primary-dark via-primary to-primary-light text-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

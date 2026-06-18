@@ -9,13 +9,13 @@ import {
   Trash2,
   UserSquare2,
   Building2,
-  Wallet,
   Loader2,
   ArrowLeft,
 } from "lucide-react";
 import { formatCpfCnpj } from "@/lib/clientes/cpf-cnpj";
 import type { ClientDTO } from "@/lib/clientes/types";
 import ClienteProcessos from "./ClienteProcessos";
+import ClienteFinanceiro from "./ClienteFinanceiro";
 
 const MARITAL_LABELS: Record<string, string> = {
   solteiro: "Solteiro(a)",
@@ -281,8 +281,8 @@ export default function ClienteDetail({ clienteId }: { clienteId: number }) {
       {/* Processos do cliente (Fase D) */}
       <ClienteProcessos clienteId={clienteId} />
 
-      {/* Módulo futuro */}
-      <SoonCard icon={Wallet} title="Financeiro" />
+      {/* Financeiro do cliente (Fase E) */}
+      <ClienteFinanceiro clienteId={clienteId} />
     </div>
   );
 }
@@ -316,24 +316,6 @@ function Item({
         </dt>
       )}
       <dd className="text-sm text-gray-800 whitespace-pre-wrap">{value}</dd>
-    </div>
-  );
-}
-
-function SoonCard({
-  icon: Icon,
-  title,
-}: {
-  icon: typeof Wallet;
-  title: string;
-}) {
-  return (
-    <div className="bg-gray-50 rounded-xl border border-dashed border-gray-200 p-4 flex items-center gap-3 text-gray-400">
-      <Icon className="w-5 h-5" />
-      <div>
-        <p className="text-sm font-medium">{title}</p>
-        <p className="text-xs">Em breve</p>
-      </div>
     </div>
   );
 }

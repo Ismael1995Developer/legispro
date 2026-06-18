@@ -1,7 +1,8 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import Link from "next/link";
 import { generateSEOMetadata } from "@/components/SEO";
 import { CheckCircle, Clock, AlertTriangle, Heart } from "lucide-react";
+import Breadcrumbs from "@/components/Breadcrumbs";
 
 export const metadata: Metadata = generateSEOMetadata({
   title:
@@ -19,8 +20,16 @@ export const metadata: Metadata = generateSEOMetadata({
 });
 
 export default function MedidasProtetivasPage() {
+
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+    { name: "Direito Penal", url: "/servicos/penal" },
+    { name: "Medidas Protetivas", url: "/servicos/penal/medidas-protetivas" },
+  ];
   return (
     <div className="min-h-screen bg-gray-50">
+      <Breadcrumbs items={breadcrumbItems} />
       {/* Hero Section */}
       <section className="bg-gradient-to-r from-primary-dark via-primary to-primary-light text-white py-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

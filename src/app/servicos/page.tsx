@@ -1,6 +1,7 @@
-import { Metadata } from "next";
+﻿import { Metadata } from "next";
 import { generateSEOMetadata } from "@/components/SEO";
 import {
+import Breadcrumbs from "@/components/Breadcrumbs";
   HeroSection,
   ServicesGridSection,
   WhyChooseUsSection,
@@ -26,8 +27,14 @@ export const metadata: Metadata = generateSEOMetadata({
 });
 
 export default function ServicosPage() {
+
+  const breadcrumbItems = [
+    { name: "Home", url: "/" },
+    { name: "Serviços", url: "/servicos" },
+  ];
   return (
     <div className="min-h-screen bg-gray-50">
+      <Breadcrumbs items={breadcrumbItems} />
       <HeroSection />
       <ServicesGridSection />
       <WhyChooseUsSection />

@@ -1,0 +1,309 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Pencil,
+  Trash2,
+  Loader2,
+  CircleCheck,
+  CircleDashed,
+} from "lucide-react";
+import {
+  ENTRY_STATUS_META,
+  ENTRY_TYPE_LABELS,
+  CATEGORY_LABELS,
+  PAYMENT_METHOD_LABELS,
+  formatBRL,
+} from "@/lib/financeiro/labels";
+import type { EntryDetailResult } from "@/lib/financeiro/types";
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
+}
+
+export default function FinanceiroDetail({ entryId }: { entryId: number }) {
+  const router = useRouter();
+  const [data, setData] = useState<EntryDetailResult | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/painel/financeiro/${entryId}`);
+      if (res.status === 404) {
+        setNotFound(true);
+        return;
+      }
+      if (res.ok) setData(await res.json());
+    } finally {
+      setLoading(false);
+    }
+  }, [entryId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const setPaid = async (id: number, paid: boolean) => {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/painel/financeiro/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paid }),
+      });
+      if (res.ok) load();
+      else alert("Não foi possível atualizar.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async (scopeTitle: boolean) => {
+    const msg = scopeTitle
+      ? "Excluir o título inteiro (todas as parcelas)?"
+      : "Excluir este lançamento?";
+    if (!confirm(msg)) return;
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/painel/financeiro/${entryId}${scopeTitle ? "?scope=title" : ""}`,
+        { method: "DELETE" },
+      );
+      if (res.ok) {
+        router.push("/painel/financeiro");
+        router.refresh();
+      } else if (res.status === 403) {
+        alert("Apenas administradores podem excluir lançamentos.");
+      } else {
+        alert("Não foi possível excluir.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 text-gray-400 py-20 justify-center">
+        <Loader2 className="w-5 h-5 animate-spin" /> Carregando lançamento…
+      </div>
+    );
+  }
+
+  if (notFound || !data) {
+    return (
+      <div className="text-center py-20">
+        <p className="text-gray-500">Lançamento não encontrado.</p>
+        <Link
+          href="/painel/financeiro"
+          className="text-primary-dark hover:underline text-sm"
+        >
+          Voltar para a lista
+        </Link>
+      </div>
+    );
+  }
+
+  const { entry, title } = data;
+  const isReceita = entry.type === "receita";
+  const isTitle = entry.installmentTotal > 1;
+  const meta = ENTRY_STATUS_META[entry.status];
+  const paidCount = title.filter((t) => t.status === "pago").length;
+  const titleTotal = title.reduce((s, t) => s + t.amount, 0);
+
+  return (
+    <div className="space-y-6 max-w-3xl">
+      <Link
+        href="/painel/financeiro"
+        className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700"
+      >
+        <ArrowLeft className="w-4 h-4" /> Financeiro
+      </Link>
+
+      <div className="flex items-start justify-between flex-wrap gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-bold text-gray-900">
+              {entry.description}
+            </h1>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-medium ${isReceita ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}
+            >
+              {ENTRY_TYPE_LABELS[entry.type]}
+            </span>
+            <span
+              className={`px-2 py-0.5 rounded-full text-xs font-medium ${meta.badge}`}
+            >
+              {meta.label}
+            </span>
+          </div>
+          <p className="text-sm text-gray-500 mt-1">
+            {isReceita ? "+" : "−"} {formatBRL(entry.amount)}
+            {isTitle &&
+              ` · parcela ${entry.installmentNumber}/${entry.installmentTotal}`}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setPaid(entry.id, entry.status !== "pago")}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors disabled:opacity-50"
+          >
+            {entry.status === "pago" ? (
+              <CircleCheck className="w-4 h-4" />
+            ) : (
+              <CircleDashed className="w-4 h-4" />
+            )}
+            {entry.status === "pago" ? "Reabrir" : "Dar baixa"}
+          </button>
+          <Link
+            href={`/painel/financeiro/${entryId}/editar`}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
+          >
+            <Pencil className="w-4 h-4" /> Editar
+          </Link>
+          <button
+            onClick={() => remove(false)}
+            disabled={busy}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors disabled:opacity-50"
+          >
+            <Trash2 className="w-4 h-4" /> Excluir
+          </button>
+        </div>
+      </div>
+
+      {/* Ficha */}
+      <div className="bg-white rounded-xl border border-gray-200 p-4">
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
+          {entry.clientId && entry.clientName && (
+            <div>
+              <dt className="text-xs font-medium text-gray-400 uppercase tracking-wide">
+                Cliente
+              </dt>
+              <dd className="text-sm">
+                <Link
+                  href={`/painel/clientes/${entry.clientId}`}
+                  className="text-primary-dark hover:underline"
+                >
+                  {entry.clientName}
+                </Link>
+              </dd>
+            </div>
+          )}
+          <Item label="Processo" value={entry.processNumber ?? null} />
+          <Item
+            label="Categoria"
+            value={
+              entry.category
+                ? CATEGORY_LABELS[entry.category] || entry.category
+                : null
+            }
+          />
+          <Item
+            label="Forma de pagamento"
+            value={
+              entry.paymentMethod
+                ? PAYMENT_METHOD_LABELS[entry.paymentMethod] ||
+                  entry.paymentMethod
+                : null
+            }
+          />
+          <Item label="Vencimento" value={formatDate(entry.dueDate)} />
+          <Item
+            label="Pago em"
+            value={entry.paidAt ? formatDate(entry.paidAt) : null}
+          />
+          <Item label="Observações" value={entry.notes} wide />
+        </dl>
+      </div>
+
+      {/* Título parcelado */}
+      {isTitle && (
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-semibold text-gray-900">
+              Parcelas do título
+            </h2>
+            <span className="text-xs text-gray-500">
+              {paidCount}/{title.length} pagas · total {formatBRL(titleTotal)}
+            </span>
+          </div>
+          <ul className="divide-y divide-gray-100">
+            {title.map((t) => {
+              const tMeta = ENTRY_STATUS_META[t.status];
+              return (
+                <li key={t.id} className="flex items-center gap-3 py-2.5">
+                  <button
+                    onClick={() => setPaid(t.id, t.status !== "pago")}
+                    disabled={busy}
+                    title={t.status === "pago" ? "Reabrir" : "Dar baixa"}
+                    className="text-gray-400 hover:text-emerald-600 shrink-0"
+                  >
+                    {t.status === "pago" ? (
+                      <CircleCheck className="w-5 h-5 text-emerald-500" />
+                    ) : (
+                      <CircleDashed className="w-5 h-5" />
+                    )}
+                  </button>
+                  <div className="flex-1 min-w-0">
+                    <Link
+                      href={`/painel/financeiro/${t.id}`}
+                      className={`text-sm ${t.id === entry.id ? "font-semibold text-gray-900" : "text-gray-700 hover:underline"}`}
+                    >
+                      Parcela {t.installmentNumber}/{t.installmentTotal}
+                    </Link>
+                    <p className="text-xs text-gray-400">
+                      Vence {formatDate(t.dueDate)}
+                    </p>
+                  </div>
+                  <span className="text-sm text-gray-700">
+                    {formatBRL(t.amount)}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-xs font-medium ${tMeta.badge}`}
+                  >
+                    {tMeta.label}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <button
+            onClick={() => remove(true)}
+            disabled={busy}
+            className="mt-3 text-xs text-red-600 hover:underline"
+          >
+            Excluir título inteiro
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Item({
+  label,
+  value,
+  wide,
+}: {
+  label: string;
+  value: string | null;
+  wide?: boolean;
+}) {
+  if (!value) return null;
+  return (
+    <div className={wide ? "sm:col-span-2" : ""}>
+      <dt className="text-xs font-medium text-gray-400 uppercase tracking-wide">
+        {label}
+      </dt>
+      <dd className="text-sm text-gray-800 whitespace-pre-wrap">{value}</dd>
+    </div>
+  );
+}

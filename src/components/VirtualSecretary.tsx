@@ -14,7 +14,7 @@ import { getDoubtResponse } from "@/data/virtual-secretary-responses";
 
 const POPUP_STORAGE_KEY = "virtual-secretary-popup-shown";
 const POPUP_COOLDOWN = 24 * 60 * 60 * 1000; // 24 horas em milissegundos
-const SECRETARY_IMAGE = "/images/jpg e png/assistente-virtual.jfif";
+const SECRETARY_IMAGE = "/images/jpg e png/assistente-virtual.png";
 const LEAD_DATA_STORAGE_KEY = "virtual-secretary-lead-data";
 const AB_TEST_STORAGE_KEY = "virtual-secretary-ab-group";
 
