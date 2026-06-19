@@ -117,7 +117,10 @@ export async function generateDocument(
   }
 
   const context = buildContext(client, process);
-  const content = replaceVariables(template.content, context);
+  // Valores manuais (campos sem origem em Cliente/Processo, ex.: honorários)
+  // sobrescrevem o contexto automático.
+  const merged = input.values ? { ...context, ...input.values } : context;
+  const content = replaceVariables(template.content, merged);
   const title = input.title?.trim() || `${template.name} — ${client.name}`;
 
   const created = await prisma.generatedDocument.create({
@@ -125,7 +128,7 @@ export async function generateDocument(
       title,
       type: template.type,
       content,
-      data: context as Prisma.InputJsonValue,
+      data: merged as Prisma.InputJsonValue,
       templateId: template.id,
       clientId: client.id,
       processId: process?.id ?? null,

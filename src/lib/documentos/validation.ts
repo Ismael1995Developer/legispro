@@ -55,6 +55,9 @@ export const generateDocumentSchema = z.object({
   processId: optId,
   /** Título opcional; se ausente, derivado do nome do modelo + cliente. */
   title: optStr(200),
+  /** Valores manuais para variáveis sem origem em Cliente/Processo
+   * (ex.: valor_honorarios). Sobrescrevem o contexto automático. */
+  values: z.record(z.string(), z.string()).optional(),
 });
 
 export type TemplateCreateInput = z.infer<typeof createTemplateSchema>;

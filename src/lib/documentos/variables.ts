@@ -130,6 +130,28 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     category: "processo",
     example: "Empresa XYZ Ltda.",
   },
+  {
+    key: "objeto_servico",
+    label: "Objeto do serviço",
+    description:
+      "Descrição da demanda/serviço contratado (preenchimento manual)",
+    category: "processo",
+    example: "reclamatória trabalhista para reconhecimento de vínculo",
+  },
+  {
+    key: "valor_honorarios",
+    label: "Valor dos honorários",
+    description: "Valor dos honorários contratados (preenchimento manual)",
+    category: "processo",
+    example: "R$ 3.000,00 (três mil reais)",
+  },
+  {
+    key: "forma_pagamento",
+    label: "Forma de pagamento",
+    description: "Condições/parcelamento dos honorários (preenchimento manual)",
+    category: "processo",
+    example: "em 3 parcelas mensais de R$ 1.000,00",
+  },
 
   // ---- Escritório / advogada ----
   {
