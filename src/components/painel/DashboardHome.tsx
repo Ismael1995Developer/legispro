@@ -355,11 +355,13 @@ function Kpi({
   );
 }
 
-const MONEY_TONES: Record<string, string> = {
-  amber: "bg-amber-50 text-amber-700",
-  emerald: "bg-emerald-50 text-emerald-700",
-  red: "bg-red-50 text-red-700",
-  sky: "bg-sky-50 text-sky-700",
+// Cartões em fundo branco com acento colorido à esquerda — alto contraste e
+// código de cores preservado (o fundo claro anterior tinha baixa visibilidade).
+const MONEY_TONES: Record<string, { bar: string; value: string }> = {
+  amber: { bar: "border-l-amber-400", value: "text-amber-700" },
+  emerald: { bar: "border-l-emerald-500", value: "text-emerald-700" },
+  red: { bar: "border-l-red-500", value: "text-red-600" },
+  sky: { bar: "border-l-sky-500", value: "text-sky-700" },
 };
 
 function Money({
@@ -371,10 +373,13 @@ function Money({
   value: number;
   tone: string;
 }) {
+  const t = MONEY_TONES[tone] ?? MONEY_TONES.sky;
   return (
-    <div className={`rounded-xl p-4 ${MONEY_TONES[tone]}`}>
-      <p className="text-xs">{label}</p>
-      <p className="text-lg font-bold">{formatBRL(value)}</p>
+    <div
+      className={`rounded-xl bg-white border border-gray-200 border-l-4 ${t.bar} p-4 shadow-sm`}
+    >
+      <p className="text-xs font-medium text-gray-500">{label}</p>
+      <p className={`text-xl font-bold ${t.value}`}>{formatBRL(value)}</p>
     </div>
   );
 }
