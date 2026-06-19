@@ -11,11 +11,8 @@ import {
 } from "@/lib/documentos/variables";
 import { replaceVariables } from "@/lib/documentos/render";
 import { DOCUMENT_TYPE_LABELS, AREA_LABELS } from "@/lib/documentos/labels";
-import {
-  DOCUMENT_TYPES,
-  DOCUMENT_AREAS,
-  type DocumentType,
-} from "@/lib/documentos/types";
+import { DOCUMENT_TYPES, DOCUMENT_AREAS } from "@/lib/documentos/types";
+import { useSystemOptions } from "@/hooks/useSystemOptions";
 
 const inputClass =
   "w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary";
@@ -38,8 +35,17 @@ export default function TemplateEditor({
   const [error, setError] = useState<string | null>(null);
 
   const [name, setName] = useState("");
-  const [type, setType] = useState<DocumentType>("contrato");
+  const [type, setType] = useState<string>("contrato");
   const [area, setArea] = useState("");
+
+  const typeOptions = useSystemOptions(
+    "document_type",
+    DOCUMENT_TYPES.map((t) => ({ value: t, label: DOCUMENT_TYPE_LABELS[t] })),
+  );
+  const areaOptions = useSystemOptions(
+    "area",
+    DOCUMENT_AREAS.map((a) => ({ value: a, label: AREA_LABELS[a] ?? a })),
+  );
   const [category, setCategory] = useState("");
   const [content, setContent] = useState("");
   const [isActive, setIsActive] = useState(true);
@@ -178,12 +184,12 @@ export default function TemplateEditor({
               </label>
               <select
                 value={type}
-                onChange={(e) => setType(e.target.value as DocumentType)}
+                onChange={(e) => setType(e.target.value)}
                 className={inputClass}
               >
-                {DOCUMENT_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {DOCUMENT_TYPE_LABELS[t]}
+                {typeOptions.map((t) => (
+                  <option key={t.value} value={t.value}>
+                    {t.label}
                   </option>
                 ))}
               </select>
@@ -198,9 +204,9 @@ export default function TemplateEditor({
                 className={inputClass}
               >
                 <option value="">—</option>
-                {DOCUMENT_AREAS.map((a) => (
-                  <option key={a} value={a}>
-                    {AREA_LABELS[a]}
+                {areaOptions.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
                   </option>
                 ))}
               </select>

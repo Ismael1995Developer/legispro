@@ -5,7 +5,6 @@
  */
 
 import { z } from "zod";
-import { PROCESS_AREAS } from "@/lib/processos/types";
 
 const emptyToUndef = (v: unknown): unknown =>
   typeof v === "string" && v.trim() === "" ? undefined : v;
@@ -26,7 +25,7 @@ const toMoney = (v: unknown): unknown => {
 
 export const createAttendanceSchema = z.object({
   clientId: z.coerce.number().int().positive("Selecione o cliente"),
-  area: z.enum(PROCESS_AREAS),
+  area: z.string().trim().min(1, "Informe a área"),
   summary: optStr(2000),
   answers: z
     .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))

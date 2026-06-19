@@ -36,11 +36,11 @@ describe("createProcessSchema", () => {
     expect(r.success).toBe(false);
   });
 
-  it("rejeita área fora da lista", () => {
+  it("exige a área (string não vazia)", () => {
     const r = createProcessSchema.safeParse({
       processNumber: VALID_CNJ,
       clientId: 1,
-      area: "xpto",
+      area: "",
     });
     expect(r.success).toBe(false);
   });

@@ -7,6 +7,7 @@ import Link from "next/link";
 import { Loader2, Search, X } from "lucide-react";
 import { createProcessSchema } from "@/lib/processos/validation";
 import { maskCnj } from "@/lib/processos/cnj";
+import { useSystemOptions } from "@/hooks/useSystemOptions";
 import {
   AREA_LABELS,
   PROCESS_STATUS_LABELS,
@@ -82,6 +83,12 @@ export default function ProcessoForm({
     reset,
     formState: { errors },
   } = useForm<FormValues>({ defaultValues: EMPTY });
+
+  // Áreas configuráveis (Configurações) com fallback nas internas.
+  const areaOptions = useSystemOptions(
+    "area",
+    PROCESS_AREAS.map((a) => ({ value: a, label: AREA_LABELS[a] ?? a })),
+  );
 
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
@@ -348,9 +355,9 @@ export default function ProcessoForm({
 
         <Field label="Área" error={errors.area?.message}>
           <select {...register("area")} className={inputClass}>
-            {PROCESS_AREAS.map((a) => (
-              <option key={a} value={a}>
-                {AREA_LABELS[a]}
+            {areaOptions.map((a) => (
+              <option key={a.value} value={a.value}>
+                {a.label}
               </option>
             ))}
           </select>

@@ -6,7 +6,6 @@
 
 import { z } from "zod";
 import {
-  PROCESS_AREAS,
   PROCESS_STATUSES,
   PROCESS_PRIORITIES,
   HEARING_STATUSES,
@@ -62,7 +61,7 @@ const processBase = z.object({
   ),
   internalNumber: optStr(60),
   clientId: z.coerce.number().int().positive("Selecione o cliente"),
-  area: z.enum(PROCESS_AREAS),
+  area: z.string().trim().min(1, "Selecione a área"),
   court: optStr(180),
   district: optStr(120),
   status: z.enum(PROCESS_STATUSES).optional(),

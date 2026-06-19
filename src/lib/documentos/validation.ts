@@ -5,7 +5,6 @@
  */
 
 import { z } from "zod";
-import { DOCUMENT_TYPES, DOCUMENT_AREAS } from "./types";
 
 const emptyToUndef = (v: unknown): unknown =>
   typeof v === "string" && v.trim() === "" ? undefined : v;
@@ -26,8 +25,8 @@ const reqId = (msg: string) =>
 
 export const createTemplateSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome do modelo").max(160),
-  type: z.enum(DOCUMENT_TYPES).default("outros"),
-  area: z.preprocess(emptyToUndef, z.enum(DOCUMENT_AREAS).optional()),
+  type: z.string().trim().min(1).default("outros"),
+  area: z.preprocess(emptyToUndef, z.string().trim().optional()),
   content: z.string().trim().min(10, "O conteúdo está muito curto"),
   category: optStr(60),
   isActive: z.boolean().optional().default(true),
@@ -38,8 +37,8 @@ export const updateTemplateSchema = z.object({
     emptyToUndef,
     z.string().trim().min(2, "Informe o nome do modelo").max(160).optional(),
   ),
-  type: z.enum(DOCUMENT_TYPES).optional(),
-  area: z.preprocess(emptyToUndef, z.enum(DOCUMENT_AREAS).optional()),
+  type: z.string().trim().min(1).optional(),
+  area: z.preprocess(emptyToUndef, z.string().trim().optional()),
   content: z.preprocess(
     emptyToUndef,
     z.string().trim().min(10, "O conteúdo está muito curto").optional(),

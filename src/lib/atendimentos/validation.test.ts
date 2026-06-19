@@ -24,11 +24,8 @@ describe("createAttendanceSchema", () => {
     expect(r.success).toBe(false);
   });
 
-  it("rejeita área inválida", () => {
-    const r = createAttendanceSchema.safeParse({
-      clientId: 1,
-      area: "inexistente",
-    });
+  it("exige a área (string não vazia)", () => {
+    const r = createAttendanceSchema.safeParse({ clientId: 1, area: "" });
     expect(r.success).toBe(false);
   });
 });
