@@ -95,6 +95,36 @@ async function main() {
     `[init-db] Modelos de documento criados: ${tplCreated}/${docTemplates.length}`,
   );
 
+  // Listas configuráveis (Configurações). Idempotente por (kind, value).
+  let sysOptions = [];
+  try {
+    sysOptions = require(
+      path.join(__dirname, "../prisma/seed-system-options.json"),
+    );
+  } catch {
+    sysOptions = [];
+  }
+  let optCreated = 0;
+  for (const o of sysOptions) {
+    const exists = await prisma.systemOption.findUnique({
+      where: { kind_value: { kind: o.kind, value: o.value } },
+    });
+    if (exists) continue;
+    await prisma.systemOption.create({
+      data: {
+        kind: o.kind,
+        value: o.value,
+        label: o.label,
+        sortOrder: o.sortOrder ?? 0,
+        active: true,
+      },
+    });
+    optCreated++;
+  }
+  console.log(
+    `[init-db] Opções do sistema criadas: ${optCreated}/${sysOptions.length}`,
+  );
+
   let seedPosts = [];
   try {
     seedPosts = require(path.join(__dirname, "../prisma/seed-posts.json"));

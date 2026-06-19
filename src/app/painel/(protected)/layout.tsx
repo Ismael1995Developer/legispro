@@ -14,8 +14,6 @@ export default async function PanelLayout({
     redirect("/painel/login");
   }
 
-  const isAdmin = user.role === "ADMIN";
-
   return (
     <PanelShell
       user={{
@@ -24,7 +22,6 @@ export default async function PanelLayout({
         role: user.role,
         avatar: user.avatar ?? null,
       }}
-      isAdmin={isAdmin}
     >
       {children}
     </PanelShell>
