@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { PROCESS_AREAS } from "@/lib/processos/types";
 import { AREA_LABELS } from "@/lib/processos/labels";
+import { useSystemOptions } from "@/hooks/useSystemOptions";
 import { getChecklist } from "@/data/atendimento-checklists";
 import type { AttendanceAnswers } from "@/lib/atendimentos/types";
 
@@ -86,6 +87,10 @@ export default function AtendimentoWizard() {
 
   const areaLabel = AREA_LABELS[area] ?? area;
   const checklist = getChecklist(area);
+  const areaOptions = useSystemOptions(
+    "area",
+    PROCESS_AREAS.map((a) => ({ value: a, label: AREA_LABELS[a] ?? a })),
+  );
 
   // Carrega modelos ativos (para os checkboxes de geração)
   useEffect(() => {
@@ -485,9 +490,9 @@ export default function AtendimentoWizard() {
                 }}
                 className={inputClass}
               >
-                {PROCESS_AREAS.map((a) => (
-                  <option key={a} value={a}>
-                    {AREA_LABELS[a] ?? a}
+                {areaOptions.map((a) => (
+                  <option key={a.value} value={a.value}>
+                    {a.label}
                   </option>
                 ))}
               </select>
