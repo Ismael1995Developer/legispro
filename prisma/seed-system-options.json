@@ -1,0 +1,149 @@
+[
+  {
+    "kind": "financial_category",
+    "value": "honorarios_contratuais",
+    "label": "Honorários contratuais",
+    "sortOrder": 1
+  },
+  {
+    "kind": "financial_category",
+    "value": "honorarios_sucumbenciais",
+    "label": "Honorários sucumbenciais",
+    "sortOrder": 2
+  },
+  {
+    "kind": "financial_category",
+    "value": "honorarios_exito",
+    "label": "Honorários de êxito",
+    "sortOrder": 3
+  },
+  {
+    "kind": "financial_category",
+    "value": "consulta",
+    "label": "Consulta",
+    "sortOrder": 4
+  },
+  {
+    "kind": "financial_category",
+    "value": "custas_processuais",
+    "label": "Custas processuais",
+    "sortOrder": 5
+  },
+  {
+    "kind": "financial_category",
+    "value": "deslocamento",
+    "label": "Deslocamento",
+    "sortOrder": 6
+  },
+  {
+    "kind": "financial_category",
+    "value": "materiais",
+    "label": "Materiais",
+    "sortOrder": 7
+  },
+  {
+    "kind": "financial_category",
+    "value": "salarios",
+    "label": "Salários",
+    "sortOrder": 8
+  },
+  {
+    "kind": "financial_category",
+    "value": "aluguel",
+    "label": "Aluguel",
+    "sortOrder": 9
+  },
+  {
+    "kind": "financial_category",
+    "value": "impostos",
+    "label": "Impostos",
+    "sortOrder": 10
+  },
+  {
+    "kind": "financial_category",
+    "value": "outros",
+    "label": "Outros",
+    "sortOrder": 11
+  },
+
+  { "kind": "payment_method", "value": "pix", "label": "PIX", "sortOrder": 1 },
+  {
+    "kind": "payment_method",
+    "value": "transferencia",
+    "label": "Transferência",
+    "sortOrder": 2
+  },
+  {
+    "kind": "payment_method",
+    "value": "dinheiro",
+    "label": "Dinheiro",
+    "sortOrder": 3
+  },
+  {
+    "kind": "payment_method",
+    "value": "boleto",
+    "label": "Boleto",
+    "sortOrder": 4
+  },
+  {
+    "kind": "payment_method",
+    "value": "cartao",
+    "label": "Cartão",
+    "sortOrder": 5
+  },
+  {
+    "kind": "payment_method",
+    "value": "cheque",
+    "label": "Cheque",
+    "sortOrder": 6
+  },
+
+  { "kind": "area", "value": "civil", "label": "Cível", "sortOrder": 1 },
+  {
+    "kind": "area",
+    "value": "trabalhista",
+    "label": "Trabalhista",
+    "sortOrder": 2
+  },
+  { "kind": "area", "value": "penal", "label": "Penal", "sortOrder": 3 },
+  { "kind": "area", "value": "criminal", "label": "Criminal", "sortOrder": 4 },
+  {
+    "kind": "area",
+    "value": "previdenciario",
+    "label": "Previdenciário",
+    "sortOrder": 5
+  },
+  { "kind": "area", "value": "familia", "label": "Família", "sortOrder": 6 },
+  {
+    "kind": "area",
+    "value": "empresarial",
+    "label": "Empresarial",
+    "sortOrder": 7
+  },
+  { "kind": "area", "value": "outros", "label": "Outros", "sortOrder": 8 },
+
+  {
+    "kind": "document_type",
+    "value": "contrato",
+    "label": "Contrato",
+    "sortOrder": 1
+  },
+  {
+    "kind": "document_type",
+    "value": "procuracao",
+    "label": "Procuração",
+    "sortOrder": 2
+  },
+  {
+    "kind": "document_type",
+    "value": "declaracao",
+    "label": "Declaração",
+    "sortOrder": 3
+  },
+  {
+    "kind": "document_type",
+    "value": "outros",
+    "label": "Outros",
+    "sortOrder": 4
+  }
+]

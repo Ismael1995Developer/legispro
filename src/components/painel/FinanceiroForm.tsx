@@ -94,6 +94,32 @@ export default function FinanceiroForm({
   const categories =
     type === "despesa" ? DESPESA_CATEGORIES : RECEITA_CATEGORIES;
 
+  // Listas configuráveis (Configurações). Usa as do banco quando houver;
+  // senão, cai nas listas internas (fallback p/ ambientes sem seed).
+  const [dbCats, setDbCats] = useState<{ value: string; label: string }[]>([]);
+  const [dbPays, setDbPays] = useState<{ value: string; label: string }[]>([]);
+  useEffect(() => {
+    fetch("/api/painel/config/opcoes?kind=financial_category&active=1")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.options && setDbCats(d.options))
+      .catch(() => {});
+    fetch("/api/painel/config/opcoes?kind=payment_method&active=1")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d?.options && setDbPays(d.options))
+      .catch(() => {});
+  }, []);
+  const categoryOptions =
+    dbCats.length > 0
+      ? dbCats
+      : categories.map((c) => ({ value: c, label: CATEGORY_LABELS[c] ?? c }));
+  const paymentOptions =
+    dbPays.length > 0
+      ? dbPays
+      : PAYMENT_METHODS.map((m) => ({
+          value: m,
+          label: PAYMENT_METHOD_LABELS[m] ?? m,
+        }));
+
   // Edição: carrega o lançamento
   useEffect(() => {
     if (!isEdit) {
@@ -401,9 +427,9 @@ export default function FinanceiroForm({
         <Field label="Categoria" error={errors.category?.message}>
           <select {...register("category")} className={inputClass}>
             <option value="">—</option>
-            {categories.map((c) => (
-              <option key={c} value={c}>
-                {CATEGORY_LABELS[c]}
+            {categoryOptions.map((c) => (
+              <option key={c.value} value={c.value}>
+                {c.label}
               </option>
             ))}
           </select>
@@ -411,9 +437,9 @@ export default function FinanceiroForm({
         <Field label="Forma de pagamento" error={errors.paymentMethod?.message}>
           <select {...register("paymentMethod")} className={inputClass}>
             <option value="">—</option>
-            {PAYMENT_METHODS.map((m) => (
-              <option key={m} value={m}>
-                {PAYMENT_METHOD_LABELS[m]}
+            {paymentOptions.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
               </option>
             ))}
           </select>

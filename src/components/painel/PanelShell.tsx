@@ -8,7 +8,6 @@ import UserMenu from "./UserMenu";
 
 interface PanelShellProps {
   user: { name: string; email: string; role: string; avatar?: string | null };
-  isAdmin: boolean;
   children: React.ReactNode;
 }
 
@@ -28,11 +27,7 @@ function Brand() {
   );
 }
 
-export default function PanelShell({
-  user,
-  isAdmin,
-  children,
-}: PanelShellProps) {
+export default function PanelShell({ user, children }: PanelShellProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   return (
@@ -55,10 +50,7 @@ export default function PanelShell({
           </button>
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-5">
-          <PanelNav
-            isAdmin={isAdmin}
-            onNavigate={() => setSidebarOpen(false)}
-          />
+          <PanelNav role={user.role} onNavigate={() => setSidebarOpen(false)} />
         </div>
       </aside>
 

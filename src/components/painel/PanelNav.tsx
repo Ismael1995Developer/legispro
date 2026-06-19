@@ -17,6 +17,7 @@ import {
   FileSignature,
   LayoutDashboard,
   ClipboardList,
+  Settings,
 } from "lucide-react";
 
 // Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
@@ -24,7 +25,8 @@ import {
 type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 
 interface PanelNavProps {
-  isAdmin: boolean;
+  /** Cargo do usuário: ADMIN | LAWYER | AUTHOR. Define o que aparece. */
+  role: string;
   /** Chamado ao clicar em um link — usado para fechar o menu no mobile. */
   onNavigate?: () => void;
 }
@@ -41,12 +43,15 @@ interface NavItem {
 
 interface NavSection {
   label: string;
+  /** Cargos que enxergam a seção. Ausente = todos. */
+  roles?: string[];
   items: NavItem[];
 }
 
 const sections: NavSection[] = [
   {
     label: "Gestão",
+    roles: ["ADMIN", "LAWYER"],
     items: [
       {
         name: "Visão geral",
@@ -84,6 +89,7 @@ const sections: NavSection[] = [
   },
   {
     label: "Relacionamento",
+    roles: ["ADMIN", "LAWYER"],
     items: [
       { name: "CRM · Leads", href: "/painel/crm", icon: Flame },
       {
@@ -102,11 +108,18 @@ const sections: NavSection[] = [
   },
   {
     label: "Administração",
+    roles: ["ADMIN"],
     items: [
       {
         name: "Usuários",
         href: "/painel/usuarios",
         icon: Users,
+        adminOnly: true,
+      },
+      {
+        name: "Configurações",
+        href: "/painel/configuracoes",
+        icon: Settings,
         adminOnly: true,
       },
     ],
@@ -116,8 +129,9 @@ const sections: NavSection[] = [
 const linkBase =
   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors";
 
-export default function PanelNav({ isAdmin, onNavigate }: PanelNavProps) {
+export default function PanelNav({ role, onNavigate }: PanelNavProps) {
   const pathname = usePathname();
+  const isAdmin = role === "ADMIN";
 
   const isActive = (href: string, exact = false) =>
     exact ? pathname === href : (pathname?.startsWith(href) ?? false);
@@ -125,6 +139,8 @@ export default function PanelNav({ isAdmin, onNavigate }: PanelNavProps) {
   return (
     <nav className="space-y-6">
       {sections.map((section) => {
+        // Seção restrita por cargo
+        if (section.roles && !section.roles.includes(role)) return null;
         const items = section.items.filter((i) => !i.adminOnly || isAdmin);
         if (items.length === 0) return null;
 

@@ -489,3 +489,20 @@ model Attendance {
   @@index([area])
   @@index([createdAt])
 }
+
+/// Listas configuráveis do sistema (Configurações — admin). Permite editar
+/// categorias financeiras, formas de pagamento, áreas e tipos de documento
+/// sem mexer no código. `kind` agrupa a lista; `value` é a chave técnica.
+model SystemOption {
+  id        Int      @id @default(autoincrement())
+  kind      String // financial_category | payment_method | area | document_type
+  value     String // chave técnica (slug)
+  label     String // rótulo exibido
+  sortOrder Int      @default(0)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([kind, value])
+  @@index([kind, active])
+}
