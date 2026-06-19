@@ -16,6 +16,7 @@ import {
 import { createClientSchema } from "@/lib/clientes/validation";
 import { maskCpf, maskCnpj } from "@/lib/clientes/cpf-cnpj";
 import { MARITAL_STATUSES, type ClientDTO } from "@/lib/clientes/types";
+import { fetchAddressByCep, cepDigits } from "@/lib/cep";
 
 interface FormValues {
   type: "PF" | "PJ";
@@ -409,11 +410,28 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
         <Field label="CEP" error={errors.zipCode?.message}>
           <input
             {...register("zipCode")}
-            onChange={(e) => setValue("zipCode", maskCep(e.target.value))}
+            onChange={(e) => {
+              const masked = maskCep(e.target.value);
+              setValue("zipCode", masked);
+              // Ao completar o CEP, busca o endereço (ViaCEP) e preenche.
+              if (cepDigits(masked).length === 8) {
+                void fetchAddressByCep(masked).then((addr) => {
+                  if (!addr) return;
+                  if (addr.address) setValue("address", addr.address);
+                  if (addr.neighborhood)
+                    setValue("neighborhood", addr.neighborhood);
+                  if (addr.city) setValue("city", addr.city);
+                  if (addr.state) setValue("state", addr.state);
+                });
+              }
+            }}
             inputMode="numeric"
             className={inputClass}
             placeholder="00000-000"
           />
+          <p className="text-xs text-gray-400 mt-1">
+            O endereço é preenchido automaticamente pelo CEP.
+          </p>
         </Field>
         <Field label="Logradouro" error={errors.address?.message}>
           <input {...register("address")} className={inputClass} />
