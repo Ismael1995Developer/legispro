@@ -5,11 +5,18 @@ export const dynamic = "force-dynamic";
 export default async function GerarDocumentoPage({
   searchParams,
 }: {
-  searchParams: Promise<{ clienteId?: string }>;
+  searchParams: Promise<{ clienteId?: string; templateId?: string }>;
 }) {
-  const { clienteId } = await searchParams;
-  const parsed = clienteId ? Number(clienteId) : NaN;
-  const initialClientId = Number.isFinite(parsed) ? parsed : undefined;
+  const { clienteId, templateId } = await searchParams;
+  const toId = (v?: string) => {
+    const n = v ? Number(v) : NaN;
+    return Number.isFinite(n) ? n : undefined;
+  };
 
-  return <DocumentGenerator initialClientId={initialClientId} />;
+  return (
+    <DocumentGenerator
+      initialClientId={toId(clienteId)}
+      initialTemplateId={toId(templateId)}
+    />
+  );
 }

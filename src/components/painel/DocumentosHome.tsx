@@ -212,7 +212,7 @@ export default function DocumentosHome() {
                 </div>
                 <div className="flex items-center gap-1">
                   <button
-                    onClick={() => downloadDocumentPdf(d.title, d.content)}
+                    onClick={() => void downloadDocumentPdf(d.title, d.content)}
                     className="p-2 text-gray-400 hover:text-primary"
                     title="Baixar PDF"
                   >

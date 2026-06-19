@@ -58,7 +58,7 @@ export default function ClienteDocumentos({
               className="flex items-center justify-between gap-2 py-2"
             >
               <button
-                onClick={() => downloadDocumentPdf(d.title, d.content)}
+                onClick={() => void downloadDocumentPdf(d.title, d.content)}
                 className="text-sm text-primary-dark hover:underline truncate text-left"
                 title="Baixar PDF"
               >

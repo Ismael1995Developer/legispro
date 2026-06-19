@@ -78,8 +78,28 @@ export default function AtendimentoWizard() {
   const [dueDate, setDueDate] = useState("");
   const [installmentCount, setInstallmentCount] = useState("1");
 
+  // Documentos a gerar ao final (checkboxes)
+  const [templates, setTemplates] = useState<
+    { id: number; name: string; type: string }[]
+  >([]);
+  const [selectedDocs, setSelectedDocs] = useState<number[]>([]);
+
   const areaLabel = AREA_LABELS[area] ?? area;
   const checklist = getChecklist(area);
+
+  // Carrega modelos ativos (para os checkboxes de geração)
+  useEffect(() => {
+    fetch("/api/painel/documentos/modelos?onlyActive=true")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setTemplates(d.templates))
+      .catch(() => {});
+  }, []);
+
+  function toggleDoc(id: number) {
+    setSelectedDocs((s) =>
+      s.includes(id) ? s.filter((x) => x !== id) : [...s, id],
+    );
+  }
 
   // Busca de clientes (combobox)
   useEffect(() => {
@@ -232,13 +252,41 @@ export default function AtendimentoWizard() {
               </p>
             </div>
           </div>
+          {/* Documentos selecionados — cada um abre o gerador em nova aba,
+              pré-preenchido com o cliente, pedindo só os campos que faltam. */}
+          {selectedDocs.length > 0 && (
+            <div className="mt-4">
+              <p className="text-sm font-medium text-emerald-900 mb-2">
+                Gerar documentos selecionados
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {selectedDocs.map((id) => {
+                  const t = templates.find((x) => x.id === id);
+                  if (!t) return null;
+                  return (
+                    <a
+                      key={id}
+                      href={`/painel/documentos/gerar?clienteId=${result.clientId}&templateId=${id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={primaryBtn}
+                    >
+                      <FileSignature className="w-4 h-4" /> {t.name}
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 mt-4">
-            <Link
-              href={`/painel/documentos/gerar?clienteId=${result.clientId}`}
-              className={primaryBtn}
-            >
-              <FileSignature className="w-4 h-4" /> Gerar documento
-            </Link>
+            {selectedDocs.length === 0 && (
+              <Link
+                href={`/painel/documentos/gerar?clienteId=${result.clientId}`}
+                className={primaryBtn}
+              >
+                <FileSignature className="w-4 h-4" /> Gerar documento
+              </Link>
+            )}
             <Link
               href={`/painel/clientes/${result.clientId}`}
               className={ghostBtn}
@@ -654,6 +702,35 @@ export default function AtendimentoWizard() {
               {criarHonorarios ? " e os honorários" : ""} e registra o
               atendimento.
             </p>
+
+            {/* Documentos a gerar */}
+            {templates.length > 0 && (
+              <div className="border-t border-gray-100 pt-3">
+                <p className="text-sm font-medium text-gray-700 mb-2">
+                  Gerar documentos ao concluir
+                </p>
+                <div className="space-y-1.5">
+                  {templates.map((t) => (
+                    <label
+                      key={t.id}
+                      className="flex items-center gap-2 text-sm text-gray-700"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedDocs.includes(t.id)}
+                        onChange={() => toggleDoc(t.id)}
+                        className="rounded border-gray-300"
+                      />
+                      {t.name}
+                    </label>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-400 mt-2">
+                  Após concluir, cada documento abre em nova aba já com os dados
+                  do cliente — você só preenche o que faltar.
+                </p>
+              </div>
+            )}
           </>
         )}
 

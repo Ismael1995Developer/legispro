@@ -14,7 +14,12 @@ import {
 import { buildContext, replaceVariables } from "@/lib/documentos/render";
 import { downloadDocumentPdf } from "@/lib/documentos/pdf";
 import { DOCUMENT_TYPE_LABELS } from "@/lib/documentos/labels";
+import { DOCUMENT_VARIABLES } from "@/lib/documentos/variables";
 import type { TemplateDTO, GeneratedDocDTO } from "@/lib/documentos/types";
+
+const VAR_LABEL = Object.fromEntries(
+  DOCUMENT_VARIABLES.map((v) => [v.key, v.label]),
+) as Record<string, string>;
 
 interface ClientOption {
   id: number;
@@ -30,11 +35,17 @@ const inputClass =
 
 export default function DocumentGenerator({
   initialClientId,
+  initialTemplateId,
 }: {
   initialClientId?: number;
+  initialTemplateId?: number;
 }) {
   const [templates, setTemplates] = useState<TemplateDTO[]>([]);
-  const [templateId, setTemplateId] = useState<number | null>(null);
+  const [templateId, setTemplateId] = useState<number | null>(
+    initialTemplateId ?? null,
+  );
+  // Valores manuais para variáveis sem origem em Cliente/Processo.
+  const [values, setValues] = useState<Record<string, string>>({});
 
   const [clientId, setClientId] = useState<number | null>(null);
   const [clientName, setClientName] = useState("");
@@ -139,13 +150,32 @@ export default function DocumentGenerator({
       .then((d) => d?.process && setProcess(d.process as Process));
   }, [processId]);
 
-  // Preview preenchido (mesma lógica do servidor)
+  // Contexto automático (Cliente/Processo/escritório)
+  const ctx = useMemo(
+    () =>
+      client ? buildContext(client, process) : ({} as Record<string, string>),
+    [client, process],
+  );
+
+  // Variáveis do modelo SEM origem automática → preenchimento manual.
+  const manualVars = useMemo(() => {
+    if (!template) return [] as string[];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const m of template.content.matchAll(/\{\{\s*(\w+)\s*\}\}/g)) {
+      const key = m[1];
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!ctx[key]) out.push(key);
+    }
+    return out;
+  }, [template, ctx]);
+
+  // Preview preenchido (contexto automático + valores manuais)
   const preview = useMemo(() => {
     if (!template) return "";
-    if (!client) return template.content;
-    const ctx = buildContext(client, process);
-    return replaceVariables(template.content, ctx);
-  }, [template, client, process]);
+    return replaceVariables(template.content, { ...ctx, ...values });
+  }, [template, ctx, values]);
 
   function resetClient() {
     setClientId(null);
@@ -169,6 +199,7 @@ export default function DocumentGenerator({
           templateId,
           clientId,
           processId: processId || undefined,
+          values: Object.keys(values).length ? values : undefined,
         }),
       });
       const data = await res.json();
@@ -178,7 +209,7 @@ export default function DocumentGenerator({
       }
       const doc: GeneratedDocDTO = data.document;
       setDone(doc);
-      downloadDocumentPdf(doc.title, doc.content);
+      await downloadDocumentPdf(doc.title, doc.content);
     } catch {
       setError("Erro de rede ao gerar o documento.");
     } finally {
@@ -198,7 +229,9 @@ export default function DocumentGenerator({
             <p className="text-sm text-emerald-800 mt-1">{done.title}</p>
             <div className="flex flex-wrap gap-2 mt-3">
               <button
-                onClick={() => downloadDocumentPdf(done.title, done.content)}
+                onClick={() =>
+                  void downloadDocumentPdf(done.title, done.content)
+                }
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
               >
                 <Download className="w-4 h-4" /> Baixar PDF novamente
@@ -332,6 +365,34 @@ export default function DocumentGenerator({
                 </option>
               ))}
             </select>
+          </div>
+        )}
+
+        {/* Campos a preencher (variáveis sem origem em Cliente/Processo) */}
+        {template && manualVars.length > 0 && (
+          <div className="border-t border-gray-100 pt-3 space-y-3">
+            <p className="text-sm font-medium text-gray-700">
+              Campos a preencher
+            </p>
+            {manualVars.map((key) => (
+              <div key={key}>
+                <label className="block text-xs text-gray-500 mb-1">
+                  {VAR_LABEL[key] ?? key}
+                </label>
+                <input
+                  value={values[key] ?? ""}
+                  onChange={(e) =>
+                    setValues((v) => ({ ...v, [key]: e.target.value }))
+                  }
+                  placeholder={`{{${key}}}`}
+                  className={inputClass}
+                />
+              </div>
+            ))}
+            <p className="text-xs text-gray-400">
+              Os demais campos são preenchidos automaticamente pelo cadastro do
+              cliente/processo.
+            </p>
           </div>
         )}
 
