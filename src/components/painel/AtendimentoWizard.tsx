@@ -15,6 +15,7 @@ import {
 import { PROCESS_AREAS } from "@/lib/processos/types";
 import { AREA_LABELS } from "@/lib/processos/labels";
 import { getChecklist } from "@/data/atendimento-checklists";
+import { fetchAddressByCep, cepDigits } from "@/lib/cep";
 import type { AttendanceAnswers } from "@/lib/atendimentos/types";
 
 const inputClass =
@@ -33,6 +34,12 @@ interface NewClient {
   cnpj: string;
   phone: string;
   email: string;
+  zipCode: string;
+  address: string;
+  number: string;
+  neighborhood: string;
+  city: string;
+  state: string;
 }
 const EMPTY_CLIENT: NewClient = {
   type: "PF",
@@ -41,6 +48,12 @@ const EMPTY_CLIENT: NewClient = {
   cnpj: "",
   phone: "",
   email: "",
+  zipCode: "",
+  address: "",
+  number: "",
+  neighborhood: "",
+  city: "",
+  state: "",
 };
 
 export default function AtendimentoWizard() {
@@ -159,6 +172,12 @@ export default function AtendimentoWizard() {
             cnpj: newClient.cnpj || undefined,
             phone: newClient.phone || undefined,
             email: newClient.email || undefined,
+            zipCode: newClient.zipCode || undefined,
+            address: newClient.address || undefined,
+            number: newClient.number || undefined,
+            neighborhood: newClient.neighborhood || undefined,
+            city: newClient.city || undefined,
+            state: newClient.state || undefined,
           }),
         });
         const d = await res.json();
@@ -463,6 +482,69 @@ export default function AtendimentoWizard() {
                   }
                   placeholder="E-mail"
                   className={`${inputClass} sm:col-span-2`}
+                />
+                <input
+                  value={newClient.zipCode}
+                  onChange={(e) => {
+                    const cep = e.target.value;
+                    setNewClient((c) => ({ ...c, zipCode: cep }));
+                    if (cepDigits(cep).length === 8) {
+                      void fetchAddressByCep(cep).then((addr) => {
+                        if (!addr) return;
+                        setNewClient((c) => ({
+                          ...c,
+                          address: addr.address || c.address,
+                          neighborhood: addr.neighborhood || c.neighborhood,
+                          city: addr.city || c.city,
+                          state: addr.state || c.state,
+                        }));
+                      });
+                    }
+                  }}
+                  placeholder="CEP (preenche o endereço)"
+                  inputMode="numeric"
+                  className={inputClass}
+                />
+                <input
+                  value={newClient.address}
+                  onChange={(e) =>
+                    setNewClient({ ...newClient, address: e.target.value })
+                  }
+                  placeholder="Logradouro"
+                  className={inputClass}
+                />
+                <input
+                  value={newClient.number}
+                  onChange={(e) =>
+                    setNewClient({ ...newClient, number: e.target.value })
+                  }
+                  placeholder="Número"
+                  className={inputClass}
+                />
+                <input
+                  value={newClient.neighborhood}
+                  onChange={(e) =>
+                    setNewClient({ ...newClient, neighborhood: e.target.value })
+                  }
+                  placeholder="Bairro"
+                  className={inputClass}
+                />
+                <input
+                  value={newClient.city}
+                  onChange={(e) =>
+                    setNewClient({ ...newClient, city: e.target.value })
+                  }
+                  placeholder="Cidade"
+                  className={inputClass}
+                />
+                <input
+                  value={newClient.state}
+                  onChange={(e) =>
+                    setNewClient({ ...newClient, state: e.target.value })
+                  }
+                  placeholder="UF"
+                  maxLength={2}
+                  className={inputClass}
                 />
               </div>
             )}
