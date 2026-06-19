@@ -41,6 +41,10 @@ export default function GoogleAnalytics() {
       if (typeof window.gtag === "function") {
         window.gtag("js", new Date());
         window.gtag("config", env.GA_ID);
+        // Segunda propriedade GA4 (rastreamento em paralelo). Os eventos
+        // page_view sem `send_to` são enviados a TODAS as propriedades
+        // configuradas, então ambas recebem os dados.
+        if (env.GA_ID_2) window.gtag("config", env.GA_ID_2);
         scriptLoadedRef.current = true;
       }
     };
