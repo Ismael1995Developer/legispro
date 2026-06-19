@@ -18,7 +18,12 @@ export default async function PanelLayout({
 
   return (
     <PanelShell
-      user={{ name: user.name, email: user.email, role: user.role }}
+      user={{
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        avatar: user.avatar ?? null,
+      }}
       isAdmin={isAdmin}
     >
       {children}

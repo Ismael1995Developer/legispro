@@ -7,7 +7,7 @@ import PanelNav from "./PanelNav";
 import UserMenu from "./UserMenu";
 
 interface PanelShellProps {
-  user: { name: string; email: string; role: string };
+  user: { name: string; email: string; role: string; avatar?: string | null };
   isAdmin: boolean;
   children: React.ReactNode;
 }
@@ -88,7 +88,14 @@ export default function PanelShell({
               <Brand />
             </div>
           </div>
-          <UserMenu name={user.name} email={user.email} role={user.role} />
+          <div className="ml-auto">
+            <UserMenu
+              name={user.name}
+              email={user.email}
+              role={user.role}
+              avatar={user.avatar ?? null}
+            />
+          </div>
         </header>
 
         {/* Conteúdo (largura total) */}

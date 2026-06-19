@@ -2,37 +2,71 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, LogOut, User as UserIcon } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, LogOut, UserCog } from "lucide-react";
 
 interface UserMenuProps {
   name: string;
   email: string;
   role: string;
+  avatar?: string | null;
 }
 
 function roleLabel(role: string): string {
   switch (role) {
     case "ADMIN":
       return "Administrador";
-    case "AUTOR":
+    case "AUTHOR":
       return "Autor";
+    case "LAWYER":
+      return "Advogado(a)";
     default:
       return role;
   }
 }
 
-export default function UserMenu({ name, email, role }: UserMenuProps) {
-  const router = useRouter();
-  const [open, setOpen] = useState(false);
-  const [loggingOut, setLoggingOut] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-
+function Avatar({
+  name,
+  avatar,
+  size,
+}: {
+  name: string;
+  avatar?: string | null;
+  size: number;
+}) {
   const initials = name
     .split(" ")
     .filter(Boolean)
     .slice(0, 2)
     .map((n) => n[0]?.toUpperCase())
     .join("");
+
+  if (avatar) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={avatar}
+        alt={name}
+        className="rounded-full object-cover shrink-0"
+        style={{ width: size, height: size }}
+      />
+    );
+  }
+  return (
+    <span
+      className="rounded-full bg-primary/10 flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+    >
+      <span className="text-primary font-bold text-sm">{initials}</span>
+    </span>
+  );
+}
+
+export default function UserMenu({ name, email, role, avatar }: UserMenuProps) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -68,13 +102,11 @@ export default function UserMenu({ name, email, role }: UserMenuProps) {
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-2 rounded-lg p-1.5 hover:bg-gray-100 transition-colors"
+        className="flex items-center gap-2.5 rounded-lg p-1.5 hover:bg-gray-100 transition-colors"
       >
-        <span className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center">
-          <span className="text-primary font-bold text-sm">{initials}</span>
-        </span>
-        <span className="hidden sm:block text-right leading-tight">
-          <span className="block text-sm font-medium text-gray-900">
+        <Avatar name={name} avatar={avatar} size={36} />
+        <span className="hidden sm:block text-left leading-tight">
+          <span className="block text-sm font-semibold text-gray-900">
             {name}
           </span>
           <span className="block text-xs text-gray-500">{roleLabel(role)}</span>
@@ -93,11 +125,7 @@ export default function UserMenu({ name, email, role }: UserMenuProps) {
         >
           <div className="px-4 py-3 border-b border-gray-100">
             <div className="flex items-center gap-3">
-              <span className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                <span className="text-primary font-bold text-sm">
-                  {initials}
-                </span>
-              </span>
+              <Avatar name={name} avatar={avatar} size={40} />
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-gray-900 truncate">
                   {name}
@@ -106,10 +134,19 @@ export default function UserMenu({ name, email, role }: UserMenuProps) {
               </div>
             </div>
             <span className="inline-flex items-center gap-1 mt-2 text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">
-              <UserIcon className="w-3 h-3" />
               {roleLabel(role)}
             </span>
           </div>
+
+          <Link
+            href="/painel/perfil"
+            role="menuitem"
+            onClick={() => setOpen(false)}
+            className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+          >
+            <UserCog className="w-4 h-4" />
+            Editar perfil
+          </Link>
 
           <button
             type="button"
