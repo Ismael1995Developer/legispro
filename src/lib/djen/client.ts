@@ -5,8 +5,15 @@
  */
 
 import { OFFICE } from "@/lib/documentos/office";
+import { getSettings } from "@/lib/integracoes/settings";
 
 const BASE = "https://comunicaapi.pje.jus.br/api/v1/comunicacao";
+
+/** Chaves da OAB configurável (Configurações → Integrações → DJEN). */
+export const DJEN_KEYS = {
+  numero: "djen_oab_numero",
+  uf: "djen_oab_uf",
+} as const;
 
 export interface Publicacao {
   id: number;
@@ -25,6 +32,27 @@ export function parseOab(oab = OFFICE.oab): { numero: string; uf: string } {
   const uf = oab.match(/\/([A-Z]{2})/)?.[1] ?? "RS";
   const numero = oab.replace(/\D/g, "");
   return { numero, uf };
+}
+
+export interface OabConfig {
+  numero: string;
+  uf: string;
+  /** "config" = definida nas Configurações; "escritorio" = padrão (OFFICE). */
+  fonte: "config" | "escritorio";
+}
+
+/** OAB usada na busca: a configurada nas Configurações ou, na falta, a do escritório. */
+export async function getConfiguredOab(): Promise<OabConfig> {
+  const s = await getSettings([DJEN_KEYS.numero, DJEN_KEYS.uf]);
+  const numero = (s[DJEN_KEYS.numero] ?? "").replace(/\D/g, "");
+  if (numero) {
+    return {
+      numero,
+      uf: (s[DJEN_KEYS.uf] || "RS").toUpperCase(),
+      fonte: "config",
+    };
+  }
+  return { ...parseOab(), fonte: "escritorio" };
 }
 
 function stripHtml(html: string): string {
@@ -54,7 +82,7 @@ interface RawItem {
  * lista vazia em caso de falha.
  */
 export async function fetchPublicacoes(limit = 15): Promise<Publicacao[]> {
-  const { numero, uf } = parseOab();
+  const { numero, uf } = await getConfiguredOab();
   if (!numero) return [];
   const url = `${BASE}?numeroOab=${numero}&ufOab=${uf}&itensPorPagina=${limit}&pagina=1`;
   try {
