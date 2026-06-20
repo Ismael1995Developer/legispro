@@ -83,7 +83,6 @@ const sections: NavSection[] = [
         name: "Agenda",
         href: "/painel/agenda",
         icon: CalendarClock,
-        soon: true,
       },
     ],
   },

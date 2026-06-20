@@ -14,6 +14,7 @@ import {
   Wallet,
   FileSignature,
   FileText,
+  ClipboardList,
   ArrowRight,
 } from "lucide-react";
 import { formatBRL } from "@/lib/financeiro/labels";
@@ -82,6 +83,11 @@ export default function DashboardHome() {
 
       {/* Ações rápidas */}
       <div className="flex flex-wrap gap-2">
+        <QuickAction
+          href="/painel/atendimentos/novo"
+          icon={ClipboardList}
+          label="Atendimento"
+        />
         <QuickAction
           href="/painel/clientes/novo"
           icon={UserSquare2}
