@@ -528,3 +528,12 @@ model AdverseParty {
   @@index([name])
   @@index([document])
 }
+
+/// Configurações sensíveis de integrações (chave/valor) — ex.: credenciais e
+/// tokens do Google. Só admin acessa; valores podem ser segredos.
+model Setting {
+  id        Int      @id @default(autoincrement())
+  key       String   @unique
+  value     String
+  updatedAt DateTime @updatedAt
+}
