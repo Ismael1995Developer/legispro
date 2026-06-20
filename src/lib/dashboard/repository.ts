@@ -40,8 +40,10 @@ const processSelect = {
 export async function getDashboard(): Promise<DashboardData> {
   const now = new Date();
   const today = startOfToday(now);
+  const endToday = addDays(today, 1);
   const in7 = addDays(today, 7);
   const in30 = addDays(today, 30);
+  const startMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
   const notWon = { notIn: ["GANHO", "PERDIDO"] };
 
@@ -58,6 +60,12 @@ export async function getDashboard(): Promise<DashboardData> {
     audiencias,
     bookings,
     leads,
+    prazosHoje,
+    audienciasHoje,
+    atendimentosHoje,
+    mesClientes,
+    mesAtendimentos,
+    mesRecebido,
   ] = await Promise.all([
     prisma.client.count({ where: { isActive: true } }),
     prisma.process.count({ where: { status: "em_andamento" } }),
@@ -97,6 +105,16 @@ export async function getDashboard(): Promise<DashboardData> {
       orderBy: { lastSeenAt: "desc" },
       take: 5,
     }),
+    prisma.deadline.count({
+      where: { completedAt: null, dueDate: { gte: today, lt: endToday } },
+    }),
+    prisma.hearing.count({
+      where: { status: "agendada", date: { gte: today, lt: endToday } },
+    }),
+    prisma.attendance.count({ where: { createdAt: { gte: today } } }),
+    prisma.client.count({ where: { createdAt: { gte: startMonth } } }),
+    prisma.attendance.count({ where: { createdAt: { gte: startMonth } } }),
+    sumAmount({ type: "receita", paidAt: { gte: startMonth } }),
   ]);
 
   return {
@@ -143,5 +161,15 @@ export async function getDashboard(): Promise<DashboardData> {
       area: l.declaredArea ?? l.inferredArea ?? null,
       lastSeenAt: l.lastSeenAt.toISOString(),
     })),
+    foco: {
+      prazos: prazosHoje,
+      audiencias: audienciasHoje,
+      atendimentos: atendimentosHoje,
+    },
+    mes: {
+      novosClientes: mesClientes,
+      atendimentos: mesAtendimentos,
+      recebido: mesRecebido,
+    },
   };
 }

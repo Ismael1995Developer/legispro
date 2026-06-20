@@ -20,6 +20,7 @@ import {
 import { formatBRL } from "@/lib/financeiro/labels";
 import type { DeadlineStatus } from "@/lib/processos/deadline-status";
 import type { DashboardData } from "@/lib/dashboard/types";
+import AtualizacoesProcessuais from "./AtualizacoesProcessuais";
 
 type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -115,6 +116,35 @@ export default function DashboardHome() {
         />
       </div>
 
+      {/* Foco do dia + Resumo do mês */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <div className="bg-white border border-gray-200 rounded-xl p-4">
+          <p className="text-sm font-semibold text-gray-900 mb-3">
+            Foco do dia
+          </p>
+          <div className="flex gap-6">
+            <Stat label="Prazos hoje" value={data.foco.prazos} />
+            <Stat label="Audiências hoje" value={data.foco.audiencias} />
+            <Stat label="Atendimentos hoje" value={data.foco.atendimentos} />
+          </div>
+        </div>
+        <div className="bg-white border border-gray-200 rounded-xl p-4">
+          <p className="text-sm font-semibold text-gray-900 mb-3">
+            Resumo do mês
+          </p>
+          <div className="flex gap-6">
+            <Stat label="Novos clientes" value={data.mes.novosClientes} />
+            <Stat label="Atendimentos" value={data.mes.atendimentos} />
+            <div>
+              <p className="text-2xl font-bold text-emerald-700">
+                {formatBRL(data.mes.recebido)}
+              </p>
+              <p className="text-xs text-gray-500">Recebido</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
         <Kpi
@@ -196,6 +226,9 @@ export default function DashboardHome() {
           />
         </div>
       </div>
+
+      {/* Atualizações processuais (DJEN) */}
+      <AtualizacoesProcessuais />
 
       {/* Listas */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -311,6 +344,15 @@ export default function DashboardHome() {
           )}
         </ListCard>
       </div>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <p className="text-2xl font-bold text-gray-900">{value}</p>
+      <p className="text-xs text-gray-500">{label}</p>
     </div>
   );
 }
