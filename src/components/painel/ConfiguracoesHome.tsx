@@ -1,12 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plus, Trash2, Eye, EyeOff } from "lucide-react";
+import {
+  Loader2,
+  Plus,
+  Trash2,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  CalendarClock,
+  Scale,
+} from "lucide-react";
 import {
   OPTION_KINDS,
   OPTION_KIND_LABELS,
   type OptionDTO,
 } from "@/lib/config/options";
+import { OFFICE } from "@/lib/documentos/office";
 
 export default function ConfiguracoesHome() {
   return (
@@ -14,14 +24,69 @@ export default function ConfiguracoesHome() {
       <div>
         <h1 className="text-xl font-semibold text-gray-900">Configurações</h1>
         <p className="text-sm text-gray-500">
-          Personalize as listas do sistema. As mudanças aparecem nos formulários
-          (financeiro, processos, documentos).
+          Personalize as listas do sistema e as integrações.
         </p>
       </div>
+
+      <Integracoes />
+
       {OPTION_KINDS.map((kind) => (
         <OptionList key={kind} kind={kind} />
       ))}
     </div>
+  );
+}
+
+/* ----------------------------- Integrações ----------------------------- */
+
+function Integracoes() {
+  return (
+    <section>
+      <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-400 mb-3">
+        Integrações
+      </h2>
+      <div className="space-y-3">
+        {/* DJEN — ativo */}
+        <div className="bg-white border border-gray-200 rounded-xl p-4 flex items-start gap-3">
+          <span className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+            <Scale className="w-4 h-4" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-gray-900 flex items-center gap-1.5">
+              Publicações / Intimações (DJEN){" "}
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            </p>
+            <p className="text-xs text-gray-500">
+              Ativo — intimações do Diário de Justiça Eletrônico Nacional pela{" "}
+              {OFFICE.oab}. Aparecem no dashboard.
+            </p>
+          </div>
+        </div>
+
+        {/* Google Agenda — estrutura (pendente de credenciais) */}
+        <div className="bg-white border border-gray-200 rounded-xl p-4 flex items-start gap-3">
+          <span className="p-2 rounded-lg bg-sky-100 text-sky-700 shrink-0">
+            <CalendarClock className="w-4 h-4" />
+          </span>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium text-gray-900">Google Agenda</p>
+            <p className="text-xs text-gray-500">
+              Não conectado. Sincroniza prazos e audiências com o Google
+              Calendar. Requer credenciais OAuth (Client ID/Secret) de um
+              projeto no Google Cloud.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled
+            title="Disponível ao configurar as credenciais do Google"
+            className="shrink-0 px-3 py-1.5 rounded-lg border border-gray-200 text-sm text-gray-400 cursor-not-allowed"
+          >
+            Conectar
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
 
