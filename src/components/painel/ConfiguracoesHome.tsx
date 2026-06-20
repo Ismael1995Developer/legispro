@@ -16,7 +16,6 @@ import {
   OPTION_KIND_LABELS,
   type OptionDTO,
 } from "@/lib/config/options";
-import { OFFICE } from "@/lib/documentos/office";
 
 export default function ConfiguracoesHome() {
   return (
@@ -46,27 +45,122 @@ function Integracoes() {
         Integrações
       </h2>
       <div className="space-y-3">
-        {/* DJEN — ativo */}
-        <div className="bg-white border border-gray-200 rounded-xl p-4 flex items-start gap-3">
-          <span className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
-            <Scale className="w-4 h-4" />
-          </span>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-gray-900 flex items-center gap-1.5">
-              Publicações / Intimações (DJEN){" "}
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            </p>
-            <p className="text-xs text-gray-500">
-              Ativo — intimações do Diário de Justiça Eletrônico Nacional pela{" "}
-              {OFFICE.oab}. Aparecem no dashboard.
-            </p>
-          </div>
-        </div>
-
-        {/* Google Agenda */}
+        <DjenCard />
         <GoogleCard />
       </div>
     </section>
+  );
+}
+
+function DjenCard() {
+  const [data, setData] = useState<{
+    numero: string;
+    uf: string;
+    fonte: string;
+  } | null>(null);
+  const [numero, setNumero] = useState("");
+  const [uf, setUf] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    fetch("/api/painel/integracoes/djen")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => d && setData(d))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function save() {
+    setSaving(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/painel/integracoes/djen", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ numero, uf: uf || "RS" }),
+      });
+      if (res.ok) {
+        setData(await res.json());
+        setNumero("");
+        setUf("");
+        setMsg("OAB atualizada.");
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-4">
+      <div className="flex items-start gap-3">
+        <span className="p-2 rounded-lg bg-emerald-100 text-emerald-700 shrink-0">
+          <Scale className="w-4 h-4" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-gray-900 flex items-center gap-1.5">
+            Publicações / Intimações (DJEN){" "}
+            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          </p>
+          <p className="text-xs text-gray-500">
+            Traz as intimações do Diário de Justiça Eletrônico Nacional pela
+            OAB. Aparecem no dashboard.
+          </p>
+          {data && (
+            <p className="text-xs text-gray-500 mt-1">
+              Buscando pela{" "}
+              <strong>
+                OAB {data.numero}/{data.uf}
+              </strong>{" "}
+              <span className="text-gray-400">
+                (
+                {data.fonte === "config"
+                  ? "configurada"
+                  : "padrão do escritório"}
+                )
+              </span>
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-end gap-2">
+        <div>
+          <label className="block text-xs text-gray-500 mb-1">Número OAB</label>
+          <input
+            value={numero}
+            onChange={(e) => setNumero(e.target.value)}
+            inputMode="numeric"
+            placeholder="137760"
+            className="w-36 px-3 py-2 rounded-lg border border-gray-200 text-sm"
+          />
+        </div>
+        <div>
+          <label className="block text-xs text-gray-500 mb-1">UF</label>
+          <input
+            value={uf}
+            onChange={(e) => setUf(e.target.value.toUpperCase())}
+            maxLength={2}
+            placeholder="RS"
+            className="w-16 px-3 py-2 rounded-lg border border-gray-200 text-sm"
+          />
+        </div>
+        <button
+          type="button"
+          onClick={save}
+          disabled={saving}
+          className="px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-50"
+        >
+          {saving ? "Salvando…" : "Salvar OAB"}
+        </button>
+      </div>
+      <p className="text-xs text-gray-400 mt-1">
+        Deixe o número em branco e salve para voltar à OAB do escritório.
+      </p>
+      {msg && <p className="text-xs text-emerald-600 mt-1">{msg}</p>}
+    </div>
   );
 }
 
