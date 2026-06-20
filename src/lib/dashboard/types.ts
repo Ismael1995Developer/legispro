@@ -59,9 +59,23 @@ export interface DashboardLeadItem {
   lastSeenAt: string;
 }
 
+export interface DashboardFoco {
+  prazos: number;
+  audiencias: number;
+  atendimentos: number;
+}
+
+export interface DashboardMes {
+  novosClientes: number;
+  atendimentos: number;
+  recebido: number;
+}
+
 export interface DashboardData {
   kpis: DashboardKpis;
   finance: DashboardFinance;
+  foco: DashboardFoco;
+  mes: DashboardMes;
   proximosPrazos: DashboardDeadlineItem[];
   proximasAudiencias: DashboardHearingItem[];
   agendamentosRecentes: DashboardBookingItem[];
