@@ -34,20 +34,40 @@ export class NotFoundError extends Error {
   }
 }
 
+export interface AdversePartyRef {
+  id: number;
+  name: string;
+  type: string;
+  document: string | null;
+}
+
 type ProcessWithRels = Process & {
   client?: { name: string } | null;
   responsibleLawyer?: { name: string } | null;
+  adverseParties?: AdversePartyRef[];
 };
+
+const adversePartySelect = {
+  select: { id: true, name: true, type: true, document: true },
+} as const;
 type HearingWithRel = Hearing & { responsible?: { name: string } | null };
 
 function toProcessDTO(p: ProcessWithRels): ProcessDTO {
-  const { client, responsibleLawyer, createdAt, updatedAt, ...rest } = p;
+  const {
+    client,
+    responsibleLawyer,
+    adverseParties,
+    createdAt,
+    updatedAt,
+    ...rest
+  } = p;
   return {
     ...rest,
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     clientName: client?.name ?? null,
     responsibleLawyerName: responsibleLawyer?.name ?? null,
+    adverseParties: adverseParties ?? [],
   };
 }
 
@@ -156,6 +176,7 @@ export async function getProcessDetail(
     include: {
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
+      adverseParties: adversePartySelect,
       deadlines: { orderBy: { dueDate: "asc" } },
       hearings: {
         orderBy: { date: "desc" },
@@ -178,11 +199,19 @@ export async function createProcess(
   input: ProcessCreateInput,
   userId?: number,
 ): Promise<ProcessDTO> {
+  const { adversePartyIds, ...data } = input;
   const p = await prisma.process.create({
-    data: { ...input, createdById: userId ?? null },
+    data: {
+      ...data,
+      createdById: userId ?? null,
+      ...(adversePartyIds && adversePartyIds.length
+        ? { adverseParties: { connect: adversePartyIds.map((id) => ({ id })) } }
+        : {}),
+    },
     include: {
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
+      adverseParties: adversePartySelect,
     },
   });
   return toProcessDTO(p);
@@ -192,12 +221,19 @@ export async function updateProcess(
   id: number,
   input: ProcessUpdateInput,
 ): Promise<ProcessDTO> {
+  const { adversePartyIds, ...data } = input;
   const p = await prisma.process.update({
     where: { id },
-    data: input,
+    data: {
+      ...data,
+      ...(adversePartyIds !== undefined
+        ? { adverseParties: { set: adversePartyIds.map((id) => ({ id })) } }
+        : {}),
+    },
     include: {
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
+      adverseParties: adversePartySelect,
     },
   });
   return toProcessDTO(p);

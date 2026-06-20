@@ -8,6 +8,7 @@ import { Loader2, Search, X } from "lucide-react";
 import { createProcessSchema } from "@/lib/processos/validation";
 import { maskCnj } from "@/lib/processos/cnj";
 import { useSystemOptions } from "@/hooks/useSystemOptions";
+import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
 import {
   AREA_LABELS,
   PROCESS_STATUS_LABELS,
@@ -99,6 +100,7 @@ export default function ProcessoForm({
   // Cliente (combobox)
   const [clientId, setClientId] = useState<number | null>(null);
   const [clientName, setClientName] = useState("");
+  const [parties, setParties] = useState<AdversePartyRef[]>([]);
   const [clientQuery, setClientQuery] = useState("");
   const [clientResults, setClientResults] = useState<ClientOption[]>([]);
   const [searching, setSearching] = useState(false);
@@ -144,6 +146,7 @@ export default function ProcessoForm({
           });
           setClientId(process.clientId);
           setClientName(process.clientName ?? `Cliente #${process.clientId}`);
+          setParties(process.adverseParties ?? []);
         }
       } finally {
         if (active) setLoading(false);
@@ -221,7 +224,11 @@ export default function ProcessoForm({
       return;
     }
 
-    const parsed = createProcessSchema.safeParse({ ...values, clientId });
+    const parsed = createProcessSchema.safeParse({
+      ...values,
+      clientId,
+      adversePartyIds: parties.map((p) => p.id),
+    });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         const key = issue.path[0];
@@ -391,8 +398,8 @@ export default function ProcessoForm({
             placeholder="0,00"
           />
         </Field>
-        <Field label="Parte contrária" error={errors.opposingParty?.message}>
-          <input {...register("opposingParty")} className={inputClass} />
+        <Field label="Partes contrárias (réus)">
+          <AdversePartyPicker value={parties} onChange={setParties} />
         </Field>
 
         <Field label="Prioridade" error={errors.priority?.message}>

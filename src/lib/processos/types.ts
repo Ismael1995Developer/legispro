@@ -52,11 +52,19 @@ export const HEARING_TYPES = [
 ] as const;
 
 /** Processo serializado (datas ISO) + nomes de joins úteis para a UI. */
+export interface AdversePartyRefDTO {
+  id: number;
+  name: string;
+  type: string;
+  document: string | null;
+}
+
 export interface ProcessDTO extends Omit<Process, "createdAt" | "updatedAt"> {
   createdAt: string;
   updatedAt: string;
   clientName?: string | null;
   responsibleLawyerName?: string | null;
+  adverseParties?: AdversePartyRefDTO[];
 }
 
 export interface DeadlineDTO

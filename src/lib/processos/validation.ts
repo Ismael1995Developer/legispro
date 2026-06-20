@@ -68,6 +68,8 @@ const processBase = z.object({
   priority: z.enum(PROCESS_PRIORITIES).optional(),
   claimValue: optNumber,
   opposingParty: optStr(180),
+  /** Partes contrárias (réus) reutilizáveis vinculadas — IDs do registro. */
+  adversePartyIds: z.array(z.coerce.number().int().positive()).optional(),
   responsibleLawyerId: optId,
   description: optStr(5000),
   notes: optStr(5000),

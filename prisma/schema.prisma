@@ -319,6 +319,7 @@ model Process {
   financialEntries   FinancialEntry[]
   generatedDocuments GeneratedDocument[]
   attendances        Attendance[]
+  adverseParties     AdverseParty[]      @relation("ProcessAdverseParties")
 
   @@index([clientId])
   @@index([status])
@@ -505,4 +506,25 @@ model SystemOption {
 
   @@unique([kind, value])
   @@index([kind, active])
+}
+
+/// Parte contrária (réu) reutilizável — PF ou PJ. Cadastrada uma vez e
+/// vinculada a vários processos (um processo pode ter vários réus, e um réu
+/// pode figurar em vários processos). Substitui o texto livre `Process.opposingParty`.
+model AdverseParty {
+  id        Int      @id @default(autoincrement())
+  type      String   @default("PJ") // PF | PJ
+  name      String // nome (PF) ou razão social (PJ)
+  document  String? // CPF ou CNPJ (dígitos)
+  email     String?
+  phone     String?
+  address   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  processes Process[] @relation("ProcessAdverseParties")
+
+  @@index([name])
+  @@index([document])
 }
