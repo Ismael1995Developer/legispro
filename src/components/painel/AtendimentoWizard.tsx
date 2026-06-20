@@ -17,6 +17,7 @@ import { AREA_LABELS } from "@/lib/processos/labels";
 import { useSystemOptions } from "@/hooks/useSystemOptions";
 import { getChecklist } from "@/data/atendimento-checklists";
 import { fetchAddressByCep, cepDigits } from "@/lib/cep";
+import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
 import type { AttendanceAnswers } from "@/lib/atendimentos/types";
 
 const inputClass =
@@ -84,7 +85,7 @@ export default function AtendimentoWizard() {
   const [court, setCourt] = useState("");
   const [district, setDistrict] = useState("");
   const [claimValue, setClaimValue] = useState("");
-  const [opposingParty, setOpposingParty] = useState("");
+  const [parties, setParties] = useState<AdversePartyRef[]>([]);
 
   // Passo 4 — honorários
   const [criarHonorarios, setCriarHonorarios] = useState(false);
@@ -204,7 +205,7 @@ export default function AtendimentoWizard() {
             court: court || undefined,
             district: district || undefined,
             claimValue: claimValue || undefined,
-            opposingParty: opposingParty || undefined,
+            adversePartyIds: parties.map((p) => p.id),
           }),
         });
         const d = await res.json();
@@ -675,38 +676,40 @@ export default function AtendimentoWizard() {
               Cadastrar um processo para este cliente
             </label>
             {criarProcesso && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  value={processNumber}
-                  onChange={(e) => setProcessNumber(e.target.value)}
-                  placeholder="Número do processo (CNJ)"
-                  className={`${inputClass} sm:col-span-2`}
-                />
-                <input
-                  value={court}
-                  onChange={(e) => setCourt(e.target.value)}
-                  placeholder="Vara / tribunal"
-                  className={inputClass}
-                />
-                <input
-                  value={district}
-                  onChange={(e) => setDistrict(e.target.value)}
-                  placeholder="Comarca"
-                  className={inputClass}
-                />
-                <input
-                  value={claimValue}
-                  onChange={(e) => setClaimValue(e.target.value)}
-                  placeholder="Valor da causa (R$)"
-                  className={inputClass}
-                />
-                <input
-                  value={opposingParty}
-                  onChange={(e) => setOpposingParty(e.target.value)}
-                  placeholder="Parte contrária"
-                  className={inputClass}
-                />
-              </div>
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    value={processNumber}
+                    onChange={(e) => setProcessNumber(e.target.value)}
+                    placeholder="Número do processo (CNJ)"
+                    className={`${inputClass} sm:col-span-2`}
+                  />
+                  <input
+                    value={court}
+                    onChange={(e) => setCourt(e.target.value)}
+                    placeholder="Vara / tribunal"
+                    className={inputClass}
+                  />
+                  <input
+                    value={district}
+                    onChange={(e) => setDistrict(e.target.value)}
+                    placeholder="Comarca"
+                    className={inputClass}
+                  />
+                  <input
+                    value={claimValue}
+                    onChange={(e) => setClaimValue(e.target.value)}
+                    placeholder="Valor da causa (R$)"
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm text-gray-700 mb-1">
+                    Partes contrárias (réus)
+                  </label>
+                  <AdversePartyPicker value={parties} onChange={setParties} />
+                </div>
+              </>
             )}
           </>
         )}

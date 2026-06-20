@@ -200,7 +200,14 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
           <Item label="Vara / Tribunal" value={p.court} />
           <Item label="Comarca" value={p.district} />
           <Item label="Valor da causa" value={formatMoney(p.claimValue)} />
-          <Item label="Parte contrária" value={p.opposingParty} />
+          <Item
+            label="Partes contrárias (réus)"
+            value={
+              p.adverseParties && p.adverseParties.length > 0
+                ? p.adverseParties.map((a) => a.name).join(", ")
+                : p.opposingParty
+            }
+          />
           <Item label="Descrição / objeto" value={p.description} wide />
           <Item label="Observações internas" value={p.notes} wide />
         </dl>
