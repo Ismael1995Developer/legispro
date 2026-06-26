@@ -16,6 +16,13 @@ import { downloadDocumentPdf } from "@/lib/documentos/pdf";
 import { DOCUMENT_TYPE_LABELS } from "@/lib/documentos/labels";
 import { DOCUMENT_VARIABLES } from "@/lib/documentos/variables";
 import type { TemplateDTO, GeneratedDocDTO } from "@/lib/documentos/types";
+import {
+  loadFormatOptions,
+  saveFormatOptions,
+  DEFAULT_FORMAT,
+  type DocumentFormatOptions,
+} from "@/lib/documentos/format-options";
+import DocumentFormatControls from "./DocumentFormatControls";
 
 const VAR_LABEL = Object.fromEntries(
   DOCUMENT_VARIABLES.map((v) => [v.key, v.label]),
@@ -62,6 +69,14 @@ export default function DocumentGenerator({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<GeneratedDocDTO | null>(null);
+
+  // Formatação do PDF (fonte, tamanho, espaçamento) — persiste em localStorage.
+  const [format, setFormat] = useState<DocumentFormatOptions>(DEFAULT_FORMAT);
+  useEffect(() => setFormat(loadFormatOptions()), []);
+  const updateFormat = (next: DocumentFormatOptions) => {
+    setFormat(next);
+    saveFormatOptions(next);
+  };
 
   const template = useMemo(
     () => templates.find((t) => t.id === templateId) ?? null,
@@ -209,7 +224,7 @@ export default function DocumentGenerator({
       }
       const doc: GeneratedDocDTO = data.document;
       setDone(doc);
-      await downloadDocumentPdf(doc.title, doc.content);
+      await downloadDocumentPdf(doc.title, doc.content, format);
     } catch {
       setError("Erro de rede ao gerar o documento.");
     } finally {
@@ -230,7 +245,7 @@ export default function DocumentGenerator({
             <div className="flex flex-wrap gap-2 mt-3">
               <button
                 onClick={() =>
-                  void downloadDocumentPdf(done.title, done.content)
+                  void downloadDocumentPdf(done.title, done.content, format)
                 }
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
               >
@@ -256,7 +271,7 @@ export default function DocumentGenerator({
             </div>
           </div>
         </div>
-        <DocumentPaper content={done.content} />
+        <DocumentPaper content={done.content} format={format} />
       </div>
     );
   }
@@ -396,6 +411,9 @@ export default function DocumentGenerator({
           </div>
         )}
 
+        {/* Bloco reusável de formatação do PDF (fonte, tamanho, espaçamento). */}
+        <DocumentFormatControls value={format} onChange={updateFormat} />
+
         {error && (
           <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
             {error}
@@ -422,7 +440,7 @@ export default function DocumentGenerator({
           Pré-visualização
         </p>
         {template ? (
-          <DocumentPaper content={preview} />
+          <DocumentPaper content={preview} format={format} />
         ) : (
           <div className="border border-dashed border-gray-200 rounded-xl p-8 text-center text-sm text-gray-400">
             Selecione um modelo para visualizar.
@@ -434,10 +452,39 @@ export default function DocumentGenerator({
 }
 
 /** "Folha" estilizada que mostra o conteúdo do documento. */
-function DocumentPaper({ content }: { content: string }) {
+function DocumentPaper({
+  content,
+  format,
+}: {
+  content: string;
+  format: DocumentFormatOptions;
+}) {
+  const fontFamily =
+    format.fontFamily === "times"
+      ? "Georgia, 'Times New Roman', serif"
+      : format.fontFamily === "courier"
+        ? "'Courier New', Courier, monospace"
+        : "Helvetica, Arial, sans-serif";
+
+  const textAlign =
+    format.textAlign === "justify"
+      ? "justify"
+      : format.textAlign === "center"
+        ? "center"
+        : "left";
+
   return (
     <div className="mt-4 bg-white border border-gray-200 rounded-xl p-6 shadow-sm max-h-[70vh] overflow-auto">
-      <pre className="whitespace-pre-wrap font-serif text-sm leading-relaxed text-gray-800">
+      <pre
+        className="whitespace-pre-wrap text-gray-800"
+        style={{
+          fontFamily,
+          fontSize: `${format.bodyFontSize}px`,
+          lineHeight: format.lineHeight,
+          textAlign,
+          textIndent: `${format.firstLineIndent}px`,
+        }}
+      >
         {content}
       </pre>
     </div>
