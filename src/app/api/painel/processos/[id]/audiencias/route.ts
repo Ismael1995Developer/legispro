@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { addHearing } from "@/lib/processos/process-repository";
 import { createHearingSchema } from "@/lib/processos/validation";
+import { pushAndNotifyHearing } from "@/lib/agenda/google-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,17 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     const hearing = await addHearing(Number(id), parsed.data);
+
+    // Espelha no Google Agenda + avisa o escritório (best-effort).
+    try {
+      await pushAndNotifyHearing(hearing.id);
+    } catch (syncError) {
+      console.error(
+        "Audiência criada, mas falha ao sincronizar/avisar:",
+        syncError,
+      );
+    }
+
     return NextResponse.json({ hearing }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

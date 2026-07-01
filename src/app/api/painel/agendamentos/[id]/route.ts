@@ -4,6 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { LAWYER_CONFIG } from "@/config/lawyer";
+import {
+  pushAndNotifyBooking,
+  syncBooking,
+  removeBookingEvent,
+} from "@/lib/agenda/google-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -176,6 +181,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
     }
 
+    const prev = await prisma.booking.findUnique({
+      where: { id: numId },
+      select: { status: true, googleEventId: true },
+    });
+
     const booking = await prisma.booking.update({
       where: { id: numId },
       data,
@@ -186,18 +196,49 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       emailSent = await notifyClientConfirmation(booking);
     }
 
+    // Espelha a mudança no Google Agenda (idempotente, best-effort).
+    try {
+      const becameConfirmed =
+        prev?.status !== "CONFIRMADO" && booking.status === "CONFIRMADO";
+      if (booking.status === "CANCELADO") {
+        await removeBookingEvent(numId);
+        await prisma.booking.update({
+          where: { id: numId },
+          data: { googleEventId: null },
+        });
+      } else if (becameConfirmed) {
+        // Confirmou agora → cria o evento + avisa o escritório.
+        await pushAndNotifyBooking(numId);
+      } else if (booking.status === "CONFIRMADO" && booking.googleEventId) {
+        // Já confirmado e mudou data/hora → atualiza sem duplicar.
+        await syncBooking(numId);
+      }
+    } catch (syncError) {
+      console.error(
+        "Agendamento atualizado, mas falha ao sincronizar com o Google:",
+        syncError,
+      );
+    }
+
     return NextResponse.json({ booking, emailSent });
   } catch (error) {
     return handleApiError(error);
   }
 }
 
-/** Exclui um agendamento. */
+/** Exclui um agendamento (e o respectivo evento do Google Agenda). */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
     await requireAuth();
     const { id } = await params;
-    await prisma.booking.delete({ where: { id: Number(id) } });
+    const numId = Number(id);
+    // Remove o evento do Google antes de apagar (best-effort).
+    try {
+      await removeBookingEvent(numId);
+    } catch (syncError) {
+      console.error("Falha ao remover evento do Google:", syncError);
+    }
+    await prisma.booking.delete({ where: { id: numId } });
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

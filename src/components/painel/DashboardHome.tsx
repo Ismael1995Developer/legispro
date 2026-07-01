@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ComponentType, type SVGProps } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+  type SVGProps,
+} from "react";
 import Link from "next/link";
 import {
   Loader2,
@@ -16,6 +22,7 @@ import {
   FileText,
   ClipboardList,
   ArrowRight,
+  RefreshCw,
 } from "lucide-react";
 import { formatBRL } from "@/lib/financeiro/labels";
 import type { DeadlineStatus } from "@/lib/processos/deadline-status";
@@ -47,13 +54,29 @@ function fmtDateTime(iso: string): string {
 export default function DashboardHome() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const load = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      const r = await fetch("/api/painel/dashboard", { cache: "no-store" });
+      if (!r.ok) throw new Error("fetch failed");
+      setData(await r.json());
+      setError(false);
+    } catch {
+      setError(true);
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    fetch("/api/painel/dashboard")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => setData(d))
-      .catch(() => setError(true));
-  }, []);
+    load();
+    // Mantém os números frescos: recarrega ao voltar o foco à aba.
+    const onFocus = () => load();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [load]);
 
   if (error) {
     return (
@@ -75,11 +98,25 @@ export default function DashboardHome() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-xl font-semibold text-gray-900">Visão geral</h1>
-        <p className="text-sm text-gray-500">
-          Resumo do escritório: clientes, processos, prazos e finanças.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-semibold text-gray-900">Visão geral</h1>
+          <p className="text-sm text-gray-500">
+            Resumo do escritório: clientes, processos, prazos e finanças.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={load}
+          disabled={refreshing}
+          title="Atualizar dados"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-60"
+        >
+          <RefreshCw
+            className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`}
+          />
+          Atualizar
+        </button>
       </div>
 
       {/* Ações rápidas */}

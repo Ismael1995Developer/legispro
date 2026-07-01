@@ -6,6 +6,7 @@ import {
   deleteDeadline,
 } from "@/lib/processos/process-repository";
 import { updateDeadlineSchema } from "@/lib/processos/validation";
+import { syncDeadline, removeDeadlineEvent } from "@/lib/agenda/google-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,6 +34,18 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       parsed.data,
       user.id,
     );
+
+    // Prazo concluído sai do Google; senão, atualiza o evento sem duplicar.
+    try {
+      if (deadline.completedAt) {
+        await removeDeadlineEvent(Number(prazoId));
+      } else {
+        await syncDeadline(Number(prazoId));
+      }
+    } catch (syncError) {
+      console.error("Prazo atualizado, mas falha ao sincronizar:", syncError);
+    }
+
     return NextResponse.json({ deadline });
   } catch (error) {
     return handleApiError(error);
@@ -44,6 +57,12 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
     await requireAuth();
     const { id, prazoId } = await params;
+    // Remove o evento do Google antes de apagar (usa o googleEventId da linha).
+    try {
+      await removeDeadlineEvent(Number(prazoId));
+    } catch (syncError) {
+      console.error("Falha ao remover evento do Google:", syncError);
+    }
     await deleteDeadline(Number(id), Number(prazoId));
     return NextResponse.json({ ok: true });
   } catch (error) {

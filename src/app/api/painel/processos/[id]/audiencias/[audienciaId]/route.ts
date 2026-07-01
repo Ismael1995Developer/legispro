@@ -6,6 +6,7 @@ import {
   deleteHearing,
 } from "@/lib/processos/process-repository";
 import { updateHearingSchema } from "@/lib/processos/validation";
+import { syncHearing, removeHearingEvent } from "@/lib/agenda/google-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,6 +33,21 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       Number(audienciaId),
       parsed.data,
     );
+
+    // Só audiências "agendada" ficam no Google; as demais saem. Reagendou → atualiza.
+    try {
+      if (hearing.status === "agendada") {
+        await syncHearing(Number(audienciaId));
+      } else {
+        await removeHearingEvent(Number(audienciaId));
+      }
+    } catch (syncError) {
+      console.error(
+        "Audiência atualizada, mas falha ao sincronizar:",
+        syncError,
+      );
+    }
+
     return NextResponse.json({ hearing });
   } catch (error) {
     return handleApiError(error);
@@ -43,6 +59,11 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
     await requireAuth();
     const { id, audienciaId } = await params;
+    try {
+      await removeHearingEvent(Number(audienciaId));
+    } catch (syncError) {
+      console.error("Falha ao remover evento do Google:", syncError);
+    }
     await deleteHearing(Number(id), Number(audienciaId));
     return NextResponse.json({ ok: true });
   } catch (error) {
