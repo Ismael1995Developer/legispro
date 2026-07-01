@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
   Loader2,
   CalendarClock,
@@ -15,8 +14,12 @@ import {
   List,
   CalendarRange,
   UserSquare2,
+  Video,
+  Plus,
 } from "lucide-react";
 import type { AgendaItem } from "@/lib/agenda/repository";
+import { NewEventModal } from "./agenda/NewEventModal";
+import { EventDetailModal } from "./agenda/EventDetailModal";
 
 /* --------------------------- Aparência por tipo --------------------------- */
 
@@ -117,9 +120,18 @@ function longDay(d: Date): string {
 
 /* ------------------------------- Linha ------------------------------- */
 
-function AgendaRow({ item }: { item: AgendaItem }) {
+function AgendaRow({
+  item,
+  onOpen,
+}: {
+  item: AgendaItem;
+  onOpen: (item: AgendaItem) => void;
+}) {
   const style = KIND_STYLE[item.kind];
   const Icon = style.icon;
+  const hasMeet = item.kind === "google_event" && Boolean(item.meetLink);
+  const isOnline =
+    hasMeet || (item.kind === "agendamento" && item.modality === "online");
 
   const subtitle =
     item.kind === "google_event"
@@ -128,8 +140,12 @@ function AgendaRow({ item }: { item: AgendaItem }) {
         ? `${item.location ?? "Consulta"}${item.area ? ` · ${item.area}` : ""}`
         : (item.clientName ?? "—");
 
-  const content = (
-    <>
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(item)}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50"
+    >
       <span className={`shrink-0 p-2 rounded-lg ${style.chip}`}>
         <Icon className="w-4 h-4" />
       </span>
@@ -141,12 +157,18 @@ function AgendaRow({ item }: { item: AgendaItem }) {
             · {timeOf(item.date)}
           </span>
         </p>
-        <p className="text-xs text-gray-400 truncate">
-          {subtitle}
-          {item.processNumber ? ` · ${item.processNumber}` : null}
-          {item.kind !== "agendamento" && item.location ? (
+        <p className="text-xs text-gray-400 truncate flex items-center gap-1">
+          <span className="truncate">
+            {subtitle}
+            {item.processNumber ? ` · ${item.processNumber}` : null}
+          </span>
+          {isOnline && (
+            <span className="inline-flex items-center gap-0.5 text-emerald-600">
+              · <Video className="w-3 h-3" /> {hasMeet ? "Meet" : "Online"}
+            </span>
+          )}
+          {!isOnline && item.kind !== "agendamento" && item.location ? (
             <span className="inline-flex items-center gap-0.5">
-              {" "}
               · <MapPin className="w-3 h-3" /> {item.location}
             </span>
           ) : null}
@@ -173,33 +195,7 @@ function AgendaRow({ item }: { item: AgendaItem }) {
           {item.status === "CONFIRMADO" ? "Confirmado" : "Novo"}
         </span>
       ) : null}
-    </>
-  );
-
-  const cls = "flex items-center gap-3 px-4 py-3 hover:bg-gray-50";
-
-  if (item.kind === "google_event") {
-    return item.htmlLink ? (
-      <a href={item.htmlLink} target="_blank" rel="noreferrer" className={cls}>
-        {content}
-      </a>
-    ) : (
-      <div className={cls}>{content}</div>
-    );
-  }
-
-  if (item.kind === "agendamento") {
-    return (
-      <Link href="/painel/agendamentos" className={cls}>
-        {content}
-      </Link>
-    );
-  }
-
-  return (
-    <Link href={`/painel/processos/${item.processId}`} className={cls}>
-      {content}
-    </Link>
+    </button>
   );
 }
 
@@ -298,6 +294,8 @@ export default function AgendaView() {
   const [items, setItems] = useState<AgendaItem[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = useState<"mes" | "lista">("mes");
+  const [newEventOpen, setNewEventOpen] = useState(false);
+  const [detailItem, setDetailItem] = useState<AgendaItem | null>(null);
   const now = new Date();
   const [cursor, setCursor] = useState({
     year: now.getFullYear(),
@@ -417,6 +415,13 @@ export default function AgendaView() {
             />
             Atualizar
           </button>
+          <button
+            type="button"
+            onClick={() => setNewEventOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
+          >
+            <Plus className="w-4 h-4" /> Novo evento
+          </button>
         </div>
       </div>
 
@@ -481,11 +486,22 @@ export default function AgendaView() {
               <div className="border border-dashed border-gray-200 rounded-xl p-8 text-center text-sm text-gray-400 flex flex-col items-center gap-2">
                 <CalendarClock className="w-6 h-6" />
                 Nada neste dia.
+                <button
+                  type="button"
+                  onClick={() => setNewEventOpen(true)}
+                  className="mt-1 inline-flex items-center gap-1 text-primary font-medium hover:underline"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Novo evento
+                </button>
               </div>
             ) : (
               <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">
                 {selectedItems.map((item) => (
-                  <AgendaRow key={`${item.kind}-${item.id}`} item={item} />
+                  <AgendaRow
+                    key={`${item.kind}-${item.id}`}
+                    item={item}
+                    onOpen={setDetailItem}
+                  />
                 ))}
               </div>
             )}
@@ -505,12 +521,30 @@ export default function AgendaView() {
               </p>
               <div className="bg-white border border-gray-200 rounded-xl divide-y divide-gray-100">
                 {group.items.map((item) => (
-                  <AgendaRow key={`${item.kind}-${item.id}`} item={item} />
+                  <AgendaRow
+                    key={`${item.kind}-${item.id}`}
+                    item={item}
+                    onOpen={setDetailItem}
+                  />
                 ))}
               </div>
             </div>
           ))}
         </div>
+      )}
+
+      {newEventOpen && (
+        <NewEventModal
+          defaultDate={selected}
+          onClose={() => setNewEventOpen(false)}
+          onCreated={load}
+        />
+      )}
+      {detailItem && (
+        <EventDetailModal
+          item={detailItem}
+          onClose={() => setDetailItem(null)}
+        />
       )}
     </div>
   );
