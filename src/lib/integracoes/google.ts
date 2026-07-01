@@ -32,7 +32,14 @@ export interface GoogleCalendarEvent {
   title: string;
   start: string;
   end: string | null;
+  /** Evento de dia inteiro (start/end vieram como `date`, sem hora). */
+  allDay: boolean;
   location: string | null;
+  description: string | null;
+  /** Link do Google Meet (hangoutLink ou conferenceData). */
+  meetLink: string | null;
+  /** Tipo do evento no Google (default | outOfOffice | focusTime | ...). */
+  eventType: string | null;
   htmlLink: string | null;
 }
 
@@ -189,10 +196,16 @@ export async function getUpcomingGoogleEvents(): Promise<
     items?: Array<{
       id?: string;
       summary?: string;
+      description?: string;
+      eventType?: string;
+      hangoutLink?: string;
       start?: { dateTime?: string; date?: string };
       end?: { dateTime?: string; date?: string };
       location?: string;
       htmlLink?: string;
+      conferenceData?: {
+        entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
+      };
     }>;
   };
 
@@ -200,12 +213,20 @@ export async function getUpcomingGoogleEvents(): Promise<
     .map((event) => {
       const start = event.start?.dateTime ?? event.start?.date;
       if (!event.id || !start) return null;
+      const allDay = Boolean(event.start?.date && !event.start?.dateTime);
+      const video = event.conferenceData?.entryPoints?.find(
+        (e) => e.entryPointType === "video",
+      );
       return {
         id: event.id,
         title: event.summary || "Evento sem título",
         start,
         end: event.end?.dateTime ?? event.end?.date ?? null,
+        allDay,
         location: event.location ?? null,
+        description: event.description ?? null,
+        meetLink: event.hangoutLink ?? video?.uri ?? null,
+        eventType: event.eventType ?? null,
         htmlLink: event.htmlLink ?? null,
       };
     })
@@ -226,6 +247,8 @@ export interface CalendarEventInput {
   end?: Date | null;
   /** Dia inteiro (prazo). Usa datas YYYY-MM-DD em vez de horário. */
   allDay?: boolean;
+  /** Gera um link do Google Meet (apenas na criação de eventos com hora). */
+  createMeet?: boolean;
 }
 
 /** Data YYYY-MM-DD no fuso de São Paulo (evita deslocar o dia por UTC). */
@@ -309,6 +332,58 @@ export async function upsertCalendarEvent(
   if (!res.ok) return null;
   const data = (await res.json().catch(() => ({}))) as { id?: string };
   return data.id ?? existingEventId ?? null;
+}
+
+/**
+ * Cria um evento avulso (não vinculado a processo/agendamento) direto no Google
+ * Agenda. Suporta gerar link do Meet. Retorna id + meetLink, ou null se não
+ * conectado / falha.
+ */
+export async function createStandaloneEvent(
+  input: CalendarEventInput,
+): Promise<{ id: string; meetLink: string | null } | null> {
+  const accessToken = await getAccessToken();
+  if (!accessToken) return null;
+
+  const { calendarId } = await getGoogleStatus();
+  const wantMeet = Boolean(input.createMeet) && !input.allDay;
+  const body: Record<string, unknown> = buildEventBody(input);
+  if (wantMeet) {
+    body.conferenceData = {
+      createRequest: {
+        requestId: `meet-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        conferenceSolutionKey: { type: "hangoutsMeet" },
+      },
+    };
+  }
+
+  const url =
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+      calendarId,
+    )}/events` + (wantMeet ? "?conferenceDataVersion=1" : "");
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) return null;
+
+  const data = (await res.json().catch(() => ({}))) as {
+    id?: string;
+    hangoutLink?: string;
+    conferenceData?: {
+      entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
+    };
+  };
+  if (!data.id) return null;
+  const video = data.conferenceData?.entryPoints?.find(
+    (e) => e.entryPointType === "video",
+  );
+  return { id: data.id, meetLink: data.hangoutLink ?? video?.uri ?? null };
 }
 
 /** Remove um evento do Google Agenda. Trata 404/410 como sucesso (já sumiu). */

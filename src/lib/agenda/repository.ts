@@ -18,6 +18,10 @@ export interface ProcessAgendaItem {
   processNumber: string;
   clientName: string | null;
   location: string | null;
+  description: string | null;
+  allDay: boolean;
+  endDate: string | null;
+  court: string | null;
 }
 
 export interface GoogleAgendaItem {
@@ -30,6 +34,11 @@ export interface GoogleAgendaItem {
   processNumber: null;
   clientName: null;
   location: string | null;
+  description: string | null;
+  allDay: boolean;
+  endDate: string | null;
+  meetLink: string | null;
+  eventType: string | null;
   htmlLink: string | null;
 }
 
@@ -44,6 +53,12 @@ export interface BookingAgendaItem {
   clientName: string;
   location: string | null; // Online | Presencial
   area: string | null;
+  description: string | null;
+  allDay: boolean;
+  endDate: string | null;
+  modality: "online" | "presencial";
+  phone: string | null;
+  email: string | null;
 }
 
 export type AgendaItem =
@@ -113,6 +128,10 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       processNumber: d.process.processNumber,
       clientName: d.process.client?.name ?? null,
       location: null,
+      description: d.description ?? null,
+      allDay: true,
+      endDate: null,
+      court: null,
     })),
     ...hearings.map((h) => ({
       kind: "audiencia" as const,
@@ -124,6 +143,10 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       processNumber: h.process.processNumber,
       clientName: h.process.client?.name ?? null,
       location: h.location ?? null,
+      description: h.notes ?? null,
+      allDay: false,
+      endDate: new Date(h.date.getTime() + 3600_000).toISOString(),
+      court: h.court ?? null,
     })),
     ...bookings.map((b) => ({
       kind: "agendamento" as const,
@@ -136,6 +159,14 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       clientName: b.clientName,
       location: b.consultationType === "online" ? "Online" : "Presencial",
       area: b.area,
+      description: b.caseDescription ?? null,
+      allDay: false,
+      endDate: null,
+      modality: (b.consultationType === "online" ? "online" : "presencial") as
+        | "online"
+        | "presencial",
+      phone: b.clientPhone ?? null,
+      email: b.clientEmail ?? null,
     })),
     ...externalGoogleEvents.map((event) => ({
       kind: "google_event" as const,
@@ -147,6 +178,11 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       processNumber: null,
       clientName: null,
       location: event.location,
+      description: event.description,
+      allDay: event.allDay,
+      endDate: event.end,
+      meetLink: event.meetLink,
+      eventType: event.eventType,
       htmlLink: event.htmlLink,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
