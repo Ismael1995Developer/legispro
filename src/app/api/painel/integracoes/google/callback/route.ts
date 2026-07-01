@@ -1,18 +1,26 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { AuthError, requireAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
-import { exchangeCode } from "@/lib/integracoes/google";
+import { exchangeCode, verifyGoogleOAuthState } from "@/lib/integracoes/google";
+import { env } from "@/config/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const base = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+const base = env.SITE_URL;
 
 /** GET — callback do OAuth Google: troca o code por refresh token. */
 export async function GET(req: NextRequest) {
   try {
-    await requireAdmin();
-    const code = new URL(req.url).searchParams.get("code");
+    const params = new URL(req.url).searchParams;
+    const state = params.get("state");
+    const hasValidState = verifyGoogleOAuthState(state);
+
+    if (!hasValidState) {
+      await requireAdmin();
+    }
+
+    const code = params.get("code");
     if (!code) {
       return NextResponse.redirect(
         new URL("/painel/configuracoes?google=erro", base),
@@ -23,6 +31,11 @@ export async function GET(req: NextRequest) {
       new URL(`/painel/configuracoes?google=${ok ? "ok" : "erro"}`, base),
     );
   } catch (error) {
+    if (error instanceof AuthError) {
+      return NextResponse.redirect(
+        new URL("/painel/login?google=nao_autenticado", base),
+      );
+    }
     return handleApiError(error);
   }
 }

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
-import { buildAuthUrl } from "@/lib/integracoes/google";
+import { buildAuthUrl, signGoogleOAuthState } from "@/lib/integracoes/google";
+import { env } from "@/config/env";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -9,14 +10,11 @@ export const dynamic = "force-dynamic";
 /** GET — inicia o OAuth do Google (redireciona ao consentimento). */
 export async function GET() {
   try {
-    await requireAdmin();
-    const url = await buildAuthUrl();
+    const user = await requireAdmin();
+    const url = await buildAuthUrl(signGoogleOAuthState(user));
     if (!url) {
       return NextResponse.redirect(
-        new URL(
-          "/painel/configuracoes?google=sem_credenciais",
-          process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
-        ),
+        new URL("/painel/configuracoes?google=sem_credenciais", env.SITE_URL),
       );
     }
     return NextResponse.redirect(url);

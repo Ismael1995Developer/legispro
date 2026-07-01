@@ -8,6 +8,7 @@
 import { env } from "@/config/env";
 import { getSettings, setSetting } from "./settings";
 import { getAgenda } from "@/lib/agenda/repository";
+import jwt from "jsonwebtoken";
 
 export const GOOGLE_KEYS = {
   clientId: "google_client_id",
@@ -17,6 +18,14 @@ export const GOOGLE_KEYS = {
 } as const;
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.events";
+const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-here";
+const GOOGLE_OAUTH_STATE_MAX_AGE = 60 * 10; // 10 minutos
+
+interface GoogleOAuthState {
+  purpose: "google_calendar_oauth";
+  userId: number;
+  role: string;
+}
 
 /** URI de callback (registrar no Google Cloud Console). */
 export function redirectUri(): string {
@@ -44,7 +53,34 @@ export async function getGoogleStatus(): Promise<GoogleStatus> {
 }
 
 /** URL de consentimento do Google (com acesso offline p/ refresh token). */
-export async function buildAuthUrl(): Promise<string | null> {
+export function signGoogleOAuthState(user: {
+  id: number;
+  role: string;
+}): string {
+  return jwt.sign(
+    {
+      purpose: "google_calendar_oauth",
+      userId: user.id,
+      role: user.role,
+    } satisfies GoogleOAuthState,
+    JWT_SECRET,
+    { expiresIn: GOOGLE_OAUTH_STATE_MAX_AGE },
+  );
+}
+
+export function verifyGoogleOAuthState(state: string | null): boolean {
+  if (!state) return false;
+  try {
+    const payload = jwt.verify(state, JWT_SECRET) as Partial<GoogleOAuthState>;
+    return (
+      payload.purpose === "google_calendar_oauth" && payload.role === "ADMIN"
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function buildAuthUrl(state?: string): Promise<string | null> {
   const s = await getSettings([GOOGLE_KEYS.clientId]);
   const clientId = s[GOOGLE_KEYS.clientId];
   if (!clientId) return null;
@@ -56,6 +92,7 @@ export async function buildAuthUrl(): Promise<string | null> {
     access_type: "offline",
     prompt: "consent",
   });
+  if (state) params.set("state", state);
   return `https://accounts.google.com/o/oauth2/v2/auth?${params}`;
 }
 
