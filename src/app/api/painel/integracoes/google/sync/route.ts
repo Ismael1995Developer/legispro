@@ -1,17 +1,30 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
-import { syncAgendaToGoogle } from "@/lib/integracoes/google";
+import { isGoogleConnected } from "@/lib/integracoes/google";
+import { syncAllToGoogle } from "@/lib/agenda/google-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** POST — envia os próximos prazos/audiências para o Google Agenda (admin). */
+/**
+ * POST — sincroniza prazos, audiências e agendamentos confirmados com o Google
+ * Agenda. Idempotente: atualiza os eventos já criados em vez de duplicar.
+ */
 export async function POST() {
   try {
     await requireAdmin();
-    const created = await syncAgendaToGoogle();
-    return NextResponse.json({ created });
+    if (!(await isGoogleConnected())) {
+      return NextResponse.json(
+        { error: "Google Agenda não conectado." },
+        { status: 400 },
+      );
+    }
+    const result = await syncAllToGoogle();
+    return NextResponse.json({
+      ...result,
+      created: result.created + result.updated, // compat: total sincronizado
+    });
   } catch (error) {
     return handleApiError(error);
   }

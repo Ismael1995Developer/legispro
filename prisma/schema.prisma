@@ -108,6 +108,10 @@ model Booking {
   source      String  @default("website")
   lgpdConsent Boolean @default(false)
 
+  // Sincronização com o Google Agenda (id do evento criado; permite atualizar/
+  // remover sem duplicar). Nulo enquanto não sincronizado.
+  googleEventId String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -341,6 +345,9 @@ model Deadline {
   completedById Int?
   completedBy   User? @relation("DeadlineCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
 
+  // Sincronização com o Google Agenda (evita duplicar no re-sync).
+  googleEventId String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -363,6 +370,9 @@ model Hearing {
 
   responsibleId Int?
   responsible   User? @relation("HearingResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
+
+  // Sincronização com o Google Agenda (evita duplicar no re-sync).
+  googleEventId String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

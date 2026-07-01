@@ -19,6 +19,7 @@ export const GOOGLE_KEYS = {
 const SCOPE = "https://www.googleapis.com/auth/calendar.events";
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-here";
 const GOOGLE_OAUTH_STATE_MAX_AGE = 60 * 10; // 10 minutos
+const TIME_ZONE = "America/Sao_Paulo";
 
 interface GoogleOAuthState {
   purpose: "google_calendar_oauth";
@@ -211,52 +212,116 @@ export async function getUpcomingGoogleEvents(): Promise<
     .filter((event): event is GoogleCalendarEvent => event !== null);
 }
 
+/** True se o Google Agenda está conectado (há refresh token válido). */
+export async function isGoogleConnected(): Promise<boolean> {
+  return (await getAccessToken()) !== null;
+}
+
+export interface CalendarEventInput {
+  summary: string;
+  description?: string | null;
+  location?: string | null;
+  start: Date;
+  /** Fim; se omitido em evento com hora, assume início + 1h. */
+  end?: Date | null;
+  /** Dia inteiro (prazo). Usa datas YYYY-MM-DD em vez de horário. */
+  allDay?: boolean;
+}
+
+/** Data YYYY-MM-DD no fuso de São Paulo (evita deslocar o dia por UTC). */
+function ymdInSaoPaulo(d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(d);
+}
+
+/** Soma dias a uma data YYYY-MM-DD (fim exclusivo de evento all-day no Google). */
+function addDaysToYmd(ymd: string, days: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  return dt.toISOString().slice(0, 10);
+}
+
+function buildEventBody(input: CalendarEventInput) {
+  const base = {
+    summary: input.summary,
+    description: input.description ?? undefined,
+    location: input.location ?? undefined,
+  };
+  if (input.allDay) {
+    const startYmd = ymdInSaoPaulo(input.start);
+    // No Google, o `end.date` de um evento de dia inteiro é EXCLUSIVO.
+    return {
+      ...base,
+      start: { date: startYmd },
+      end: { date: addDaysToYmd(startYmd, 1) },
+    };
+  }
+  const end = input.end ?? new Date(input.start.getTime() + 3600_000);
+  return {
+    ...base,
+    start: { dateTime: input.start.toISOString(), timeZone: TIME_ZONE },
+    end: { dateTime: end.toISOString(), timeZone: TIME_ZONE },
+  };
+}
+
 /**
- * Sincroniza os próximos prazos/audiências como eventos no Google Agenda.
- * Retorna quantos eventos foram criados. Lança em caso de não conectado.
+ * Cria ou atualiza um evento no Google Agenda. Se `existingEventId` for
+ * informado, faz PATCH (atualiza sem duplicar); se o evento sumiu (404/410),
+ * recria. Retorna o id do evento, ou `null` se não conectado / falha.
  */
-export async function syncAgendaToGoogle(): Promise<number> {
+export async function upsertCalendarEvent(
+  input: CalendarEventInput,
+  existingEventId?: string | null,
+): Promise<string | null> {
   const accessToken = await getAccessToken();
-  if (!accessToken) throw new Error("Google Agenda não conectado.");
+  if (!accessToken) return null;
 
   const { calendarId } = await getGoogleStatus();
-  const { getAgenda } = await import("@/lib/agenda/repository");
-  const items = await getAgenda();
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    "Content-Type": "application/json",
+  };
+  const baseUrl = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+    calendarId,
+  )}/events`;
+  const body = JSON.stringify(buildEventBody(input));
 
-  let created = 0;
-  for (const it of items) {
-    if (it.kind === "google_event") continue;
-
-    const start = new Date(it.date);
-    // Prazo = dia todo; audiência = 1h.
-    const isAllDay = it.kind === "prazo";
-    const event = isAllDay
-      ? {
-          summary: `[Prazo] ${it.title} — ${it.processNumber}`,
-          start: { date: start.toISOString().slice(0, 10) },
-          end: { date: start.toISOString().slice(0, 10) },
-        }
-      : {
-          summary: `[Audiência] ${it.title} — ${it.processNumber}`,
-          location: it.location ?? undefined,
-          start: { dateTime: start.toISOString() },
-          end: { dateTime: new Date(start.getTime() + 3600_000).toISOString() },
-        };
-
-    const res = await fetch(
-      `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
-        calendarId,
-      )}/events`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(event),
-      },
-    );
-    if (res.ok) created++;
+  let res: Response;
+  if (existingEventId) {
+    res = await fetch(`${baseUrl}/${encodeURIComponent(existingEventId)}`, {
+      method: "PATCH",
+      headers,
+      body,
+    });
+    // Evento removido no Google → recria do zero.
+    if (res.status === 404 || res.status === 410) {
+      res = await fetch(baseUrl, { method: "POST", headers, body });
+    }
+  } else {
+    res = await fetch(baseUrl, { method: "POST", headers, body });
   }
-  return created;
+
+  if (!res.ok) return null;
+  const data = (await res.json().catch(() => ({}))) as { id?: string };
+  return data.id ?? existingEventId ?? null;
+}
+
+/** Remove um evento do Google Agenda. Trata 404/410 como sucesso (já sumiu). */
+export async function deleteCalendarEvent(eventId: string): Promise<boolean> {
+  const accessToken = await getAccessToken();
+  if (!accessToken) return false;
+
+  const { calendarId } = await getGoogleStatus();
+  const res = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+      calendarId,
+    )}/events/${encodeURIComponent(eventId)}`,
+    { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  return res.ok || res.status === 404 || res.status === 410;
 }

@@ -22,6 +22,7 @@ function makeBooking(overrides: Partial<Booking> = {}): Booking {
     status: "NOVO",
     source: "website",
     lgpdConsent: true,
+    googleEventId: null,
     createdAt: new Date("2026-06-17T12:00:00Z"),
     updatedAt: new Date("2026-06-17T12:00:00Z"),
     ...overrides,

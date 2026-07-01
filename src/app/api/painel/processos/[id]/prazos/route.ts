@@ -3,6 +3,7 @@ import { requireAuth } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { addDeadline } from "@/lib/processos/process-repository";
 import { createDeadlineSchema } from "@/lib/processos/validation";
+import { pushAndNotifyDeadline } from "@/lib/agenda/google-sync";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,6 +26,17 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     const deadline = await addDeadline(Number(id), parsed.data);
+
+    // Espelha no Google Agenda + avisa o escritório (best-effort).
+    try {
+      await pushAndNotifyDeadline(deadline.id);
+    } catch (syncError) {
+      console.error(
+        "Prazo criado, mas falha ao sincronizar/avisar:",
+        syncError,
+      );
+    }
+
     return NextResponse.json({ deadline }, { status: 201 });
   } catch (error) {
     return handleApiError(error);
