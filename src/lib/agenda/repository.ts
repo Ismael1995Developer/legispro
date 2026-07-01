@@ -6,8 +6,9 @@
 
 import { prisma } from "@/lib/prisma";
 import { computeDeadlineStatus } from "@/lib/processos/deadline-status";
+import { getUpcomingGoogleEvents } from "@/lib/integracoes/google";
 
-export interface AgendaItem {
+export interface ProcessAgendaItem {
   kind: "prazo" | "audiencia";
   id: number;
   date: string; // ISO
@@ -19,6 +20,21 @@ export interface AgendaItem {
   location: string | null;
 }
 
+export interface GoogleAgendaItem {
+  kind: "google_event";
+  id: string;
+  date: string; // ISO ou YYYY-MM-DD para evento de dia inteiro
+  title: string;
+  status: "google";
+  processId: null;
+  processNumber: null;
+  clientName: null;
+  location: string | null;
+  htmlLink: string | null;
+}
+
+export type AgendaItem = ProcessAgendaItem | GoogleAgendaItem;
+
 const processSel = {
   select: { processNumber: true, client: { select: { name: true } } },
 };
@@ -28,7 +44,7 @@ export async function getAgenda(): Promise<AgendaItem[]> {
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
 
-  const [deadlines, hearings] = await Promise.all([
+  const [deadlines, hearings, googleEvents] = await Promise.all([
     prisma.deadline.findMany({
       where: { completedAt: null },
       orderBy: { dueDate: "asc" },
@@ -41,6 +57,7 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       take: 100,
       include: { process: processSel },
     }),
+    getUpcomingGoogleEvents(),
   ]);
 
   const items: AgendaItem[] = [
@@ -65,6 +82,18 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       processNumber: h.process.processNumber,
       clientName: h.process.client?.name ?? null,
       location: h.location ?? null,
+    })),
+    ...googleEvents.map((event) => ({
+      kind: "google_event" as const,
+      id: event.id,
+      date: event.start,
+      title: event.title,
+      status: "google" as const,
+      processId: null,
+      processNumber: null,
+      clientName: null,
+      location: event.location,
+      htmlLink: event.htmlLink,
     })),
   ].sort((a, b) => a.date.localeCompare(b.date));
 

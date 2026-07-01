@@ -7,7 +7,6 @@
 
 import { env } from "@/config/env";
 import { getSettings, setSetting } from "./settings";
-import { getAgenda } from "@/lib/agenda/repository";
 import jwt from "jsonwebtoken";
 
 export const GOOGLE_KEYS = {
@@ -25,6 +24,15 @@ interface GoogleOAuthState {
   purpose: "google_calendar_oauth";
   userId: number;
   role: string;
+}
+
+export interface GoogleCalendarEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string | null;
+  location: string | null;
+  htmlLink: string | null;
 }
 
 /** URI de callback (registrar no Google Cloud Console). */
@@ -150,6 +158,59 @@ async function getAccessToken(): Promise<string | null> {
   return data.access_token ?? null;
 }
 
+export async function getUpcomingGoogleEvents(): Promise<
+  GoogleCalendarEvent[]
+> {
+  const accessToken = await getAccessToken();
+  if (!accessToken) return [];
+
+  const { calendarId } = await getGoogleStatus();
+  const params = new URLSearchParams({
+    singleEvents: "true",
+    orderBy: "startTime",
+    timeMin: new Date().toISOString(),
+    maxResults: "100",
+  });
+
+  const res = await fetch(
+    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+      calendarId,
+    )}/events?${params}`,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+      },
+    },
+  );
+  if (!res.ok) return [];
+
+  const data = (await res.json()) as {
+    items?: Array<{
+      id?: string;
+      summary?: string;
+      start?: { dateTime?: string; date?: string };
+      end?: { dateTime?: string; date?: string };
+      location?: string;
+      htmlLink?: string;
+    }>;
+  };
+
+  return (data.items ?? [])
+    .map((event) => {
+      const start = event.start?.dateTime ?? event.start?.date;
+      if (!event.id || !start) return null;
+      return {
+        id: event.id,
+        title: event.summary || "Evento sem título",
+        start,
+        end: event.end?.dateTime ?? event.end?.date ?? null,
+        location: event.location ?? null,
+        htmlLink: event.htmlLink ?? null,
+      };
+    })
+    .filter((event): event is GoogleCalendarEvent => event !== null);
+}
+
 /**
  * Sincroniza os próximos prazos/audiências como eventos no Google Agenda.
  * Retorna quantos eventos foram criados. Lança em caso de não conectado.
@@ -159,10 +220,13 @@ export async function syncAgendaToGoogle(): Promise<number> {
   if (!accessToken) throw new Error("Google Agenda não conectado.");
 
   const { calendarId } = await getGoogleStatus();
+  const { getAgenda } = await import("@/lib/agenda/repository");
   const items = await getAgenda();
 
   let created = 0;
   for (const it of items) {
+    if (it.kind === "google_event") continue;
+
     const start = new Date(it.date);
     // Prazo = dia todo; audiência = 1h.
     const isAllDay = it.kind === "prazo";
