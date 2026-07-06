@@ -15,7 +15,7 @@ export default function DeveloperBanner() {
           <span className="text-white text-sm font-medium">
             Desenvolvido por{" "}
             <a
-              href="https://personal-portfolio-topaz-eight.vercel.app/"
+              href="https://www.ismaelcode.dev.br"
               target="_blank"
               rel="noopener noreferrer"
               className="text-orange-400 hover:text-orange-300 transition-colors underline"
