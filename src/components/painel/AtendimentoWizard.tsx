@@ -11,12 +11,15 @@ import {
   CheckCircle2,
   FileSignature,
   UserPlus,
+  Percent,
 } from "lucide-react";
 import { PROCESS_AREAS } from "@/lib/processos/types";
 import { AREA_LABELS } from "@/lib/processos/labels";
 import { useSystemOptions } from "@/hooks/useSystemOptions";
 import { getChecklist } from "@/data/atendimento-checklists";
 import { fetchAddressByCep, cepDigits } from "@/lib/cep";
+import { parseMoneyInput } from "@/lib/money";
+import { formatBRL } from "@/lib/financeiro/labels";
 import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
 import type { AttendanceAnswers } from "@/lib/atendimentos/types";
 
@@ -101,7 +104,11 @@ export default function AtendimentoWizard() {
 
   // Passo 4 — honorários
   const [criarHonorarios, setCriarHonorarios] = useState(false);
+  const [honorarioMode, setHonorarioMode] = useState<"fixo" | "percentual">(
+    "fixo",
+  );
   const [amount, setAmount] = useState("");
+  const [percentual, setPercentual] = useState("");
   const [dueDate, setDueDate] = useState("");
   const [installmentCount, setInstallmentCount] = useState("1");
 
@@ -117,6 +124,27 @@ export default function AtendimentoWizard() {
     "area",
     PROCESS_AREAS.map((a) => ({ value: a, label: AREA_LABELS[a] ?? a })),
   );
+
+  // Honorários em percentual (só Trabalhista) — incide sobre o Valor da
+  // causa informado no passo Processo. Pedido da Dra. Karine: ação
+  // trabalhista costuma cobrar % em vez de valor fixo.
+  const isTrabalhista = area === "trabalhista";
+  const showPercentualUI = isTrabalhista && honorarioMode === "percentual";
+  const claimValueNum = parseMoneyInput(claimValue);
+  const percentualNum = parseMoneyInput(percentual);
+  const percentualBaseDisponivel =
+    criarProcesso &&
+    claimValue.trim() !== "" &&
+    Number.isFinite(claimValueNum) &&
+    claimValueNum > 0;
+  const computedAmount =
+    showPercentualUI &&
+    percentualBaseDisponivel &&
+    percentual.trim() !== "" &&
+    Number.isFinite(percentualNum) &&
+    percentualNum > 0
+      ? (claimValueNum * percentualNum) / 100
+      : null;
 
   // Carrega modelos ativos (para os checkboxes de geração)
   useEffect(() => {
@@ -168,8 +196,11 @@ export default function AtendimentoWizard() {
         : newClient.name.trim().length >= 2;
     }
     if (step === 2 && criarProcesso) return processNumber.trim().length > 0;
-    if (step === 3 && criarHonorarios)
+    if (step === 3 && criarHonorarios) {
+      if (showPercentualUI)
+        return computedAmount != null && dueDate.trim() !== "";
       return amount.trim() !== "" && dueDate.trim() !== "";
+    }
     return true;
   }
 
@@ -228,14 +259,20 @@ export default function AtendimentoWizard() {
       }
 
       // 3) honorários (opcional) → financeiro
+      const finalAmount =
+        criarHonorarios && showPercentualUI && computedAmount != null
+          ? String(computedAmount)
+          : amount;
       if (criarHonorarios) {
         const res = await fetch("/api/painel/financeiro", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             type: "receita",
-            description: `Honorários — ${areaLabel}`,
-            amount,
+            description: showPercentualUI
+              ? `Honorários — ${areaLabel} (${percentual}% sobre valor da causa)`
+              : `Honorários — ${areaLabel}`,
+            amount: finalAmount,
             dueDate,
             category: "honorarios_contratuais",
             clientId: cid,
@@ -259,7 +296,7 @@ export default function AtendimentoWizard() {
           area,
           summary: summary || undefined,
           answers,
-          estimatedValue: criarHonorarios ? amount : undefined,
+          estimatedValue: criarHonorarios ? finalAmount : undefined,
           processId: pid,
         }),
       });
@@ -748,29 +785,99 @@ export default function AtendimentoWizard() {
               Lançar honorários no Financeiro
             </label>
             {criarHonorarios && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <input
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  placeholder="Valor total (R$)"
-                  className={inputClass}
-                />
-                <input
-                  type="date"
-                  value={dueDate}
-                  onChange={(e) => setDueDate(e.target.value)}
-                  className={inputClass}
-                />
-                <input
-                  type="number"
-                  min={1}
-                  max={120}
-                  value={installmentCount}
-                  onChange={(e) => setInstallmentCount(e.target.value)}
-                  placeholder="Parcelas"
-                  className={inputClass}
-                />
-              </div>
+              <>
+                {isTrabalhista && (
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setHonorarioMode("fixo")}
+                      className={
+                        honorarioMode === "fixo" ? primaryBtn : ghostBtn
+                      }
+                    >
+                      Valor fixo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHonorarioMode("percentual")}
+                      className={
+                        honorarioMode === "percentual" ? primaryBtn : ghostBtn
+                      }
+                    >
+                      <Percent className="w-4 h-4" /> Percentual sobre a causa
+                    </button>
+                  </div>
+                )}
+
+                {showPercentualUI ? (
+                  <>
+                    {!percentualBaseDisponivel && (
+                      <p className="text-xs text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-3 py-2">
+                        Para calcular por percentual, volte ao passo{" "}
+                        <strong>Processo</strong> e informe o{" "}
+                        <strong>Valor da causa</strong>.
+                      </p>
+                    )}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={percentual}
+                        onChange={(e) => setPercentual(e.target.value)}
+                        placeholder="Percentual (%)"
+                        disabled={!percentualBaseDisponivel}
+                        className={`${inputClass} disabled:opacity-50`}
+                      />
+                      <input
+                        type="date"
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                        className={inputClass}
+                      />
+                      <input
+                        type="number"
+                        min={1}
+                        max={120}
+                        value={installmentCount}
+                        onChange={(e) => setInstallmentCount(e.target.value)}
+                        placeholder="Parcelas"
+                        className={inputClass}
+                      />
+                    </div>
+                    {computedAmount != null && (
+                      <p className="text-sm text-gray-600">
+                        {percentual}% sobre {formatBRL(claimValueNum)} ={" "}
+                        <strong>{formatBRL(computedAmount)}</strong>
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <input
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      placeholder="Valor total (R$)"
+                      className={inputClass}
+                    />
+                    <input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      className={inputClass}
+                    />
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={installmentCount}
+                      onChange={(e) => setInstallmentCount(e.target.value)}
+                      placeholder="Parcelas"
+                      className={inputClass}
+                    />
+                  </div>
+                )}
+              </>
             )}
           </>
         )}
@@ -800,7 +907,9 @@ export default function AtendimentoWizard() {
               <li>
                 <strong>Honorários:</strong>{" "}
                 {criarHonorarios
-                  ? `R$ ${amount} em ${installmentCount}x`
+                  ? showPercentualUI && computedAmount != null
+                    ? `${percentual}% sobre ${formatBRL(claimValueNum)} = ${formatBRL(computedAmount)} em ${installmentCount}x`
+                    : `R$ ${amount} em ${installmentCount}x`
                   : "não"}
               </li>
             </ul>
