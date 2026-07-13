@@ -29,6 +29,18 @@ const ghostBtn =
 
 const STEPS = ["Cliente", "Caso", "Processo", "Honorários", "Conclusão"];
 
+/** Mensagem de erro da API — inclui o motivo específico do primeiro campo
+ *  inválido (Zod) quando disponível, em vez do genérico "Dados inválidos."
+ *  sozinho, que não dizia qual campo/passo causou a falha. */
+function apiErrorMessage(
+  d: { error?: string; issues?: { message?: string }[] } | null | undefined,
+  fallback: string,
+): string {
+  const detail = d?.issues?.[0]?.message;
+  if (detail) return `${d?.error ?? "Dados inválidos."} ${detail}`;
+  return d?.error ?? fallback;
+}
+
 interface NewClient {
   type: "PF" | "PJ";
   name: string;
@@ -187,7 +199,8 @@ export default function AtendimentoWizard() {
           }),
         });
         const d = await res.json();
-        if (!res.ok) throw new Error(d?.error ?? "Falha ao cadastrar cliente.");
+        if (!res.ok)
+          throw new Error(apiErrorMessage(d, "Falha ao cadastrar cliente."));
         cid = d.client.id;
       }
       if (!cid) throw new Error("Selecione ou cadastre um cliente.");
@@ -209,7 +222,8 @@ export default function AtendimentoWizard() {
           }),
         });
         const d = await res.json();
-        if (!res.ok) throw new Error(d?.error ?? "Falha ao criar o processo.");
+        if (!res.ok)
+          throw new Error(apiErrorMessage(d, "Falha ao criar o processo."));
         pid = d.process.id;
       }
 
@@ -231,7 +245,9 @@ export default function AtendimentoWizard() {
         });
         const d = await res.json();
         if (!res.ok)
-          throw new Error(d?.error ?? "Falha no lançamento de honorários.");
+          throw new Error(
+            apiErrorMessage(d, "Falha no lançamento de honorários."),
+          );
       }
 
       // 4) registro do atendimento
@@ -249,7 +265,9 @@ export default function AtendimentoWizard() {
       });
       const d = await res.json();
       if (!res.ok)
-        throw new Error(d?.error ?? "Falha ao registrar o atendimento.");
+        throw new Error(
+          apiErrorMessage(d, "Falha ao registrar o atendimento."),
+        );
 
       setResult({ clientId: cid });
     } catch (e) {

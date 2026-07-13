@@ -11,6 +11,7 @@ import {
   HEARING_STATUSES,
   HEARING_TYPES,
 } from "./types";
+import { parseMoneyInput } from "@/lib/money";
 
 const emptyToUndef = (v: unknown): unknown =>
   typeof v === "string" && v.trim() === "" ? undefined : v;
@@ -21,7 +22,7 @@ const optStr = (max = 255) =>
 /** Número opcional (aceita string com vírgula decimal). */
 const optNumber = z.preprocess((v) => {
   if (v === "" || v == null) return undefined;
-  if (typeof v === "string") return Number(v.replace(",", "."));
+  if (typeof v === "string") return parseMoneyInput(v);
   return v;
 }, z.number().nonnegative("Valor inválido").optional());
 
