@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { ENTRY_TYPES, PAYMENT_METHODS } from "./types";
+import { parseMoneyInput } from "@/lib/money";
 
 const emptyToUndef = (v: unknown): unknown =>
   typeof v === "string" && v.trim() === "" ? undefined : v;
@@ -37,7 +38,7 @@ const optDate = z.preprocess(
 
 const toMoney = (v: unknown): unknown => {
   if (v === "" || v == null) return undefined;
-  if (typeof v === "string") return Number(v.replace(",", "."));
+  if (typeof v === "string") return parseMoneyInput(v);
   return v;
 };
 

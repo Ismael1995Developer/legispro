@@ -6,6 +6,7 @@
 
 import { z } from "zod";
 import { isValidCpf, isValidCnpj } from "./cpf-cnpj";
+import { parseMoneyInput } from "@/lib/money";
 
 /** "" / null / undefined → undefined; caso contrário mantém o valor. */
 const emptyToUndef = (v: unknown): unknown =>
@@ -35,7 +36,7 @@ const optEmail = z.preprocess(
 /** Número opcional (aceita string com vírgula decimal vinda de inputs). */
 const optNumber = z.preprocess((v) => {
   if (v === "" || v == null) return undefined;
-  if (typeof v === "string") return Number(v.replace(",", "."));
+  if (typeof v === "string") return parseMoneyInput(v);
   return v;
 }, z.number().nonnegative("Valor inválido").optional());
 

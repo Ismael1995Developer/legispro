@@ -14,6 +14,7 @@ import {
   PAYMENT_METHOD_LABELS,
   formatBRL,
 } from "@/lib/financeiro/labels";
+import { parseMoneyInput } from "@/lib/money";
 import {
   RECEITA_CATEGORIES,
   DESPESA_CATEGORIES,
@@ -277,7 +278,7 @@ export default function FinanceiroForm({
     );
   }
 
-  const amountNum = Number((amount || "").replace(",", "."));
+  const amountNum = parseMoneyInput(amount || "");
   const countNum = Number(installmentCount);
   const showPreview =
     parcelar && countNum > 1 && Number.isFinite(amountNum) && amountNum > 0;
