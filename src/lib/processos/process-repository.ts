@@ -51,6 +51,7 @@ const adversePartySelect = {
   select: { id: true, name: true, type: true, document: true },
 } as const;
 type HearingWithRel = Hearing & { responsible?: { name: string } | null };
+type DeadlineWithRel = Deadline & { responsible?: { name: string } | null };
 
 function toProcessDTO(p: ProcessWithRels): ProcessDTO {
   const {
@@ -71,8 +72,9 @@ function toProcessDTO(p: ProcessWithRels): ProcessDTO {
   };
 }
 
-function toDeadlineDTO(d: Deadline, now = new Date()): DeadlineDTO {
-  const { dueDate, completedAt, createdAt, updatedAt, ...rest } = d;
+function toDeadlineDTO(d: DeadlineWithRel, now = new Date()): DeadlineDTO {
+  const { dueDate, completedAt, createdAt, updatedAt, responsible, ...rest } =
+    d;
   return {
     ...rest,
     dueDate: dueDate.toISOString(),
@@ -80,6 +82,7 @@ function toDeadlineDTO(d: Deadline, now = new Date()): DeadlineDTO {
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     status: computeDeadlineStatus(dueDate, completedAt, now),
+    responsibleName: responsible?.name ?? null,
   };
 }
 
@@ -177,7 +180,10 @@ export async function getProcessDetail(
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
       adverseParties: adversePartySelect,
-      deadlines: { orderBy: { dueDate: "asc" } },
+      deadlines: {
+        orderBy: { dueDate: "asc" },
+        include: { responsible: { select: { name: true } } },
+      },
       hearings: {
         orderBy: { date: "desc" },
         include: { responsible: { select: { name: true } } },
@@ -256,7 +262,10 @@ export async function addDeadline(
       title: input.title,
       description: input.description ?? null,
       dueDate: new Date(input.dueDate),
+      priority: input.priority,
+      responsibleId: input.responsibleId ?? null,
     },
+    include: { responsible: { select: { name: true } } },
   });
   return toDeadlineDTO(d);
 }
@@ -278,12 +287,19 @@ export async function updateDeadline(
   if (input.description !== undefined)
     data.description = input.description ?? null;
   if (input.dueDate !== undefined) data.dueDate = new Date(input.dueDate);
+  if (input.priority !== undefined) data.priority = input.priority;
+  if (input.responsibleId !== undefined)
+    data.responsibleId = input.responsibleId ?? null;
   if (input.completed !== undefined) {
     data.completedAt = input.completed ? new Date() : null;
     data.completedById = input.completed ? (userId ?? null) : null;
   }
 
-  const d = await prisma.deadline.update({ where: { id: deadlineId }, data });
+  const d = await prisma.deadline.update({
+    where: { id: deadlineId },
+    data,
+    include: { responsible: { select: { name: true } } },
+  });
   return toDeadlineDTO(d);
 }
 
@@ -317,6 +333,7 @@ export async function addHearing(
       result: input.result ?? null,
       notes: input.notes ?? null,
       responsibleId: input.responsibleId ?? null,
+      priority: input.priority,
     },
     include: { responsible: { select: { name: true } } },
   });
@@ -344,6 +361,7 @@ export async function updateHearing(
   if (input.notes !== undefined) data.notes = input.notes ?? null;
   if (input.responsibleId !== undefined)
     data.responsibleId = input.responsibleId ?? null;
+  if (input.priority !== undefined) data.priority = input.priority;
 
   const h = await prisma.hearing.update({
     where: { id: hearingId },

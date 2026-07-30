@@ -12,6 +12,7 @@ import { prisma } from "@/lib/prisma";
 import {
   upsertCalendarEvent,
   deleteCalendarEvent,
+  getGoogleStatus,
   type CalendarEventInput,
 } from "@/lib/integracoes/google";
 import { notifyAgendaEvent } from "./notify";
@@ -36,29 +37,31 @@ function combineDateTime(dateYmd: string, timeHm: string): Date {
   return new Date(`${dateYmd}T${t}:00-03:00`);
 }
 
-/** Persiste o id do evento se mudou (cria/atualiza o vínculo). */
+/** Registra o resultado da sincronização: vínculo do evento + status/erro/hora. */
 async function persist(
   model: "deadline" | "hearing" | "booking",
   id: number,
-  current: string | null,
-  next: string | null,
+  eventId: string | null,
 ): Promise<void> {
-  if (!next || next === current) return;
+  const data = eventId
+    ? {
+        googleEventId: eventId,
+        googleCalendarId: (await getGoogleStatus()).calendarId,
+        lastSyncedAt: new Date(),
+        syncStatus: "OK",
+        syncError: null,
+      }
+    : {
+        lastSyncedAt: new Date(),
+        syncStatus: "ERRO",
+        syncError: "Google Agenda não conectado ou falha ao sincronizar.",
+      };
   if (model === "deadline") {
-    await prisma.deadline.update({
-      where: { id },
-      data: { googleEventId: next },
-    });
+    await prisma.deadline.update({ where: { id }, data });
   } else if (model === "hearing") {
-    await prisma.hearing.update({
-      where: { id },
-      data: { googleEventId: next },
-    });
+    await prisma.hearing.update({ where: { id }, data });
   } else {
-    await prisma.booking.update({
-      where: { id },
-      data: { googleEventId: next },
-    });
+    await prisma.booking.update({ where: { id }, data });
   }
 }
 
@@ -68,6 +71,8 @@ type DeadlineWithProcess = {
   title: string;
   description: string | null;
   dueDate: Date;
+  endDate: Date | null;
+  allDay: boolean;
   googleEventId: string | null;
   process: { processNumber: string; client: { name: string } | null };
 };
@@ -77,6 +82,8 @@ type HearingWithProcess = {
   location: string | null;
   court: string | null;
   date: Date;
+  endDate: Date | null;
+  allDay: boolean;
   googleEventId: string | null;
   process: { processNumber: string; client: { name: string } | null };
 };
@@ -97,7 +104,8 @@ function deadlineEvent(d: DeadlineWithProcess): CalendarEventInput {
     summary: `[Prazo] ${d.title} — ${d.process.processNumber}`,
     description: d.description ?? undefined,
     start: d.dueDate,
-    allDay: true,
+    end: d.endDate ?? undefined,
+    allDay: d.allDay,
   };
 }
 function hearingEvent(h: HearingWithProcess): CalendarEventInput {
@@ -106,7 +114,8 @@ function hearingEvent(h: HearingWithProcess): CalendarEventInput {
     description: h.notes ?? undefined,
     location: h.location ?? h.court ?? undefined,
     start: h.date,
-    allDay: false,
+    end: h.endDate ?? undefined,
+    allDay: h.allDay,
   };
 }
 function bookingEvent(b: BookingRow): CalendarEventInput {
@@ -133,7 +142,7 @@ export async function syncDeadline(id: number): Promise<string | null> {
   });
   if (!d) return null;
   const eventId = await upsertCalendarEvent(deadlineEvent(d), d.googleEventId);
-  await persist("deadline", id, d.googleEventId, eventId);
+  await persist("deadline", id, eventId);
   return eventId;
 }
 
@@ -145,7 +154,7 @@ export async function pushAndNotifyDeadline(id: number): Promise<void> {
   });
   if (!d) return;
   const eventId = await upsertCalendarEvent(deadlineEvent(d), d.googleEventId);
-  await persist("deadline", id, d.googleEventId, eventId);
+  await persist("deadline", id, eventId);
   await notifyAgendaEvent({
     kind: "prazo",
     title: d.title,
@@ -173,7 +182,7 @@ export async function syncHearing(id: number): Promise<string | null> {
   });
   if (!h) return null;
   const eventId = await upsertCalendarEvent(hearingEvent(h), h.googleEventId);
-  await persist("hearing", id, h.googleEventId, eventId);
+  await persist("hearing", id, eventId);
   return eventId;
 }
 
@@ -188,7 +197,7 @@ export async function pushAndNotifyHearing(id: number): Promise<void> {
   });
   if (!h) return;
   const eventId = await upsertCalendarEvent(hearingEvent(h), h.googleEventId);
-  await persist("hearing", id, h.googleEventId, eventId);
+  await persist("hearing", id, eventId);
   await notifyAgendaEvent({
     kind: "audiencia",
     title: h.type,
@@ -215,7 +224,7 @@ export async function syncBooking(id: number): Promise<string | null> {
   const b = await prisma.booking.findUnique({ where: { id } });
   if (!b) return null;
   const eventId = await upsertCalendarEvent(bookingEvent(b), b.googleEventId);
-  await persist("booking", id, b.googleEventId, eventId);
+  await persist("booking", id, eventId);
   return eventId;
 }
 
@@ -224,7 +233,7 @@ export async function pushAndNotifyBooking(id: number): Promise<void> {
   const b = await prisma.booking.findUnique({ where: { id } });
   if (!b) return;
   const eventId = await upsertCalendarEvent(bookingEvent(b), b.googleEventId);
-  await persist("booking", id, b.googleEventId, eventId);
+  await persist("booking", id, eventId);
   await notifyAgendaEvent({
     kind: "agendamento",
     title: b.clientName,

@@ -7,6 +7,7 @@
 
 import { env } from "@/config/env";
 import { getSettings, setSetting } from "./settings";
+import { encryptSecret, decryptSecret } from "./crypto";
 import jwt from "jsonwebtoken";
 
 export const GOOGLE_KEYS = {
@@ -14,6 +15,8 @@ export const GOOGLE_KEYS = {
   clientSecret: "google_client_secret",
   calendarId: "google_calendar_id",
   refreshToken: "google_refresh_token",
+  lastSyncedAt: "google_last_synced_at",
+  lastSyncError: "google_last_sync_error",
 } as const;
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.events";
@@ -41,6 +44,8 @@ export interface GoogleCalendarEvent {
   /** Tipo do evento no Google (default | outOfOffice | focusTime | ...). */
   eventType: string | null;
   htmlLink: string | null;
+  /** E-mail do organizador — usado para tentar relacionar a um usuário interno. */
+  organizerEmail: string | null;
 }
 
 /** URI de callback (registrar no Google Cloud Console). */
@@ -52,6 +57,9 @@ export interface GoogleStatus {
   configured: boolean; // client id/secret salvos
   connected: boolean; // refresh token presente
   calendarId: string;
+  /** Resultado da última leitura de eventos (getUpcomingGoogleEvents). */
+  lastSyncedAt: string | null;
+  lastSyncError: string | null;
 }
 
 export async function getGoogleStatus(): Promise<GoogleStatus> {
@@ -60,12 +68,26 @@ export async function getGoogleStatus(): Promise<GoogleStatus> {
     GOOGLE_KEYS.clientSecret,
     GOOGLE_KEYS.refreshToken,
     GOOGLE_KEYS.calendarId,
+    GOOGLE_KEYS.lastSyncedAt,
+    GOOGLE_KEYS.lastSyncError,
   ]);
   return {
     configured: Boolean(s[GOOGLE_KEYS.clientId] && s[GOOGLE_KEYS.clientSecret]),
     connected: Boolean(s[GOOGLE_KEYS.refreshToken]),
     calendarId: s[GOOGLE_KEYS.calendarId] || "primary",
+    lastSyncedAt: s[GOOGLE_KEYS.lastSyncedAt] || null,
+    lastSyncError: s[GOOGLE_KEYS.lastSyncError] || null,
   };
+}
+
+/** Registra o resultado da última leitura de eventos do Google (best-effort). */
+async function recordReadSync(error: string | null): Promise<void> {
+  try {
+    await setSetting(GOOGLE_KEYS.lastSyncedAt, new Date().toISOString());
+    await setSetting(GOOGLE_KEYS.lastSyncError, error ?? "");
+  } catch {
+    // Nunca deixa o registro de status derrubar a leitura em si.
+  }
 }
 
 /** URL de consentimento do Google (com acesso offline p/ refresh token). */
@@ -116,7 +138,9 @@ export async function buildAuthUrl(state?: string): Promise<string | null> {
 export async function exchangeCode(code: string): Promise<boolean> {
   const s = await getSettings([GOOGLE_KEYS.clientId, GOOGLE_KEYS.clientSecret]);
   const clientId = s[GOOGLE_KEYS.clientId];
-  const clientSecret = s[GOOGLE_KEYS.clientSecret];
+  const clientSecret = s[GOOGLE_KEYS.clientSecret]
+    ? decryptSecret(s[GOOGLE_KEYS.clientSecret])
+    : null;
   if (!clientId || !clientSecret) return false;
 
   const res = await fetch("https://oauth2.googleapis.com/token", {
@@ -133,7 +157,7 @@ export async function exchangeCode(code: string): Promise<boolean> {
   if (!res.ok) return false;
   const data = (await res.json()) as { refresh_token?: string };
   if (!data.refresh_token) return false;
-  await setSetting(GOOGLE_KEYS.refreshToken, data.refresh_token);
+  await setSetting(GOOGLE_KEYS.refreshToken, encryptSecret(data.refresh_token));
   return true;
 }
 
@@ -156,8 +180,8 @@ async function getAccessToken(): Promise<string | null> {
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: s[GOOGLE_KEYS.clientId],
-      client_secret: s[GOOGLE_KEYS.clientSecret],
-      refresh_token: s[GOOGLE_KEYS.refreshToken],
+      client_secret: decryptSecret(s[GOOGLE_KEYS.clientSecret]),
+      refresh_token: decryptSecret(s[GOOGLE_KEYS.refreshToken]),
       grant_type: "refresh_token",
     }),
   });
@@ -166,71 +190,107 @@ async function getAccessToken(): Promise<string | null> {
   return data.access_token ?? null;
 }
 
+interface GoogleEventsPage {
+  items?: Array<{
+    id?: string;
+    summary?: string;
+    description?: string;
+    eventType?: string;
+    hangoutLink?: string;
+    start?: { dateTime?: string; date?: string };
+    end?: { dateTime?: string; date?: string };
+    location?: string;
+    htmlLink?: string;
+    organizer?: { email?: string };
+    conferenceData?: {
+      entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
+    };
+  }>;
+  nextPageToken?: string;
+}
+
+function mapGoogleEvent(
+  event: NonNullable<GoogleEventsPage["items"]>[number],
+): GoogleCalendarEvent | null {
+  const start = event.start?.dateTime ?? event.start?.date;
+  if (!event.id || !start) return null;
+  const allDay = Boolean(event.start?.date && !event.start?.dateTime);
+  const video = event.conferenceData?.entryPoints?.find(
+    (e) => e.entryPointType === "video",
+  );
+  return {
+    id: event.id,
+    title: event.summary || "Evento sem título",
+    start,
+    end: event.end?.dateTime ?? event.end?.date ?? null,
+    allDay,
+    location: event.location ?? null,
+    description: event.description ?? null,
+    meetLink: event.hangoutLink ?? video?.uri ?? null,
+    eventType: event.eventType ?? null,
+    htmlLink: event.htmlLink ?? null,
+    organizerEmail: event.organizer?.email ?? null,
+  };
+}
+
+// Teto de segurança para não entrar em loop indefinido num calendário com
+// milhares de eventos futuros; 10 páginas de 250 já cobre um volume alto.
+const MAX_PAGES = 10;
+const PAGE_SIZE = "250";
+
 export async function getUpcomingGoogleEvents(): Promise<
   GoogleCalendarEvent[]
 > {
   const accessToken = await getAccessToken();
-  if (!accessToken) return [];
+  if (!accessToken) {
+    await recordReadSync("Google Agenda não conectado.");
+    return [];
+  }
 
   const { calendarId } = await getGoogleStatus();
-  const params = new URLSearchParams({
-    singleEvents: "true",
-    orderBy: "startTime",
-    timeMin: new Date().toISOString(),
-    maxResults: "100",
-  });
+  const events: GoogleCalendarEvent[] = [];
+  let pageToken: string | undefined;
 
-  const res = await fetch(
-    `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
-      calendarId,
-    )}/events?${params}`,
-    {
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-      },
-    },
-  );
-  if (!res.ok) return [];
+  try {
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const params = new URLSearchParams({
+        singleEvents: "true",
+        orderBy: "startTime",
+        timeMin: new Date().toISOString(),
+        maxResults: PAGE_SIZE,
+        ...(pageToken ? { pageToken } : {}),
+      });
 
-  const data = (await res.json()) as {
-    items?: Array<{
-      id?: string;
-      summary?: string;
-      description?: string;
-      eventType?: string;
-      hangoutLink?: string;
-      start?: { dateTime?: string; date?: string };
-      end?: { dateTime?: string; date?: string };
-      location?: string;
-      htmlLink?: string;
-      conferenceData?: {
-        entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
-      };
-    }>;
-  };
-
-  return (data.items ?? [])
-    .map((event) => {
-      const start = event.start?.dateTime ?? event.start?.date;
-      if (!event.id || !start) return null;
-      const allDay = Boolean(event.start?.date && !event.start?.dateTime);
-      const video = event.conferenceData?.entryPoints?.find(
-        (e) => e.entryPointType === "video",
+      const res = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
+          calendarId,
+        )}/events?${params}`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
       );
-      return {
-        id: event.id,
-        title: event.summary || "Evento sem título",
-        start,
-        end: event.end?.dateTime ?? event.end?.date ?? null,
-        allDay,
-        location: event.location ?? null,
-        description: event.description ?? null,
-        meetLink: event.hangoutLink ?? video?.uri ?? null,
-        eventType: event.eventType ?? null,
-        htmlLink: event.htmlLink ?? null,
-      };
-    })
-    .filter((event): event is GoogleCalendarEvent => event !== null);
+      if (!res.ok) {
+        await recordReadSync(
+          `Falha ao ler eventos do Google (HTTP ${res.status}).`,
+        );
+        return events;
+      }
+
+      const data = (await res.json()) as GoogleEventsPage;
+      for (const item of data.items ?? []) {
+        const mapped = mapGoogleEvent(item);
+        if (mapped) events.push(mapped);
+      }
+
+      if (!data.nextPageToken) break;
+      pageToken = data.nextPageToken;
+    }
+    await recordReadSync(null);
+    return events;
+  } catch (err) {
+    await recordReadSync(
+      err instanceof Error ? err.message : "Falha ao ler eventos do Google.",
+    );
+    return events;
+  }
 }
 
 /** True se o Google Agenda está conectado (há refresh token válido). */

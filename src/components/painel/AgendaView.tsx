@@ -14,12 +14,29 @@ import {
   List,
   CalendarRange,
   UserSquare2,
+  UsersRound,
   Video,
   Plus,
+  Kanban,
 } from "lucide-react";
-import type { AgendaItem } from "@/lib/agenda/repository";
+import type { AgendaItem, AgendaEventItem } from "@/lib/agenda/repository";
+import {
+  AGENDA_CATEGORY_LABELS,
+  AGENDA_STATUS_CLASS,
+  AGENDA_STATUS_LABELS,
+  type AgendaCategory,
+  type AgendaStatus,
+} from "@/lib/agenda/labels";
 import { NewEventModal } from "./agenda/NewEventModal";
 import { EventDetailModal } from "./agenda/EventDetailModal";
+import { EditEventModal } from "./agenda/EditEventModal";
+import { KanbanBoard } from "./agenda/KanbanBoard";
+import { AgendaFiltersBar } from "./agenda/AgendaFiltersBar";
+import {
+  EMPTY_FILTERS,
+  matchesFilters,
+  type AgendaFilterState,
+} from "@/lib/agenda/filters";
 
 /* --------------------------- Aparência por tipo --------------------------- */
 
@@ -52,6 +69,12 @@ const KIND_STYLE: Record<
     chip: "bg-sky-100 text-sky-700",
     icon: CalendarDays,
     label: "Google",
+  },
+  agenda_event: {
+    dot: "bg-indigo-500",
+    chip: "bg-indigo-100 text-indigo-700",
+    icon: UsersRound,
+    label: "Reunião/Outro",
   },
 };
 
@@ -110,6 +133,17 @@ function timeOf(iso: string): string {
   });
 }
 
+function timeAgo(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const minutes = Math.floor(diffMs / 60_000);
+  if (minutes < 1) return "agora mesmo";
+  if (minutes < 60) return `há ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `há ${hours}h`;
+  const days = Math.floor(hours / 24);
+  return `há ${days}d`;
+}
+
 function longDay(d: Date): string {
   return d.toLocaleDateString("pt-BR", {
     weekday: "long",
@@ -131,14 +165,20 @@ function AgendaRow({
   const Icon = style.icon;
   const hasMeet = item.kind === "google_event" && Boolean(item.meetLink);
   const isOnline =
-    hasMeet || (item.kind === "agendamento" && item.modality === "online");
+    hasMeet ||
+    (item.kind === "agendamento" && item.modality === "online") ||
+    (item.kind === "agenda_event" && item.modality === "online");
 
   const subtitle =
     item.kind === "google_event"
       ? "Google Agenda"
       : item.kind === "agendamento"
         ? `${item.location ?? "Consulta"}${item.area ? ` · ${item.area}` : ""}`
-        : (item.clientName ?? "—");
+        : item.kind === "agenda_event"
+          ? (item.responsibleName ??
+            AGENDA_CATEGORY_LABELS[item.category as AgendaCategory] ??
+            "—")
+          : (item.clientName ?? "—");
 
   return (
     <button
@@ -193,6 +233,12 @@ function AgendaRow({
           }`}
         >
           {item.status === "CONFIRMADO" ? "Confirmado" : "Novo"}
+        </span>
+      ) : item.kind === "agenda_event" ? (
+        <span
+          className={`shrink-0 text-xs font-medium px-2 py-0.5 rounded-full ${AGENDA_STATUS_CLASS[item.status as AgendaStatus] ?? "bg-gray-100 text-gray-600"}`}
+        >
+          {AGENDA_STATUS_LABELS[item.status as AgendaStatus] ?? item.status}
         </span>
       ) : null}
     </button>
@@ -293,9 +339,29 @@ function MonthGrid({
 export default function AgendaView() {
   const [items, setItems] = useState<AgendaItem[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<"mes" | "lista">("mes");
+  const [view, setView] = useState<"mes" | "lista" | "kanban">("mes");
   const [newEventOpen, setNewEventOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<AgendaItem | null>(null);
+  const [editItem, setEditItem] = useState<AgendaEventItem | null>(null);
+  const [googleStatus, setGoogleStatus] = useState<{
+    connected: boolean;
+    lastSyncedAt: string | null;
+    lastSyncError: string | null;
+  } | null>(null);
+  const [filters, setFilters] = useState<AgendaFilterState>(EMPTY_FILTERS);
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setCurrentUserId(d?.user?.id ?? null))
+      .catch(() => {});
+  }, []);
+
+  const openItem = useCallback((item: AgendaItem) => {
+    if (item.kind === "agenda_event") setEditItem(item);
+    else setDetailItem(item);
+  }, []);
   const now = new Date();
   const [cursor, setCursor] = useState({
     year: now.getFullYear(),
@@ -309,6 +375,7 @@ export default function AgendaView() {
       const res = await fetch("/api/painel/agenda", { cache: "no-store" });
       const d = res.ok ? await res.json() : null;
       setItems(d?.items ?? []);
+      setGoogleStatus(d?.google ?? null);
     } catch {
       setItems([]);
     } finally {
@@ -324,16 +391,22 @@ export default function AgendaView() {
     return () => window.removeEventListener("focus", onFocus);
   }, [load]);
 
+  const filteredItems = useMemo(
+    () =>
+      (items ?? []).filter((it) => matchesFilters(it, filters, currentUserId)),
+    [items, filters, currentUserId],
+  );
+
   const byDay = useMemo(() => {
     const map = new Map<string, AgendaItem[]>();
-    for (const it of items ?? []) {
+    for (const it of filteredItems) {
       const key = dayKey(toLocalDate(it.date));
       const arr = map.get(key);
       if (arr) arr.push(it);
       else map.set(key, [it]);
     }
     return map;
-  }, [items]);
+  }, [filteredItems]);
 
   const selectedItems = byDay.get(selected) ?? [];
   const selectedDate = toLocalDate(selected);
@@ -360,7 +433,7 @@ export default function AgendaView() {
 
   // Visão "Lista": agrupada por dia, cronológica (comportamento antigo).
   const groups: { key: string; date: Date; items: AgendaItem[] }[] = [];
-  for (const it of items) {
+  for (const it of filteredItems) {
     const d = toLocalDate(it.date);
     const key = dayKey(d);
     const last = groups[groups.length - 1];
@@ -375,7 +448,8 @@ export default function AgendaView() {
         <div>
           <h1 className="text-xl font-semibold text-gray-900">Agenda</h1>
           <p className="text-sm text-gray-500">
-            Prazos, audiências, agendamentos e eventos do Google.
+            Prazos, audiências, agendamentos, perícias, reuniões e eventos do
+            Google.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -402,6 +476,17 @@ export default function AgendaView() {
             >
               <List className="w-4 h-4" /> Lista
             </button>
+            <button
+              type="button"
+              onClick={() => setView("kanban")}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium ${
+                view === "kanban"
+                  ? "bg-primary text-white"
+                  : "text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              <Kanban className="w-4 h-4" /> Kanban
+            </button>
           </div>
           <button
             type="button"
@@ -425,6 +510,26 @@ export default function AgendaView() {
         </div>
       </div>
 
+      {googleStatus && (
+        <p
+          className={`text-xs flex items-center gap-1.5 ${
+            !googleStatus.connected
+              ? "text-gray-400"
+              : googleStatus.lastSyncError
+                ? "text-red-600"
+                : "text-gray-400"
+          }`}
+        >
+          {!googleStatus.connected
+            ? "Google Agenda não conectado — conecte em Configurações para importar eventos."
+            : googleStatus.lastSyncError
+              ? `Falha ao sincronizar com o Google: ${googleStatus.lastSyncError}`
+              : googleStatus.lastSyncedAt
+                ? `Google Agenda sincronizado ${timeAgo(googleStatus.lastSyncedAt)}.`
+                : null}
+        </p>
+      )}
+
       {/* Legenda */}
       <div className="flex flex-wrap gap-3 text-xs text-gray-500">
         {(Object.keys(KIND_STYLE) as Kind[]).map((k) => (
@@ -434,6 +539,14 @@ export default function AgendaView() {
           </span>
         ))}
       </div>
+
+      {view !== "kanban" && (
+        <AgendaFiltersBar
+          filters={filters}
+          onChange={setFilters}
+          resultCount={filteredItems.length}
+        />
+      )}
 
       {view === "mes" ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -500,17 +613,21 @@ export default function AgendaView() {
                   <AgendaRow
                     key={`${item.kind}-${item.id}`}
                     item={item}
-                    onOpen={setDetailItem}
+                    onOpen={openItem}
                   />
                 ))}
               </div>
             )}
           </div>
         </div>
-      ) : items.length === 0 ? (
+      ) : view === "kanban" ? (
+        <KanbanBoard />
+      ) : filteredItems.length === 0 ? (
         <div className="border border-dashed border-gray-200 rounded-xl p-10 text-center text-sm text-gray-400 flex flex-col items-center gap-2">
           <CalendarClock className="w-6 h-6" />
-          Nenhum prazo, audiência, agendamento ou evento em aberto.
+          {items && items.length > 0
+            ? "Nenhum item corresponde aos filtros."
+            : "Nenhum prazo, audiência, agendamento ou evento em aberto."}
         </div>
       ) : (
         <div className="space-y-6 max-w-3xl">
@@ -524,7 +641,7 @@ export default function AgendaView() {
                   <AgendaRow
                     key={`${item.kind}-${item.id}`}
                     item={item}
-                    onOpen={setDetailItem}
+                    onOpen={openItem}
                   />
                 ))}
               </div>
@@ -544,6 +661,14 @@ export default function AgendaView() {
         <EventDetailModal
           item={detailItem}
           onClose={() => setDetailItem(null)}
+        />
+      )}
+      {editItem && (
+        <EditEventModal
+          item={editItem}
+          onClose={() => setEditItem(null)}
+          onSaved={load}
+          onDeleted={load}
         />
       )}
     </div>
