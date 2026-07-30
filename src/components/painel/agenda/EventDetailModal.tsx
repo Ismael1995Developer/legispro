@@ -20,6 +20,7 @@ const KIND_LABEL: Record<AgendaItem["kind"], string> = {
   audiencia: "Audiência",
   agendamento: "Agendamento",
   google_event: "Evento do Google",
+  agenda_event: "Evento",
 };
 
 const KIND_CHIP: Record<AgendaItem["kind"], string> = {
@@ -27,6 +28,7 @@ const KIND_CHIP: Record<AgendaItem["kind"], string> = {
   audiencia: "bg-purple-100 text-purple-700",
   agendamento: "bg-emerald-100 text-emerald-700",
   google_event: "bg-sky-100 text-sky-700",
+  agenda_event: "bg-indigo-100 text-indigo-700",
 };
 
 function toLocalDate(iso: string): Date {

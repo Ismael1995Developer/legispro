@@ -85,12 +85,16 @@ export const createDeadlineSchema = z.object({
   title: z.string().trim().min(2, "Informe o título do prazo").max(180),
   description: optStr(2000),
   dueDate: requiredDate("Informe a data do prazo"),
+  priority: z.enum(PROCESS_PRIORITIES).optional(),
+  responsibleId: optId,
 });
 
 export const updateDeadlineSchema = z.object({
   title: optStr(180),
   description: optStr(2000),
   dueDate: optDate,
+  priority: z.enum(PROCESS_PRIORITIES).optional(),
+  responsibleId: optId,
   /** Alterna concluído/reaberto — o repositório define completedAt. */
   completed: z.boolean().optional(),
 });
@@ -106,6 +110,7 @@ export const createHearingSchema = z.object({
   result: optStr(2000),
   notes: optStr(2000),
   responsibleId: optId,
+  priority: z.enum(PROCESS_PRIORITIES).optional(),
 });
 
 export const updateHearingSchema = createHearingSchema.partial();

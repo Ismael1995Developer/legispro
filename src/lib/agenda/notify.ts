@@ -14,10 +14,13 @@ const KIND_META: Record<
   prazo: { emoji: "⏳", label: "Novo prazo" },
   audiencia: { emoji: "⚖️", label: "Nova audiência" },
   agendamento: { emoji: "📅", label: "Agendamento confirmado" },
+  reuniao: { emoji: "🤝", label: "Nova reunião" },
+  pericia: { emoji: "🔍", label: "Nova perícia" },
+  outro: { emoji: "🗓️", label: "Novo compromisso" },
 };
 
 export interface AgendaEventNotice {
-  kind: "prazo" | "audiencia" | "agendamento";
+  kind: "prazo" | "audiencia" | "agendamento" | "reuniao" | "pericia" | "outro";
   title: string;
   /** Rótulo já formatado (ex.: "05/07/2026 às 14:30" ou "05/07/2026"). */
   whenLabel: string;

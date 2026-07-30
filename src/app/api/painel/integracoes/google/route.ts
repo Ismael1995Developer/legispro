@@ -8,6 +8,7 @@ import {
   GOOGLE_KEYS,
 } from "@/lib/integracoes/google";
 import { setSetting } from "@/lib/integracoes/settings";
+import { encryptSecret } from "@/lib/integracoes/crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,7 +41,8 @@ export async function PATCH(req: NextRequest) {
     const { clientId, clientSecret, calendarId } = parsed.data;
     if (clientId !== undefined)
       await setSetting(GOOGLE_KEYS.clientId, clientId);
-    if (clientSecret) await setSetting(GOOGLE_KEYS.clientSecret, clientSecret);
+    if (clientSecret)
+      await setSetting(GOOGLE_KEYS.clientSecret, encryptSecret(clientSecret));
     if (calendarId !== undefined)
       await setSetting(GOOGLE_KEYS.calendarId, calendarId);
     const status = await getGoogleStatus();

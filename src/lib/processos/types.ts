@@ -78,6 +78,7 @@ export interface DeadlineDTO
   updatedAt: string;
   /** Derivado de dueDate/completedAt (não persistido). */
   status: DeadlineStatus;
+  responsibleName?: string | null;
 }
 
 export interface HearingDTO

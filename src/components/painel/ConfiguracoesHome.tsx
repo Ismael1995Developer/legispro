@@ -169,6 +169,8 @@ interface GoogleStatus {
   connected: boolean;
   calendarId: string;
   redirectUri: string;
+  lastSyncedAt: string | null;
+  lastSyncError: string | null;
 }
 
 function GoogleCard() {
@@ -252,6 +254,17 @@ function GoogleCard() {
             Sincroniza prazos e audiências com o Google Calendar. Requer
             credenciais OAuth de um projeto no Google Cloud.
           </p>
+          {status?.connected && (
+            <p
+              className={`text-xs mt-0.5 ${status.lastSyncError ? "text-red-600" : "text-gray-400"}`}
+            >
+              {status.lastSyncError
+                ? `Falha na última leitura: ${status.lastSyncError}`
+                : status.lastSyncedAt
+                  ? `Última leitura: ${new Date(status.lastSyncedAt).toLocaleString("pt-BR")}`
+                  : "Ainda não sincronizado."}
+            </p>
+          )}
         </div>
       </div>
 

@@ -49,6 +49,12 @@ model User {
   createdDocumentTemplates  DocumentTemplate[]  @relation("DocumentTemplateCreatedBy")
   createdGeneratedDocuments GeneratedDocument[] @relation("GeneratedDocumentCreatedBy")
   createdAttendances        Attendance[]        @relation("AttendanceCreatedBy")
+
+  // ERP — agenda (Fase I): reuniões/perícias/outros criados fora de um processo
+  responsibleAgendaEvents  AgendaEvent[] @relation("AgendaEventResponsible")
+  createdAgendaEvents      AgendaEvent[] @relation("AgendaEventCreatedBy")
+  agendaEventParticipation AgendaEvent[] @relation("AgendaEventParticipants")
+  responsibleDeadlines     Deadline[]    @relation("DeadlineResponsible")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -110,10 +116,16 @@ model Booking {
 
   // Sincronização com o Google Agenda (id do evento criado; permite atualizar/
   // remover sem duplicar). Nulo enquanto não sincronizado.
-  googleEventId String?
+  googleEventId    String?
+  googleCalendarId String?
+  lastSyncedAt     DateTime?
+  syncStatus       String?
+  syncError        String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  reminders Reminder[]
 
   @@index([status, createdAt])
 }
@@ -279,6 +291,9 @@ model Client {
   // ERP — atendimentos/consultas do cliente (Fase H)
   attendances Attendance[]
 
+  // ERP — agenda (Fase I): reuniões/perícias/outros vinculados a este cliente
+  agendaEvents AgendaEvent[]
+
   @@index([type, isActive])
   @@index([name])
   @@index([cpf])
@@ -324,6 +339,7 @@ model Process {
   generatedDocuments GeneratedDocument[]
   attendances        Attendance[]
   adverseParties     AdverseParty[]      @relation("ProcessAdverseParties")
+  agendaEvents       AgendaEvent[]
 
   @@index([clientId])
   @@index([status])
@@ -345,14 +361,30 @@ model Deadline {
   completedById Int?
   completedBy   User? @relation("DeadlineCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
 
+  responsibleId Int?
+  responsible   User? @relation("DeadlineResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
+
+  priority String  @default("normal") // baixa | normal | alta | urgente
+  // Fim e "dia inteiro" ficam explícitos (antes hardcoded no repositório da
+  // Agenda); default `true` preserva o comportamento exibido hoje.
+  endDate  DateTime?
+  allDay   Boolean   @default(true)
+
   // Sincronização com o Google Agenda (evita duplicar no re-sync).
-  googleEventId String?
+  googleEventId    String?
+  googleCalendarId String?
+  lastSyncedAt     DateTime?
+  syncStatus       String?
+  syncError        String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  reminders Reminder[]
+
   @@index([processId])
   @@index([dueDate])
+  @@index([responsibleId])
 }
 
 /// Audiência de um processo.
@@ -371,15 +403,82 @@ model Hearing {
   responsibleId Int?
   responsible   User? @relation("HearingResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
 
+  priority String    @default("normal") // baixa | normal | alta | urgente
+  endDate  DateTime?
+  allDay   Boolean   @default(false)
+
   // Sincronização com o Google Agenda (evita duplicar no re-sync).
-  googleEventId String?
+  googleEventId    String?
+  googleCalendarId String?
+  lastSyncedAt     DateTime?
+  syncStatus       String?
+  syncError        String?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  reminders Reminder[]
+
   @@index([processId])
   @@index([date])
   @@index([status])
+}
+
+/// Evento avulso da Agenda (ERP — Fase I): reunião, perícia ou outro item
+/// operacional que não é Prazo/Audiência (têm fluxo próprio, ligado a um
+/// Process) nem Agendamento (Booking, ligado ao site público). Também serve
+/// de "sombra" local para eventos nativos do Google Agenda (origin=GOOGLE),
+/// guardando classificação/responsável/lembretes que o Google não tem.
+model AgendaEvent {
+  id          Int       @id @default(autoincrement())
+  title       String
+  description String?
+  start       DateTime
+  end         DateTime?
+  allDay      Boolean   @default(false)
+
+  category String // PRAZO | AUDIENCIA | AGENDAMENTO | PERICIA | REUNIAO | OUTRO
+  // AUTO = classificado pela regra determinística (pode ser sobrescrito no
+  // próximo resync); MANUAL = usuário corrigiu a categoria (nunca sobrescrever).
+  categorySource String // AUTO | MANUAL
+  origin         String // INTERNO | GOOGLE
+  status         String @default("A_FAZER") // A_FAZER | EM_ANDAMENTO | AGUARDANDO | CONCLUIDO | CANCELADO
+  priority       String @default("normal") // baixa | normal | alta | urgente
+
+  responsibleId Int?
+  responsible   User? @relation("AgendaEventResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
+
+  clientId  Int?
+  client    Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  location String?
+  modality String? // presencial | online
+  meetLink String?
+  notes    String?
+
+  // Sincronização com o Google Agenda.
+  googleEventId    String?
+  googleCalendarId String?
+  lastSyncedAt     DateTime?
+  syncStatus       String?
+  syncError        String?
+
+  createdById Int?
+  createdBy   User? @relation("AgendaEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  participants User[] @relation("AgendaEventParticipants")
+  reminders    Reminder[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([googleEventId, googleCalendarId])
+  @@index([start])
+  @@index([category, status])
+  @@index([processId])
+  @@index([clientId])
 }
 
 /// Lançamento financeiro (ERP — Fase E). Unificado: `type` distingue receita
@@ -537,6 +636,41 @@ model AdverseParty {
 
   @@index([name])
   @@index([document])
+}
+
+/// Lembrete por e-mail de um item da Agenda (ERP — Fase I). Exatamente um dos
+/// 4 vínculos é preenchido (checado na aplicação — Prisma não tem relação
+/// polimórfica nativa); `scheduledFor` = início do item menos `offsetMinutes`,
+/// recalculado sempre que o item é reagendado. Destinatários (responsável +
+/// participantes) são resolvidos no envio, não guardados aqui.
+model Reminder {
+  id Int @id @default(autoincrement())
+
+  deadlineId    Int?
+  deadline      Deadline?    @relation(fields: [deadlineId], references: [id], onDelete: Cascade)
+  hearingId     Int?
+  hearing       Hearing?     @relation(fields: [hearingId], references: [id], onDelete: Cascade)
+  bookingId     Int?
+  booking       Booking?     @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  agendaEventId Int?
+  agendaEvent   AgendaEvent? @relation(fields: [agendaEventId], references: [id], onDelete: Cascade)
+
+  offsetMinutes Int
+  scheduledFor  DateTime
+
+  status   String    @default("PENDING") // PENDING | SENT | FAILED | CANCELED
+  sentAt   DateTime?
+  error    String?
+  attempts Int       @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([deadlineId, offsetMinutes])
+  @@unique([hearingId, offsetMinutes])
+  @@unique([bookingId, offsetMinutes])
+  @@unique([agendaEventId, offsetMinutes])
+  @@index([status, scheduledFor])
 }
 
 /// Configurações sensíveis de integrações (chave/valor) — ex.: credenciais e

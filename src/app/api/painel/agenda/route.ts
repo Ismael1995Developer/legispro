@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAuth } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { getAgenda } from "@/lib/agenda/repository";
+import { getGoogleStatus } from "@/lib/integracoes/google";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -10,8 +11,8 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     await requireAuth();
-    const items = await getAgenda();
-    return NextResponse.json({ items });
+    const [items, google] = await Promise.all([getAgenda(), getGoogleStatus()]);
+    return NextResponse.json({ items, google });
   } catch (error) {
     return handleApiError(error);
   }
