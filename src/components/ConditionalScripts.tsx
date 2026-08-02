@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { useCookieConsent } from "@/hooks/useCookieConsent";
-import { useCallback } from "react";
 import { env } from "@/config/env";
 
 export default function ConditionalScripts() {
   const { preferences, hasConsent, isLoading } = useCookieConsent();
+  const pathname = usePathname();
+  const lastTrackedPath = useRef<string | null>(null);
 
   const loadAnalyticsScripts = useCallback(() => {
     // Google Analytics já é carregado pelo componente GoogleAnalytics
@@ -17,6 +19,14 @@ export default function ConditionalScripts() {
     // Facebook Pixel (Meta)
     if (env.FB_PIXEL_ID) {
       loadFacebookPixel(env.FB_PIXEL_ID);
+
+      if (
+        typeof window.fbq === "function" &&
+        lastTrackedPath.current !== pathname
+      ) {
+        window.fbq("track", "PageView");
+        lastTrackedPath.current = pathname;
+      }
     }
 
     // Google Ads
@@ -25,7 +35,7 @@ export default function ConditionalScripts() {
     }
 
     // Removido console.log - não necessário em produção
-  }, []);
+  }, [pathname]);
 
   const loadFunctionalScripts = useCallback(() => {
     // Scripts funcionais como chat, mapas, etc.
@@ -69,7 +79,6 @@ export default function ConditionalScripts() {
       s.parentNode.insertBefore(t,s)}(window, document,'script',
       'https://connect.facebook.net/en_US/fbevents.js');
       fbq('init', '${pixelId}');
-      fbq('track', 'PageView');
     `;
     document.head.appendChild(script);
 

@@ -3,6 +3,9 @@
 import { useState, useEffect } from "react";
 import { behaviorDebug } from "@/lib/behavior-tracker/debug";
 
+export const COOKIE_CONSENT_STORAGE_KEY = "cookie-consent";
+export const COOKIE_CONSENT_CHANGE_EVENT = "cookie-consent-change";
+
 export interface CookiePreferences {
   necessary: boolean;
   analytics: boolean;
@@ -10,13 +13,20 @@ export interface CookiePreferences {
   functional: boolean;
 }
 
+const DEFAULT_PREFERENCES: CookiePreferences = {
+  necessary: true,
+  analytics: false,
+  marketing: false,
+  functional: false,
+};
+
+export function notifyCookieConsentChange() {
+  window.dispatchEvent(new Event(COOKIE_CONSENT_CHANGE_EVENT));
+}
+
 export function useCookieConsent() {
-  const [preferences, setPreferences] = useState<CookiePreferences>({
-    necessary: true,
-    analytics: false,
-    marketing: false,
-    functional: false,
-  });
+  const [preferences, setPreferences] =
+    useState<CookiePreferences>(DEFAULT_PREFERENCES);
   const [hasConsent, setHasConsent] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -27,25 +37,52 @@ export function useCookieConsent() {
       return;
     }
 
-    try {
-      // Verificar se há consentimento salvo
-      const savedConsent = localStorage.getItem("cookie-consent");
-      if (savedConsent) {
-        const savedPreferences = JSON.parse(savedConsent);
-        setPreferences(savedPreferences);
-        setHasConsent(true);
-        behaviorDebug("consent:loaded", {
-          hasConsent: true,
+    const syncConsent = () => {
+      try {
+        const savedConsent = localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
+
+        if (!savedConsent) {
+          setPreferences(DEFAULT_PREFERENCES);
+          setHasConsent(false);
+          return;
+        }
+
+        const savedPreferences = JSON.parse(savedConsent) as CookiePreferences;
+        const normalizedPreferences: CookiePreferences = {
+          necessary: true,
           analytics: Boolean(savedPreferences.analytics),
           marketing: Boolean(savedPreferences.marketing),
           functional: Boolean(savedPreferences.functional),
+        };
+
+        setPreferences(normalizedPreferences);
+        setHasConsent(true);
+        behaviorDebug("consent:loaded", {
+          hasConsent: true,
+          analytics: normalizedPreferences.analytics,
+          marketing: normalizedPreferences.marketing,
+          functional: normalizedPreferences.functional,
         });
+      } catch (error) {
+        console.error("Erro ao carregar consentimento:", error);
+        setPreferences(DEFAULT_PREFERENCES);
+        setHasConsent(false);
       }
-    } catch (error) {
-      console.error("Erro ao carregar consentimento:", error);
-    } finally {
-      setIsLoading(false);
-    }
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === COOKIE_CONSENT_STORAGE_KEY) syncConsent();
+    };
+
+    syncConsent();
+    setIsLoading(false);
+    window.addEventListener(COOKIE_CONSENT_CHANGE_EVENT, syncConsent);
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener(COOKIE_CONSENT_CHANGE_EVENT, syncConsent);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, []);
 
   const updatePreferences = (newPreferences: Partial<CookiePreferences>) => {
@@ -59,8 +96,12 @@ export function useCookieConsent() {
       necessary: true, // Sempre true
     };
     setPreferences(updatedPreferences);
-    localStorage.setItem("cookie-consent", JSON.stringify(updatedPreferences));
+    localStorage.setItem(
+      COOKIE_CONSENT_STORAGE_KEY,
+      JSON.stringify(updatedPreferences),
+    );
     setHasConsent(true);
+    notifyCookieConsentChange();
   };
 
   const acceptAll = () => {
@@ -88,14 +129,10 @@ export function useCookieConsent() {
       return;
     }
 
-    localStorage.removeItem("cookie-consent");
-    setPreferences({
-      necessary: true,
-      analytics: false,
-      marketing: false,
-      functional: false,
-    });
+    localStorage.removeItem(COOKIE_CONSENT_STORAGE_KEY);
+    setPreferences(DEFAULT_PREFERENCES);
     setHasConsent(false);
+    notifyCookieConsentChange();
   };
 
   return {
