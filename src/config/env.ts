@@ -2,7 +2,7 @@ export const env = {
   GA_ID: process.env.NEXT_PUBLIC_GA_ID || "G-G8VCYWRPMX",
   // Segunda propriedade GA4 — rastreada em paralelo à principal.
   GA_ID_2: process.env.NEXT_PUBLIC_GA_ID_2 || "G-9DRY88GZ8W",
-  FB_PIXEL_ID: process.env.NEXT_PUBLIC_FB_PIXEL_ID || "770921785264793",
+  FB_PIXEL_ID: process.env.NEXT_PUBLIC_FB_PIXEL_ID || "1881276092449898",
   GA_ADS_ID: process.env.NEXT_PUBLIC_GA_ADS_ID || "",
   GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
   GOOGLE_BUSINESS_PROFILE_API_KEY:

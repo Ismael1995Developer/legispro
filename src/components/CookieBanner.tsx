@@ -1,8 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
+import {
+  COOKIE_CONSENT_STORAGE_KEY,
+  notifyCookieConsentChange,
+} from "@/hooks/useCookieConsent";
 
 interface CookiePreferences {
   necessary: boolean;
@@ -21,31 +25,18 @@ export default function CookieBanner() {
     functional: false,
   });
 
-  const loadScripts = useCallback((prefs: CookiePreferences) => {
-    // Google Analytics é carregado pelo componente GoogleAnalytics
-    // que respeita automaticamente as preferências de consentimento
-    if (prefs.marketing) {
-      loadMarketingScripts();
-    }
-    if (prefs.functional) {
-      loadFunctionalScripts();
-    }
-  }, []);
-
   useEffect(() => {
     // Verificar se o usuário já deu consentimento
     if (typeof window !== "undefined") {
       // Pequeno delay para garantir que o DOM está pronto
       const checkConsent = () => {
-        const consent = localStorage.getItem("cookie-consent");
+        const consent = localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
         if (!consent) {
           setShowBanner(true);
         } else {
           try {
             const savedPreferences = JSON.parse(consent);
             setPreferences(savedPreferences);
-            // Carregar scripts baseado no consentimento
-            loadScripts(savedPreferences);
           } catch (error) {
             // Se houver erro ao parsear, mostrar banner novamente
             console.error("Erro ao carregar preferências de cookies:", error);
@@ -58,16 +49,14 @@ export default function CookieBanner() {
       const timer = setTimeout(checkConsent, 100);
       return () => clearTimeout(timer);
     }
-  }, [loadScripts]);
+  }, []);
 
-  const loadMarketingScripts = () => {
-    // Carregar scripts de marketing (Facebook Pixel, etc.)
-    // Removido console.log - não necessário em produção
-  };
-
-  const loadFunctionalScripts = () => {
-    // Carregar scripts funcionais
-    // Removido console.log - não necessário em produção
+  const saveConsent = (newPreferences: CookiePreferences) => {
+    localStorage.setItem(
+      COOKIE_CONSENT_STORAGE_KEY,
+      JSON.stringify(newPreferences),
+    );
+    notifyCookieConsentChange();
   };
 
   const handleAcceptAll = () => {
@@ -79,10 +68,9 @@ export default function CookieBanner() {
     };
     setPreferences(allAccepted);
     if (typeof window !== "undefined") {
-      localStorage.setItem("cookie-consent", JSON.stringify(allAccepted));
+      saveConsent(allAccepted);
     }
     setShowBanner(false);
-    loadScripts(allAccepted);
   };
 
   const handleRejectAll = () => {
@@ -94,19 +82,17 @@ export default function CookieBanner() {
     };
     setPreferences(onlyNecessary);
     if (typeof window !== "undefined") {
-      localStorage.setItem("cookie-consent", JSON.stringify(onlyNecessary));
+      saveConsent(onlyNecessary);
     }
     setShowBanner(false);
-    loadScripts(onlyNecessary);
   };
 
   const handleSavePreferences = () => {
     if (typeof window !== "undefined") {
-      localStorage.setItem("cookie-consent", JSON.stringify(preferences));
+      saveConsent(preferences);
     }
     setShowBanner(false);
     setShowPreferences(false);
-    loadScripts(preferences);
   };
 
   const handlePreferenceChange = (key: keyof CookiePreferences) => {
