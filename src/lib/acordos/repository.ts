@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { saoPauloDateRange } from "@/lib/dashboard/date";
 import { recordAudit } from "@/lib/audit";
 import {
   computeAgreementStatus,
@@ -110,6 +111,12 @@ function buildInstallmentWhere(
   if (filters.clientId) agreement.clientId = filters.clientId;
   if (filters.responsibleId) agreement.responsibleId = filters.responsibleId;
   if (filters.type) agreement.type = filters.type;
+  if (filters.createdFrom || filters.createdTo) {
+    agreement.createdAt = saoPauloDateRange(
+      filters.createdFrom,
+      filters.createdTo,
+    );
+  }
   if (filters.q) {
     const processNumber = filters.q.replace(/\D/g, "");
     agreement.OR = [

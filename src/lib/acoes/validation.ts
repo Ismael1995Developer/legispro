@@ -40,6 +40,10 @@ export const legalActionFiltersSchema = z.object({
   responsibleId: optionalId,
   stageId: optionalId,
   actionType: optionalText(80),
+  createdFrom: optionalDate,
+  createdTo: optionalDate,
+  dueFrom: optionalDate,
+  dueTo: optionalDate,
   priority: z.enum(ACTION_PRIORITIES).optional(),
   overdue: z
     .preprocess((value) => value === "true" || value === true, z.boolean())

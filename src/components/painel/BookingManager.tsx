@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Loader2,
@@ -16,6 +16,8 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { Select, FilterSelect } from "@/components/ui/Select";
 
 export interface PanelBooking {
   id: number;
@@ -101,6 +103,11 @@ export default function BookingManager({
   const [busyId, setBusyId] = useState<number | null>(null);
   const [confirming, setConfirming] = useState<PanelBooking | null>(null);
 
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("status");
+    if (requested && FILTERS.includes(requested)) setFilter(requested);
+  }, []);
+
   const counts = useMemo(() => {
     const c: Record<string, number> = {
       TODOS: bookings.length,
@@ -180,30 +187,18 @@ export default function BookingManager({
       </div>
 
       {/* Filtros */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        {FILTERS.map((f) => {
-          const active = filter === f;
-          const label = f === "TODOS" ? "Todos" : STATUS_META[f]?.label || f;
-          return (
-            <button
-              key={f}
-              onClick={() => setFilter(f)}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-                active
-                  ? "bg-primary text-white"
-                  : "bg-white border border-gray-200 text-gray-600 hover:bg-gray-50"
-              }`}
-            >
-              {label}
-              <span
-                className={`ml-1.5 ${active ? "text-white/80" : "text-gray-400"}`}
-              >
-                {counts[f] ?? 0}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl
+        ariaLabel="Status do agendamento"
+        className="mb-6"
+        value={filter}
+        onChange={setFilter}
+        options={FILTERS.map((value) => ({
+          value,
+          label:
+            value === "TODOS" ? "Todos" : STATUS_META[value]?.label || value,
+          count: counts[value] ?? 0,
+        }))}
+      />
 
       {visible.length === 0 ? (
         <div className="bg-white rounded-xl border border-gray-200 p-10 text-center text-gray-500">
@@ -260,17 +255,18 @@ export default function BookingManager({
                       <UserPlus className="w-4 h-4" />
                       <span className="hidden sm:inline">Cliente</span>
                     </button>
-                    <select
+                    <FilterSelect
                       value={b.status}
                       disabled={busy}
                       onChange={(e) => changeStatus(b.id, e.target.value)}
-                      className="text-sm border border-gray-300 rounded-lg px-2.5 py-1.5 focus:ring-2 focus:ring-primary focus:border-transparent disabled:opacity-60"
+                      aria-label="Status do agendamento"
+                      placeholder=""
                     >
                       <option value="NOVO">Novo</option>
                       <option value="CONFIRMADO">Confirmado</option>
                       <option value="CONCLUIDO">Concluído</option>
                       <option value="CANCELADO">Cancelado</option>
-                    </select>
+                    </FilterSelect>
                     <button
                       onClick={() => remove(b)}
                       disabled={busy}
@@ -475,14 +471,14 @@ function ConfirmScheduleModal({
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Atendimento
             </label>
-            <select
+            <Select
               value={type}
               onChange={(e) => setType(e.target.value)}
-              className={modalInputCls}
+              placeholder=""
             >
               <option value="presencial">Presencial</option>
               <option value="online">Online</option>
-            </select>
+            </Select>
           </div>
 
           <div className="rounded-lg bg-amber-50 border border-amber-200 text-amber-800 text-xs px-3 py-2">

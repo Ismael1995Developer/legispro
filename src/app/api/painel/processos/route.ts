@@ -6,6 +6,7 @@ import {
   createProcess,
 } from "@/lib/processos/process-repository";
 import { createProcessSchema } from "@/lib/processos/validation";
+import { isDateKey } from "@/lib/dashboard/date";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,8 +22,22 @@ export async function GET(req: NextRequest) {
     const area = searchParams.get("area")?.trim() || undefined;
     const status = searchParams.get("status")?.trim() || undefined;
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
+    const createdFromParam = searchParams.get("createdFrom") ?? undefined;
+    const createdToParam = searchParams.get("createdTo") ?? undefined;
+    const createdFrom = isDateKey(createdFromParam)
+      ? createdFromParam
+      : undefined;
+    const createdTo = isDateKey(createdToParam) ? createdToParam : undefined;
 
-    const result = await listProcesses({ q, clientId, area, status, page });
+    const result = await listProcesses({
+      q,
+      clientId,
+      area,
+      status,
+      createdFrom,
+      createdTo,
+      page,
+    });
     return NextResponse.json(result);
   } catch (error) {
     return handleApiError(error);

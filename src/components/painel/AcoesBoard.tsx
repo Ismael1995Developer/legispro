@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchClientOptions } from "./agenda/pickers";
+import { Select } from "@/components/ui/Select";
 import type {
   LegalActionDTO,
   LegalActionListResult,
@@ -178,6 +179,10 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
   const [responsibleId, setResponsibleId] = useState("");
   const [priority, setPriority] = useState("");
   const [actionType, setActionType] = useState("");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
+  const [dueFrom, setDueFrom] = useState("");
+  const [dueTo, setDueTo] = useState("");
   const [overdue, setOverdue] = useState(false);
   const [page, setPage] = useState(1);
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
@@ -186,6 +191,11 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
   );
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setCreatedFrom(params.get("createdFrom") ?? "");
+    setCreatedTo(params.get("createdTo") ?? "");
+    setDueFrom(params.get("dueFrom") ?? "");
+    setDueTo(params.get("dueTo") ?? "");
     fetch("/api/painel/advogados")
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => setUsers(d?.users ?? []))
@@ -201,10 +211,18 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
     if (responsibleId) value.set("responsibleId", responsibleId);
     if (priority) value.set("priority", priority);
     if (actionType.trim()) value.set("actionType", actionType.trim());
+    if (createdFrom) value.set("createdFrom", createdFrom);
+    if (createdTo) value.set("createdTo", createdTo);
+    if (dueFrom) value.set("dueFrom", dueFrom);
+    if (dueTo) value.set("dueTo", dueTo);
     if (overdue) value.set("overdue", "true");
     return value;
   }, [
     actionType,
+    createdFrom,
+    createdTo,
+    dueFrom,
+    dueTo,
     effectiveClientId,
     overdue,
     page,
@@ -375,50 +393,50 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
             placeholder="Tipo de ação"
             className={inputClass}
           />
-          <select
+          <Select
             value={stageId}
             onChange={(e) => {
               setStageId(e.target.value);
               setPage(1);
             }}
-            className={inputClass}
+            aria-label="Etapa"
+            placeholder="Todas as etapas"
           >
-            <option value="">Todas as etapas</option>
             {data?.stages.map((stage) => (
               <option key={stage.id} value={stage.id}>
                 {stage.name}
               </option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
             value={responsibleId}
             onChange={(e) => {
               setResponsibleId(e.target.value);
               setPage(1);
             }}
-            className={inputClass}
+            aria-label="Responsável"
+            placeholder="Todos os responsáveis"
           >
-            <option value="">Todos os responsáveis</option>
             {users.map((user) => (
               <option key={user.id} value={user.id}>
                 {user.name}
               </option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
             value={priority}
             onChange={(e) => {
               setPriority(e.target.value);
               setPage(1);
             }}
-            className={inputClass}
+            aria-label="Prioridade"
+            placeholder="Todas as prioridades"
           >
-            <option value="">Todas as prioridades</option>
             <option value="baixa">Baixa</option>
             <option value="normal">Normal</option>
             <option value="alta">Alta</option>
             <option value="urgente">Urgente</option>
-          </select>
+          </Select>
         </div>
         <label className="mt-3 inline-flex items-center gap-2 text-sm text-gray-600">
           <input

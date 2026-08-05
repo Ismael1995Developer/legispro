@@ -5,6 +5,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { saoPauloDateRange } from "@/lib/dashboard/date";
 import type { Deadline, Hearing, Prisma, Process } from "@prisma/client";
 import { computeDeadlineStatus } from "./deadline-status";
 import type {
@@ -116,6 +117,9 @@ export async function listProcesses(
   if (filters.clientId) where.clientId = filters.clientId;
   if (filters.area) where.area = filters.area;
   if (filters.status) where.status = filters.status;
+  if (filters.createdFrom || filters.createdTo) {
+    where.createdAt = saoPauloDateRange(filters.createdFrom, filters.createdTo);
+  }
   if (filters.q) {
     const q = filters.q.trim();
     const digits = q.replace(/\D/g, "");

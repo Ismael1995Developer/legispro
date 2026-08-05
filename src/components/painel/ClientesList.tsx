@@ -12,6 +12,8 @@ import {
 } from "lucide-react";
 import { formatCpfCnpj } from "@/lib/clientes/cpf-cnpj";
 import type { ClientDTO, ClientListResult } from "@/lib/clientes/types";
+import { Button } from "@/components/ui/button";
+import { FilterSelect } from "@/components/ui/Select";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
@@ -32,7 +34,21 @@ export default function ClientesList() {
   const [type, setType] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [q, setQ] = useState("");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initialType = params.get("type");
+    const initialStatus = params.get("status");
+    if (initialType === "PF" || initialType === "PJ") setType(initialType);
+    if (initialStatus === "active" || initialStatus === "inactive") {
+      setStatusFilter(initialStatus);
+    }
+    setCreatedFrom(params.get("createdFrom") ?? "");
+    setCreatedTo(params.get("createdTo") ?? "");
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -41,6 +57,8 @@ export default function ClientesList() {
       if (type) params.set("type", type);
       if (statusFilter) params.set("status", statusFilter);
       if (q.trim()) params.set("q", q.trim());
+      if (createdFrom) params.set("createdFrom", createdFrom);
+      if (createdTo) params.set("createdTo", createdTo);
       params.set("page", String(page));
 
       const res = await fetch(`/api/painel/clientes?${params.toString()}`);
@@ -48,7 +66,7 @@ export default function ClientesList() {
     } finally {
       setLoading(false);
     }
-  }, [type, statusFilter, q, page]);
+  }, [type, statusFilter, q, createdFrom, createdTo, page]);
 
   // Debounce de busca + recarregamento ao mudar filtros.
   useEffect(() => {
@@ -69,12 +87,11 @@ export default function ClientesList() {
             Cadastro de clientes do escritório — pessoas físicas e jurídicas.
           </p>
         </div>
-        <Link
-          href="/painel/clientes/novo"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Novo cliente
-        </Link>
+        <Button asChild>
+          <Link href="/painel/clientes/novo">
+            <Plus className="w-4 h-4" /> Novo cliente
+          </Link>
+        </Button>
       </div>
 
       {/* Estatísticas */}
@@ -89,31 +106,52 @@ export default function ClientesList() {
 
       {/* Filtros */}
       <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-center gap-3">
-        <select
+        <FilterSelect
+          aria-label="Tipo de cliente"
+          placeholder="Todos os tipos"
           value={type}
           onChange={(e) => {
             setType(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
         >
-          <option value="">Todos os tipos</option>
           <option value="PF">Pessoa Física</option>
           <option value="PJ">Pessoa Jurídica</option>
-        </select>
+        </FilterSelect>
 
-        <select
+        <FilterSelect
+          aria-label="Status do cliente"
+          placeholder="Ativos e inativos"
           value={statusFilter}
           onChange={(e) => {
             setStatusFilter(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
         >
-          <option value="">Ativos e inativos</option>
           <option value="active">Somente ativos</option>
           <option value="inactive">Somente inativos</option>
-        </select>
+        </FilterSelect>
+
+        <input
+          type="date"
+          aria-label="Cadastro a partir de"
+          value={createdFrom}
+          onChange={(event) => {
+            setCreatedFrom(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+        />
+        <input
+          type="date"
+          aria-label="Cadastro até"
+          value={createdTo}
+          onChange={(event) => {
+            setCreatedTo(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+        />
 
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />

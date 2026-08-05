@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Search, X, Plus, Building2, UserSquare2 } from "lucide-react";
 import { formatCpfCnpj } from "@/lib/clientes/cpf-cnpj";
+import { Select } from "@/components/ui/Select";
 
 export interface AdversePartyRef {
   id: number;
@@ -168,14 +169,14 @@ export default function AdversePartyPicker({
       {showNew ? (
         <div className="border border-gray-200 rounded-lg p-3 space-y-2">
           <div className="grid grid-cols-1 sm:grid-cols-[110px_1fr] gap-2">
-            <select
+            <Select
               value={type}
               onChange={(e) => setType(e.target.value as "PF" | "PJ")}
-              className={inputClass}
+              placeholder=""
             >
               <option value="PJ">Empresa</option>
               <option value="PF">Pessoa</option>
-            </select>
+            </Select>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}

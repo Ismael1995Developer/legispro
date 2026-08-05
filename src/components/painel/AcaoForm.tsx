@@ -11,6 +11,8 @@ import {
   updateLegalActionSchema,
 } from "@/lib/acoes/validation";
 import type { LegalActionDTO, LegalActionStageDTO } from "@/lib/acoes/types";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/Select";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -297,65 +299,62 @@ export default function AcaoForm({
           <span className="mb-1 block text-sm font-medium">
             Processo vinculado
           </span>
-          <select
+          <Select
             value={processId}
             onChange={(e) => setProcessId(e.target.value)}
-            className={inputClass}
+            placeholder="Sem processo"
           >
-            <option value="">Sem processo</option>
             {processes.map((process) => (
               <option key={process.id} value={process.id}>
                 {process.processNumber}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           <span className="mb-1 block text-sm font-medium">Responsável</span>
-          <select
+          <Select
             value={responsibleId}
             onChange={(e) => setResponsibleId(e.target.value)}
-            className={inputClass}
+            placeholder="Sem responsável"
           >
-            <option value="">Sem responsável</option>
             {users.map((user) => (
               <option key={user.id} value={user.id}>
                 {user.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {!editing && (
           <label>
             <span className="mb-1 block text-sm font-medium">
               Etapa inicial
             </span>
-            <select
+            <Select
               value={stageId}
               onChange={(e) => setStageId(e.target.value)}
-              className={inputClass}
+              placeholder="Nova"
             >
-              <option value="">Nova</option>
               {stages.map((stage) => (
                 <option key={stage.id} value={stage.id}>
                   {stage.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
         )}
         <label>
           <span className="mb-1 block text-sm font-medium">Prioridade</span>
-          <select
+          <Select
             value={priority}
             onChange={(e) => setPriority(e.target.value)}
-            className={inputClass}
+            placeholder=""
           >
             <option value="baixa">Baixa</option>
             <option value="normal">Normal</option>
             <option value="alta">Alta</option>
             <option value="urgente">Urgente</option>
-          </select>
+          </Select>
         </label>
         <label>
           <span className="mb-1 block text-sm font-medium">Prazo</span>
@@ -474,17 +473,13 @@ export default function AcaoForm({
         </section>
       )}
       <div className="flex justify-end">
-        <button
-          disabled={submitting}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-50"
+        <Button
+          type="submit"
+          loading={submitting}
+          leftIcon={<Save className="h-4 w-4" />}
         >
-          {submitting ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="h-4 w-4" />
-          )}{" "}
           {editing ? "Salvar alterações" : "Criar ação"}
-        </button>
+        </Button>
       </div>
     </form>
   );

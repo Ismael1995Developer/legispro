@@ -99,6 +99,8 @@ export interface ProcessListFilters {
   clientId?: number;
   area?: string;
   status?: string;
+  createdFrom?: string;
+  createdTo?: string;
   page?: number;
 }
 

@@ -17,6 +17,8 @@ import {
   formatBRL,
 } from "@/lib/financeiro/labels";
 import type { EntryDTO, EntryListResult } from "@/lib/financeiro/types";
+import { Button } from "@/components/ui/button";
+import { FilterSelect } from "@/components/ui/Select";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
@@ -28,6 +30,8 @@ export default function FinanceiroList() {
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -40,9 +44,12 @@ export default function FinanceiroList() {
       initialStatus === "pendente" ||
       initialStatus === "vencido" ||
       initialStatus === "pago" ||
-      initialStatus === "cancelado"
+      initialStatus === "cancelado" ||
+      initialStatus === "aberto"
     )
       setStatus(initialStatus);
+    setFrom(params.get("from") ?? "");
+    setTo(params.get("to") ?? "");
   }, []);
 
   const load = useCallback(async () => {
@@ -52,6 +59,8 @@ export default function FinanceiroList() {
       if (type) params.set("type", type);
       if (status) params.set("status", status);
       if (q.trim()) params.set("q", q.trim());
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
       params.set("page", String(page));
 
       const res = await fetch(`/api/painel/financeiro?${params.toString()}`);
@@ -59,7 +68,7 @@ export default function FinanceiroList() {
     } finally {
       setLoading(false);
     }
-  }, [type, status, q, page]);
+  }, [type, status, q, from, to, page]);
 
   useEffect(() => {
     const t = setTimeout(load, 300);
@@ -117,12 +126,11 @@ export default function FinanceiroList() {
             Honorários, cobranças e despesas do escritório.
           </p>
         </div>
-        <Link
-          href="/painel/financeiro/novo"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Novo lançamento
-        </Link>
+        <Button asChild>
+          <Link href="/painel/financeiro/novo">
+            <Plus className="w-4 h-4" /> Novo lançamento
+          </Link>
+        </Button>
       </div>
 
       {data && (
@@ -143,33 +151,55 @@ export default function FinanceiroList() {
       )}
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-center gap-3">
-        <select
+        <FilterSelect
+          aria-label="Tipo de lançamento"
+          placeholder="Receitas e despesas"
           value={type}
           onChange={(e) => {
             setType(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
         >
-          <option value="">Receitas e despesas</option>
           <option value="receita">Receitas</option>
           <option value="despesa">Despesas</option>
-        </select>
+        </FilterSelect>
 
-        <select
+        <FilterSelect
+          aria-label="Status do lançamento"
+          placeholder="Todos os status"
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
         >
-          <option value="">Todos os status</option>
           <option value="pendente">Pendentes</option>
+          <option value="aberto">Carteira aberta</option>
           <option value="vencido">Vencidos</option>
           <option value="pago">Pagos</option>
           <option value="cancelado">Cancelados</option>
-        </select>
+        </FilterSelect>
+
+        <input
+          type="date"
+          aria-label="Período a partir de"
+          value={from}
+          onChange={(event) => {
+            setFrom(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+        />
+        <input
+          type="date"
+          aria-label="Período até"
+          value={to}
+          onChange={(event) => {
+            setTo(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+        />
 
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />

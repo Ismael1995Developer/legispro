@@ -6,6 +6,7 @@ import {
   createAttendance,
 } from "@/lib/atendimentos/repository";
 import { createAttendanceSchema } from "@/lib/atendimentos/validation";
+import { isDateKey } from "@/lib/dashboard/date";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,8 +19,12 @@ export async function GET(req: NextRequest) {
     const clientId = Number(searchParams.get("clientId")) || undefined;
     const area = searchParams.get("area")?.trim() || undefined;
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
+    const fromParam = searchParams.get("from") ?? undefined;
+    const toParam = searchParams.get("to") ?? undefined;
+    const from = isDateKey(fromParam) ? fromParam : undefined;
+    const to = isDateKey(toParam) ? toParam : undefined;
 
-    const result = await listAttendances({ clientId, area, page });
+    const result = await listAttendances({ clientId, area, from, to, page });
     return NextResponse.json(result);
   } catch (error) {
     return handleApiError(error);

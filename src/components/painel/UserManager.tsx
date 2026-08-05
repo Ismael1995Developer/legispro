@@ -13,6 +13,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/Select";
 
 export interface PanelUser {
   id: number;
@@ -272,17 +274,17 @@ export default function UserManager({
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Perfil
               </label>
-              <select
+              <Select
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
-                className={inputCls}
+                placeholder=""
               >
                 {ROLE_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             {role === "ADMIN" && (
               <label className="flex items-start gap-2 text-sm text-gray-700">
@@ -300,14 +302,9 @@ export default function UserManager({
                 Advogados sempre aparecem na seleção de agendamento.
               </p>
             )}
-            <button
-              type="submit"
-              disabled={saving}
-              className="w-full bg-primary text-white py-2.5 rounded-lg font-semibold hover:bg-primary-dark transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
-            >
-              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+            <Button type="submit" loading={saving} fullWidth>
               Cadastrar
-            </button>
+            </Button>
           </form>
         </div>
       </div>
@@ -386,12 +383,15 @@ function EditUserModal({
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
           <h2 className="text-lg font-bold text-gray-900">Editar usuário</h2>
-          <button
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
             onClick={onClose}
-            className="p-1.5 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100"
+            aria-label="Fechar"
           >
             <X className="w-5 h-5" />
-          </button>
+          </Button>
         </div>
 
         <form onSubmit={handleSave} className="p-6 space-y-4">
@@ -428,18 +428,18 @@ function EditUserModal({
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Perfil
             </label>
-            <select
+            <Select
               value={role}
               onChange={(e) => setRole(e.target.value)}
               disabled={isSelf}
-              className={`${inputCls} disabled:bg-gray-50 disabled:text-gray-400`}
+              placeholder=""
             >
               {ROLE_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
                   {o.label}
                 </option>
               ))}
-            </select>
+            </Select>
             {isSelf && (
               <p className="text-xs text-gray-400 mt-1">
                 Você não pode alterar o próprio perfil.
@@ -491,21 +491,17 @@ function EditUserModal({
           </label>
 
           <div className="flex gap-3 pt-2">
-            <button
+            <Button
               type="button"
+              variant="secondary"
+              fullWidth
               onClick={onClose}
-              className="flex-1 border border-gray-300 text-gray-700 py-2.5 rounded-lg font-semibold hover:bg-gray-50 transition-colors"
             >
               Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex-1 bg-primary text-white py-2.5 rounded-lg font-semibold hover:bg-primary-dark transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
-            >
-              {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+            </Button>
+            <Button type="submit" loading={saving} fullWidth>
               Salvar
-            </button>
+            </Button>
           </div>
         </form>
       </div>

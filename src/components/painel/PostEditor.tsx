@@ -16,6 +16,7 @@ import {
   Link as LinkIcon,
 } from "lucide-react";
 import { blogCategories } from "@/data/blogCategories";
+import { Select } from "@/components/ui/Select";
 
 export interface PostEditorData {
   id?: number;
@@ -329,14 +330,14 @@ export default function PostEditor({ mode, initial }: PostEditorProps) {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Status
               </label>
-              <select
+              <Select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className={inputCls}
+                placeholder=""
               >
                 <option value="DRAFT">Rascunho</option>
                 <option value="PUBLISHED">Publicado</option>
-              </select>
+              </Select>
             </div>
 
             <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -413,17 +414,17 @@ export default function PostEditor({ mode, initial }: PostEditorProps) {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Categoria
               </label>
-              <select
+              <Select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className={inputCls}
+                placeholder=""
               >
                 {categoryOptions.map((c) => (
                   <option key={c.id} value={c.name}>
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>

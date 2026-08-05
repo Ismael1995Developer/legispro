@@ -1,38 +1,58 @@
-/**
- * Agregação do dashboard do painel (ERP — Fase G). Reúne KPIs, resumo
- * financeiro e listas curtas (prazos, audiências, agendamentos, leads) em uma
- * única chamada, com queries eficientes (count/aggregate + finds pequenos).
- */
-
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { computeDeadlineStatus } from "@/lib/processos/deadline-status";
-import { startOfToday, addDays } from "./date";
+import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
+import {
+  DASHBOARD_TIME_ZONE,
+  dashboardPeriods,
+  type DashboardPeriods,
+} from "./date";
 import type { DashboardData, DashboardFinance } from "./types";
 
 async function sumAmount(
   where: Prisma.FinancialEntryWhereInput,
 ): Promise<number> {
-  const r = await prisma.financialEntry.aggregate({
+  const result = await prisma.financialEntry.aggregate({
     _sum: { amount: true },
     where,
   });
-  return r._sum.amount ?? 0;
+  return result._sum.amount ?? 0;
 }
 
-async function computeFinance(): Promise<DashboardFinance> {
-  const [aReceber, receitasPagas, aPagar, despesasPagas] = await Promise.all([
-    sumAmount({ type: "receita", paidAt: null, canceledAt: null }),
-    prisma.financialEntry.findMany({
-      where: { type: "receita", paidAt: { not: null }, canceledAt: null },
-      select: { amount: true, paidAmount: true },
-    }),
-    sumAmount({ type: "despesa", paidAt: null, canceledAt: null }),
-    prisma.financialEntry.findMany({
-      where: { type: "despesa", paidAt: { not: null }, canceledAt: null },
-      select: { amount: true, paidAmount: true },
-    }),
-  ]);
+export async function computeDashboardFinance(
+  periods: DashboardPeriods,
+): Promise<DashboardFinance> {
+  const paidThisMonth = {
+    gte: periods.monthStart,
+    lt: periods.nextMonthStart,
+  };
+  const [aReceber, receitasPagas, aPagar, despesasPagas, vencido] =
+    await Promise.all([
+      sumAmount({ type: "receita", paidAt: null, canceledAt: null }),
+      prisma.financialEntry.findMany({
+        where: {
+          type: "receita",
+          paidAt: paidThisMonth,
+          canceledAt: null,
+        },
+        select: { amount: true, paidAmount: true },
+      }),
+      sumAmount({ type: "despesa", paidAt: null, canceledAt: null }),
+      prisma.financialEntry.findMany({
+        where: {
+          type: "despesa",
+          paidAt: paidThisMonth,
+          canceledAt: null,
+        },
+        select: { amount: true, paidAmount: true },
+      }),
+      sumAmount({
+        type: "receita",
+        paidAt: null,
+        canceledAt: null,
+        dueDate: { lt: periods.todayStart },
+      }),
+    ]);
   const recebido = receitasPagas.reduce(
     (total, entry) => total + (entry.paidAmount ?? entry.amount),
     0,
@@ -41,7 +61,13 @@ async function computeFinance(): Promise<DashboardFinance> {
     (total, entry) => total + (entry.paidAmount ?? entry.amount),
     0,
   );
-  return { aReceber, recebido, aPagar, saldo: recebido - despesaPaga };
+  return {
+    aReceber,
+    recebido,
+    aPagar,
+    saldo: recebido - despesaPaga,
+    vencido,
+  };
 }
 
 const processSelect = {
@@ -51,15 +77,19 @@ const processSelect = {
   },
 } satisfies Prisma.ProcessDefaultArgs;
 
-export async function getDashboard(): Promise<DashboardData> {
-  const now = new Date();
-  const today = startOfToday(now);
-  const endToday = addDays(today, 1);
-  const in7 = addDays(today, 7);
-  const in30 = addDays(today, 30);
-  const startMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-  const notWon = { notIn: ["GANHO", "PERDIDO"] };
+export async function getDashboard(now = new Date()): Promise<DashboardData> {
+  const periods = dashboardPeriods(now);
+  const todayRange = {
+    gte: periods.todayStart,
+    lt: periods.tomorrowStart,
+  };
+  const monthRange = {
+    gte: periods.monthStart,
+    lt: periods.nextMonthStart,
+  };
+  const activeAction = {
+    stage: { key: { notIn: [...TERMINAL_ACTION_STAGE_KEYS] } },
+  } satisfies Prisma.LegalActionWhereInput;
 
   const [
     clientesAtivos,
@@ -77,34 +107,42 @@ export async function getDashboard(): Promise<DashboardData> {
     prazosHoje,
     audienciasHoje,
     atendimentosHoje,
+    agendamentosHoje,
+    acoesHoje,
     mesClientes,
     mesAtendimentos,
-    mesRecebido,
+    mesProcessos,
+    mesAcoes,
+    mesAcordos,
   ] = await Promise.all([
     prisma.client.count({ where: { isActive: true } }),
     prisma.process.count({ where: { status: "em_andamento" } }),
     prisma.deadline.count({
-      where: { completedAt: null, dueDate: { gte: today, lte: in7 } },
+      where: {
+        completedAt: null,
+        dueDate: { gte: periods.todayStart, lt: periods.next7Start },
+      },
     }),
     prisma.deadline.count({
-      where: { completedAt: null, dueDate: { lt: today } },
+      where: { completedAt: null, dueDate: { lt: periods.todayStart } },
     }),
     prisma.hearing.count({
-      where: { status: "agendada", date: { gte: today, lte: in30 } },
+      where: {
+        status: "agendada",
+        date: { gte: periods.todayStart, lt: periods.next30Start },
+      },
     }),
-    prisma.lead.count({
-      where: { temperature: "hot", isBot: false, status: notWon },
-    }),
+    prisma.lead.count({ where: { temperature: "hot", isBot: false } }),
     prisma.booking.count({ where: { status: "NOVO" } }),
-    computeFinance(),
+    computeDashboardFinance(periods),
     prisma.deadline.findMany({
-      where: { completedAt: null },
+      where: { completedAt: null, dueDate: { gte: periods.todayStart } },
       orderBy: { dueDate: "asc" },
       take: 6,
       include: { process: processSelect },
     }),
     prisma.hearing.findMany({
-      where: { status: "agendada", date: { gte: today } },
+      where: { status: "agendada", date: { gte: periods.todayStart } },
       orderBy: { date: "asc" },
       take: 5,
       include: { process: processSelect },
@@ -115,30 +153,45 @@ export async function getDashboard(): Promise<DashboardData> {
       take: 5,
     }),
     prisma.lead.findMany({
-      where: { temperature: "hot", isBot: false, status: notWon },
+      where: { temperature: "hot", isBot: false },
       orderBy: { lastSeenAt: "desc" },
       take: 5,
     }),
     prisma.deadline.count({
-      where: { completedAt: null, dueDate: { gte: today, lt: endToday } },
+      where: { completedAt: null, dueDate: todayRange },
     }),
     prisma.hearing.count({
-      where: { status: "agendada", date: { gte: today, lt: endToday } },
+      where: { status: "agendada", date: todayRange },
     }),
-    prisma.attendance.count({ where: { createdAt: { gte: today } } }),
-    prisma.client.count({ where: { createdAt: { gte: startMonth } } }),
-    prisma.attendance.count({ where: { createdAt: { gte: startMonth } } }),
-    prisma.financialEntry.findMany({
+    prisma.attendance.count({ where: { createdAt: todayRange } }),
+    prisma.booking.count({
       where: {
-        type: "receita",
-        paidAt: { gte: startMonth },
-        canceledAt: null,
+        preferredDate: periods.todayKey,
+        status: { in: ["NOVO", "CONFIRMADO"] },
       },
-      select: { amount: true, paidAmount: true },
     }),
+    prisma.legalAction.count({
+      where: { ...activeAction, dueDate: todayRange },
+    }),
+    prisma.client.count({ where: { createdAt: monthRange } }),
+    prisma.attendance.count({ where: { createdAt: monthRange } }),
+    prisma.process.count({ where: { createdAt: monthRange } }),
+    prisma.legalAction.count({ where: { createdAt: monthRange } }),
+    prisma.agreement.count({ where: { createdAt: monthRange } }),
   ]);
 
   return {
+    meta: {
+      generatedAt: now.toISOString(),
+      timeZone: DASHBOARD_TIME_ZONE,
+      periods: {
+        today: periods.todayKey,
+        monthStart: periods.monthStartKey,
+        monthEnd: periods.monthEndKey,
+        next7End: periods.next7EndKey,
+        next30End: periods.next30EndKey,
+      },
+    },
     kpis: {
       clientesAtivos,
       processosAtivos,
@@ -149,51 +202,57 @@ export async function getDashboard(): Promise<DashboardData> {
       agendamentosNovos,
     },
     finance,
-    proximosPrazos: prazos.map((d) => ({
-      id: d.id,
-      title: d.title,
-      dueDate: d.dueDate.toISOString(),
-      status: computeDeadlineStatus(d.dueDate, d.completedAt, now),
-      processId: d.processId,
-      processNumber: d.process.processNumber,
-      clientName: d.process.client?.name ?? null,
+    proximosPrazos: prazos.map((deadline) => ({
+      id: deadline.id,
+      title: deadline.title,
+      dueDate: deadline.dueDate.toISOString(),
+      status: computeDeadlineStatus(
+        deadline.dueDate,
+        deadline.completedAt,
+        now,
+      ),
+      processId: deadline.processId,
+      processNumber: deadline.process.processNumber,
+      clientName: deadline.process.client?.name ?? null,
     })),
-    proximasAudiencias: audiencias.map((h) => ({
-      id: h.id,
-      date: h.date.toISOString(),
-      type: h.type,
-      processId: h.processId,
-      processNumber: h.process.processNumber,
-      clientName: h.process.client?.name ?? null,
+    proximasAudiencias: audiencias.map((hearing) => ({
+      id: hearing.id,
+      date: hearing.date.toISOString(),
+      type: hearing.type,
+      processId: hearing.processId,
+      processNumber: hearing.process.processNumber,
+      clientName: hearing.process.client?.name ?? null,
     })),
-    agendamentosRecentes: bookings.map((b) => ({
-      id: b.id,
-      clientName: b.clientName,
-      area: b.area,
-      preferredDate: b.preferredDate,
-      preferredTime: b.preferredTime,
-      createdAt: b.createdAt.toISOString(),
+    agendamentosRecentes: bookings.map((booking) => ({
+      id: booking.id,
+      clientName: booking.clientName,
+      area: booking.area,
+      preferredDate: booking.preferredDate,
+      preferredTime: booking.preferredTime,
+      createdAt: booking.createdAt.toISOString(),
     })),
-    leadsQuentes: leads.map((l) => ({
-      id: l.id,
-      name: l.name,
-      temperature: l.temperature,
-      score: l.score,
-      area: l.declaredArea ?? l.inferredArea ?? null,
-      lastSeenAt: l.lastSeenAt.toISOString(),
+    leadsQuentes: leads.map((lead) => ({
+      id: lead.id,
+      name: lead.name,
+      temperature: lead.temperature,
+      score: lead.score,
+      area: lead.declaredArea ?? lead.inferredArea ?? null,
+      lastSeenAt: lead.lastSeenAt.toISOString(),
     })),
     foco: {
       prazos: prazosHoje,
       audiencias: audienciasHoje,
       atendimentos: atendimentosHoje,
+      agendamentos: agendamentosHoje,
+      acoes: acoesHoje,
     },
     mes: {
       novosClientes: mesClientes,
       atendimentos: mesAtendimentos,
-      recebido: mesRecebido.reduce(
-        (total, entry) => total + (entry.paidAmount ?? entry.amount),
-        0,
-      ),
+      recebido: finance.recebido,
+      processos: mesProcessos,
+      acoes: mesAcoes,
+      acordos: mesAcordos,
     },
   };
 }

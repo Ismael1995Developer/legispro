@@ -218,3 +218,6 @@ modules/*
 
 #cursorignore
 .cursorignore
+
+# MCP local (caminhos absolutos desta maquina — nao versionar)
+.mcp.json

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Loader2,
   CalendarClock,
@@ -37,6 +37,9 @@ import {
   matchesFilters,
   type AgendaFilterState,
 } from "@/lib/agenda/filters";
+import { AGENDA_CATEGORIES } from "@/lib/agenda/labels";
+import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 /* --------------------------- Aparência por tipo --------------------------- */
 
@@ -339,6 +342,8 @@ function MonthGrid({
 export default function AgendaView() {
   const [items, setItems] = useState<AgendaItem[] | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const requestInFlight = useRef(false);
   const [view, setView] = useState<"mes" | "lista" | "kanban">("mes");
   const [newEventOpen, setNewEventOpen] = useState(false);
   const [detailItem, setDetailItem] = useState<AgendaItem | null>(null);
@@ -369,17 +374,51 @@ export default function AgendaView() {
   });
   const [selected, setSelected] = useState(dayKey(now));
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initialView = params.get("view");
+    const from = params.get("from") ?? "";
+    const to = params.get("to") ?? "";
+    const category = params.get("category") ?? "";
+    if (
+      initialView === "mes" ||
+      initialView === "lista" ||
+      initialView === "kanban"
+    ) {
+      setView(initialView);
+    }
+    setFilters((current) => ({
+      ...current,
+      from,
+      to,
+      category: AGENDA_CATEGORIES.some((item) => item === category)
+        ? category
+        : "",
+      onlyLate: params.get("late") === "true",
+    }));
+    if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+      const [year, month] = from.split("-").map(Number);
+      setCursor({ year, month: month - 1 });
+      setSelected(from);
+    }
+  }, []);
+
   const load = useCallback(async () => {
+    if (requestInFlight.current) return;
+    requestInFlight.current = true;
     setRefreshing(true);
+    setLoadError("");
     try {
       const res = await fetch("/api/painel/agenda", { cache: "no-store" });
-      const d = res.ok ? await res.json() : null;
-      setItems(d?.items ?? []);
+      if (!res.ok) throw new Error("Não foi possível carregar a agenda.");
+      const d = await res.json();
+      setItems(d.items ?? []);
       setGoogleStatus(d?.google ?? null);
     } catch {
-      setItems([]);
+      setLoadError("Não foi possível carregar a agenda. Tente novamente.");
     } finally {
       setRefreshing(false);
+      requestInFlight.current = false;
     }
   }, []);
 
@@ -423,6 +462,19 @@ export default function AgendaView() {
     setSelected(dayKey(t));
   };
 
+  if (items === null && loadError) {
+    return (
+      <div className="flex flex-col items-center gap-3 py-20 text-center">
+        <p role="alert" className="text-sm font-medium text-red-700">
+          {loadError}
+        </p>
+        <Button variant="outline" onClick={load} loading={refreshing}>
+          Tentar novamente
+        </Button>
+      </div>
+    );
+  }
+
   if (items === null) {
     return (
       <div className="flex items-center gap-2 text-gray-400 py-20 justify-center">
@@ -453,60 +505,41 @@ export default function AgendaView() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-lg border border-gray-200 p-0.5">
-            <button
-              type="button"
-              onClick={() => setView("mes")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium ${
-                view === "mes"
-                  ? "bg-primary text-white"
-                  : "text-gray-600 hover:bg-gray-50"
-              }`}
-            >
-              <CalendarRange className="w-4 h-4" /> Mês
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("lista")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium ${
-                view === "lista"
-                  ? "bg-primary text-white"
-                  : "text-gray-600 hover:bg-gray-50"
-              }`}
-            >
-              <List className="w-4 h-4" /> Lista
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("kanban")}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium ${
-                view === "kanban"
-                  ? "bg-primary text-white"
-                  : "text-gray-600 hover:bg-gray-50"
-              }`}
-            >
-              <Kanban className="w-4 h-4" /> Kanban
-            </button>
-          </div>
-          <button
-            type="button"
+          <SegmentedControl
+            ariaLabel="Visualização da agenda"
+            value={view}
+            onChange={setView}
+            options={[
+              {
+                value: "mes",
+                label: "Mês",
+                icon: <CalendarRange className="w-4 h-4" />,
+              },
+              {
+                value: "lista",
+                label: "Lista",
+                icon: <List className="w-4 h-4" />,
+              },
+              {
+                value: "kanban",
+                label: "Kanban",
+                icon: <Kanban className="w-4 h-4" />,
+              },
+            ]}
+          />
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={load}
-            disabled={refreshing}
             title="Atualizar"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-60"
+            loading={refreshing}
           >
-            <RefreshCw
-              className={`w-4 h-4 ${refreshing ? "animate-spin" : ""}`}
-            />
+            {!refreshing && <RefreshCw className="w-4 h-4" />}
             Atualizar
-          </button>
-          <button
-            type="button"
-            onClick={() => setNewEventOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
-          >
+          </Button>
+          <Button size="sm" onClick={() => setNewEventOpen(true)}>
             <Plus className="w-4 h-4" /> Novo evento
-          </button>
+          </Button>
         </div>
       </div>
 

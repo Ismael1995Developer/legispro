@@ -12,6 +12,7 @@ import {
 } from "@/lib/integracoes/google";
 import { upsertGoogleShadow } from "./google-shadow";
 import { bookingUrgencyToPriority } from "./kanban-status";
+import { dateKeyInSaoPaulo, startOfToday } from "@/lib/dashboard/date";
 import {
   processSel,
   agendaEventInclude,
@@ -117,8 +118,8 @@ function bookingIso(dateYmd: string, timeHm: string): string {
 
 export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
   const now = new Date();
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
+  const today = startOfToday(now);
+  const todayKey = dateKeyInSaoPaulo(now);
 
   const [
     deadlines,
@@ -149,7 +150,7 @@ export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
     prisma.booking.findMany({
       where: {
         status: { in: ["NOVO", "CONFIRMADO"] },
-        preferredDate: { gte: today.toISOString().slice(0, 10) },
+        preferredDate: { gte: todayKey },
       },
       orderBy: { preferredDate: "asc" },
       take: 100,

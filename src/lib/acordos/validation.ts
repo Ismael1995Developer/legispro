@@ -34,6 +34,8 @@ export const agreementFiltersSchema = z.object({
   status: z.enum(AGREEMENT_STATUSES).optional(),
   from: z.preprocess(emptyToUndefined, date.optional()),
   to: z.preprocess(emptyToUndefined, date.optional()),
+  createdFrom: z.preprocess(emptyToUndefined, date.optional()),
+  createdTo: z.preprocess(emptyToUndefined, date.optional()),
   sort: z.enum(["dueDate", "amount", "client", "status"]).default("dueDate"),
   direction: z.enum(["asc", "desc"]).default("asc"),
   page: z.coerce.number().int().min(1).default(1),

@@ -6,8 +6,8 @@ import {
   createEntries,
 } from "@/lib/financeiro/finance-repository";
 import { createEntrySchema } from "@/lib/financeiro/validation";
-import type { EntryStatus } from "@/lib/financeiro/entry-status";
-import type { EntryType } from "@/lib/financeiro/types";
+import type { EntryListFilters, EntryType } from "@/lib/financeiro/types";
+import { isDateKey } from "@/lib/dashboard/date";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -25,17 +25,30 @@ export async function GET(req: NextRequest) {
         ? typeParam
         : undefined;
     const statusParam = searchParams.get("status");
-    const status: EntryStatus | undefined =
+    const status: EntryListFilters["status"] =
       statusParam === "pago" ||
       statusParam === "vencido" ||
       statusParam === "pendente" ||
-      statusParam === "cancelado"
+      statusParam === "cancelado" ||
+      statusParam === "aberto"
         ? statusParam
         : undefined;
     const clientId = Number(searchParams.get("clientId")) || undefined;
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
+    const fromParam = searchParams.get("from") ?? undefined;
+    const toParam = searchParams.get("to") ?? undefined;
+    const from = isDateKey(fromParam) ? fromParam : undefined;
+    const to = isDateKey(toParam) ? toParam : undefined;
 
-    const result = await listEntries({ q, type, status, clientId, page });
+    const result = await listEntries({
+      q,
+      type,
+      status,
+      clientId,
+      from,
+      to,
+      page,
+    });
     return NextResponse.json(result);
   } catch (error) {
     return handleApiError(error);

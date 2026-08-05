@@ -1,8 +1,3 @@
-/**
- * Tipos do dashboard do painel (ERP — Fase G). Agrega KPIs e listas dos
- * módulos existentes (Clientes/Processos/Financeiro/CRM/Agendamentos).
- */
-
 import type { DeadlineStatus } from "@/lib/processos/deadline-status";
 
 export interface DashboardKpis {
@@ -20,6 +15,7 @@ export interface DashboardFinance {
   recebido: number;
   aPagar: number;
   saldo: number;
+  vencido: number;
 }
 
 export interface DashboardDeadlineItem {
@@ -63,15 +59,33 @@ export interface DashboardFoco {
   prazos: number;
   audiencias: number;
   atendimentos: number;
+  agendamentos: number;
+  acoes: number;
 }
 
 export interface DashboardMes {
   novosClientes: number;
   atendimentos: number;
   recebido: number;
+  processos: number;
+  acoes: number;
+  acordos: number;
+}
+
+export interface DashboardMeta {
+  generatedAt: string;
+  timeZone: "America/Sao_Paulo";
+  periods: {
+    today: string;
+    monthStart: string;
+    monthEnd: string;
+    next7End: string;
+    next30End: string;
+  };
 }
 
 export interface DashboardData {
+  meta: DashboardMeta;
   kpis: DashboardKpis;
   finance: DashboardFinance;
   foco: DashboardFoco;

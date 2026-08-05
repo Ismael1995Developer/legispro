@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Flame, Search, Bot, ChevronLeft, ChevronRight } from "lucide-react";
+import { FilterSelect } from "@/components/ui/Select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 
 interface LeadRow {
   id: number;
@@ -66,6 +68,18 @@ export default function CrmList() {
   const [includeBots, setIncludeBots] = useState(false);
   const [page, setPage] = useState(1);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initialTemperature = params.get("temperature");
+    const initialStatus = params.get("status");
+    if (["cold", "warm", "hot"].includes(initialTemperature ?? "")) {
+      setTemperature(initialTemperature!);
+    }
+    if (Object.hasOwn(STATUS_LABEL, initialStatus ?? "")) {
+      setStatus(initialStatus!);
+    }
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -92,31 +106,6 @@ export default function CrmList() {
   const totalPages = data
     ? Math.max(1, Math.ceil(data.total / data.pageSize))
     : 1;
-
-  const tempFilter = (value: string, label: string, count?: number) => {
-    const active = temperature === value;
-    return (
-      <button
-        onClick={() => {
-          setTemperature(active ? "" : value);
-          setPage(1);
-        }}
-        className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
-          active
-            ? "bg-primary text-white border-primary"
-            : "bg-white text-gray-700 border-gray-200 hover:bg-gray-50"
-        }`}
-      >
-        {label}
-        {count !== undefined && (
-          <span className={active ? "opacity-90" : "text-gray-400"}>
-            {" "}
-            · {count}
-          </span>
-        )}
-      </button>
-    );
-  };
 
   return (
     <div className="space-y-6">
@@ -145,28 +134,36 @@ export default function CrmList() {
 
       {/* Filtros */}
       <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
-          {tempFilter("", "Todos")}
-          {tempFilter("hot", "Quentes", data?.stats.hot)}
-          {tempFilter("warm", "Mornos", data?.stats.warm)}
-          {tempFilter("cold", "Frios", data?.stats.cold)}
-        </div>
+        <SegmentedControl
+          ariaLabel="Temperatura do lead"
+          value={temperature}
+          onChange={(value) => {
+            setTemperature(value);
+            setPage(1);
+          }}
+          options={[
+            { value: "", label: "Todos" },
+            { value: "hot", label: "Quentes", count: data?.stats.hot },
+            { value: "warm", label: "Mornos", count: data?.stats.warm },
+            { value: "cold", label: "Frios", count: data?.stats.cold },
+          ]}
+        />
 
-        <select
+        <FilterSelect
+          aria-label="Status do lead"
+          placeholder="Todos os status"
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
         >
-          <option value="">Todos os status</option>
           {Object.entries(STATUS_LABEL).map(([v, l]) => (
             <option key={v} value={v}>
               {l}
             </option>
           ))}
-        </select>
+        </FilterSelect>
 
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />

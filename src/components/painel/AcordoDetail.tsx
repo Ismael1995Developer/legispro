@@ -18,6 +18,7 @@ import type {
 } from "@/lib/acordos/types";
 import type { AgreementStatus } from "@/lib/acordos/status";
 import { formatBRL } from "@/lib/financeiro/labels";
+import { Select } from "@/components/ui/Select";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -295,33 +296,31 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
           </label>
           <label>
             <span className="mb-1 block text-sm font-medium">Responsável</span>
-            <select
+            <Select
               value={responsibleId}
               onChange={(e) => setResponsibleId(e.target.value)}
-              className={inputClass}
+              placeholder="Sem responsável"
             >
-              <option value="">Sem responsável</option>
               {users.map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label>
             <span className="mb-1 block text-sm font-medium">Processo</span>
-            <select
+            <Select
               value={processId}
               onChange={(e) => setProcessId(e.target.value)}
-              className={inputClass}
+              placeholder="Sem processo"
             >
-              <option value="">Sem processo</option>
               {processes.map((process) => (
                 <option key={process.id} value={process.id}>
                   {process.processNumber}
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label className="sm:col-span-2">
             <span className="mb-1 block text-sm font-medium">Observações</span>

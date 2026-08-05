@@ -1,0 +1,1 @@
+export const TERMINAL_ACTION_STAGE_KEYS = ["CONCLUIDA", "CANCELADA"] as const;

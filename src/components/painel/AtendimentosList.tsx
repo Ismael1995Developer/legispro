@@ -6,6 +6,7 @@ import { Loader2, Plus, ClipboardList } from "lucide-react";
 import { AREA_LABELS } from "@/lib/processos/labels";
 import { formatBRL } from "@/lib/financeiro/labels";
 import type { AttendanceListResult } from "@/lib/atendimentos/types";
+import { Button } from "@/components/ui/button";
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
@@ -13,13 +14,45 @@ function fmtDate(iso: string): string {
 
 export default function AtendimentosList() {
   const [data, setData] = useState<AttendanceListResult | null>(null);
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [initialized, setInitialized] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    fetch("/api/painel/atendimentos")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setData(d))
-      .catch(() => setData(null));
+    const params = new URLSearchParams(window.location.search);
+    setFrom(params.get("from") ?? "");
+    setTo(params.get("to") ?? "");
+    setInitialized(true);
   }, []);
+
+  useEffect(() => {
+    if (!initialized) return;
+    const controller = new AbortController();
+    const params = new URLSearchParams();
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    setLoading(true);
+    setError("");
+    fetch(`/api/painel/atendimentos?${params}`, {
+      cache: "no-store",
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("Não foi possível carregar.");
+        setData(await response.json());
+      })
+      .catch((cause) => {
+        if (cause instanceof DOMException && cause.name === "AbortError")
+          return;
+        setError("Não foi possível carregar os atendimentos.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [from, initialized, to]);
 
   return (
     <div className="space-y-6">
@@ -31,15 +64,38 @@ export default function AtendimentosList() {
             uma vez.
           </p>
         </div>
-        <Link
-          href="/painel/atendimentos/novo"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Novo atendimento
-        </Link>
+        <Button asChild>
+          <Link href="/painel/atendimentos/novo">
+            <Plus className="w-4 h-4" /> Novo atendimento
+          </Link>
+        </Button>
       </div>
 
-      {data === null ? (
+      <div className="flex flex-wrap gap-3 rounded-xl border border-gray-200 bg-white p-4">
+        <input
+          type="date"
+          aria-label="Atendimentos a partir de"
+          value={from}
+          onChange={(event) => setFrom(event.target.value)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+        />
+        <input
+          type="date"
+          aria-label="Atendimentos até"
+          value={to}
+          onChange={(event) => setTo(event.target.value)}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+        />
+      </div>
+
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          {error}
+        </div>
+      ) : loading || data === null ? (
         <div className="flex items-center gap-2 text-gray-400 py-16 justify-center">
           <Loader2 className="w-5 h-5 animate-spin" /> Carregando…
         </div>
