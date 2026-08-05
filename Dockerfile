@@ -84,6 +84,14 @@ RUN chmod +x ./docker-entrypoint.sh
 RUN mkdir -p /app/public/uploads \
     && chown -R nextjs:nodejs /app/public/uploads
 
+# Diretório PRIVADO dos arquivos da importação/exportação em massa (montado
+# como volume em produção — ver IMPORT_STORAGE_DIR/karine_import_files no
+# docker-compose.yml). Sem isso, o processo roda como usuário não-root
+# (nextjs) e não tem permissão para criar essa pasta em runtime, já que
+# /app pertence ao root — mesmo motivo do bloco de public/uploads acima.
+RUN mkdir -p /app/var/imports \
+    && chown -R nextjs:nodejs /app/var/imports
+
 USER nextjs
 
 EXPOSE 3000
