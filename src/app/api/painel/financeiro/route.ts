@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   listEntries,
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/financeiro — lista paginada + filtros + resumo de caixa. */
 export async function GET(req: NextRequest) {
   try {
-    await requireAuth();
+    await requireStaff();
 
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() || undefined;
@@ -28,7 +28,8 @@ export async function GET(req: NextRequest) {
     const status: EntryStatus | undefined =
       statusParam === "pago" ||
       statusParam === "vencido" ||
-      statusParam === "pendente"
+      statusParam === "pendente" ||
+      statusParam === "cancelado"
         ? statusParam
         : undefined;
     const clientId = Number(searchParams.get("clientId")) || undefined;
@@ -44,7 +45,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/painel/financeiro — cria um lançamento avulso ou um título parcelado. */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const user = await requireStaff();
     const body = await req.json();
 
     const parsed = createEntrySchema.safeParse(body);

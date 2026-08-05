@@ -21,12 +21,26 @@ async function sumAmount(
 }
 
 async function computeFinance(): Promise<DashboardFinance> {
-  const [aReceber, recebido, aPagar, despesaPaga] = await Promise.all([
-    sumAmount({ type: "receita", paidAt: null }),
-    sumAmount({ type: "receita", paidAt: { not: null } }),
-    sumAmount({ type: "despesa", paidAt: null }),
-    sumAmount({ type: "despesa", paidAt: { not: null } }),
+  const [aReceber, receitasPagas, aPagar, despesasPagas] = await Promise.all([
+    sumAmount({ type: "receita", paidAt: null, canceledAt: null }),
+    prisma.financialEntry.findMany({
+      where: { type: "receita", paidAt: { not: null }, canceledAt: null },
+      select: { amount: true, paidAmount: true },
+    }),
+    sumAmount({ type: "despesa", paidAt: null, canceledAt: null }),
+    prisma.financialEntry.findMany({
+      where: { type: "despesa", paidAt: { not: null }, canceledAt: null },
+      select: { amount: true, paidAmount: true },
+    }),
   ]);
+  const recebido = receitasPagas.reduce(
+    (total, entry) => total + (entry.paidAmount ?? entry.amount),
+    0,
+  );
+  const despesaPaga = despesasPagas.reduce(
+    (total, entry) => total + (entry.paidAmount ?? entry.amount),
+    0,
+  );
   return { aReceber, recebido, aPagar, saldo: recebido - despesaPaga };
 }
 
@@ -114,7 +128,14 @@ export async function getDashboard(): Promise<DashboardData> {
     prisma.attendance.count({ where: { createdAt: { gte: today } } }),
     prisma.client.count({ where: { createdAt: { gte: startMonth } } }),
     prisma.attendance.count({ where: { createdAt: { gte: startMonth } } }),
-    sumAmount({ type: "receita", paidAt: { gte: startMonth } }),
+    prisma.financialEntry.findMany({
+      where: {
+        type: "receita",
+        paidAt: { gte: startMonth },
+        canceledAt: null,
+      },
+      select: { amount: true, paidAmount: true },
+    }),
   ]);
 
   return {
@@ -169,7 +190,10 @@ export async function getDashboard(): Promise<DashboardData> {
     mes: {
       novosClientes: mesClientes,
       atendimentos: mesAtendimentos,
-      recebido: mesRecebido,
+      recebido: mesRecebido.reduce(
+        (total, entry) => total + (entry.paidAmount ?? entry.amount),
+        0,
+      ),
     },
   };
 }

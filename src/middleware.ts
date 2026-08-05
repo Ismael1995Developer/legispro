@@ -19,7 +19,13 @@ export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Assets estáticos - cache de 1 ano
-  if (
+  if (pathname.startsWith("/api/") || pathname.startsWith("/painel")) {
+    response.headers.set(
+      "Cache-Control",
+      "private, no-store, no-cache, must-revalidate",
+    );
+    response.headers.set("Pragma", "no-cache");
+  } else if (
     pathname.startsWith("/_next/static/") ||
     pathname.startsWith("/fonts/") ||
     pathname.startsWith("/images/") ||
@@ -44,13 +50,6 @@ export function middleware(request: NextRequest) {
       "public, max-age=3600, stale-while-revalidate=7200",
     );
   }
-  // API routes - cache curto
-  else if (pathname.startsWith("/api/")) {
-    response.headers.set(
-      "Cache-Control",
-      "public, max-age=300, stale-while-revalidate=600",
-    );
-  }
   // Outros recursos - cache moderado
   else {
     response.headers.set(
@@ -71,6 +70,6 @@ export const config = {
      * - _next/static (static files - já tem cache)
      * - favicon.ico (favicon file)
      */
-    "/((?!api/auth|_next/image|favicon.ico).*)",
+    "/((?!_next/image|favicon.ico).*)",
   ],
 };

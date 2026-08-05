@@ -18,6 +18,22 @@ import ClienteProcessos from "./ClienteProcessos";
 import ClienteFinanceiro from "./ClienteFinanceiro";
 import ClienteDocumentos from "./ClienteDocumentos";
 import ClienteAtendimentos from "./ClienteAtendimentos";
+import AcoesBoard from "./AcoesBoard";
+import AcordosList from "./AcordosList";
+import ClienteAgenda from "./ClienteAgenda";
+
+const CLIENT_TABS = [
+  ["cadastro", "Cadastro"],
+  ["processos", "Processos"],
+  ["acoes", "Ações"],
+  ["acordos", "Acordos"],
+  ["financeiro", "Financeiro"],
+  ["documentos", "Documentos"],
+  ["agenda", "Agenda"],
+  ["historico", "Histórico"],
+] as const;
+
+type ClientTab = (typeof CLIENT_TABS)[number][0];
 
 const MARITAL_LABELS: Record<string, string> = {
   solteiro: "Solteiro(a)",
@@ -58,12 +74,23 @@ function composeAddress(c: ClientDTO): string | null {
   return parts || null;
 }
 
-export default function ClienteDetail({ clienteId }: { clienteId: number }) {
+export default function ClienteDetail({
+  clienteId,
+  initialTab = "cadastro",
+  highlightedEntryId,
+}: {
+  clienteId: number;
+  initialTab?: string;
+  highlightedEntryId?: number;
+}) {
   const router = useRouter();
   const [client, setClient] = useState<ClientDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const activeTab: ClientTab = CLIENT_TABS.some(([key]) => key === initialTab)
+    ? (initialTab as ClientTab)
+    : "cadastro";
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -151,7 +178,7 @@ export default function ClienteDetail({ clienteId }: { clienteId: number }) {
   const doc = client.type === "PJ" ? client.cnpj : client.cpf;
 
   return (
-    <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-6xl">
       <Link
         href="/painel/clientes"
         className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700"
@@ -219,79 +246,152 @@ export default function ClienteDetail({ clienteId }: { clienteId: number }) {
         </p>
       )}
 
-      {/* Contato */}
-      <Card title="Contato">
-        <Item label="E-mail" value={client.email} />
-        <Item label="Telefone" value={client.phone} />
-        <Item label="Celular" value={client.cellphone} />
-        <Item label="WhatsApp" value={client.whatsapp} />
-      </Card>
+      <nav
+        className="flex gap-1 overflow-x-auto rounded-xl border border-gray-200 bg-white p-1"
+        aria-label="Áreas do cliente"
+      >
+        {CLIENT_TABS.map(([key, label]) => (
+          <Link
+            key={key}
+            href={`/painel/clientes/${clienteId}?tab=${key}`}
+            className={`shrink-0 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              activeTab === key
+                ? "bg-primary text-white"
+                : "text-gray-600 hover:bg-gray-50"
+            }`}
+          >
+            {label}
+          </Link>
+        ))}
+      </nav>
 
-      {/* Dados pessoais (PF) */}
-      {client.type === "PF" && (
-        <Card title="Dados pessoais">
-          <Item label="RG" value={client.rg} />
-          <Item label="Nascimento" value={formatBirth(client.birthDate)} />
-          <Item
-            label="Sexo"
-            value={client.gender ? GENDER_LABELS[client.gender] : null}
-          />
-          <Item
-            label="Estado civil"
-            value={
-              client.maritalStatus ? MARITAL_LABELS[client.maritalStatus] : null
-            }
-          />
-          <Item label="Profissão" value={client.profession} />
-          <Item label="Nacionalidade" value={client.nationality} />
-          <Item label="Empresa" value={client.company} />
-        </Card>
+      {activeTab === "cadastro" && (
+        <>
+          {/* Contato */}
+          <Card title="Contato">
+            <Item label="E-mail" value={client.email} />
+            <Item label="Telefone" value={client.phone} />
+            <Item label="Celular" value={client.cellphone} />
+            <Item label="WhatsApp" value={client.whatsapp} />
+          </Card>
+
+          {/* Dados pessoais (PF) */}
+          {client.type === "PF" && (
+            <Card title="Dados pessoais">
+              <Item label="RG" value={client.rg} />
+              <Item label="Nascimento" value={formatBirth(client.birthDate)} />
+              <Item
+                label="Sexo"
+                value={client.gender ? GENDER_LABELS[client.gender] : null}
+              />
+              <Item
+                label="Estado civil"
+                value={
+                  client.maritalStatus
+                    ? MARITAL_LABELS[client.maritalStatus]
+                    : null
+                }
+              />
+              <Item label="Profissão" value={client.profession} />
+              <Item label="Nacionalidade" value={client.nationality} />
+              <Item label="Empresa" value={client.company} />
+            </Card>
+          )}
+
+          {/* Endereço */}
+          <Card title="Endereço">
+            <Item label="Endereço" value={composeAddress(client)} wide />
+          </Card>
+
+          {/* Socioeconômico */}
+          <Card title="Socioeconômico">
+            <Item
+              label="Gratuidade de justiça"
+              value={client.isUnderprivileged ? "Sim" : "Não"}
+            />
+            <Item
+              label="Renda mensal"
+              value={
+                client.monthlyIncome != null
+                  ? client.monthlyIncome.toLocaleString("pt-BR", {
+                      style: "currency",
+                      currency: "BRL",
+                    })
+                  : null
+              }
+            />
+            <Item label="Dependentes" value={String(client.dependents)} />
+          </Card>
+
+          {/* Observações */}
+          {client.notes && (
+            <Card title="Observações">
+              <Item label="" value={client.notes} wide />
+            </Card>
+          )}
+        </>
       )}
 
-      {/* Endereço */}
-      <Card title="Endereço">
-        <Item label="Endereço" value={composeAddress(client)} wide />
-      </Card>
-
-      {/* Socioeconômico */}
-      <Card title="Socioeconômico">
-        <Item
-          label="Gratuidade de justiça"
-          value={client.isUnderprivileged ? "Sim" : "Não"}
-        />
-        <Item
-          label="Renda mensal"
-          value={
-            client.monthlyIncome != null
-              ? client.monthlyIncome.toLocaleString("pt-BR", {
-                  style: "currency",
-                  currency: "BRL",
-                })
-              : null
-          }
-        />
-        <Item label="Dependentes" value={String(client.dependents)} />
-      </Card>
-
-      {/* Observações */}
-      {client.notes && (
-        <Card title="Observações">
-          <Item label="" value={client.notes} wide />
-        </Card>
+      {activeTab === "processos" && <ClienteProcessos clienteId={clienteId} />}
+      {activeTab === "acoes" && (
+        <ClientModule
+          title="Ações"
+          actionHref={`/painel/acoes/novo?clienteId=${clienteId}`}
+          actionLabel="Nova ação"
+        >
+          <AcoesBoard clientId={clienteId} />
+        </ClientModule>
       )}
-
-      {/* Processos do cliente (Fase D) */}
-      <ClienteProcessos clienteId={clienteId} />
-
-      {/* Financeiro do cliente (Fase E) */}
-      <ClienteFinanceiro clienteId={clienteId} />
-
-      {/* Documentos do cliente (Fase F) */}
-      <ClienteDocumentos clienteId={clienteId} />
-
-      {/* Atendimentos do cliente (Fase H) */}
-      <ClienteAtendimentos clienteId={clienteId} />
+      {activeTab === "acordos" && (
+        <ClientModule
+          title="Acordos"
+          actionHref={`/painel/acordos/novo?clienteId=${clienteId}`}
+          actionLabel="Novo acordo"
+        >
+          <AcordosList clientId={clienteId} />
+        </ClientModule>
+      )}
+      {activeTab === "financeiro" && (
+        <ClienteFinanceiro
+          clienteId={clienteId}
+          highlightedEntryId={highlightedEntryId}
+        />
+      )}
+      {activeTab === "documentos" && (
+        <ClienteDocumentos clienteId={clienteId} />
+      )}
+      {activeTab === "agenda" && <ClienteAgenda clienteId={clienteId} />}
+      {activeTab === "historico" && (
+        <ClienteAtendimentos clienteId={clienteId} />
+      )}
     </div>
+  );
+}
+
+function ClientModule({
+  title,
+  actionHref,
+  actionLabel,
+  children,
+}: {
+  title: string;
+  actionHref: string;
+  actionLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold text-gray-900">{title}</h2>
+        <Link
+          href={actionHref}
+          className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+        >
+          {actionLabel}
+        </Link>
+      </div>
+      {children}
+    </section>
   );
 }
 

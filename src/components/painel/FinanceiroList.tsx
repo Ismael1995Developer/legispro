@@ -30,6 +30,21 @@ export default function FinanceiroList() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(1);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initialType = params.get("type");
+    const initialStatus = params.get("status");
+    if (initialType === "receita" || initialType === "despesa")
+      setType(initialType);
+    if (
+      initialStatus === "pendente" ||
+      initialStatus === "vencido" ||
+      initialStatus === "pago" ||
+      initialStatus === "cancelado"
+    )
+      setStatus(initialStatus);
+  }, []);
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
@@ -52,10 +67,27 @@ export default function FinanceiroList() {
   }, [load]);
 
   const togglePaid = async (e: EntryDTO) => {
+    let payload: Record<string, unknown> = { paid: e.status !== "pago" };
+    if (e.status !== "pago") {
+      const today = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Sao_Paulo",
+      }).format(new Date());
+      const paidAt = window.prompt(
+        "Data efetiva do pagamento (AAAA-MM-DD):",
+        today,
+      );
+      if (!paidAt) return;
+      const paidAmount = window.prompt(
+        "Valor efetivamente pago (R$):",
+        String(e.amount).replace(".", ","),
+      );
+      if (!paidAmount) return;
+      payload = { paid: true, paidAt, paidAmount };
+    }
     const res = await fetch(`/api/painel/financeiro/${e.id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ paid: e.status !== "pago" }),
+      body: JSON.stringify(payload),
     });
     if (res.ok) load();
     else alert("Não foi possível atualizar o lançamento.");
@@ -136,6 +168,7 @@ export default function FinanceiroList() {
           <option value="pendente">Pendentes</option>
           <option value="vencido">Vencidos</option>
           <option value="pago">Pagos</option>
+          <option value="cancelado">Cancelados</option>
         </select>
 
         <div className="relative flex-1 min-w-[200px]">
@@ -206,7 +239,21 @@ export default function FinanceiroList() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-gray-600">
-                        {e.clientName || "—"}
+                        {e.clientId && e.clientName ? (
+                          <Link
+                            href={`/painel/clientes/${e.clientId}?tab=financeiro&entryId=${e.id}`}
+                            className="hover:text-primary hover:underline"
+                          >
+                            {e.clientName}
+                          </Link>
+                        ) : (
+                          <Link
+                            href={`/painel/financeiro/${e.id}/editar`}
+                            className="font-medium text-amber-700 hover:underline"
+                          >
+                            Vincular cliente
+                          </Link>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-gray-500">
                         {formatDate(e.dueDate)}

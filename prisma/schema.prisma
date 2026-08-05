@@ -55,6 +55,14 @@ model User {
   createdAgendaEvents      AgendaEvent[] @relation("AgendaEventCreatedBy")
   agendaEventParticipation AgendaEvent[] @relation("AgendaEventParticipants")
   responsibleDeadlines     Deadline[]    @relation("DeadlineResponsible")
+
+  // ERP — acordos, ações e auditoria
+  responsibleAgreements Agreement[] @relation("AgreementResponsible")
+  createdAgreements     Agreement[] @relation("AgreementCreatedBy")
+  responsibleActions    LegalAction[] @relation("LegalActionResponsible")
+  createdActions        LegalAction[] @relation("LegalActionCreatedBy")
+  actionStageChanges    LegalActionStageHistory[] @relation("LegalActionStageChangedBy")
+  auditLogs             AuditLog[] @relation("AuditLogActor")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -294,6 +302,10 @@ model Client {
   // ERP — agenda (Fase I): reuniões/perícias/outros vinculados a este cliente
   agendaEvents AgendaEvent[]
 
+  // ERP — acordos e ações jurídicas
+  agreements   Agreement[]
+  legalActions LegalAction[]
+
   @@index([type, isActive])
   @@index([name])
   @@index([cpf])
@@ -310,7 +322,7 @@ model Process {
   internalNumber String?
 
   clientId Int
-  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
 
   area     String // civil | trabalhista | penal | previdenciario | familia | empresarial | criminal | outros
   court    String? // vara / tribunal
@@ -340,6 +352,8 @@ model Process {
   attendances        Attendance[]
   adverseParties     AdverseParty[]      @relation("ProcessAdverseParties")
   agendaEvents       AgendaEvent[]
+  agreements         Agreement[]
+  legalActions       LegalAction[]
 
   @@index([clientId])
   @@index([status])
@@ -492,6 +506,8 @@ model FinancialEntry {
   amount      Float
   dueDate     DateTime
   paidAt      DateTime?
+  paidAmount  Float?
+  canceledAt  DateTime?
 
   category      String? // custas_processuais | honorarios_contratuais | sucumbenciais | consulta | ...
   paymentMethod String? // pix | transferencia | dinheiro | boleto | cartao | cheque
@@ -508,6 +524,9 @@ model FinancialEntry {
   installmentNumber  Int     @default(1)
   installmentTotal   Int     @default(1)
 
+  // Parcela de acordo que originou este lançamento (quando aplicável).
+  agreementInstallment AgreementInstallment?
+
   createdById Int?
   createdBy   User?    @relation("FinancialEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
@@ -518,6 +537,7 @@ model FinancialEntry {
   @@index([processId])
   @@index([installmentGroupId])
   @@index([paidAt])
+  @@index([canceledAt])
 }
 
 /// Modelo de documento reutilizável (ERP — Fase F). Texto com placeholders
@@ -561,6 +581,8 @@ model GeneratedDocument {
   client    Client?  @relation(fields: [clientId], references: [id], onDelete: SetNull)
   processId Int?
   process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  legalActions LegalAction[] @relation("LegalActionDocuments")
 
   createdById Int?
   createdBy   User?    @relation("GeneratedDocumentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -680,4 +702,155 @@ model Setting {
   key       String   @unique
   value     String
   updatedAt DateTime @updatedAt
+}
+
+/// Título de acordo do escritório. As parcelas são registros próprios e cada
+/// uma aponta para exatamente um lançamento do Financeiro, evitando duas fontes
+/// independentes para valor, vencimento e pagamento.
+model Agreement {
+  id              Int     @id @default(autoincrement())
+  agreementNumber String?
+  type            String  // receita | despesa
+  notes           String?
+
+  clientId Int
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  responsibleId Int?
+  responsible   User? @relation("AgreementResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
+
+  createdById Int?
+  createdBy   User? @relation("AgreementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  installments AgreementInstallment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([processId])
+  @@index([responsibleId])
+  @@index([type, createdAt])
+  @@index([agreementNumber])
+}
+
+/// Relação estável entre o acordo e a parcela financeira. O valor, vencimento,
+/// baixa e cancelamento vivem no FinancialEntry associado.
+model AgreementInstallment {
+  id                Int            @id @default(autoincrement())
+  agreementId       Int
+  agreement         Agreement      @relation(fields: [agreementId], references: [id], onDelete: Cascade)
+  financialEntryId  Int            @unique
+  financialEntry    FinancialEntry @relation(fields: [financialEntryId], references: [id], onDelete: Restrict)
+  installmentNumber Int
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@unique([agreementId, installmentNumber])
+  @@index([agreementId])
+}
+
+/// Etapas configuráveis do Kanban de ações jurídicas.
+model LegalActionStage {
+  id        Int     @id @default(autoincrement())
+  key       String  @unique
+  name      String
+  color     String  @default("gray")
+  sortOrder Int     @default(0)
+  active    Boolean @default(true)
+
+  actions     LegalAction[]
+  historyFrom LegalActionStageHistory[] @relation("LegalActionHistoryFrom")
+  historyTo   LegalActionStageHistory[] @relation("LegalActionHistoryTo")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, sortOrder])
+}
+
+/// Ação/atividade jurídica vinculada obrigatoriamente a um cliente.
+model LegalAction {
+  id               Int       @id @default(autoincrement())
+  title            String
+  actionType       String
+  contractSignedAt DateTime?
+  priority         String    @default("normal")
+  dueDate          DateTime?
+  description      String?
+  notes            String?
+
+  clientId Int
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  responsibleId Int?
+  responsible   User? @relation("LegalActionResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
+
+  stageId Int
+  stage   LegalActionStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+
+  createdById Int?
+  createdBy   User? @relation("LegalActionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  checklist   LegalActionChecklistItem[]
+  stageHistory LegalActionStageHistory[]
+  documents   GeneratedDocument[] @relation("LegalActionDocuments")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([processId])
+  @@index([responsibleId])
+  @@index([stageId, dueDate])
+  @@index([priority])
+}
+
+model LegalActionChecklistItem {
+  id        Int      @id @default(autoincrement())
+  actionId  Int
+  action    LegalAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  title     String
+  completed Boolean  @default(false)
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([actionId, position])
+}
+
+model LegalActionStageHistory {
+  id          Int       @id @default(autoincrement())
+  actionId    Int
+  action      LegalAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  fromStageId Int?
+  fromStage   LegalActionStage? @relation("LegalActionHistoryFrom", fields: [fromStageId], references: [id], onDelete: SetNull)
+  toStageId   Int
+  toStage     LegalActionStage @relation("LegalActionHistoryTo", fields: [toStageId], references: [id], onDelete: Restrict)
+  changedById Int?
+  changedBy   User? @relation("LegalActionStageChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@index([actionId, createdAt])
+}
+
+/// Trilha genérica para operações críticas do administrativo.
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  actorId    Int?
+  actor      User?    @relation("AuditLogActor", fields: [actorId], references: [id], onDelete: SetNull)
+  action     String
+  entityType String
+  entityId   String
+  changes    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorId, createdAt])
 }

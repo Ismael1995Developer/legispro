@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Wallet, Plus } from "lucide-react";
 import { ENTRY_STATUS_META, formatBRL } from "@/lib/financeiro/labels";
 import type { EntryListResult } from "@/lib/financeiro/types";
+import type { EntryDTO } from "@/lib/financeiro/types";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
@@ -12,10 +13,15 @@ function formatDate(iso: string): string {
 
 export default function ClienteFinanceiro({
   clienteId,
+  highlightedEntryId,
 }: {
   clienteId: number;
+  highlightedEntryId?: number;
 }) {
   const [data, setData] = useState<EntryListResult | null>(null);
+  const [highlightedEntry, setHighlightedEntry] = useState<EntryDTO | null>(
+    null,
+  );
 
   useEffect(() => {
     fetch(`/api/painel/financeiro?clientId=${clienteId}`)
@@ -24,7 +30,34 @@ export default function ClienteFinanceiro({
       .catch(() => {});
   }, [clienteId]);
 
+  useEffect(() => {
+    if (!highlightedEntryId) {
+      setHighlightedEntry(null);
+      return;
+    }
+    fetch(`/api/painel/financeiro/${highlightedEntryId}`)
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result) => {
+        const entry = result?.entry as EntryDTO | undefined;
+        setHighlightedEntry(entry?.clientId === clienteId ? entry : null);
+      })
+      .catch(() => setHighlightedEntry(null));
+  }, [clienteId, highlightedEntryId]);
+
+  useEffect(() => {
+    if (!highlightedEntry) return;
+    document
+      .getElementById(`financial-entry-${highlightedEntry.id}`)
+      ?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [highlightedEntry]);
+
   const entries = data?.entries.slice(0, 5) ?? [];
+  if (
+    highlightedEntry &&
+    !entries.some((entry) => entry.id === highlightedEntry.id)
+  ) {
+    entries.unshift(highlightedEntry);
+  }
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
@@ -70,7 +103,12 @@ export default function ClienteFinanceiro({
             return (
               <li
                 key={e.id}
-                className="flex items-center justify-between gap-2 py-2"
+                id={`financial-entry-${e.id}`}
+                className={`flex items-center justify-between gap-2 rounded-lg px-2 py-2 ${
+                  highlightedEntryId === e.id
+                    ? "bg-primary/5 ring-2 ring-primary/30"
+                    : ""
+                }`}
               >
                 <Link
                   href={`/painel/financeiro/${e.id}`}

@@ -19,6 +19,11 @@ const optId = z.preprocess(
   z.number().int().positive().optional(),
 );
 
+const requiredId = z.preprocess(
+  (v) => (v === "" || v == null ? undefined : Number(v)),
+  z.number().int().positive("Selecione o cliente"),
+);
+
 const requiredDate = (msg: string) =>
   z.preprocess(
     (v) => (v == null ? "" : v),
@@ -54,7 +59,7 @@ export const createEntrySchema = z.object({
   dueDate: requiredDate("Informe o vencimento"),
   category: optStr(60),
   paymentMethod: optMethod,
-  clientId: optId,
+  clientId: requiredId,
   processId: optId,
   notes: optStr(2000),
   /** > 1 gera um título parcelado a partir de `amount` (valor total). */
@@ -64,19 +69,36 @@ export const createEntrySchema = z.object({
   ),
 });
 
-export const updateEntrySchema = z.object({
-  description: optStr(255),
-  amount: z.preprocess(
-    toMoney,
-    z.number().positive("Informe um valor válido").optional(),
-  ),
-  dueDate: optDate,
-  category: optStr(60),
-  paymentMethod: optMethod,
-  notes: optStr(2000),
-  /** Dar baixa (true) ou reabrir (false): o repositório define `paidAt`. */
-  paid: z.boolean().optional(),
-});
+export const updateEntrySchema = z
+  .object({
+    description: optStr(255),
+    amount: z.preprocess(
+      toMoney,
+      z.number().positive("Informe um valor válido").optional(),
+    ),
+    dueDate: optDate,
+    category: optStr(60),
+    paymentMethod: optMethod,
+    notes: optStr(2000),
+    clientId: optId,
+    processId: optId.nullable().optional(),
+    paid: z.boolean().optional(),
+    paidAt: optDate,
+    paidAmount: z.preprocess(
+      toMoney,
+      z.number().positive("Informe o valor efetivamente pago").optional(),
+    ),
+    canceled: z.boolean().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.paid === true && !value.paidAt) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["paidAt"],
+        message: "Informe a data efetiva do pagamento",
+      });
+    }
+  });
 
 export type EntryCreateInput = z.infer<typeof createEntrySchema>;
 export type EntryUpdateInput = z.infer<typeof updateEntrySchema>;

@@ -9,7 +9,6 @@ import {
 } from "react";
 import Link from "next/link";
 import {
-  Loader2,
   UserSquare2,
   Scale,
   CalendarClock,
@@ -23,6 +22,8 @@ import {
   ClipboardList,
   ArrowRight,
   RefreshCw,
+  Handshake,
+  KanbanSquare,
 } from "lucide-react";
 import { formatBRL } from "@/lib/financeiro/labels";
 import type { DeadlineStatus } from "@/lib/processos/deadline-status";
@@ -41,7 +42,10 @@ const DEADLINE_META: Record<DeadlineStatus, { label: string; badge: string }> =
   };
 
 function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
+  return new Date(iso).toLocaleDateString("pt-BR", {
+    dateStyle: "short",
+    timeZone: "America/Sao_Paulo",
+  });
 }
 
 function fmtDateTime(iso: string): string {
@@ -88,8 +92,17 @@ export default function DashboardHome() {
 
   if (!data) {
     return (
-      <div className="flex items-center gap-2 text-gray-400 py-20 justify-center">
-        <Loader2 className="w-5 h-5 animate-spin" /> Carregando…
+      <div className="space-y-5" aria-label="Carregando dashboard">
+        <div className="h-14 animate-pulse rounded-xl bg-gray-100" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((item) => (
+            <div
+              key={item}
+              className="h-24 animate-pulse rounded-xl bg-gray-100"
+            />
+          ))}
+        </div>
+        <div className="h-52 animate-pulse rounded-xl bg-gray-100" />
       </div>
     );
   }
@@ -100,7 +113,7 @@ export default function DashboardHome() {
     <div className="space-y-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-gray-900">Visão geral</h1>
+          <h1 className="text-xl font-semibold text-gray-900">Dashboard</h1>
           <p className="text-sm text-gray-500">
             Resumo do escritório: clientes, processos, prazos e finanças.
           </p>
@@ -140,6 +153,16 @@ export default function DashboardHome() {
           href="/painel/financeiro/novo"
           icon={Wallet}
           label="Novo lançamento"
+        />
+        <QuickAction
+          href="/painel/acoes/novo"
+          icon={KanbanSquare}
+          label="Nova ação"
+        />
+        <QuickAction
+          href="/painel/acordos/novo"
+          icon={Handshake}
+          label="Novo acordo"
         />
         <QuickAction
           href="/painel/documentos/gerar"
@@ -249,15 +272,31 @@ export default function DashboardHome() {
           </Link>
         </div>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <Money label="A receber" value={data.finance.aReceber} tone="amber" />
           <Money
+            href="/painel/financeiro?type=receita&status=pendente"
+            label="A receber"
+            period="Carteira atual"
+            value={data.finance.aReceber}
+            tone="amber"
+          />
+          <Money
+            href="/painel/financeiro?type=receita&status=pago"
             label="Recebido"
+            period="Acumulado"
             value={data.finance.recebido}
             tone="emerald"
           />
-          <Money label="A pagar" value={data.finance.aPagar} tone="red" />
           <Money
+            href="/painel/financeiro?type=despesa&status=pendente"
+            label="A pagar"
+            period="Carteira atual"
+            value={data.finance.aPagar}
+            tone="red"
+          />
+          <Money
+            href="/painel/financeiro"
             label="Saldo"
+            period="Acumulado"
             value={data.finance.saldo}
             tone={data.finance.saldo >= 0 ? "sky" : "red"}
           />
@@ -450,22 +489,32 @@ const MONEY_TONES: Record<string, { bar: string; value: string }> = {
 };
 
 function Money({
+  href,
   label,
+  period,
   value,
   tone,
 }: {
+  href: string;
   label: string;
+  period: string;
   value: number;
   tone: string;
 }) {
   const t = MONEY_TONES[tone] ?? MONEY_TONES.sky;
   return (
-    <div
+    <Link
+      href={href}
       className={`rounded-xl bg-white border border-gray-200 border-l-4 ${t.bar} p-4 shadow-sm`}
     >
-      <p className="text-xs font-medium text-gray-500">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-gray-500">{label}</p>
+        <span className="text-[10px] uppercase tracking-wide text-gray-400">
+          {period}
+        </span>
+      </div>
       <p className={`text-xl font-bold ${t.value}`}>{formatBRL(value)}</p>
-    </div>
+    </Link>
   );
 }
 

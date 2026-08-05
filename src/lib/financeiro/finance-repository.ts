@@ -6,6 +6,8 @@
 
 import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
+import { parseBrazilDate } from "@/lib/acordos/status";
 import type { FinancialEntry, Prisma } from "@prisma/client";
 import { computeEntryStatus } from "./entry-status";
 import { generateInstallments } from "./installments";
@@ -31,14 +33,24 @@ type EntryWithRels = FinancialEntry & {
 };
 
 function toEntryDTO(e: EntryWithRels, now = new Date()): EntryDTO {
-  const { dueDate, paidAt, createdAt, updatedAt, client, process, ...rest } = e;
+  const {
+    dueDate,
+    paidAt,
+    canceledAt,
+    createdAt,
+    updatedAt,
+    client,
+    process,
+    ...rest
+  } = e;
   return {
     ...rest,
     dueDate: dueDate.toISOString(),
     paidAt: paidAt ? paidAt.toISOString() : null,
+    canceledAt: canceledAt ? canceledAt.toISOString() : null,
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
-    status: computeEntryStatus(dueDate, paidAt, now),
+    status: computeEntryStatus(dueDate, paidAt, now, canceledAt),
     clientName: client?.name ?? null,
     processNumber: process?.processNumber ?? null,
   };
@@ -52,11 +64,12 @@ function startOfToday(): Date {
 
 /** Traduz o status derivado em condições de query (paidAt/dueDate). */
 function statusWhere(status?: string): Prisma.FinancialEntryWhereInput {
-  if (status === "pago") return { paidAt: { not: null } };
+  if (status === "cancelado") return { canceledAt: { not: null } };
+  if (status === "pago") return { canceledAt: null, paidAt: { not: null } };
   if (status === "pendente")
-    return { paidAt: null, dueDate: { gte: startOfToday() } };
+    return { canceledAt: null, paidAt: null, dueDate: { gte: startOfToday() } };
   if (status === "vencido")
-    return { paidAt: null, dueDate: { lt: startOfToday() } };
+    return { canceledAt: null, paidAt: null, dueDate: { lt: startOfToday() } };
   return {};
 }
 
@@ -71,13 +84,30 @@ async function sumAmount(
 }
 
 async function computeSummary(clientId?: number): Promise<FinanceSummary> {
-  const base: Prisma.FinancialEntryWhereInput = clientId ? { clientId } : {};
-  const [recebido, aReceber, pago, aPagar] = await Promise.all([
-    sumAmount({ ...base, type: "receita", paidAt: { not: null } }),
+  const base: Prisma.FinancialEntryWhereInput = {
+    ...(clientId ? { clientId } : {}),
+    canceledAt: null,
+  };
+  const [receitasPagas, aReceber, despesasPagas, aPagar] = await Promise.all([
+    prisma.financialEntry.findMany({
+      where: { ...base, type: "receita", paidAt: { not: null } },
+      select: { amount: true, paidAmount: true },
+    }),
     sumAmount({ ...base, type: "receita", paidAt: null }),
-    sumAmount({ ...base, type: "despesa", paidAt: { not: null } }),
+    prisma.financialEntry.findMany({
+      where: { ...base, type: "despesa", paidAt: { not: null } },
+      select: { amount: true, paidAmount: true },
+    }),
     sumAmount({ ...base, type: "despesa", paidAt: null }),
   ]);
+  const recebido = receitasPagas.reduce(
+    (sum, entry) => sum + (entry.paidAmount ?? entry.amount),
+    0,
+  );
+  const pago = despesasPagas.reduce(
+    (sum, entry) => sum + (entry.paidAmount ?? entry.amount),
+    0,
+  );
   return { aReceber, recebido, aPagar, pago, saldo: recebido - pago };
 }
 
@@ -145,6 +175,21 @@ export async function createEntries(
   input: EntryCreateInput,
   userId?: number,
 ): Promise<EntryDTO[]> {
+  const client = await prisma.client.findUnique({
+    where: { id: input.clientId },
+    select: { id: true },
+  });
+  if (!client) throw new FinanceError("Cliente não encontrado", 404);
+  if (input.processId) {
+    const process = await prisma.process.findFirst({
+      where: { id: input.processId, clientId: input.clientId },
+      select: { id: true },
+    });
+    if (!process)
+      throw new FinanceError(
+        "O processo selecionado não pertence ao cliente informado",
+      );
+  }
   const count =
     input.installmentCount && input.installmentCount > 1
       ? input.installmentCount
@@ -156,7 +201,7 @@ export async function createEntries(
     category: input.category ?? null,
     paymentMethod: input.paymentMethod ?? null,
     notes: input.notes ?? null,
-    clientId: input.clientId ?? null,
+    clientId: input.clientId,
     processId: input.processId ?? null,
     createdById: userId ?? null,
   };
@@ -166,7 +211,7 @@ export async function createEntries(
       data: {
         ...base,
         amount: input.amount,
-        dueDate: new Date(input.dueDate),
+        dueDate: parseBrazilDate(input.dueDate),
         installmentNumber: 1,
         installmentTotal: 1,
       },
@@ -179,7 +224,7 @@ export async function createEntries(
   const parts = generateInstallments({
     total: input.amount,
     count,
-    firstDueDate: new Date(input.dueDate),
+    firstDueDate: parseBrazilDate(input.dueDate),
   });
 
   const created = await prisma.$transaction(
@@ -203,42 +248,149 @@ export async function createEntries(
 export async function updateEntry(
   id: number,
   input: EntryUpdateInput,
+  actorId?: number,
 ): Promise<EntryDTO> {
+  const existing = await prisma.financialEntry.findUnique({ where: { id } });
+  if (!existing) throw new FinanceError("Lançamento não encontrado", 404);
+  const targetClientId = input.clientId ?? existing.clientId;
+  if (!targetClientId)
+    throw new FinanceError("Vincule um cliente ao lançamento");
+  const client = await prisma.client.findUnique({
+    where: { id: targetClientId },
+    select: { id: true },
+  });
+  if (!client) throw new FinanceError("Cliente não encontrado", 404);
+  const targetProcessId =
+    input.processId === undefined ? existing.processId : input.processId;
+  if (targetProcessId) {
+    const process = await prisma.process.findFirst({
+      where: { id: targetProcessId, clientId: targetClientId },
+      select: { id: true },
+    });
+    if (!process)
+      throw new FinanceError(
+        "O processo selecionado não pertence ao cliente informado",
+      );
+  }
   const data: Prisma.FinancialEntryUncheckedUpdateInput = {};
   if (input.description !== undefined) data.description = input.description;
   if (input.amount !== undefined) data.amount = input.amount;
-  if (input.dueDate !== undefined) data.dueDate = new Date(input.dueDate);
+  if (input.dueDate !== undefined)
+    data.dueDate = parseBrazilDate(input.dueDate);
   if (input.category !== undefined) data.category = input.category ?? null;
   if (input.notes !== undefined) data.notes = input.notes ?? null;
   if (input.paymentMethod !== undefined)
     data.paymentMethod = input.paymentMethod ?? null;
-  if (input.paid !== undefined) {
-    data.paidAt = input.paid ? new Date() : null;
+  if (input.clientId !== undefined) data.clientId = input.clientId;
+  if (input.processId !== undefined) data.processId = input.processId;
+  if (input.paid === true) {
+    data.paidAt = parseBrazilDate(input.paidAt!);
+    data.paidAmount = input.paidAmount ?? existing.amount;
+    data.canceledAt = null;
   }
+  if (input.paid === false) {
+    data.paidAt = null;
+    data.paidAmount = null;
+  }
+  if (input.canceled === true) {
+    data.canceledAt = new Date();
+    data.paidAt = null;
+    data.paidAmount = null;
+  }
+  if (input.canceled === false) data.canceledAt = null;
 
-  const e = await prisma.financialEntry.update({
-    where: { id },
-    data,
-    include: relInclude,
+  const e = await prisma.$transaction(async (tx) => {
+    const updated = await tx.financialEntry.update({
+      where: { id },
+      data,
+      include: relInclude,
+    });
+    if (actorId) {
+      await recordAudit(
+        {
+          actorId,
+          action: input.paid ? "PAY" : input.canceled ? "CANCEL" : "UPDATE",
+          entityType: "FinancialEntry",
+          entityId: id,
+          changes: input as Prisma.InputJsonValue,
+        },
+        tx,
+      );
+    }
+    return updated;
   });
   return toEntryDTO(e);
 }
 
-export async function deleteEntry(id: number): Promise<void> {
-  await prisma.financialEntry.delete({ where: { id } });
+export async function deleteEntry(id: number, actorId?: number): Promise<void> {
+  const entry = await prisma.financialEntry.findUnique({
+    where: { id },
+    include: { agreementInstallment: { select: { agreementId: true } } },
+  });
+  if (!entry) throw new FinanceError("Lançamento não encontrado", 404);
+  if (entry.agreementInstallment)
+    throw new FinanceError(
+      "Esta parcela pertence a um acordo e deve ser excluída pelo módulo Acordos",
+      409,
+    );
+  await prisma.$transaction(async (tx) => {
+    if (actorId)
+      await recordAudit(
+        {
+          actorId,
+          action: "DELETE",
+          entityType: "FinancialEntry",
+          entityId: id,
+          changes: { clientId: entry.clientId, amount: entry.amount },
+        },
+        tx,
+      );
+    await tx.financialEntry.delete({ where: { id } });
+  });
 }
 
 /** Exclui o título inteiro (todas as parcelas do grupo) ou o lançamento avulso. */
-export async function deleteTitle(id: number): Promise<void> {
+export async function deleteTitle(id: number, actorId?: number): Promise<void> {
   const e = await prisma.financialEntry.findUnique({
     where: { id },
-    select: { installmentGroupId: true },
+    select: { installmentGroupId: true, clientId: true },
   });
+  if (!e) throw new FinanceError("Lançamento não encontrado", 404);
   if (e?.installmentGroupId) {
-    await prisma.financialEntry.deleteMany({
-      where: { installmentGroupId: e.installmentGroupId },
+    const agreementCount = await prisma.agreementInstallment.count({
+      where: { financialEntry: { installmentGroupId: e.installmentGroupId } },
+    });
+    if (agreementCount)
+      throw new FinanceError(
+        "Este título pertence a um acordo e deve ser excluído pelo módulo Acordos",
+        409,
+      );
+    await prisma.$transaction(async (tx) => {
+      if (actorId)
+        await recordAudit(
+          {
+            actorId,
+            action: "DELETE_TITLE",
+            entityType: "FinancialEntry",
+            entityId: id,
+            changes: { installmentGroupId: e.installmentGroupId },
+          },
+          tx,
+        );
+      await tx.financialEntry.deleteMany({
+        where: { installmentGroupId: e.installmentGroupId },
+      });
     });
   } else {
-    await prisma.financialEntry.delete({ where: { id } });
+    await deleteEntry(id, actorId);
+  }
+}
+
+export class FinanceError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
   }
 }
