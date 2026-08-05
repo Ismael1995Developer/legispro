@@ -1,0 +1,69 @@
+export const AGREEMENT_STATUSES = [
+  "previsto",
+  "pendente",
+  "pago",
+  "atrasado",
+  "cancelado",
+] as const;
+
+export type AgreementStatus = (typeof AGREEMENT_STATUSES)[number];
+
+function dateKey(date: Date): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+export function computeAgreementStatus(
+  dueDate: Date,
+  paidAt: Date | null,
+  canceledAt: Date | null,
+  now = new Date(),
+): AgreementStatus {
+  if (canceledAt) return "cancelado";
+  if (paidAt) return "pago";
+
+  const due = dateKey(dueDate);
+  const today = dateKey(now);
+  if (due < today) return "atrasado";
+  if (due === today) return "pendente";
+  return "previsto";
+}
+
+export function parseBrazilDate(value: string): Date {
+  const date = value.slice(0, 10);
+  return new Date(`${date}T12:00:00-03:00`);
+}
+
+export type AgreementFrequency = "weekly" | "fortnightly" | "monthly";
+
+function addMonthsClamped(date: Date, months: number): Date {
+  const result = new Date(date);
+  const day = result.getUTCDate();
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDay = new Date(
+    Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0),
+  ).getUTCDate();
+  result.setUTCDate(Math.min(day, lastDay));
+  return result;
+}
+
+export function installmentDueDate(
+  firstDueDate: string,
+  installmentIndex: number,
+  frequency: AgreementFrequency,
+): Date {
+  const first = parseBrazilDate(firstDueDate);
+  if (frequency === "monthly") return addMonthsClamped(first, installmentIndex);
+  const days = frequency === "weekly" ? 7 : 14;
+  const result = new Date(first);
+  result.setUTCDate(result.getUTCDate() + installmentIndex * days);
+  return result;
+}

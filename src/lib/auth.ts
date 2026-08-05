@@ -106,6 +106,15 @@ export async function requireAdmin() {
   return user;
 }
 
+/** Restringe módulos operacionais/financeiros a ADMIN e LAWYER. */
+export async function requireStaff() {
+  const user = await requireAuth();
+  if (!["ADMIN", "LAWYER"].includes(user.role)) {
+    throw new AuthError("Acesso restrito à equipe jurídica", 403);
+  }
+  return user;
+}
+
 export class AuthError extends Error {
   status: number;
   constructor(message: string, status = 401) {

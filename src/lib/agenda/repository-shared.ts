@@ -5,7 +5,10 @@
 import type { AgendaEventItem } from "./repository";
 
 export const processSel = {
-  select: { processNumber: true, client: { select: { name: true } } },
+  select: {
+    processNumber: true,
+    client: { select: { id: true, name: true } },
+  },
 } as const;
 
 export const agendaEventInclude = {
@@ -32,7 +35,10 @@ type AgendaEventRow = {
   processId: number | null;
   location: string | null;
   modality: string | null;
-  process: { processNumber: string; client: { name: string } | null } | null;
+  process: {
+    processNumber: string;
+    client: { id: number; name: string } | null;
+  } | null;
   client: { name: string } | null;
   responsible: { name: string } | null;
   _count?: { reminders: number };
@@ -47,7 +53,7 @@ export function toAgendaEventItem(e: AgendaEventRow): AgendaEventItem {
     status: e.status,
     processId: e.processId,
     processNumber: e.process?.processNumber ?? null,
-    clientId: e.clientId,
+    clientId: e.clientId ?? e.process?.client?.id ?? null,
     clientName: e.client?.name ?? e.process?.client?.name ?? null,
     location: e.location,
     description: e.description,

@@ -3,7 +3,7 @@
  * Não é persistido: calculado a partir de `paidAt`/`dueDate`.
  */
 
-export type EntryStatus = "pago" | "vencido" | "pendente";
+export type EntryStatus = "pago" | "vencido" | "pendente" | "cancelado";
 
 /** Diferença em dias inteiros (to - from), comparando só a data. */
 function dayValue(d: Date): number {
@@ -19,7 +19,9 @@ export function computeEntryStatus(
   dueDate: Date | string,
   paidAt?: Date | string | null,
   now: Date = new Date(),
+  canceledAt?: Date | string | null,
 ): EntryStatus {
+  if (canceledAt) return "cancelado";
   if (paidAt) return "pago";
   return dayValue(new Date(dueDate)) < dayValue(now) ? "vencido" : "pendente";
 }

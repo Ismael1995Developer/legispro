@@ -41,10 +41,11 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 export interface EntryDTO
   extends Omit<
     FinancialEntry,
-    "dueDate" | "paidAt" | "createdAt" | "updatedAt"
+    "dueDate" | "paidAt" | "canceledAt" | "createdAt" | "updatedAt"
   > {
   dueDate: string;
   paidAt: string | null;
+  canceledAt: string | null;
   createdAt: string;
   updatedAt: string;
   status: EntryStatus;

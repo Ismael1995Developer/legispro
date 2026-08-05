@@ -1,0 +1,56 @@
+export interface LegalActionStageDTO {
+  id: number;
+  key: string;
+  name: string;
+  color: string;
+  sortOrder: number;
+  active: boolean;
+}
+
+export interface LegalActionChecklistDTO {
+  id: number;
+  title: string;
+  completed: boolean;
+  position: number;
+}
+
+export interface LegalActionHistoryDTO {
+  id: number;
+  fromStage: string | null;
+  toStage: string;
+  changedBy: string | null;
+  createdAt: string;
+}
+
+export interface LegalActionDTO {
+  id: number;
+  title: string;
+  actionType: string;
+  clientId: number;
+  clientName: string;
+  company: string | null;
+  contractSignedAt: string | null;
+  processId: number | null;
+  processNumber: string | null;
+  responsibleId: number | null;
+  responsibleName: string | null;
+  priority: "baixa" | "normal" | "alta" | "urgente";
+  dueDate: string | null;
+  description: string | null;
+  notes: string | null;
+  stage: LegalActionStageDTO;
+  checklist: LegalActionChecklistDTO[];
+  documents: { id: number; title: string }[];
+  history?: LegalActionHistoryDTO[];
+  isLate: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface LegalActionListResult {
+  actions: LegalActionDTO[];
+  stages: LegalActionStageDTO[];
+  total: number;
+  page: number;
+  pageSize: number;
+}

@@ -8,6 +8,7 @@ import type { Client, Prisma } from "@prisma/client";
 import type { ClientDTO, ClientListFilters, ClientListResult } from "./types";
 import type { ClientCreateInput, ClientUpdateInput } from "./validation";
 import { bookingToClientInput, leadToClientInput } from "./mappers";
+import { recordAudit } from "@/lib/audit";
 
 const PAGE_SIZE = 20;
 
@@ -100,8 +101,55 @@ export async function updateClient(
   return toClientDTO(c);
 }
 
-export async function deleteClient(id: number): Promise<void> {
-  await prisma.client.delete({ where: { id } });
+export async function deleteClient(
+  id: number,
+  actorId?: number,
+): Promise<void> {
+  const client = await prisma.client.findUnique({
+    where: { id },
+    select: {
+      name: true,
+      _count: {
+        select: {
+          processes: true,
+          financialEntries: true,
+          agreements: true,
+          legalActions: true,
+          generatedDocuments: true,
+          attendances: true,
+        },
+      },
+    },
+  });
+  if (!client) throw new NotFoundError("Cliente não encontrado");
+  const linked = Object.values(client._count).reduce(
+    (total, count) => total + count,
+    0,
+  );
+  if (linked > 0) {
+    throw new ClientConflictError(
+      "O cliente possui vínculos jurídicos ou financeiros. Inative o cadastro em vez de excluí-lo.",
+    );
+  }
+  await prisma.$transaction(async (tx) => {
+    if (actorId) {
+      await recordAudit(
+        {
+          actorId,
+          action: "DELETE",
+          entityType: "Client",
+          entityId: id,
+          changes: { name: client.name },
+        },
+        tx,
+      );
+    }
+    await tx.client.delete({ where: { id } });
+  });
+}
+
+export class ClientConflictError extends Error {
+  status = 409;
 }
 
 export interface ConversionResult {

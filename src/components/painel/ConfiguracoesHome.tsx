@@ -16,6 +16,7 @@ import {
   OPTION_KIND_LABELS,
   type OptionDTO,
 } from "@/lib/config/options";
+import type { LegalActionStageDTO } from "@/lib/acoes/types";
 
 export default function ConfiguracoesHome() {
   return (
@@ -29,10 +30,133 @@ export default function ConfiguracoesHome() {
 
       <Integracoes />
 
+      <ActionStageSettings />
+
       {OPTION_KINDS.map((kind) => (
         <OptionList key={kind} kind={kind} />
       ))}
     </div>
+  );
+}
+
+function ActionStageSettings() {
+  const [stages, setStages] = useState<LegalActionStageDTO[] | null>(null);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => {
+    fetch("/api/painel/acoes/etapas")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result) => setStages(result?.stages ?? []))
+      .catch(() => setStages([]));
+  }, []);
+
+  useEffect(() => load(), [load]);
+
+  async function add() {
+    const label = name.trim();
+    if (!label) return;
+    const key = label
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, "_")
+      .replace(/^_|_$/g, "");
+    setBusy(true);
+    await fetch("/api/painel/acoes/etapas", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: label,
+        key,
+        color: "gray",
+        sortOrder: (stages?.length ?? 0) * 10 + 100,
+      }),
+    });
+    setName("");
+    setBusy(false);
+    load();
+  }
+
+  async function update(
+    stage: LegalActionStageDTO,
+    patch: Partial<LegalActionStageDTO>,
+  ) {
+    await fetch(`/api/painel/acoes/etapas/${stage.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    load();
+  }
+
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-4">
+      <h2 className="text-sm font-semibold text-gray-900">Etapas das ações</h2>
+      <p className="mt-1 text-xs text-gray-500">
+        Ordem e disponibilidade das colunas do Kanban. Etapas com ações não são
+        excluídas; podem ser desativadas.
+      </p>
+      {stages === null ? (
+        <div className="flex items-center gap-2 py-4 text-sm text-gray-400">
+          <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
+        </div>
+      ) : (
+        <ul className="my-3 divide-y divide-gray-100">
+          {stages.map((stage) => (
+            <li key={stage.id} className="flex items-center gap-2 py-2">
+              <input
+                defaultValue={stage.name}
+                onBlur={(event) =>
+                  event.target.value.trim() !== stage.name &&
+                  update(stage, { name: event.target.value.trim() })
+                }
+                className={`min-w-0 flex-1 rounded px-2 py-1 text-sm ${stage.active ? "text-gray-800" : "text-gray-400 line-through"}`}
+              />
+              <input
+                type="number"
+                aria-label={`Ordem de ${stage.name}`}
+                defaultValue={stage.sortOrder}
+                onBlur={(event) =>
+                  Number(event.target.value) !== stage.sortOrder &&
+                  update(stage, { sortOrder: Number(event.target.value) })
+                }
+                className="w-20 rounded border border-gray-200 px-2 py-1 text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => update(stage, { active: !stage.active })}
+                className="rounded p-1.5 text-gray-400 hover:text-primary"
+                title={stage.active ? "Desativar" : "Ativar"}
+              >
+                {stage.active ? (
+                  <Eye className="h-4 w-4" />
+                ) : (
+                  <EyeOff className="h-4 w-4" />
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && add()}
+          placeholder="Nova etapa"
+          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+        />
+        <button
+          type="button"
+          onClick={add}
+          disabled={busy || !name.trim()}
+          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+        >
+          <Plus className="h-4 w-4" /> Adicionar
+        </button>
+      </div>
+    </section>
   );
 }
 

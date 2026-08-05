@@ -10,6 +10,17 @@ describe("computeEntryStatus", () => {
     ).toBe("pago");
   });
 
+  it("'cancelado' prevalece sobre pagamento e vencimento", () => {
+    expect(
+      computeEntryStatus(
+        new Date(2026, 5, 10),
+        new Date(2026, 5, 11),
+        NOW,
+        new Date(2026, 5, 12),
+      ),
+    ).toBe("cancelado");
+  });
+
   it("'vencido' quando o vencimento passou e não foi pago", () => {
     expect(computeEntryStatus(new Date(2026, 5, 16), null, NOW)).toBe(
       "vencido",

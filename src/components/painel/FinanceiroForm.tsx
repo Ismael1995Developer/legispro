@@ -79,6 +79,7 @@ export default function FinanceiroForm({
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [clientError, setClientError] = useState<string | null>(null);
 
   // Cliente (combobox) — só no modo criar
   const [clientId, setClientId] = useState<number | null>(null);
@@ -143,6 +144,11 @@ export default function FinanceiroForm({
             notes: entry.notes ?? "",
             installmentCount: "",
           });
+          if (entry.clientId && entry.clientName) {
+            setClientId(entry.clientId);
+            setClientName(entry.clientName);
+          }
+          setProcessId(entry.processId ? String(entry.processId) : "");
         }
       } finally {
         if (active) setLoading(false);
@@ -169,7 +175,7 @@ export default function FinanceiroForm({
 
   // Busca de clientes (combobox)
   useEffect(() => {
-    if (isEdit || clientId) return;
+    if (clientId) return;
     const term = clientQuery.trim();
     if (!term) {
       setClientResults([]);
@@ -190,7 +196,7 @@ export default function FinanceiroForm({
       }
     }, 250);
     return () => clearTimeout(t);
-  }, [clientQuery, clientId, isEdit]);
+  }, [clientQuery, clientId]);
 
   // Processos do cliente selecionado (para vincular, opcional)
   useEffect(() => {
@@ -216,6 +222,11 @@ export default function FinanceiroForm({
   const onSubmit = async (values: FormValues) => {
     clearErrors();
     setSubmitError(null);
+    setClientError(null);
+    if (!clientId) {
+      setClientError("Selecione o cliente vinculado ao lançamento.");
+      return;
+    }
 
     const schema = isEdit ? updateEntrySchema : createEntrySchema;
     const payload = isEdit
@@ -226,6 +237,8 @@ export default function FinanceiroForm({
           category: values.category,
           paymentMethod: values.paymentMethod,
           notes: values.notes,
+          clientId,
+          processId: processId || null,
         }
       : {
           ...values,
@@ -327,62 +340,63 @@ export default function FinanceiroForm({
       )}
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Cliente (só criar) */}
-        {!isEdit && (
-          <div className="sm:col-span-2">
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Cliente {type === "despesa" && "(opcional)"}
-            </label>
-            {clientId ? (
-              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
-                <span className="text-sm text-gray-800">{clientName}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setClientId(null);
-                    setClientName("");
-                  }}
-                  className="text-gray-400 hover:text-gray-700"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-            ) : (
-              <div className="relative">
-                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  value={clientQuery}
-                  onChange={(e) => setClientQuery(e.target.value)}
-                  placeholder="Buscar cliente…"
-                  className={`${inputClass} pl-9`}
-                />
-                {clientResults.length > 0 && (
-                  <ul className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-56 overflow-auto">
-                    {clientResults.map((c) => (
-                      <li key={c.id}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setClientId(c.id);
-                            setClientName(c.name);
-                            setClientQuery("");
-                            setClientResults([]);
-                          }}
-                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                        >
-                          {c.name}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+        {/* Cliente obrigatório para novos e antigos lançamentos */}
+        <div className="sm:col-span-2">
+          <label className="block text-sm font-medium text-gray-700 mb-1">
+            Cliente *
+          </label>
+          {clientId ? (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
+              <span className="text-sm text-gray-800">{clientName}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setClientId(null);
+                  setClientName("");
+                }}
+                className="text-gray-400 hover:text-gray-700"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                value={clientQuery}
+                onChange={(e) => setClientQuery(e.target.value)}
+                placeholder="Buscar cliente…"
+                className={`${inputClass} pl-9`}
+              />
+              {clientResults.length > 0 && (
+                <ul className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-56 overflow-auto">
+                  {clientResults.map((c) => (
+                    <li key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientId(c.id);
+                          setClientName(c.name);
+                          setClientQuery("");
+                          setClientResults([]);
+                        }}
+                        className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                      >
+                        {c.name}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {clientError && (
+            <p className="mt-1 text-xs text-red-600">{clientError}</p>
+          )}
+        </div>
 
         {/* Processo (opcional, se há cliente e processos) */}
-        {!isEdit && clientId != null && processes.length > 0 && (
+        {clientId != null && processes.length > 0 && (
           <Field full label="Processo vinculado (opcional)">
             <select
               value={processId}

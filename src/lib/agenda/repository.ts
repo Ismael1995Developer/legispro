@@ -26,6 +26,7 @@ export interface ProcessAgendaItem {
   status: string;
   processId: number;
   processNumber: string;
+  clientId: number;
   clientName: string | null;
   location: string | null;
   description: string | null;
@@ -114,7 +115,7 @@ function bookingIso(dateYmd: string, timeHm: string): string {
   return isNaN(d.getTime()) ? new Date(dateYmd).toISOString() : d.toISOString();
 }
 
-export async function getAgenda(): Promise<AgendaItem[]> {
+export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
   const now = new Date();
   const today = new Date(now);
   today.setHours(0, 0, 0, 0);
@@ -242,6 +243,7 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       status: computeDeadlineStatus(d.dueDate, d.completedAt, now),
       processId: d.processId,
       processNumber: d.process.processNumber,
+      clientId: d.process.client.id,
       clientName: d.process.client?.name ?? null,
       location: null,
       description: d.description ?? null,
@@ -260,6 +262,7 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       status: h.status,
       processId: h.processId,
       processNumber: h.process.processNumber,
+      clientId: h.process.client.id,
       clientName: h.process.client?.name ?? null,
       location: h.location ?? null,
       description: h.notes ?? null,
@@ -313,7 +316,10 @@ export async function getAgenda(): Promise<AgendaItem[]> {
       eventType: event.eventType,
       htmlLink: event.htmlLink,
     })),
-  ].sort((a, b) => a.date.localeCompare(b.date));
+  ];
 
-  return items;
+  const scopedItems = clientId
+    ? items.filter((item) => "clientId" in item && item.clientId === clientId)
+    : items;
+  return scopedItems.sort((a, b) => a.date.localeCompare(b.date));
 }

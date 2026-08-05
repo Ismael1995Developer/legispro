@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireAdmin } from "@/lib/auth";
-import { handleApiError } from "@/lib/api";
+import { requireStaff, requireAdmin } from "@/lib/auth";
+import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   getEntry,
   updateEntry,
@@ -17,9 +17,9 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/financeiro/[id] — lançamento + parcelas do título (se houver). */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    await requireStaff();
     const { id } = await params;
-    const result = await getEntry(Number(id));
+    const result = await getEntry(parsePositiveId(id, "Lançamento"));
     if (!result) {
       return NextResponse.json(
         { error: "Lançamento não encontrado." },
@@ -35,7 +35,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** PATCH /api/painel/financeiro/[id] — edita ou dá baixa/reabre (via `paid`). */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    const user = await requireStaff();
     const { id } = await params;
     const body = await req.json();
 
@@ -47,7 +47,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
     }
 
-    const entry = await updateEntry(Number(id), parsed.data);
+    const entry = await updateEntry(
+      parsePositiveId(id, "Lançamento"),
+      parsed.data,
+      user.id,
+    );
     return NextResponse.json({ entry });
   } catch (error) {
     return handleApiError(error);
@@ -60,13 +64,13 @@ export async function PATCH(req: NextRequest, { params }: Params) {
  */
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
-    await requireAdmin();
+    const user = await requireAdmin();
     const { id } = await params;
     const { searchParams } = new URL(req.url);
     if (searchParams.get("scope") === "title") {
-      await deleteTitle(Number(id));
+      await deleteTitle(parsePositiveId(id, "Lançamento"), user.id);
     } else {
-      await deleteEntry(Number(id));
+      await deleteEntry(parsePositiveId(id, "Lançamento"), user.id);
     }
     return NextResponse.json({ ok: true });
   } catch (error) {

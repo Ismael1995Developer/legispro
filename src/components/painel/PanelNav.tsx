@@ -18,6 +18,8 @@ import {
   LayoutDashboard,
   ClipboardList,
   Settings,
+  Handshake,
+  KanbanSquare,
 } from "lucide-react";
 
 // Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
@@ -54,7 +56,7 @@ const sections: NavSection[] = [
     roles: ["ADMIN", "LAWYER"],
     items: [
       {
-        name: "Visão geral",
+        name: "Dashboard",
         href: "/painel/dashboard",
         icon: LayoutDashboard,
       },
@@ -69,6 +71,8 @@ const sections: NavSection[] = [
         icon: UserSquare2,
       },
       { name: "Processos", href: "/painel/processos", icon: Scale },
+      { name: "Ações", href: "/painel/acoes", icon: KanbanSquare },
+      { name: "Acordos", href: "/painel/acordos", icon: Handshake },
       {
         name: "Financeiro",
         href: "/painel/financeiro",

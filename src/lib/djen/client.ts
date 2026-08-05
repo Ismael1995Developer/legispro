@@ -25,6 +25,11 @@ export interface Publicacao {
   processo: string; // com máscara
   text: string; // texto limpo (sem HTML)
   link: string | null;
+  processId: number | null;
+  lookupSource: "OAB";
+  originType: "TRIBUNAL" | "NAO_IDENTIFICADA";
+  originLabel: string;
+  contentKind: "PUBLICACAO" | "INTIMACAO" | "MOVIMENTACAO";
 }
 
 /** Extrai número e UF da OAB do escritório (ex.: "OAB/RS 137.760"). */
@@ -64,6 +69,16 @@ function stripHtml(html: string): string {
     .trim();
 }
 
+function contentKind(tipo: string): Publicacao["contentKind"] {
+  const normalized = tipo
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (normalized.includes("intim")) return "INTIMACAO";
+  if (normalized.includes("moviment")) return "MOVIMENTACAO";
+  return "PUBLICACAO";
+}
+
 interface RawItem {
   id: number;
   data_disponibilizacao?: string;
@@ -93,17 +108,28 @@ export async function fetchPublicacoes(limit = 15): Promise<Publicacao[]> {
     });
     if (!res.ok) return [];
     const data = (await res.json()) as { items?: RawItem[] };
-    return (data.items ?? []).map((it) => ({
-      id: it.id,
-      date: it.data_disponibilizacao ?? "",
-      dateLabel: it.datadisponibilizacao ?? "",
-      tribunal: it.siglaTribunal ?? "",
-      tipo: it.tipoComunicacao ?? "Comunicação",
-      orgao: it.nomeOrgao ?? "",
-      processo: it.numeroprocessocommascara ?? it.numero_processo ?? "",
-      text: it.texto ? stripHtml(it.texto) : "",
-      link: it.link ?? null,
-    }));
+    return (data.items ?? []).map((it) => {
+      const tribunal = it.siglaTribunal?.trim() ?? "";
+      const tipo = it.tipoComunicacao?.trim() || "Comunicação";
+      return {
+        id: it.id,
+        date: it.data_disponibilizacao ?? "",
+        dateLabel: it.datadisponibilizacao ?? "",
+        tribunal,
+        tipo,
+        orgao: it.nomeOrgao ?? "",
+        processo: it.numeroprocessocommascara ?? it.numero_processo ?? "",
+        text: it.texto ? stripHtml(it.texto) : "",
+        link: it.link ?? null,
+        processId: null,
+        lookupSource: "OAB" as const,
+        originType: tribunal
+          ? ("TRIBUNAL" as const)
+          : ("NAO_IDENTIFICADA" as const),
+        originLabel: tribunal || "Origem não identificada",
+        contentKind: contentKind(tipo),
+      };
+    });
   } catch {
     return [];
   }

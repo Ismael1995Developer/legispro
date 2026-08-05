@@ -1,0 +1,559 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Loader2,
+  Pencil,
+  Save,
+  Trash2,
+  X,
+} from "lucide-react";
+import type {
+  AgreementDTO,
+  AgreementInstallmentDTO,
+} from "@/lib/acordos/types";
+import type { AgreementStatus } from "@/lib/acordos/status";
+import { formatBRL } from "@/lib/financeiro/labels";
+
+const inputClass =
+  "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
+const statusMeta: Record<
+  AgreementStatus,
+  { label: string; className: string }
+> = {
+  previsto: { label: "Previsto", className: "bg-blue-50 text-blue-700" },
+  pendente: { label: "Pendente", className: "bg-amber-50 text-amber-700" },
+  pago: { label: "Pago", className: "bg-emerald-50 text-emerald-700" },
+  atrasado: { label: "Atrasado", className: "bg-red-50 text-red-700" },
+  cancelado: { label: "Cancelado", className: "bg-gray-100 text-gray-600" },
+};
+
+function dateLabel(value: string | null) {
+  return value
+    ? new Intl.DateTimeFormat("pt-BR", {
+        timeZone: "America/Sao_Paulo",
+      }).format(new Date(value))
+    : "—";
+}
+
+function inputDate(value: string) {
+  const date = new Date(value);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const get = (type: string) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+export default function AcordoDetail({ agreementId }: { agreementId: number }) {
+  const router = useRouter();
+  const [agreement, setAgreement] = useState<AgreementDTO | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [agreementNumber, setAgreementNumber] = useState("");
+  const [notes, setNotes] = useState("");
+  const [responsibleId, setResponsibleId] = useState("");
+  const [processId, setProcessId] = useState("");
+  const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
+  const [processes, setProcesses] = useState<
+    { id: number; processNumber: string }[]
+  >([]);
+  const [modal, setModal] = useState<{
+    kind: "pay" | "edit";
+    installment: AgreementInstallmentDTO;
+  } | null>(null);
+  const [modalDate, setModalDate] = useState("");
+  const [modalAmount, setModalAmount] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const response = await fetch(`/api/painel/acordos/${agreementId}`, {
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Acordo não encontrado");
+      setAgreement(result.agreement);
+      setAgreementNumber(result.agreement.agreementNumber ?? "");
+      setNotes(result.agreement.notes ?? "");
+      setResponsibleId(
+        result.agreement.responsibleId
+          ? String(result.agreement.responsibleId)
+          : "",
+      );
+      setProcessId(
+        result.agreement.processId ? String(result.agreement.processId) : "",
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro ao carregar");
+    } finally {
+      setLoading(false);
+    }
+  }, [agreementId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+  useEffect(() => {
+    fetch("/api/painel/advogados")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setUsers(d?.users ?? []))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!agreement) return;
+    fetch(`/api/painel/processos?clientId=${agreement.clientId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setProcesses(d?.processes ?? []))
+      .catch(() => {});
+  }, [agreement]);
+
+  async function saveMetadata() {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/painel/acordos/${agreementId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          agreementNumber: agreementNumber || null,
+          notes: notes || null,
+          responsibleId: responsibleId || null,
+          processId: processId || null,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Não foi possível salvar");
+      setAgreement(result.agreement);
+      setEditing(false);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro ao salvar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function openModal(
+    kind: "pay" | "edit",
+    installment: AgreementInstallmentDTO,
+  ) {
+    setModal({ kind, installment });
+    setModalAmount(
+      String(
+        kind === "pay"
+          ? (installment.paidAmount ?? installment.amount)
+          : installment.amount,
+      ).replace(".", ","),
+    );
+    setModalDate(
+      kind === "pay"
+        ? inputDate(new Date().toISOString())
+        : inputDate(installment.dueDate),
+    );
+  }
+
+  async function updateInstallment(
+    payload: Record<string, unknown>,
+    id: number,
+  ) {
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/painel/acordos/${agreementId}/parcelas/${id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Não foi possível atualizar a parcela");
+      setModal(null);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro ao atualizar");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitModal(event: React.FormEvent) {
+    event.preventDefault();
+    if (!modal) return;
+    await updateInstallment(
+      modal.kind === "pay"
+        ? { paid: true, paidAt: modalDate, paidAmount: modalAmount }
+        : { amount: modalAmount, dueDate: modalDate },
+      modal.installment.id,
+    );
+  }
+
+  async function remove() {
+    if (
+      !agreement ||
+      !confirm(
+        `Excluir o acordo ${agreement.agreementNumber || `#${agreement.id}`} e seus lançamentos financeiros?`,
+      )
+    )
+      return;
+    setBusy(true);
+    const response = await fetch(`/api/painel/acordos/${agreementId}`, {
+      method: "DELETE",
+    });
+    if (response.ok) {
+      router.push("/painel/acordos");
+      router.refresh();
+      return;
+    }
+    const result = await response.json().catch(() => ({}));
+    setError(result.error || "Apenas administradores podem excluir acordos");
+    setBusy(false);
+  }
+
+  if (loading)
+    return (
+      <div className="flex items-center justify-center gap-2 py-20 text-sm text-gray-500">
+        <Loader2 className="h-5 w-5 animate-spin" /> Carregando acordo…
+      </div>
+    );
+  if (!agreement)
+    return (
+      <div className="py-20 text-center text-sm text-gray-500">
+        {error || "Acordo não encontrado"}
+      </div>
+    );
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-5">
+      <Link
+        href="/painel/acordos"
+        className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800"
+      >
+        <ArrowLeft className="h-4 w-4" /> Acordos
+      </Link>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900">
+            Acordo {agreement.agreementNumber || `#${agreement.id}`}
+          </h1>
+          <p className="text-sm text-gray-500">
+            <Link
+              href={`/painel/clientes/${agreement.clientId}?tab=acordos`}
+              className="hover:text-primary hover:underline"
+            >
+              {agreement.clientName}
+            </Link>
+            {agreement.company ? ` · ${agreement.company}` : ""}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            onClick={() => setEditing((value) => !value)}
+            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            <Pencil className="h-4 w-4" /> Editar
+          </button>
+          <button
+            disabled={busy}
+            onClick={remove}
+            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+          >
+            <Trash2 className="h-4 w-4" /> Excluir
+          </button>
+        </div>
+      </div>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+      {editing && (
+        <section className="grid grid-cols-1 gap-4 rounded-xl border border-gray-200 bg-white p-5 sm:grid-cols-2">
+          <label>
+            <span className="mb-1 block text-sm font-medium">
+              Número do acordo
+            </span>
+            <input
+              value={agreementNumber}
+              onChange={(e) => setAgreementNumber(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <label>
+            <span className="mb-1 block text-sm font-medium">Responsável</span>
+            <select
+              value={responsibleId}
+              onChange={(e) => setResponsibleId(e.target.value)}
+              className={inputClass}
+            >
+              <option value="">Sem responsável</option>
+              {users.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span className="mb-1 block text-sm font-medium">Processo</span>
+            <select
+              value={processId}
+              onChange={(e) => setProcessId(e.target.value)}
+              className={inputClass}
+            >
+              <option value="">Sem processo</option>
+              {processes.map((process) => (
+                <option key={process.id} value={process.id}>
+                  {process.processNumber}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="sm:col-span-2">
+            <span className="mb-1 block text-sm font-medium">Observações</span>
+            <textarea
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className={inputClass}
+            />
+          </label>
+          <div className="sm:col-span-2 flex justify-end">
+            <button
+              disabled={busy}
+              onClick={saveMetadata}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+            >
+              <Save className="h-4 w-4" /> Salvar dados
+            </button>
+          </div>
+        </section>
+      )}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          {
+            label: "Tipo",
+            value: agreement.type === "receita" ? "A receber" : "A pagar",
+          },
+          {
+            label: "Processo",
+            value: agreement.processNumber || "Sem vínculo",
+          },
+          {
+            label: "Responsável",
+            value: agreement.responsibleName || "Não definido",
+          },
+          { label: "Atualizado em", value: dateLabel(agreement.updatedAt) },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="rounded-xl border border-gray-200 bg-white p-4"
+          >
+            <p className="text-xs uppercase tracking-wide text-gray-400">
+              {item.label}
+            </p>
+            <p className="mt-1 text-sm font-semibold text-gray-900">
+              {item.value}
+            </p>
+          </div>
+        ))}
+      </div>
+      <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="border-b border-gray-100 px-4 py-3">
+          <h2 className="font-semibold text-gray-900">Parcelas</h2>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="min-w-[820px] w-full text-sm">
+            <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
+              <tr>
+                {[
+                  "Parcela",
+                  "Valor previsto",
+                  "Vencimento",
+                  "Pagamento",
+                  "Valor pago",
+                  "Status",
+                  "Financeiro",
+                  "Ações",
+                ].map((label) => (
+                  <th key={label} className="px-4 py-3">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {agreement.installments.map((item) => (
+                <tr key={item.id}>
+                  <td className="px-4 py-3 font-medium">
+                    {item.installmentNumber}/{item.installmentTotal}
+                  </td>
+                  <td className="px-4 py-3">{formatBRL(item.amount)}</td>
+                  <td className="px-4 py-3">{dateLabel(item.dueDate)}</td>
+                  <td className="px-4 py-3">{dateLabel(item.paidAt)}</td>
+                  <td className="px-4 py-3">
+                    {item.paidAmount != null ? formatBRL(item.paidAmount) : "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span
+                      className={`rounded-full px-2 py-1 text-xs font-medium ${statusMeta[item.status].className}`}
+                    >
+                      {statusMeta[item.status].label}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3">
+                    <Link
+                      href={`/painel/financeiro/${item.financialEntryId}`}
+                      className="text-primary-dark hover:underline"
+                    >
+                      Abrir
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3">
+                    <div className="flex gap-2">
+                      {item.status === "pago" ? (
+                        <button
+                          onClick={() =>
+                            updateInstallment({ paid: false }, item.id)
+                          }
+                          className="text-xs font-medium text-gray-600 hover:underline"
+                        >
+                          Reabrir
+                        </button>
+                      ) : (
+                        item.status !== "cancelado" && (
+                          <button
+                            onClick={() => openModal("pay", item)}
+                            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 hover:underline"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Pagar
+                          </button>
+                        )
+                      )}
+                      <button
+                        onClick={() => openModal("edit", item)}
+                        className="text-xs font-medium text-primary-dark hover:underline"
+                      >
+                        Ajustar
+                      </button>
+                      {item.status === "cancelado" ? (
+                        <button
+                          onClick={() =>
+                            updateInstallment({ canceled: false }, item.id)
+                          }
+                          className="text-xs text-gray-600 hover:underline"
+                        >
+                          Reativar
+                        </button>
+                      ) : (
+                        item.status !== "pago" && (
+                          <button
+                            onClick={() =>
+                              confirm("Cancelar esta parcela?") &&
+                              updateInstallment({ canceled: true }, item.id)
+                            }
+                            className="text-xs text-red-600 hover:underline"
+                          >
+                            Cancelar
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {modal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <form
+            onSubmit={submitModal}
+            className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl"
+          >
+            <div className="mb-4 flex items-start justify-between">
+              <div>
+                <h2 className="font-semibold text-gray-900">
+                  {modal.kind === "pay"
+                    ? "Registrar pagamento"
+                    : "Ajustar parcela"}
+                </h2>
+                <p className="text-sm text-gray-500">
+                  Parcela {modal.installment.installmentNumber}/
+                  {modal.installment.installmentTotal}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                aria-label="Fechar"
+              >
+                <X className="h-5 w-5 text-gray-400" />
+              </button>
+            </div>
+            <div className="space-y-4">
+              <label>
+                <span className="mb-1 block text-sm font-medium">
+                  {modal.kind === "pay"
+                    ? "Data efetiva do pagamento"
+                    : "Vencimento"}
+                </span>
+                <input
+                  required
+                  type="date"
+                  value={modalDate}
+                  onChange={(e) => setModalDate(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+              <label>
+                <span className="mb-1 block text-sm font-medium">
+                  {modal.kind === "pay"
+                    ? "Valor efetivamente pago"
+                    : "Valor previsto"}
+                </span>
+                <input
+                  required
+                  inputMode="decimal"
+                  value={modalAmount}
+                  onChange={(e) => setModalAmount(e.target.value)}
+                  className={inputClass}
+                />
+              </label>
+            </div>
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setModal(null)}
+                className="rounded-lg border border-gray-200 px-4 py-2 text-sm"
+              >
+                Cancelar
+              </button>
+              <button
+                disabled={busy}
+                className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />} Salvar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}

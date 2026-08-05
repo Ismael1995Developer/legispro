@@ -8,6 +8,7 @@ describe("createEntrySchema", () => {
       description: "Honorários iniciais",
       amount: "1500,50",
       dueDate: "2026-07-01",
+      clientId: 1,
     });
     expect(r.success).toBe(true);
     if (r.success) expect(r.data.amount).toBe(1500.5);
@@ -64,6 +65,7 @@ describe("createEntrySchema", () => {
       description: "Aluguel",
       amount: "2000",
       dueDate: "2026-07-05",
+      clientId: 1,
       category: "",
       paymentMethod: "",
     });
@@ -77,8 +79,17 @@ describe("createEntrySchema", () => {
 
 describe("updateEntrySchema", () => {
   it("aceita dar baixa com forma de pagamento", () => {
-    const r = updateEntrySchema.safeParse({ paid: true, paymentMethod: "pix" });
+    const r = updateEntrySchema.safeParse({
+      paid: true,
+      paidAt: "2026-07-01",
+      paidAmount: "1500,50",
+      paymentMethod: "pix",
+    });
     expect(r.success).toBe(true);
+  });
+
+  it("rejeita baixa sem data efetiva", () => {
+    expect(updateEntrySchema.safeParse({ paid: true }).success).toBe(false);
   });
 
   it("rejeita forma de pagamento inválida", () => {

@@ -50,12 +50,30 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
   }, [load]);
 
   const setPaid = async (id: number, paid: boolean) => {
+    const target = data?.title.find((item) => item.id === id);
+    let payload: Record<string, unknown> = { paid };
+    if (paid) {
+      const today = new Intl.DateTimeFormat("en-CA", {
+        timeZone: "America/Sao_Paulo",
+      }).format(new Date());
+      const paidAt = window.prompt(
+        "Data efetiva do pagamento (AAAA-MM-DD):",
+        today,
+      );
+      if (!paidAt) return;
+      const paidAmount = window.prompt(
+        "Valor efetivamente pago (R$):",
+        String(target?.amount ?? "").replace(".", ","),
+      );
+      if (!paidAmount) return;
+      payload = { paid: true, paidAt, paidAmount };
+    }
     setBusy(true);
     try {
       const res = await fetch(`/api/painel/financeiro/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paid }),
+        body: JSON.stringify(payload),
       });
       if (res.ok) load();
       else alert("Não foi possível atualizar.");
@@ -119,12 +137,13 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <Link
-        href="/painel/financeiro"
+      <button
+        type="button"
+        onClick={() => router.back()}
         className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700"
       >
-        <ArrowLeft className="w-4 h-4" /> Financeiro
-      </Link>
+        <ArrowLeft className="w-4 h-4" /> Voltar
+      </button>
 
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div>
@@ -189,10 +208,42 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
               </dt>
               <dd className="text-sm">
                 <Link
-                  href={`/painel/clientes/${entry.clientId}`}
+                  href={`/painel/clientes/${entry.clientId}?tab=financeiro&entryId=${entry.id}`}
                   className="text-primary-dark hover:underline"
                 >
                   {entry.clientName}
+                </Link>
+              </dd>
+            </div>
+          )}
+          {!entry.clientId && (
+            <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <dt className="text-xs font-semibold uppercase tracking-wide text-amber-700">
+                Cliente não vinculado
+              </dt>
+              <dd className="mt-1 text-sm text-amber-800">
+                Vincule este lançamento antes de navegar para uma pasta de
+                cliente.{" "}
+                <Link
+                  href={`/painel/financeiro/${entry.id}/editar`}
+                  className="font-semibold underline"
+                >
+                  Vincular agora
+                </Link>
+              </dd>
+            </div>
+          )}
+          {entry.clientId && (
+            <div>
+              <dt className="text-xs font-medium text-gray-400 uppercase tracking-wide">
+                Pasta de documentos
+              </dt>
+              <dd className="text-sm">
+                <Link
+                  href={`/painel/clientes/${entry.clientId}?tab=documentos`}
+                  className="text-primary-dark hover:underline"
+                >
+                  Abrir documentos do cliente
                 </Link>
               </dd>
             </div>

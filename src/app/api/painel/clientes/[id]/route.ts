@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAuth, requireAdmin } from "@/lib/auth";
-import { handleApiError } from "@/lib/api";
+import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   getClient,
   updateClient,
@@ -18,7 +18,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   try {
     await requireAuth();
     const { id } = await params;
-    const client = await getClient(Number(id));
+    const client = await getClient(parsePositiveId(id, "Cliente"));
     if (!client) {
       return NextResponse.json(
         { error: "Cliente não encontrado." },
@@ -46,7 +46,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
     }
 
-    const client = await updateClient(Number(id), parsed.data);
+    const client = await updateClient(
+      parsePositiveId(id, "Cliente"),
+      parsed.data,
+    );
     return NextResponse.json({ client });
   } catch (error) {
     return handleApiError(error);
@@ -56,9 +59,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 /** DELETE /api/painel/clientes/[id] — exclusão definitiva (restrita a administradores). */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    await requireAdmin();
+    const user = await requireAdmin();
     const { id } = await params;
-    await deleteClient(Number(id));
+    await deleteClient(parsePositiveId(id, "Cliente"), user.id);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);
