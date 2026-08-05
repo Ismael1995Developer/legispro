@@ -21,6 +21,8 @@ import {
   PAYMENT_METHODS,
   type EntryType,
 } from "@/lib/financeiro/types";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/Select";
 
 interface FormValues {
   type: EntryType;
@@ -398,18 +400,17 @@ export default function FinanceiroForm({
         {/* Processo (opcional, se há cliente e processos) */}
         {clientId != null && processes.length > 0 && (
           <Field full label="Processo vinculado (opcional)">
-            <select
+            <Select
               value={processId}
               onChange={(e) => setProcessId(e.target.value)}
-              className={inputClass}
+              placeholder="—"
             >
-              <option value="">—</option>
               {processes.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.processNumber}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         )}
 
@@ -440,24 +441,22 @@ export default function FinanceiroForm({
         </Field>
 
         <Field label="Categoria" error={errors.category?.message}>
-          <select {...register("category")} className={inputClass}>
-            <option value="">—</option>
+          <Select {...register("category")} placeholder="—">
             {categoryOptions.map((c) => (
               <option key={c.value} value={c.value}>
                 {c.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field label="Forma de pagamento" error={errors.paymentMethod?.message}>
-          <select {...register("paymentMethod")} className={inputClass}>
-            <option value="">—</option>
+          <Select {...register("paymentMethod")} placeholder="—">
             {paymentOptions.map((m) => (
               <option key={m.value} value={m.value}>
                 {m.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
 
         {/* Parcelamento (só criar) */}
@@ -501,20 +500,18 @@ export default function FinanceiroForm({
       )}
 
       <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-60 transition-colors"
-        >
-          {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+        <Button type="submit" loading={submitting}>
           {isEdit ? "Salvar alterações" : "Cadastrar lançamento"}
-        </button>
-        <Link
-          href={isEdit ? `/painel/financeiro/${entryId}` : "/painel/financeiro"}
-          className="text-sm text-gray-500 hover:text-gray-700"
-        >
-          Cancelar
-        </Link>
+        </Button>
+        <Button asChild variant="ghost">
+          <Link
+            href={
+              isEdit ? `/painel/financeiro/${entryId}` : "/painel/financeiro"
+            }
+          >
+            Cancelar
+          </Link>
+        </Button>
       </div>
     </form>
   );

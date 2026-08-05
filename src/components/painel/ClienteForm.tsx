@@ -17,6 +17,8 @@ import { createClientSchema } from "@/lib/clientes/validation";
 import { maskCpf, maskCnpj } from "@/lib/clientes/cpf-cnpj";
 import { MARITAL_STATUSES, type ClientDTO } from "@/lib/clientes/types";
 import { fetchAddressByCep, cepDigits } from "@/lib/cep";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/Select";
 
 interface FormValues {
   type: "PF" | "PJ";
@@ -372,22 +374,20 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
             />
           </Field>
           <Field label="Sexo" error={errors.gender?.message}>
-            <select {...register("gender")} className={inputClass}>
-              <option value="">—</option>
+            <Select {...register("gender")} placeholder="—">
               <option value="M">Masculino</option>
               <option value="F">Feminino</option>
               <option value="O">Outro</option>
-            </select>
+            </Select>
           </Field>
           <Field label="Estado civil" error={errors.maritalStatus?.message}>
-            <select {...register("maritalStatus")} className={inputClass}>
-              <option value="">—</option>
+            <Select {...register("maritalStatus")} placeholder="—">
               {MARITAL_STATUSES.map((m) => (
                 <option key={m} value={m}>
                   {MARITAL_LABELS[m]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
           <Field label="Profissão" error={errors.profession?.message}>
             <input {...register("profession")} className={inputClass} />
@@ -506,20 +506,16 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
       )}
 
       <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-60 transition-colors"
-        >
-          {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+        <Button type="submit" loading={submitting}>
           {isEdit ? "Salvar alterações" : "Cadastrar cliente"}
-        </button>
-        <Link
-          href={isEdit ? `/painel/clientes/${clienteId}` : "/painel/clientes"}
-          className="text-sm text-gray-500 hover:text-gray-700"
-        >
-          Cancelar
-        </Link>
+        </Button>
+        <Button asChild variant="ghost">
+          <Link
+            href={isEdit ? `/painel/clientes/${clienteId}` : "/painel/clientes"}
+          >
+            Cancelar
+          </Link>
+        </Button>
       </div>
     </form>
   );

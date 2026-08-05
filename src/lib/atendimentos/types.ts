@@ -43,6 +43,8 @@ export interface AttendanceDTO {
 export interface AttendanceListFilters {
   clientId?: number;
   area?: string;
+  from?: string;
+  to?: string;
   page?: number;
 }
 

@@ -6,6 +6,12 @@
 
 import type { AgendaItem } from "./repository";
 import type { KanbanCardItem } from "./kanban-repository";
+import { dateKeyInSaoPaulo } from "@/lib/dashboard/date";
+
+function agendaDateKey(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  return dateKeyInSaoPaulo(new Date(value));
+}
 
 export interface AgendaFilterState {
   q: string;
@@ -127,8 +133,9 @@ export function matchesFilters(
       `${item.title} ${"description" in item ? (item.description ?? "") : ""}`.toLowerCase();
     if (!haystack.includes(q)) return false;
   }
-  if (f.from && item.date.slice(0, 10) < f.from) return false;
-  if (f.to && item.date.slice(0, 10) > f.to) return false;
+  const itemDate = agendaDateKey(item.date);
+  if (f.from && itemDate < f.from) return false;
+  if (f.to && itemDate > f.to) return false;
   if (f.category && categoryOf(item) !== f.category) return false;
   if (f.origin && originOf(item) !== f.origin) return false;
   if (f.responsibleId !== "" && responsibleIdOf(item) !== f.responsibleId)
@@ -160,8 +167,9 @@ export function matchesKanbanFilters(
     !item.title.toLowerCase().includes(f.q.trim().toLowerCase())
   )
     return false;
-  if (f.from && item.date.slice(0, 10) < f.from) return false;
-  if (f.to && item.date.slice(0, 10) > f.to) return false;
+  const itemDate = agendaDateKey(item.date);
+  if (f.from && itemDate < f.from) return false;
+  if (f.to && itemDate > f.to) return false;
   if (f.category && item.category !== f.category) return false;
   if (f.origin && item.origin !== f.origin) return false;
   if (f.responsibleId !== "" && item.responsibleId !== f.responsibleId)

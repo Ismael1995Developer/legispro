@@ -9,6 +9,7 @@ import type { ClientDTO, ClientListFilters, ClientListResult } from "./types";
 import type { ClientCreateInput, ClientUpdateInput } from "./validation";
 import { bookingToClientInput, leadToClientInput } from "./mappers";
 import { recordAudit } from "@/lib/audit";
+import { saoPauloDateRange } from "@/lib/dashboard/date";
 
 const PAGE_SIZE = 20;
 
@@ -38,6 +39,9 @@ export async function listClients(
   const where: Prisma.ClientWhereInput = {};
   if (filters.type) where.type = filters.type;
   if (typeof filters.isActive === "boolean") where.isActive = filters.isActive;
+  if (filters.createdFrom || filters.createdTo) {
+    where.createdAt = saoPauloDateRange(filters.createdFrom, filters.createdTo);
+  }
 
   if (filters.q) {
     const q = filters.q.trim();

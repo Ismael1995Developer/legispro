@@ -56,8 +56,10 @@ export interface EntryDTO
 export interface EntryListFilters {
   q?: string;
   type?: EntryType;
-  status?: EntryStatus;
+  status?: EntryStatus | "aberto";
   clientId?: number;
+  from?: string;
+  to?: string;
   page?: number;
 }
 

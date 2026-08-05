@@ -38,6 +38,8 @@ export interface ClientListFilters {
   q?: string;
   type?: ClientType;
   isActive?: boolean;
+  createdFrom?: string;
+  createdTo?: string;
   page?: number;
 }
 

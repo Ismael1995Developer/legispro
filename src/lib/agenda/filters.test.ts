@@ -97,6 +97,16 @@ describe("matchesFilters", () => {
     expect(matchesFilters(makeAgendaEvent(), f2, null)).toBe(true);
   });
 
+  it("usa a data civil de São Paulo em eventos noturnos em UTC", () => {
+    const event = makeAgendaEvent({ date: "2026-08-11T01:30:00.000Z" });
+    const filters = {
+      ...EMPTY_FILTERS,
+      from: "2026-08-10",
+      to: "2026-08-10",
+    };
+    expect(matchesFilters(event, filters, null)).toBe(true);
+  });
+
   it("filtra por lembrete (com/sem)", () => {
     const withReminder = makeAgendaEvent({ hasReminder: true });
     expect(

@@ -1,0 +1,153 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { dashboardPeriods } from "./date";
+
+const financialEntry = vi.hoisted(() => ({
+  aggregate: vi.fn(),
+  findMany: vi.fn(),
+}));
+const dashboardModels = vi.hoisted(() => ({
+  client: { count: vi.fn() },
+  process: { count: vi.fn() },
+  deadline: { count: vi.fn(), findMany: vi.fn() },
+  hearing: { count: vi.fn(), findMany: vi.fn() },
+  lead: { count: vi.fn(), findMany: vi.fn() },
+  booking: { count: vi.fn(), findMany: vi.fn() },
+  attendance: { count: vi.fn() },
+  legalAction: { count: vi.fn() },
+  agreement: { count: vi.fn() },
+}));
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: { financialEntry, ...dashboardModels },
+}));
+
+import { computeDashboardFinance, getDashboard } from "./repository";
+
+describe("computeDashboardFinance", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("separa carteira aberta, pagos no mês, saldo e recebíveis vencidos", async () => {
+    financialEntry.aggregate
+      .mockResolvedValueOnce({ _sum: { amount: 1_000 } })
+      .mockResolvedValueOnce({ _sum: { amount: 400 } })
+      .mockResolvedValueOnce({ _sum: { amount: 250 } });
+    financialEntry.findMany
+      .mockResolvedValueOnce([
+        { amount: 300, paidAmount: 280 },
+        { amount: 120, paidAmount: null },
+      ])
+      .mockResolvedValueOnce([{ amount: 90, paidAmount: 80 }]);
+
+    const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
+    await expect(computeDashboardFinance(periods)).resolves.toEqual({
+      aReceber: 1_000,
+      recebido: 400,
+      aPagar: 400,
+      saldo: 320,
+      vencido: 250,
+    });
+
+    expect(financialEntry.findMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          type: "receita",
+          paidAt: {
+            gte: periods.monthStart,
+            lt: periods.nextMonthStart,
+          },
+        }),
+      }),
+    );
+    expect(financialEntry.aggregate).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({
+        where: expect.objectContaining({
+          type: "receita",
+          dueDate: { lt: periods.todayStart },
+        }),
+      }),
+    );
+  });
+});
+
+describe("getDashboard", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    financialEntry.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+    financialEntry.findMany.mockResolvedValue([]);
+    dashboardModels.deadline.findMany.mockResolvedValue([]);
+    dashboardModels.hearing.findMany.mockResolvedValue([]);
+    dashboardModels.lead.findMany.mockResolvedValue([]);
+    dashboardModels.booking.findMany.mockResolvedValue([]);
+  });
+
+  it("usa as mesmas regras dos módulos e limita hoje/mês nos dois lados", async () => {
+    dashboardModels.client.count
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(4);
+    dashboardModels.process.count
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(5);
+    dashboardModels.deadline.count
+      .mockResolvedValueOnce(7)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(6);
+    dashboardModels.hearing.count
+      .mockResolvedValueOnce(8)
+      .mockResolvedValueOnce(9);
+    dashboardModels.lead.count.mockResolvedValue(10);
+    dashboardModels.booking.count
+      .mockResolvedValueOnce(11)
+      .mockResolvedValueOnce(12);
+    dashboardModels.attendance.count
+      .mockResolvedValueOnce(13)
+      .mockResolvedValueOnce(14);
+    dashboardModels.legalAction.count
+      .mockResolvedValueOnce(15)
+      .mockResolvedValueOnce(16);
+    dashboardModels.agreement.count.mockResolvedValue(17);
+
+    const now = new Date("2026-08-05T15:00:00.000Z");
+    const periods = dashboardPeriods(now);
+    const result = await getDashboard(now);
+
+    expect(result.kpis).toEqual({
+      clientesAtivos: 3,
+      processosAtivos: 2,
+      prazos7dias: 7,
+      prazosVencidos: 1,
+      audienciasProximas: 8,
+      leadsQuentes: 10,
+      agendamentosNovos: 11,
+    });
+    expect(result.foco).toEqual({
+      prazos: 6,
+      audiencias: 9,
+      atendimentos: 13,
+      agendamentos: 12,
+      acoes: 15,
+    });
+    expect(result.mes).toMatchObject({
+      novosClientes: 4,
+      atendimentos: 14,
+      processos: 5,
+      acoes: 16,
+      acordos: 17,
+    });
+    expect(dashboardModels.deadline.count).toHaveBeenNthCalledWith(1, {
+      where: {
+        completedAt: null,
+        dueDate: { gte: periods.todayStart, lt: periods.next7Start },
+      },
+    });
+    expect(dashboardModels.attendance.count).toHaveBeenNthCalledWith(1, {
+      where: {
+        createdAt: { gte: periods.todayStart, lt: periods.tomorrowStart },
+      },
+    });
+    expect(dashboardModels.lead.count).toHaveBeenCalledWith({
+      where: { temperature: "hot", isBot: false },
+    });
+  });
+});

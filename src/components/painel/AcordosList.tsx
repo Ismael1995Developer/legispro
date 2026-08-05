@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchClientOptions } from "./agenda/pickers";
+import { Select } from "@/components/ui/Select";
 import type { AgreementListResult } from "@/lib/acordos/types";
 import type { AgreementStatus } from "@/lib/acordos/status";
 import { formatBRL } from "@/lib/financeiro/labels";
@@ -46,6 +47,8 @@ export default function AcordosList({ clientId }: { clientId?: number }) {
   const [type, setType] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
   const [responsibleId, setResponsibleId] = useState("");
   const [selectedClient, setSelectedClient] = useState<ComboboxOption | null>(
     null,
@@ -54,6 +57,9 @@ export default function AcordosList({ clientId }: { clientId?: number }) {
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setCreatedFrom(params.get("createdFrom") ?? "");
+    setCreatedTo(params.get("createdTo") ?? "");
     fetch("/api/painel/advogados")
       .then((response) => (response.ok ? response.json() : null))
       .then((result) => setUsers(result?.users ?? []))
@@ -68,10 +74,23 @@ export default function AcordosList({ clientId }: { clientId?: number }) {
     if (type) value.set("type", type);
     if (from) value.set("from", from);
     if (to) value.set("to", to);
+    if (createdFrom) value.set("createdFrom", createdFrom);
+    if (createdTo) value.set("createdTo", createdTo);
     if (responsibleId) value.set("responsibleId", responsibleId);
     if (effectiveClientId) value.set("clientId", String(effectiveClientId));
     return value;
-  }, [effectiveClientId, from, page, q, responsibleId, status, to, type]);
+  }, [
+    createdFrom,
+    createdTo,
+    effectiveClientId,
+    from,
+    page,
+    q,
+    responsibleId,
+    status,
+    to,
+    type,
+  ]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -195,48 +214,48 @@ export default function AcordosList({ clientId }: { clientId?: number }) {
               placeholder="Filtrar cliente"
             />
           )}
-          <select
+          <Select
             value={status}
             onChange={(e) => {
               setStatus(e.target.value);
               setPage(1);
             }}
-            className={inputClass}
+            aria-label="Status"
+            placeholder="Todos os status"
           >
-            <option value="">Todos os status</option>
             {Object.entries(STATUS).map(([value, meta]) => (
               <option key={value} value={value}>
                 {meta.label}
               </option>
             ))}
-          </select>
-          <select
+          </Select>
+          <Select
             value={type}
             onChange={(e) => {
               setType(e.target.value);
               setPage(1);
             }}
-            className={inputClass}
+            aria-label="Tipo"
+            placeholder="Receber e pagar"
           >
-            <option value="">Receber e pagar</option>
             <option value="receita">A receber</option>
             <option value="despesa">A pagar</option>
-          </select>
-          <select
+          </Select>
+          <Select
             value={responsibleId}
             onChange={(e) => {
               setResponsibleId(e.target.value);
               setPage(1);
             }}
-            className={inputClass}
+            aria-label="Responsável"
+            placeholder="Todos os responsáveis"
           >
-            <option value="">Todos os responsáveis</option>
             {users.map((user) => (
               <option key={user.id} value={user.id}>
                 {user.name}
               </option>
             ))}
-          </select>
+          </Select>
           <div className="flex gap-2">
             <input
               aria-label="Vencimento inicial"

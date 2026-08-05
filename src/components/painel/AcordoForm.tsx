@@ -3,12 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Save } from "lucide-react";
+import { ArrowLeft, Save } from "lucide-react";
 import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchClientOptions } from "./agenda/pickers";
 import { createAgreementSchema } from "@/lib/acordos/validation";
 import { parseMoneyInput } from "@/lib/money";
 import { formatBRL } from "@/lib/financeiro/labels";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/Select";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -174,35 +176,33 @@ export default function AcordoForm({
           <span className="mb-1 block text-sm font-medium text-gray-700">
             Processo vinculado
           </span>
-          <select
+          <Select
             value={processId}
             onChange={(e) => setProcessId(e.target.value)}
-            className={inputClass}
+            placeholder="Sem processo"
           >
-            <option value="">Sem processo</option>
             {processes.map((process) => (
               <option key={process.id} value={process.id}>
                 {process.processNumber}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <label>
           <span className="mb-1 block text-sm font-medium text-gray-700">
             Responsável
           </span>
-          <select
+          <Select
             value={responsibleId}
             onChange={(e) => setResponsibleId(e.target.value)}
-            className={inputClass}
+            placeholder="Sem responsável"
           >
-            <option value="">Sem responsável</option>
             {users.map((user) => (
               <option key={user.id} value={user.id}>
                 {user.name}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         <fieldset className="sm:col-span-2">
           <legend className="mb-1 text-sm font-medium text-gray-700">
@@ -265,15 +265,15 @@ export default function AcordoForm({
           <span className="mb-1 block text-sm font-medium text-gray-700">
             Periodicidade *
           </span>
-          <select
+          <Select
             value={frequency}
             onChange={(e) => setFrequency(e.target.value)}
-            className={inputClass}
+            placeholder=""
           >
             <option value="monthly">Mensal</option>
             <option value="fortnightly">Quinzenal</option>
             <option value="weekly">Semanal</option>
-          </select>
+          </Select>
         </label>
         <label className="sm:col-span-2">
           <span className="mb-1 block text-sm font-medium text-gray-700">
@@ -297,17 +297,13 @@ export default function AcordoForm({
             {Number.isFinite(total) ? formatBRL(total) : formatBRL(0)}
           </p>
         </div>
-        <button
-          disabled={submitting}
-          className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white hover:bg-primary-dark disabled:opacity-50"
+        <Button
+          type="submit"
+          loading={submitting}
+          leftIcon={<Save className="h-4 w-4" />}
         >
-          {submitting ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="h-4 w-4" />
-          )}{" "}
           Criar acordo e parcelas
-        </button>
+        </Button>
       </div>
     </form>
   );

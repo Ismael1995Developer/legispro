@@ -90,6 +90,11 @@ module.exports = {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        success: "hsl(var(--success))",
+        warning: "hsl(var(--warning))",
+        error: "hsl(var(--error))",
+        info: "hsl(var(--info))",
+        disabled: "hsl(var(--disabled))",
       },
       borderRadius: {
         lg: "var(--radius)",

@@ -15,6 +15,7 @@ import {
   Clock,
   UserPlus,
 } from "lucide-react";
+import { Select } from "@/components/ui/Select";
 
 interface LeadEvent {
   id: number;
@@ -451,40 +452,41 @@ export default function CrmLeadDetail({
 
             <div>
               <label className="text-xs text-gray-400">Status</label>
-              <select
+              <Select
                 value={status}
                 onChange={(e) => {
                   setStatus(e.target.value);
                   void patch({ status: e.target.value });
                 }}
-                className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm"
+                className="mt-1"
+                placeholder=""
               >
                 {STATUS_OPTIONS.map((s) => (
                   <option key={s} value={s}>
                     {STATUS_LABEL[s]}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
               <label className="text-xs text-gray-400">Responsável</label>
-              <select
+              <Select
                 value={assignedToId ?? ""}
                 onChange={(e) => {
                   const val = e.target.value ? Number(e.target.value) : null;
                   setAssignedToId(val);
                   void patch({ assignedToId: val });
                 }}
-                className="mt-1 w-full px-3 py-2 rounded-lg border border-gray-200 text-sm"
+                className="mt-1"
+                placeholder="— ninguém —"
               >
-                <option value="">— ninguém —</option>
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             {saving && <p className="text-xs text-gray-400">Salvando…</p>}

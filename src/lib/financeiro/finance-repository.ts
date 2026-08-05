@@ -8,6 +8,10 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { parseBrazilDate } from "@/lib/acordos/status";
+import {
+  saoPauloDateRange,
+  startOfToday as startOfSaoPauloToday,
+} from "@/lib/dashboard/date";
 import type { FinancialEntry, Prisma } from "@prisma/client";
 import { computeEntryStatus } from "./entry-status";
 import { generateInstallments } from "./installments";
@@ -57,14 +61,15 @@ function toEntryDTO(e: EntryWithRels, now = new Date()): EntryDTO {
 }
 
 function startOfToday(): Date {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d;
+  return startOfSaoPauloToday();
 }
 
 /** Traduz o status derivado em condições de query (paidAt/dueDate). */
 function statusWhere(status?: string): Prisma.FinancialEntryWhereInput {
   if (status === "cancelado") return { canceledAt: { not: null } };
+  if (status === "aberto") {
+    return { canceledAt: null, paidAt: null };
+  }
   if (status === "pago") return { canceledAt: null, paidAt: { not: null } };
   if (status === "pendente")
     return { canceledAt: null, paidAt: null, dueDate: { gte: startOfToday() } };
@@ -121,6 +126,11 @@ export async function listEntries(
   };
   if (filters.type) where.type = filters.type;
   if (filters.clientId) where.clientId = filters.clientId;
+  if (filters.from || filters.to) {
+    const period = saoPauloDateRange(filters.from, filters.to);
+    if (filters.status === "pago") where.paidAt = period;
+    else where.dueDate = period;
+  }
   if (filters.q) {
     where.OR = [
       { description: { contains: filters.q, mode: "insensitive" } },

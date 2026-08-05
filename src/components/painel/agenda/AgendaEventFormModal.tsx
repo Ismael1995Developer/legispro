@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/Select";
 import {
   AGENDA_CATEGORIES,
   AGENDA_CATEGORY_LABELS,
@@ -342,19 +343,19 @@ export function AgendaEventFormModal({
             <div className="grid grid-cols-3 gap-3">
               <div>
                 <label className={labelCls}>Categoria</label>
-                <select
+                <Select
                   value={category}
                   onChange={(e) =>
                     setCategory(e.target.value as AgendaCategory)
                   }
-                  className={inputCls}
+                  placeholder=""
                 >
                   {categoryOptions.map((c) => (
                     <option key={c} value={c}>
                       {AGENDA_CATEGORY_LABELS[c]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div className="col-span-2">
                 <label className={labelCls}>Título</label>
@@ -373,7 +374,7 @@ export function AgendaEventFormModal({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>Responsável *</label>
-                <select
+                <Select
                   value={responsibleId}
                   onChange={(e) =>
                     setResponsibleId(
@@ -381,45 +382,44 @@ export function AgendaEventFormModal({
                     )
                   }
                   required
-                  className={inputCls}
+                  placeholder="Selecione…"
                 >
-                  <option value="">Selecione…</option>
                   {users.map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.name}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
               <div>
                 <label className={labelCls}>Prioridade</label>
-                <select
+                <Select
                   value={priority}
                   onChange={(e) => setPriority(e.target.value)}
-                  className={inputCls}
+                  placeholder=""
                 >
                   <option value="baixa">Baixa</option>
                   <option value="normal">Normal</option>
                   <option value="alta">Alta</option>
                   <option value="urgente">Urgente</option>
-                </select>
+                </Select>
               </div>
             </div>
 
             {mode === "edit" && (
               <div>
                 <label className={labelCls}>Status</label>
-                <select
+                <Select
                   value={status}
                   onChange={(e) => setStatus(e.target.value as AgendaStatus)}
-                  className={inputCls}
+                  placeholder=""
                 >
                   {AGENDA_STATUSES.map((s) => (
                     <option key={s} value={s}>
                       {AGENDA_STATUS_LABELS[s]}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
 

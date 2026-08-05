@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { saoPauloDateRange } from "@/lib/dashboard/date";
 import { recordAudit } from "@/lib/audit";
 import { parseBrazilDate } from "@/lib/acordos/status";
 import type {
@@ -14,10 +15,11 @@ import type {
   LegalActionListResult,
   LegalActionStageDTO,
 } from "./types";
+import { TERMINAL_ACTION_STAGE_KEYS } from "./constants";
 
 const PAGE_SIZE = 20;
 const KANBAN_LIMIT = 500;
-const TERMINAL_STAGE_KEYS = ["CONCLUIDA", "CANCELADA"];
+const TERMINAL_STAGE_KEYS: string[] = [...TERMINAL_ACTION_STAGE_KEYS];
 
 export class LegalActionError extends Error {
   constructor(
@@ -94,6 +96,12 @@ function buildWhere(filters: LegalActionFilters): Prisma.LegalActionWhereInput {
   if (filters.actionType)
     where.actionType = { contains: filters.actionType, mode: "insensitive" };
   if (filters.priority) where.priority = filters.priority;
+  if (filters.createdFrom || filters.createdTo) {
+    where.createdAt = saoPauloDateRange(filters.createdFrom, filters.createdTo);
+  }
+  if (filters.dueFrom || filters.dueTo) {
+    where.dueDate = saoPauloDateRange(filters.dueFrom, filters.dueTo);
+  }
   if (filters.overdue) {
     where.dueDate = { lt: new Date() };
     where.stage = { key: { notIn: TERMINAL_STAGE_KEYS } };

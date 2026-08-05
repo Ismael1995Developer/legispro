@@ -8,6 +8,7 @@ import {
   FONT_OPTIONS,
   type DocumentFormatOptions,
 } from "@/lib/documentos/format-options";
+import { Select } from "@/components/ui/Select";
 
 /**
  * Bloco de controles de formatação do documento PDF.
@@ -56,7 +57,7 @@ export default function DocumentFormatControls({
           {/* Fonte e alinhamento */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
             <Field label="Fonte">
-              <select
+              <Select
                 value={value.fontFamily}
                 onChange={(e) =>
                   set(
@@ -64,18 +65,19 @@ export default function DocumentFormatControls({
                     e.target.value as DocumentFormatOptions["fontFamily"],
                   )
                 }
-                className={selectClass}
+                compact
+                placeholder=""
               >
                 {FONT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
 
             <Field label="Alinhamento">
-              <select
+              <Select
                 value={value.textAlign}
                 onChange={(e) =>
                   set(
@@ -83,14 +85,15 @@ export default function DocumentFormatControls({
                     e.target.value as DocumentFormatOptions["textAlign"],
                   )
                 }
-                className={selectClass}
+                compact
+                placeholder=""
               >
                 {ALIGN_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
                     {o.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </Field>
           </div>
 

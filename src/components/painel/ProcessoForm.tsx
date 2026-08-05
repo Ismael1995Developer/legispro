@@ -9,6 +9,8 @@ import { createProcessSchema } from "@/lib/processos/validation";
 import { maskCnj } from "@/lib/processos/cnj";
 import { useSystemOptions } from "@/hooks/useSystemOptions";
 import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/Select";
 import {
   AREA_LABELS,
   PROCESS_STATUS_LABELS,
@@ -361,26 +363,25 @@ export default function ProcessoForm({
         </Field>
 
         <Field label="Área" error={errors.area?.message}>
-          <select {...register("area")} className={inputClass}>
+          <Select {...register("area")} placeholder="">
             {areaOptions.map((a) => (
               <option key={a.value} value={a.value}>
                 {a.label}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         <Field
           label="Advogado responsável"
           error={errors.responsibleLawyerId?.message}
         >
-          <select {...register("responsibleLawyerId")} className={inputClass}>
-            <option value="">—</option>
+          <Select {...register("responsibleLawyerId")} placeholder="—">
             {lawyers.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
 
         <Field label="Vara / Tribunal" error={errors.court?.message}>
@@ -403,23 +404,23 @@ export default function ProcessoForm({
         </Field>
 
         <Field label="Prioridade" error={errors.priority?.message}>
-          <select {...register("priority")} className={inputClass}>
+          <Select {...register("priority")} placeholder="">
             {PROCESS_PRIORITIES.map((p) => (
               <option key={p} value={p}>
                 {PRIORITY_LABELS[p]}
               </option>
             ))}
-          </select>
+          </Select>
         </Field>
         {isEdit && (
           <Field label="Status" error={errors.status?.message}>
-            <select {...register("status")} className={inputClass}>
+            <Select {...register("status")} placeholder="">
               {PROCESS_STATUSES.map((s) => (
                 <option key={s} value={s}>
                   {PROCESS_STATUS_LABELS[s]}
                 </option>
               ))}
-            </select>
+            </Select>
           </Field>
         )}
 
@@ -446,14 +447,9 @@ export default function ProcessoForm({
       )}
 
       <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-60 transition-colors"
-        >
-          {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+        <Button type="submit" loading={submitting}>
           {isEdit ? "Salvar alterações" : "Cadastrar processo"}
-        </button>
+        </Button>
         <Link
           href={isEdit ? `/painel/processos/${processId}` : "/painel/processos"}
           className="text-sm text-gray-500 hover:text-gray-700"

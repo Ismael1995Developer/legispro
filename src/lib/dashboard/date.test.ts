@@ -1,36 +1,53 @@
-import { describe, it, expect } from "vitest";
-import { startOfToday, addDays, daysBetween } from "./date";
+import { describe, expect, it } from "vitest";
+import {
+  addDays,
+  dashboardPeriods,
+  dateKeyInSaoPaulo,
+  daysBetween,
+  saoPauloDateRange,
+  startOfToday,
+} from "./date";
 
-describe("startOfToday", () => {
-  it("zera horas/minutos/segundos", () => {
-    const d = startOfToday(new Date("2026-06-18T14:35:21"));
-    expect(d.getHours()).toBe(0);
-    expect(d.getMinutes()).toBe(0);
-    expect(d.getSeconds()).toBe(0);
-    expect(d.getDate()).toBe(18);
+describe("períodos do Dashboard em São Paulo", () => {
+  it("mantém a data civil de São Paulo perto da virada em UTC", () => {
+    const now = new Date("2026-08-05T02:30:00.000Z");
+    expect(dateKeyInSaoPaulo(now)).toBe("2026-08-04");
+    expect(startOfToday(now).toISOString()).toBe("2026-08-04T03:00:00.000Z");
+  });
+
+  it("gera limites exclusivos de hoje, sete dias, trinta dias e mês", () => {
+    const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
+    expect(periods.todayKey).toBe("2026-08-05");
+    expect(periods.tomorrowStart.toISOString()).toBe(
+      "2026-08-06T03:00:00.000Z",
+    );
+    expect(periods.next7EndKey).toBe("2026-08-11");
+    expect(periods.next30EndKey).toBe("2026-09-03");
+    expect(periods.monthStart.toISOString()).toBe("2026-08-01T03:00:00.000Z");
+    expect(periods.nextMonthStart.toISOString()).toBe(
+      "2026-09-01T03:00:00.000Z",
+    );
+  });
+
+  it("converte o fim inclusivo da UI em limite exclusivo na consulta", () => {
+    expect(saoPauloDateRange("2026-08-01", "2026-08-31")).toEqual({
+      gte: new Date("2026-08-01T03:00:00.000Z"),
+      lt: new Date("2026-09-01T03:00:00.000Z"),
+    });
   });
 });
 
-describe("addDays", () => {
+describe("operações de dia", () => {
   it("soma e subtrai dias sem mutar a base", () => {
-    const base = new Date("2026-06-18T00:00:00");
-    expect(addDays(base, 7).getDate()).toBe(25);
-    expect(addDays(base, -1).getDate()).toBe(17);
-    expect(base.getDate()).toBe(18); // não mutou
+    const base = new Date("2026-06-18T03:00:00.000Z");
+    expect(addDays(base, 7).toISOString()).toBe("2026-06-25T03:00:00.000Z");
+    expect(addDays(base, -1).toISOString()).toBe("2026-06-17T03:00:00.000Z");
+    expect(base.toISOString()).toBe("2026-06-18T03:00:00.000Z");
   });
 
-  it("vira o mês corretamente", () => {
-    const base = new Date("2026-06-28T00:00:00");
-    const r = addDays(base, 5);
-    expect(r.getMonth()).toBe(6); // julho (0-based)
-    expect(r.getDate()).toBe(3);
-  });
-});
-
-describe("daysBetween", () => {
   it("conta dias inteiros entre datas", () => {
-    const a = new Date("2026-06-18T00:00:00");
-    const b = new Date("2026-06-25T00:00:00");
+    const a = new Date("2026-06-18T03:00:00.000Z");
+    const b = new Date("2026-06-25T03:00:00.000Z");
     expect(daysBetween(a, b)).toBe(7);
     expect(daysBetween(b, a)).toBe(-7);
   });

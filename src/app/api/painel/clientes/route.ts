@@ -4,6 +4,7 @@ import { handleApiError } from "@/lib/api";
 import { listClients, createClient } from "@/lib/clientes/client-repository";
 import { createClientSchema } from "@/lib/clientes/validation";
 import type { ClientType } from "@/lib/clientes/types";
+import { isDateKey } from "@/lib/dashboard/date";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,8 +27,21 @@ export async function GET(req: NextRequest) {
           ? false
           : undefined;
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
+    const createdFromParam = searchParams.get("createdFrom") ?? undefined;
+    const createdToParam = searchParams.get("createdTo") ?? undefined;
+    const createdFrom = isDateKey(createdFromParam)
+      ? createdFromParam
+      : undefined;
+    const createdTo = isDateKey(createdToParam) ? createdToParam : undefined;
 
-    const result = await listClients({ q, type, isActive, page });
+    const result = await listClients({
+      q,
+      type,
+      isActive,
+      createdFrom,
+      createdTo,
+      page,
+    });
     return NextResponse.json(result);
   } catch (error) {
     return handleApiError(error);

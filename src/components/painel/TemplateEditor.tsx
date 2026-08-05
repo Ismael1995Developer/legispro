@@ -13,6 +13,7 @@ import { replaceVariables } from "@/lib/documentos/render";
 import { DOCUMENT_TYPE_LABELS, AREA_LABELS } from "@/lib/documentos/labels";
 import { DOCUMENT_TYPES, DOCUMENT_AREAS } from "@/lib/documentos/types";
 import { useSystemOptions } from "@/hooks/useSystemOptions";
+import { Select } from "@/components/ui/Select";
 
 const inputClass =
   "w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary";
@@ -182,34 +183,33 @@ export default function TemplateEditor({
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Tipo
               </label>
-              <select
+              <Select
                 value={type}
                 onChange={(e) => setType(e.target.value)}
-                className={inputClass}
+                placeholder=""
               >
                 {typeOptions.map((t) => (
                   <option key={t.value} value={t.value}>
                     {t.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Área (opcional)
               </label>
-              <select
+              <Select
                 value={area}
                 onChange={(e) => setArea(e.target.value)}
-                className={inputClass}
+                placeholder="—"
               >
-                <option value="">—</option>
                 {areaOptions.map((a) => (
                   <option key={a.value} value={a.value}>
                     {a.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
 

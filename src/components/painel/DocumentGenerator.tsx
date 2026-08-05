@@ -23,6 +23,7 @@ import {
   type DocumentFormatOptions,
 } from "@/lib/documentos/format-options";
 import DocumentFormatControls from "./DocumentFormatControls";
+import { Select } from "@/components/ui/Select";
 
 const VAR_LABEL = Object.fromEntries(
   DOCUMENT_VARIABLES.map((v) => [v.key, v.label]),
@@ -284,20 +285,19 @@ export default function DocumentGenerator({
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Modelo
           </label>
-          <select
+          <Select
             value={templateId ?? ""}
             onChange={(e) =>
               setTemplateId(e.target.value ? Number(e.target.value) : null)
             }
-            className={inputClass}
+            placeholder="Selecione um modelo…"
           >
-            <option value="">Selecione um modelo…</option>
             {templates.map((t) => (
               <option key={t.id} value={t.id}>
                 {DOCUMENT_TYPE_LABELS[t.type]} · {t.name}
               </option>
             ))}
-          </select>
+          </Select>
           {templates.length === 0 && (
             <p className="text-xs text-gray-400 mt-1">
               Nenhum modelo ativo.{" "}
@@ -368,18 +368,17 @@ export default function DocumentGenerator({
             <label className="block text-sm font-medium text-gray-700 mb-1">
               Processo (opcional)
             </label>
-            <select
+            <Select
               value={processId}
               onChange={(e) => setProcessId(e.target.value)}
-              className={inputClass}
+              placeholder="Sem processo vinculado"
             >
-              <option value="">Sem processo vinculado</option>
               {processes.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.processNumber}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
         )}
 

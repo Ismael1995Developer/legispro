@@ -31,6 +31,8 @@ interface PanelNavProps {
   role: string;
   /** Chamado ao clicar em um link — usado para fechar o menu no mobile. */
   onNavigate?: () => void;
+  /** Recolhe rótulos apenas no desktop; o drawer mobile permanece completo. */
+  collapsed?: boolean;
 }
 
 interface NavItem {
@@ -132,7 +134,11 @@ const sections: NavSection[] = [
 const linkBase =
   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors";
 
-export default function PanelNav({ role, onNavigate }: PanelNavProps) {
+export default function PanelNav({
+  role,
+  onNavigate,
+  collapsed = false,
+}: PanelNavProps) {
   const pathname = usePathname();
   const isAdmin = role === "ADMIN";
 
@@ -140,7 +146,7 @@ export default function PanelNav({ role, onNavigate }: PanelNavProps) {
     exact ? pathname === href : (pathname?.startsWith(href) ?? false);
 
   return (
-    <nav className="space-y-6">
+    <nav className="space-y-6" aria-label="Módulos do sistema">
       {sections.map((section) => {
         // Seção restrita por cargo
         if (section.roles && !section.roles.includes(role)) return null;
@@ -149,7 +155,11 @@ export default function PanelNav({ role, onNavigate }: PanelNavProps) {
 
         return (
           <div key={section.label}>
-            <p className="px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+            <p
+              className={`px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 ${
+                collapsed ? "lg:sr-only" : ""
+              }`}
+            >
               {section.label}
             </p>
             <div className="space-y-1">
@@ -160,12 +170,16 @@ export default function PanelNav({ role, onNavigate }: PanelNavProps) {
                   return (
                     <span
                       key={item.name}
-                      className={`${linkBase} text-gray-400 cursor-not-allowed select-none`}
+                      className={`${linkBase} text-gray-400 cursor-not-allowed select-none ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
                       title="Em breve"
                     >
                       <Icon className="w-5 h-5 shrink-0" />
-                      <span className="flex-1">{item.name}</span>
-                      <span className="text-[10px] font-semibold uppercase bg-gray-100 text-gray-400 px-1.5 py-0.5 rounded">
+                      <span className={collapsed ? "lg:sr-only" : "flex-1"}>
+                        {item.name}
+                      </span>
+                      <span
+                        className={`text-[10px] font-semibold uppercase bg-gray-100 text-gray-400 px-1.5 py-0.5 rounded ${collapsed ? "lg:hidden" : ""}`}
+                      >
                         em breve
                       </span>
                     </span>
@@ -180,10 +194,14 @@ export default function PanelNav({ role, onNavigate }: PanelNavProps) {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={onNavigate}
-                      className={`${linkBase} text-gray-700 hover:bg-gray-100`}
+                      aria-label={item.name}
+                      title={collapsed ? item.name : undefined}
+                      className={`${linkBase} text-gray-700 hover:bg-gray-100 ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
                     >
                       <Icon className="w-5 h-5 shrink-0" />
-                      {item.name}
+                      <span className={collapsed ? "lg:sr-only" : ""}>
+                        {item.name}
+                      </span>
                     </a>
                   );
                 }
@@ -194,14 +212,19 @@ export default function PanelNav({ role, onNavigate }: PanelNavProps) {
                     key={item.name}
                     href={item.href}
                     onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    aria-label={item.name}
+                    title={collapsed ? item.name : undefined}
                     className={`${linkBase} ${
                       active
                         ? "bg-primary text-white"
                         : "text-gray-700 hover:bg-gray-100"
-                    }`}
+                    } ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
                   >
                     <Icon className="w-5 h-5 shrink-0" />
-                    {item.name}
+                    <span className={collapsed ? "lg:sr-only" : ""}>
+                      {item.name}
+                    </span>
                   </Link>
                 );
               })}
@@ -216,10 +239,12 @@ export default function PanelNav({ role, onNavigate }: PanelNavProps) {
           target="_blank"
           rel="noopener noreferrer"
           onClick={onNavigate}
-          className={`${linkBase} text-gray-700 hover:bg-gray-100`}
+          aria-label="Ver site público"
+          title={collapsed ? "Ver site" : undefined}
+          className={`${linkBase} text-gray-700 hover:bg-gray-100 ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
         >
           <ExternalLink className="w-5 h-5 shrink-0" />
-          Ver site
+          <span className={collapsed ? "lg:sr-only" : ""}>Ver site</span>
         </a>
       </div>
     </nav>

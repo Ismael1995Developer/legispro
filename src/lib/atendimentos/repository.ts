@@ -5,6 +5,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { saoPauloDateRange } from "@/lib/dashboard/date";
 import type { Attendance, Prisma } from "@prisma/client";
 import type {
   AttendanceAnswers,
@@ -52,6 +53,9 @@ export async function listAttendances(
   const where: Prisma.AttendanceWhereInput = {};
   if (filters.clientId) where.clientId = filters.clientId;
   if (filters.area) where.area = filters.area;
+  if (filters.from || filters.to) {
+    where.createdAt = saoPauloDateRange(filters.from, filters.to);
+  }
 
   const [total, rows] = await Promise.all([
     prisma.attendance.count({ where }),

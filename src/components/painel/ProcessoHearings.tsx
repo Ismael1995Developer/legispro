@@ -11,6 +11,7 @@ import {
   HEARING_STATUSES,
   type HearingDTO,
 } from "@/lib/processos/types";
+import { Select } from "@/components/ui/Select";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("pt-BR", {
@@ -127,19 +128,19 @@ export default function ProcessoHearings({
           </div>
           <div>
             <label className="block text-xs text-gray-500 mb-1">Tipo</label>
-            <select
+            <Select
               value={type}
               onChange={(e) =>
                 setType(e.target.value as (typeof HEARING_TYPES)[number])
               }
-              className={inputCls}
+              placeholder=""
             >
               {HEARING_TYPES.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div>
             <label className="block text-xs text-gray-500 mb-1">Local</label>
@@ -153,18 +154,17 @@ export default function ProcessoHearings({
             <label className="block text-xs text-gray-500 mb-1">
               Responsável
             </label>
-            <select
+            <Select
               value={responsibleId}
               onChange={(e) => setResponsibleId(e.target.value)}
-              className={inputCls}
+              placeholder="—"
             >
-              <option value="">—</option>
               {lawyers.map((l) => (
                 <option key={l.id} value={l.id}>
                   {l.name}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <div className="sm:col-span-2">
             <button

@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ChevronDown, LogOut, UserCog } from "lucide-react";
+import { LogOut, Settings, User, UserCog } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 interface UserMenuProps {
   name: string;
@@ -34,30 +35,38 @@ function Avatar({
   avatar?: string | null;
   size: number;
 }) {
+  const [imageFailed, setImageFailed] = useState(false);
   const initials = name
     .split(" ")
     .filter(Boolean)
     .slice(0, 2)
-    .map((n) => n[0]?.toUpperCase())
+    .map((part) => part[0]?.toUpperCase())
     .join("");
 
-  if (avatar) {
+  if (avatar && !imageFailed) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={avatar}
-        alt={name}
-        className="rounded-full object-cover shrink-0"
+        alt=""
+        onError={() => setImageFailed(true)}
+        className="shrink-0 rounded-full object-cover"
         style={{ width: size, height: size }}
       />
     );
   }
+
   return (
     <span
-      className="rounded-full bg-primary/10 flex items-center justify-center shrink-0"
+      className="flex shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
       style={{ width: size, height: size }}
+      aria-hidden
     >
-      <span className="text-primary font-bold text-sm">{initials}</span>
+      {initials ? (
+        <span className="text-sm font-bold">{initials}</span>
+      ) : (
+        <User className="h-5 w-5" />
+      )}
     </span>
   );
 }
@@ -66,74 +75,105 @@ export default function UserMenu({ name, email, role, avatar }: UserMenuProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  const close = (restoreFocus = false) => {
+    setOpen(false);
+    if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
+  };
 
   useEffect(() => {
     if (!open) return;
-
-    const handleClick = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setOpen(false);
+    const handleClick = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        close();
       }
     };
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close(true);
     };
-
     document.addEventListener("mousedown", handleClick);
     document.addEventListener("keydown", handleKey);
+    requestAnimationFrame(() => {
+      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    });
     return () => {
       document.removeEventListener("mousedown", handleClick);
       document.removeEventListener("keydown", handleKey);
     };
   }, [open]);
 
+  const handleMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const items = Array.from(
+      event.currentTarget.querySelectorAll<HTMLElement>(
+        '[role="menuitem"]:not([aria-disabled="true"])',
+      ),
+    );
+    if (items.length === 0) return;
+    event.preventDefault();
+    const current = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === "Home") items[0]?.focus();
+    else if (event.key === "End") items.at(-1)?.focus();
+    else {
+      const direction = event.key === "ArrowDown" ? 1 : -1;
+      const next = (current + direction + items.length) % items.length;
+      items[next]?.focus();
+    }
+  };
+
   const handleLogout = async () => {
+    if (loggingOut) return;
     setLoggingOut(true);
-    await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/painel/login");
-    router.refresh();
+    setLogoutError("");
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("logout failed");
+      router.replace("/painel/login");
+      router.refresh();
+    } catch {
+      setLogoutError("Não foi possível sair. Tente novamente.");
+    } finally {
+      setLoggingOut(false);
+    }
   };
 
   return (
     <div className="relative" ref={menuRef}>
-      <button
+      <Button
+        ref={triggerRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        variant="ghost"
+        size="icon"
+        onClick={() => setOpen((current) => !current)}
+        aria-label={`Abrir menu de ${name}`}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="flex items-center gap-2.5 rounded-lg p-1.5 hover:bg-gray-100 transition-colors"
+        className="rounded-full p-0"
       >
-        <Avatar name={name} avatar={avatar} size={36} />
-        <span className="hidden sm:block text-left leading-tight">
-          <span className="block text-sm font-semibold text-gray-900">
-            {name}
-          </span>
-          <span className="block text-xs text-gray-500">{roleLabel(role)}</span>
-        </span>
-        <ChevronDown
-          className={`hidden sm:block w-4 h-4 text-gray-400 transition-transform ${
-            open ? "rotate-180" : ""
-          }`}
-        />
-      </button>
+        <Avatar name={name} avatar={avatar} size={38} />
+      </Button>
 
       {open && (
         <div
           role="menu"
-          className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-lg border border-gray-200 py-2 z-50"
+          aria-label="Menu do usuário"
+          onKeyDown={handleMenuKeyDown}
+          className="absolute right-0 z-50 mt-2 max-h-[calc(100vh-5rem)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-gray-200 bg-white py-2 shadow-xl"
         >
-          <div className="px-4 py-3 border-b border-gray-100">
+          <div className="border-b border-gray-100 px-4 py-3">
             <div className="flex items-center gap-3">
-              <Avatar name={name} avatar={avatar} size={40} />
+              <Avatar name={name} avatar={avatar} size={44} />
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-gray-900 truncate">
+                <p className="truncate text-sm font-semibold text-gray-900">
                   {name}
                 </p>
-                <p className="text-xs text-gray-500 truncate">{email}</p>
+                <p className="truncate text-xs text-gray-500">{email}</p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 mt-2 text-[11px] font-medium text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+            <span className="mt-2 inline-flex rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold text-primary">
               {roleLabel(role)}
             </span>
           </div>
@@ -141,21 +181,40 @@ export default function UserMenu({ name, email, role, avatar }: UserMenuProps) {
           <Link
             href="/painel/perfil"
             role="menuitem"
-            onClick={() => setOpen(false)}
-            className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+            onClick={() => close()}
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none"
           >
-            <UserCog className="w-4 h-4" />
-            Editar perfil
+            <UserCog className="h-4 w-4" />
+            Minha conta
           </Link>
+
+          {role === "ADMIN" && (
+            <Link
+              href="/painel/configuracoes"
+              role="menuitem"
+              onClick={() => close()}
+              className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-100 focus:bg-gray-100 focus:outline-none"
+            >
+              <Settings className="h-4 w-4" />
+              Configurações
+            </Link>
+          )}
+
+          {logoutError && (
+            <p role="alert" className="px-4 py-2 text-xs text-red-700">
+              {logoutError}
+            </p>
+          )}
 
           <button
             type="button"
             onClick={handleLogout}
             disabled={loggingOut}
             role="menuitem"
-            className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-50 hover:text-red-600 transition-colors disabled:opacity-60"
+            aria-disabled={loggingOut}
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-red-50 hover:text-red-700 focus:bg-red-50 focus:text-red-700 focus:outline-none disabled:opacity-60"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="h-4 w-4" />
             {loggingOut ? "Saindo..." : "Sair"}
           </button>
         </div>

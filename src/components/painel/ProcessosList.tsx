@@ -16,6 +16,8 @@ import {
   PROCESS_STATUSES,
   type ProcessListResult,
 } from "@/lib/processos/types";
+import { Button } from "@/components/ui/button";
+import { FilterSelect } from "@/components/ui/Select";
 
 export default function ProcessosList() {
   const [data, setData] = useState<ProcessListResult | null>(null);
@@ -23,7 +25,26 @@ export default function ProcessosList() {
   const [area, setArea] = useState("");
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
+  const [createdFrom, setCreatedFrom] = useState("");
+  const [createdTo, setCreatedTo] = useState("");
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const initialArea = params.get("area");
+    const initialStatus = params.get("status");
+    if (initialArea && PROCESS_AREAS.some((item) => item === initialArea)) {
+      setArea(initialArea);
+    }
+    if (
+      initialStatus &&
+      PROCESS_STATUSES.some((item) => item === initialStatus)
+    ) {
+      setStatus(initialStatus);
+    }
+    setCreatedFrom(params.get("createdFrom") ?? "");
+    setCreatedTo(params.get("createdTo") ?? "");
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -32,6 +53,8 @@ export default function ProcessosList() {
       if (area) params.set("area", area);
       if (status) params.set("status", status);
       if (q.trim()) params.set("q", q.trim());
+      if (createdFrom) params.set("createdFrom", createdFrom);
+      if (createdTo) params.set("createdTo", createdTo);
       params.set("page", String(page));
 
       const res = await fetch(`/api/painel/processos?${params.toString()}`);
@@ -39,7 +62,7 @@ export default function ProcessosList() {
     } finally {
       setLoading(false);
     }
-  }, [area, status, q, page]);
+  }, [area, status, q, createdFrom, createdTo, page]);
 
   useEffect(() => {
     const t = setTimeout(load, 300);
@@ -59,12 +82,11 @@ export default function ProcessosList() {
             Processos jurídicos do escritório, vinculados aos clientes.
           </p>
         </div>
-        <Link
-          href="/painel/processos/novo"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Novo processo
-        </Link>
+        <Button asChild>
+          <Link href="/painel/processos/novo">
+            <Plus className="w-4 h-4" /> Novo processo
+          </Link>
+        </Button>
       </div>
 
       {data && (
@@ -77,37 +99,58 @@ export default function ProcessosList() {
       )}
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-center gap-3">
-        <select
+        <FilterSelect
+          aria-label="Área do processo"
+          placeholder="Todas as áreas"
           value={area}
           onChange={(e) => {
             setArea(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
         >
-          <option value="">Todas as áreas</option>
           {PROCESS_AREAS.map((a) => (
             <option key={a} value={a}>
               {AREA_LABELS[a]}
             </option>
           ))}
-        </select>
+        </FilterSelect>
 
-        <select
+        <FilterSelect
+          aria-label="Status do processo"
+          placeholder="Todos os status"
           value={status}
           onChange={(e) => {
             setStatus(e.target.value);
             setPage(1);
           }}
-          className="px-3 py-2 rounded-lg border border-gray-200 text-sm text-gray-700"
         >
-          <option value="">Todos os status</option>
           {PROCESS_STATUSES.map((s) => (
             <option key={s} value={s}>
               {PROCESS_STATUS_LABELS[s]}
             </option>
           ))}
-        </select>
+        </FilterSelect>
+
+        <input
+          type="date"
+          aria-label="Cadastro a partir de"
+          value={createdFrom}
+          onChange={(event) => {
+            setCreatedFrom(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+        />
+        <input
+          type="date"
+          aria-label="Cadastro até"
+          value={createdTo}
+          onChange={(event) => {
+            setCreatedTo(event.target.value);
+            setPage(1);
+          }}
+          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+        />
 
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />

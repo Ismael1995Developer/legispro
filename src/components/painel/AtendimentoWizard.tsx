@@ -22,6 +22,7 @@ import { parseMoneyInput } from "@/lib/money";
 import { formatBRL } from "@/lib/financeiro/labels";
 import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
 import type { AttendanceAnswers } from "@/lib/atendimentos/types";
+import { Select } from "@/components/ui/Select";
 
 const inputClass =
   "w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary";
@@ -486,7 +487,7 @@ export default function AtendimentoWizard() {
               )
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <select
+                <Select
                   value={newClient.type}
                   onChange={(e) =>
                     setNewClient({
@@ -494,11 +495,11 @@ export default function AtendimentoWizard() {
                       type: e.target.value as "PF" | "PJ",
                     })
                   }
-                  className={inputClass}
+                  placeholder=""
                 >
                   <option value="PF">Pessoa Física</option>
                   <option value="PJ">Pessoa Jurídica</option>
-                </select>
+                </Select>
                 <input
                   value={newClient.name}
                   onChange={(e) =>
@@ -620,20 +621,20 @@ export default function AtendimentoWizard() {
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Área
               </label>
-              <select
+              <Select
                 value={area}
                 onChange={(e) => {
                   setArea(e.target.value);
                   setAnswers({});
                 }}
-                className={inputClass}
+                placeholder=""
               >
                 {areaOptions.map((a) => (
                   <option key={a.value} value={a.value}>
                     {a.label}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -668,18 +669,17 @@ export default function AtendimentoWizard() {
                       Sim
                     </label>
                   ) : q.type === "select" ? (
-                    <select
+                    <Select
                       value={String(answers[q.id] ?? "")}
                       onChange={(e) => setAnswer(q.id, e.target.value)}
-                      className={inputClass}
+                      placeholder="Selecione…"
                     >
-                      <option value="">Selecione…</option>
                       {q.options?.map((o) => (
                         <option key={o} value={o}>
                           {o}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   ) : q.type === "textarea" ? (
                     <textarea
                       value={String(answers[q.id] ?? "")}

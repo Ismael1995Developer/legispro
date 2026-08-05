@@ -16,6 +16,8 @@ import {
   type AgendaFilterState,
 } from "@/lib/agenda/filters";
 import { fetchActiveUsers, type BasicUser } from "./pickers";
+import { Button } from "@/components/ui/button";
+import { FilterSelect } from "@/components/ui/Select";
 
 const selectCls =
   "rounded-lg border border-gray-200 px-2.5 py-1.5 text-xs text-gray-700 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30";
@@ -68,84 +70,78 @@ export function AgendaFiltersBar({
           className={selectCls}
           aria-label="Até"
         />
-        <select
+        <FilterSelect
           value={filters.category}
           onChange={(e) => set("category", e.target.value)}
-          className={selectCls}
           aria-label="Categoria"
+          placeholder="Categoria (todas)"
         >
-          <option value="">Categoria (todas)</option>
           {AGENDA_CATEGORIES.map((c) => (
             <option key={c} value={c}>
               {AGENDA_CATEGORY_LABELS[c]}
             </option>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={filters.origin}
           onChange={(e) => set("origin", e.target.value)}
-          className={selectCls}
           aria-label="Origem"
+          placeholder="Origem (todas)"
         >
-          <option value="">Origem (todas)</option>
           {AGENDA_ORIGINS.map((o) => (
             <option key={o} value={o}>
               {AGENDA_ORIGIN_LABELS[o]}
             </option>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={filters.status}
           onChange={(e) => set("status", e.target.value)}
-          className={selectCls}
           aria-label="Status"
+          placeholder="Status (todos)"
         >
-          <option value="">Status (todos)</option>
           {AGENDA_STATUSES.map((s) => (
             <option key={s} value={s}>
               {AGENDA_STATUS_LABELS[s]}
             </option>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={filters.priority}
           onChange={(e) => set("priority", e.target.value)}
-          className={selectCls}
           aria-label="Prioridade"
+          placeholder="Prioridade (todas)"
         >
-          <option value="">Prioridade (todas)</option>
           <option value="baixa">Baixa</option>
           <option value="normal">Normal</option>
           <option value="alta">Alta</option>
           <option value="urgente">Urgente</option>
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={filters.responsibleId}
           onChange={(e) =>
             set("responsibleId", e.target.value ? Number(e.target.value) : "")
           }
-          className={selectCls}
           aria-label="Responsável"
+          placeholder="Responsável (todos)"
         >
-          <option value="">Responsável (todos)</option>
           {users.map((u) => (
             <option key={u.id} value={u.id}>
               {u.name}
             </option>
           ))}
-        </select>
-        <select
+        </FilterSelect>
+        <FilterSelect
           value={filters.reminder}
           onChange={(e) =>
             set("reminder", e.target.value as AgendaFilterState["reminder"])
           }
-          className={selectCls}
           aria-label="Lembrete"
+          placeholder="Lembrete (todos)"
         >
-          <option value="">Lembrete (todos)</option>
           <option value="com">Com lembrete</option>
           <option value="sem">Sem lembrete</option>
-        </select>
+        </FilterSelect>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
@@ -176,13 +172,14 @@ export function AgendaFiltersBar({
           {resultCount} resultado(s)
         </span>
         {active > 0 && (
-          <button
-            type="button"
+          <Button
+            variant="link"
+            size="sm"
             onClick={() => onChange(EMPTY_FILTERS)}
-            className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+            className="gap-1 text-xs"
           >
             <X className="w-3.5 h-3.5" /> Limpar filtros
-          </button>
+          </Button>
         )}
       </div>
     </div>
