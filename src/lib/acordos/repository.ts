@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { Prisma } from "@prisma/client";
+import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { saoPauloDateRange } from "@/lib/dashboard/date";
 import { recordAudit } from "@/lib/audit";
+import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import { generateAgreementNumber } from "./number";
 import {
   computeAgreementStatus,
-  installmentDueDate,
   parseBrazilDate,
 } from "./status";
 import type {
@@ -22,6 +23,7 @@ import type {
 } from "./types";
 
 const PAGE_SIZE = 20;
+const AGREEMENT_NUMBER_MAX_ATTEMPTS = 6;
 
 export class AgreementError extends Error {
   constructor(
@@ -57,10 +59,15 @@ function toInstallmentDTO(
     financialEntryId: row.financialEntryId,
     installmentNumber: row.installmentNumber,
     installmentTotal: entry.installmentTotal,
-    amount: entry.amount,
+    amount: decimalToNumber(entry.amount),
+    baseAmount: decimalToNumber(row.baseAmount),
+    adjustmentAmount: decimalToNumber(row.adjustmentAmount),
+    discountAmount: decimalToNumber(row.discountAmount),
+    isCustomized: row.isCustomized,
+    customNote: row.customNote,
     dueDate: entry.dueDate.toISOString(),
     paidAt: entry.paidAt?.toISOString() ?? null,
-    paidAmount: entry.paidAmount,
+    paidAmount: decimalToNumberOrNull(entry.paidAmount),
     canceledAt: entry.canceledAt?.toISOString() ?? null,
     status: computeAgreementStatus(
       entry.dueDate,
@@ -109,6 +116,7 @@ function buildInstallmentWhere(
   const where: Prisma.AgreementInstallmentWhereInput = { agreement: {} };
   const agreement: Prisma.AgreementWhereInput = {};
   if (filters.clientId) agreement.clientId = filters.clientId;
+  if (filters.processId) agreement.processId = filters.processId;
   if (filters.responsibleId) agreement.responsibleId = filters.responsibleId;
   if (filters.type) agreement.type = filters.type;
   if (filters.createdFrom || filters.createdTo) {
@@ -240,11 +248,13 @@ export async function listAgreements(
       entry.paidAt,
       entry.canceledAt,
     );
-    if (status !== "cancelado") totals.previsto += entry.amount;
-    if (status === "pago") totals.pago += entry.paidAmount ?? entry.amount;
+    const amount = decimalToNumber(entry.amount);
+    const paidAmount = decimalToNumberOrNull(entry.paidAmount) ?? amount;
+    if (status !== "cancelado") totals.previsto += amount;
+    if (status === "pago") totals.pago += paidAmount;
     if (status === "previsto" || status === "pendente")
-      totals.pendente += entry.amount;
-    if (status === "atrasado") totals.atrasado += entry.amount;
+      totals.pendente += amount;
+    if (status === "atrasado") totals.atrasado += amount;
   }
 
   return {
@@ -271,6 +281,41 @@ async function assertRelations(clientId: number, processId?: number | null) {
   }
 }
 
+function isAgreementNumberCollision(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002" &&
+    Array.isArray((error.meta as { target?: unknown })?.target) &&
+    ((error.meta as { target?: string[] }).target ?? []).includes(
+      "agreementNumber",
+    )
+  );
+}
+
+/** Cria o registro do acordo com número único gerado no backend, com retry
+ * em colisão. Cada tentativa é sua própria operação (não dentro de uma
+ * transação já aberta) para não "envenenar" uma transação em andamento
+ * quando o Postgres rejeita a violação de unicidade. */
+async function createAgreementWithUniqueNumber(
+  data: Omit<Prisma.AgreementUncheckedCreateInput, "agreementNumber">,
+) {
+  for (let attempt = 0; attempt < AGREEMENT_NUMBER_MAX_ATTEMPTS; attempt += 1) {
+    const agreementNumber = generateAgreementNumber();
+    try {
+      return await prisma.agreement.create({
+        data: { ...data, agreementNumber },
+      });
+    } catch (error) {
+      if (isAgreementNumberCollision(error)) continue;
+      throw error;
+    }
+  }
+  throw new AgreementError(
+    "Não foi possível gerar um número de acordo único. Tente novamente.",
+    500,
+  );
+}
+
 export async function createAgreement(
   input: AgreementCreateInput,
   actorId: number,
@@ -278,70 +323,86 @@ export async function createAgreement(
   await assertRelations(input.clientId, input.processId);
   const groupId = randomUUID();
 
-  const agreementId = await prisma.$transaction(async (tx) => {
-    const agreement = await tx.agreement.create({
-      data: {
-        clientId: input.clientId,
-        processId: input.processId ?? null,
-        responsibleId: input.responsibleId ?? null,
-        agreementNumber: input.agreementNumber ?? null,
-        type: input.type,
-        notes: input.notes ?? null,
-        createdById: actorId,
-      },
-    });
-
-    for (let index = 0; index < input.installmentCount; index += 1) {
-      const number = index + 1;
-      const entry = await tx.financialEntry.create({
-        data: {
-          type: input.type,
-          description: `Acordo ${input.agreementNumber || `#${agreement.id}`} — parcela ${number}/${input.installmentCount}`,
-          amount: input.installmentAmount,
-          dueDate: installmentDueDate(
-            input.firstDueDate,
-            index,
-            input.frequency,
-          ),
-          category:
-            input.type === "receita" ? "honorarios_contratuais" : "outros",
-          notes: input.notes ?? null,
-          clientId: input.clientId,
-          processId: input.processId ?? null,
-          installmentGroupId: groupId,
-          installmentNumber: number,
-          installmentTotal: input.installmentCount,
-          createdById: actorId,
-        },
-      });
-      await tx.agreementInstallment.create({
-        data: {
-          agreementId: agreement.id,
-          financialEntryId: entry.id,
-          installmentNumber: number,
-        },
-      });
-    }
-
-    await recordAudit(
-      {
-        actorId,
-        action: "CREATE",
-        entityType: "Agreement",
-        entityId: agreement.id,
-        changes: {
-          clientId: input.clientId,
-          processId: input.processId ?? null,
-          installmentCount: input.installmentCount,
-          installmentAmount: input.installmentAmount,
-        },
-      },
-      tx,
-    );
-    return agreement.id;
+  // Todo acordo novo nasce como receita — regra de negócio aplicada aqui,
+  // não apenas escondida no formulário.
+  const agreement = await createAgreementWithUniqueNumber({
+    clientId: input.clientId,
+    processId: input.processId ?? null,
+    responsibleId: input.responsibleId ?? null,
+    type: "receita",
+    notes: input.notes ?? null,
+    createdById: actorId,
   });
 
-  const result = await getAgreement(agreementId);
+  try {
+    await prisma.$transaction(async (tx) => {
+      const total = input.installments.length;
+      let number = 0;
+      for (const item of input.installments) {
+        number += 1;
+        const finalAmount =
+          item.baseAmount + item.adjustmentAmount - item.discountAmount;
+        const isCustomized =
+          item.adjustmentAmount > 0 ||
+          item.discountAmount > 0 ||
+          Boolean(item.customNote);
+        const description = isCustomized
+          ? `Acordo ${agreement.agreementNumber} — parcela ${number}/${total} — ${item.customNote || "personalizada"}`
+          : `Acordo ${agreement.agreementNumber} — parcela ${number}/${total}`;
+
+        const entry = await tx.financialEntry.create({
+          data: {
+            type: "receita",
+            description,
+            amount: finalAmount,
+            dueDate: parseBrazilDate(item.dueDate),
+            category: "honorarios_contratuais",
+            notes: input.notes ?? null,
+            clientId: input.clientId,
+            processId: input.processId ?? null,
+            installmentGroupId: groupId,
+            installmentNumber: number,
+            installmentTotal: total,
+            createdById: actorId,
+          },
+        });
+        await tx.agreementInstallment.create({
+          data: {
+            agreementId: agreement.id,
+            financialEntryId: entry.id,
+            installmentNumber: number,
+            baseAmount: item.baseAmount,
+            adjustmentAmount: item.adjustmentAmount,
+            discountAmount: item.discountAmount,
+            isCustomized,
+            customNote: item.customNote ?? null,
+          },
+        });
+      }
+
+      await recordAudit(
+        {
+          actorId,
+          action: "CREATE",
+          entityType: "Agreement",
+          entityId: agreement.id,
+          changes: {
+            clientId: input.clientId,
+            processId: input.processId ?? null,
+            agreementNumber: agreement.agreementNumber,
+            installmentCount: total,
+          },
+        },
+        tx,
+      );
+    });
+  } catch (error) {
+    // Não deixa órfão um Agreement sem parcelas se a transação falhar.
+    await prisma.agreement.delete({ where: { id: agreement.id } }).catch(() => {});
+    throw error;
+  }
+
+  const result = await getAgreement(agreement.id);
   if (!result) throw new AgreementError("Acordo não encontrado", 404);
   return result;
 }
@@ -424,31 +485,80 @@ export async function updateAgreementInstallment(
   });
   if (!row) throw new AgreementError("Parcela não encontrada", 404);
 
-  const data: Prisma.FinancialEntryUpdateInput = {};
-  if (input.amount !== undefined) data.amount = input.amount;
+  const changesValueOrDate =
+    input.baseAmount !== undefined ||
+    input.adjustmentAmount !== undefined ||
+    input.discountAmount !== undefined ||
+    input.dueDate !== undefined;
+
+  // Parcela já recebida: alteração de valor/vencimento exige confirmação
+  // explícita — nunca sobrescrita silenciosa de um recebimento.
+  if (row.financialEntry.paidAt && changesValueOrDate && !input.confirmPaidEdit) {
+    throw new AgreementError(
+      "Esta parcela já foi recebida. Confirme explicitamente para alterar valor ou vencimento.",
+      409,
+    );
+  }
+
+  const nextBase = input.baseAmount ?? decimalToNumber(row.baseAmount);
+  const nextAdjustment =
+    input.adjustmentAmount ?? decimalToNumber(row.adjustmentAmount);
+  const nextDiscount =
+    input.discountAmount ?? decimalToNumber(row.discountAmount);
+  const finalAmount = nextBase + nextAdjustment - nextDiscount;
+
+  const installmentData: Prisma.AgreementInstallmentUpdateInput = {};
+  const entryData: Prisma.FinancialEntryUpdateInput = {};
+
+  if (changesValueOrDate) {
+    if (finalAmount <= 0) {
+      throw new AgreementError(
+        "O valor final da parcela deve ser maior que zero",
+      );
+    }
+    installmentData.baseAmount = nextBase;
+    installmentData.adjustmentAmount = nextAdjustment;
+    installmentData.discountAmount = nextDiscount;
+    installmentData.isCustomized =
+      nextAdjustment > 0 ||
+      nextDiscount > 0 ||
+      Boolean(input.customNote ?? row.customNote);
+    entryData.amount = finalAmount;
+  }
+  if (input.customNote !== undefined) {
+    installmentData.customNote = input.customNote;
+  }
   if (input.dueDate !== undefined)
-    data.dueDate = parseBrazilDate(input.dueDate);
+    entryData.dueDate = parseBrazilDate(input.dueDate);
   if (input.paid === true) {
-    data.paidAt = parseBrazilDate(input.paidAt!);
-    data.paidAmount = input.paidAmount ?? row.financialEntry.amount;
-    data.canceledAt = null;
+    entryData.paidAt = parseBrazilDate(input.paidAt!);
+    entryData.paidAmount = input.paidAmount ?? finalAmount;
+    entryData.canceledAt = null;
   }
   if (input.paid === false) {
-    data.paidAt = null;
-    data.paidAmount = null;
+    entryData.paidAt = null;
+    entryData.paidAmount = null;
   }
   if (input.canceled === true) {
-    data.canceledAt = new Date();
-    data.paidAt = null;
-    data.paidAmount = null;
+    entryData.canceledAt = new Date();
+    entryData.paidAt = null;
+    entryData.paidAmount = null;
   }
-  if (input.canceled === false) data.canceledAt = null;
+  if (input.canceled === false) entryData.canceledAt = null;
 
   const updated = await prisma.$transaction(async (tx) => {
-    await tx.financialEntry.update({
-      where: { id: row.financialEntryId },
-      data,
-    });
+    if (Object.keys(installmentData).length > 0) {
+      await tx.agreementInstallment.update({
+        where: { id: installmentId },
+        data: installmentData,
+      });
+    }
+    if (Object.keys(entryData).length > 0) {
+      await tx.financialEntry.update({
+        where: { id: row.financialEntryId },
+        data: entryData,
+      });
+    }
     await recordAudit(
       {
         actorId,

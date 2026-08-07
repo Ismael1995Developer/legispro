@@ -8,6 +8,7 @@ import { randomUUID } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { parseBrazilDate } from "@/lib/acordos/status";
+import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
 import {
   saoPauloDateRange,
   startOfToday as startOfSaoPauloToday,
@@ -45,10 +46,14 @@ function toEntryDTO(e: EntryWithRels, now = new Date()): EntryDTO {
     updatedAt,
     client,
     process,
+    amount,
+    paidAmount,
     ...rest
   } = e;
   return {
     ...rest,
+    amount: decimalToNumber(amount),
+    paidAmount: decimalToNumberOrNull(paidAmount),
     dueDate: dueDate.toISOString(),
     paidAt: paidAt ? paidAt.toISOString() : null,
     canceledAt: canceledAt ? canceledAt.toISOString() : null,
@@ -85,7 +90,7 @@ async function sumAmount(
     _sum: { amount: true },
     where,
   });
-  return r._sum.amount ?? 0;
+  return decimalToNumber(r._sum.amount);
 }
 
 async function computeSummary(clientId?: number): Promise<FinanceSummary> {
@@ -106,11 +111,13 @@ async function computeSummary(clientId?: number): Promise<FinanceSummary> {
     sumAmount({ ...base, type: "despesa", paidAt: null }),
   ]);
   const recebido = receitasPagas.reduce(
-    (sum, entry) => sum + (entry.paidAmount ?? entry.amount),
+    (sum, entry) =>
+      sum + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
     0,
   );
   const pago = despesasPagas.reduce(
-    (sum, entry) => sum + (entry.paidAmount ?? entry.amount),
+    (sum, entry) =>
+      sum + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
     0,
   );
   return { aReceber, recebido, aPagar, pago, saldo: recebido - pago };
@@ -351,7 +358,10 @@ export async function deleteEntry(id: number, actorId?: number): Promise<void> {
           action: "DELETE",
           entityType: "FinancialEntry",
           entityId: id,
-          changes: { clientId: entry.clientId, amount: entry.amount },
+          changes: {
+            clientId: entry.clientId,
+            amount: decimalToNumber(entry.amount),
+          },
         },
         tx,
       );

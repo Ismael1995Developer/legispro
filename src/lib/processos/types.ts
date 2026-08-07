@@ -59,7 +59,11 @@ export interface AdversePartyRefDTO {
   document: string | null;
 }
 
-export interface ProcessDTO extends Omit<Process, "createdAt" | "updatedAt"> {
+/** `claimValue` é Decimal no banco; vira `number | null` aqui — a conversão
+ * acontece no repositório. */
+export interface ProcessDTO
+  extends Omit<Process, "createdAt" | "updatedAt" | "claimValue"> {
+  claimValue: number | null;
   createdAt: string;
   updatedAt: string;
   clientName?: string | null;
@@ -102,6 +106,9 @@ export interface ProcessListFilters {
   createdFrom?: string;
   createdTo?: string;
   page?: number;
+  /** Usado pelo seletor de processo (Acordos): oculta arquivados por padrão,
+   * sem afetar a listagem normal de Processos. Ignorado se `status` já foi informado. */
+  excludeArchived?: boolean;
 }
 
 export interface ProcessListRow {

@@ -95,6 +95,20 @@ module.exports = {
         error: "hsl(var(--error))",
         info: "hsl(var(--info))",
         disabled: "hsl(var(--disabled))",
+        // Tokens semânticos do painel (ERP): vermelho institucional forte,
+        // com hover/active/light/foreground próprios, e "danger" separado
+        // para ações destrutivas (excluir/cancelar/estornar).
+        "brand-primary": {
+          DEFAULT: "hsl(var(--brand-primary))",
+          hover: "hsl(var(--brand-primary-hover))",
+          active: "hsl(var(--brand-primary-active))",
+          light: "hsl(var(--brand-primary-light))",
+          foreground: "hsl(var(--brand-primary-foreground))",
+        },
+        danger: {
+          DEFAULT: "hsl(var(--danger))",
+          hover: "hsl(var(--danger-hover))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",

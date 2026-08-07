@@ -325,7 +325,7 @@ export default function FinanceiroForm({
               key={t}
               className={`flex-1 cursor-pointer rounded-xl border px-4 py-3 text-sm font-medium transition-colors ${
                 type === t
-                  ? "border-primary bg-primary/5 text-primary-dark"
+                  ? "border-brand-primary bg-brand-primary-light text-brand-primary-active"
                   : "border-gray-200 text-gray-600 hover:bg-gray-50"
               }`}
             >

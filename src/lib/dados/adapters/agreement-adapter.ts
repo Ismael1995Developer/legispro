@@ -25,7 +25,11 @@ import type {
   AgreementDTO,
   AgreementInstallmentDTO,
 } from "@/lib/acordos/types";
-import type { AgreementStatus } from "@/lib/acordos/status";
+import {
+  buildUniformInstallments,
+  type AgreementFrequency,
+  type AgreementStatus,
+} from "@/lib/acordos/status";
 import { formatCnj } from "@/lib/processos/cnj";
 import { formatBRL } from "@/lib/financeiro/labels";
 import {
@@ -94,9 +98,10 @@ export const AGREEMENT_COLUMNS: ColumnDef[] = [
     key: "agreementNumber",
     header: "Número do acordo",
     description:
-      "Número/identificação do acordo no escritório (opcional, mas recomendado — também serve para localizar o acordo).",
+      "Gerado automaticamente pelo sistema ao criar (não editável). Serve para localizar o acordo numa atualização.",
     valueType: "string",
     identifier: true,
+    readOnly: true,
   },
   {
     key: "clientId",
@@ -157,10 +162,10 @@ export const AGREEMENT_COLUMNS: ColumnDef[] = [
   {
     key: "type",
     header: "Tipo",
-    description: "A receber (do cliente) ou a pagar.",
+    description:
+      "Somente leitura — todo acordo novo é sempre uma receita a receber.",
     valueType: "enum",
-    required: true,
-    createOnly: true,
+    readOnly: true,
     listSource: {
       kind: "enum",
       values: TYPE_OPTIONS.map((o) => o.value),
@@ -477,20 +482,46 @@ export const agreementAdapter: EntityAdapter<
     if (responsible.error)
       errors.push({ field: "responsibleId", message: responsible.error });
 
+    const installmentCount = parseIntCell(row.installmentCount);
+    const installmentAmount = parseMoneyCell(row.installmentAmount) ?? undefined;
+    const firstDueDate = parseBrDateToDateKey(row.firstDueDate) ?? undefined;
+    if (!installmentCount)
+      errors.push({
+        field: "installmentCount",
+        message: "Informe a quantidade de parcelas.",
+      });
+    if (installmentAmount === undefined)
+      errors.push({
+        field: "installmentAmount",
+        message: "Informe o valor da parcela.",
+      });
+    if (!firstDueDate)
+      errors.push({
+        field: "firstDueDate",
+        message: "Informe a data da primeira parcela.",
+      });
+
     if (errors.length > 0) return { success: false, errors };
+
+    // Importação em massa não personaliza parcela a parcela — todas nascem
+    // iguais (mesmo comportamento de antes). Reforço/desconto por parcela é
+    // feito na tela do acordo depois de criado.
+    const installments = buildUniformInstallments(
+      installmentCount!,
+      installmentAmount!,
+      firstDueDate!,
+      (resolveLabeledCell(row.frequency, FREQUENCY_OPTIONS) as
+        | AgreementFrequency
+        | undefined) ?? "monthly",
+    );
 
     const candidate = {
       clientId: clientResult.ok === true ? clientResult.clientId : undefined,
       processId:
         processResult.ok === true ? processResult.processId : undefined,
       responsibleId: responsible.value,
-      agreementNumber: parseTextCell(row.agreementNumber),
-      type: resolveLabeledCell(row.type, TYPE_OPTIONS),
       notes: parseTextCell(row.notes),
-      installmentCount: parseIntCell(row.installmentCount),
-      installmentAmount: parseMoneyCell(row.installmentAmount) ?? undefined,
-      firstDueDate: parseBrDateToDateKey(row.firstDueDate) ?? undefined,
-      frequency: resolveLabeledCell(row.frequency, FREQUENCY_OPTIONS),
+      installments,
     };
 
     const parsed = createAgreementSchema.safeParse(candidate);
@@ -537,12 +568,6 @@ export const agreementAdapter: EntityAdapter<
     const candidate = {
       processId,
       responsibleId,
-      agreementNumber: cellPolicyValue(
-        row,
-        "agreementNumber",
-        parseTextCell,
-        policy,
-      ),
       notes: cellPolicyValue(row, "notes", parseTextCell, policy),
     };
 
@@ -568,7 +593,6 @@ export const agreementAdapter: EntityAdapter<
     const flatExisting: Record<string, unknown> = {
       processId: existing.processId,
       responsibleId: existing.responsibleId,
-      agreementNumber: existing.agreementNumber,
       notes: existing.notes,
     };
     return computeFieldChanges(flatExisting, input, FIELD_LABELS);

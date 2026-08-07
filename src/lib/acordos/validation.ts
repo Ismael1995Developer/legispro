@@ -21,6 +21,16 @@ const money = z.preprocess(
   z.number().positive("Informe um valor maior que zero"),
 );
 
+const nonNegativeMoney = z.preprocess(
+  (value) =>
+    typeof value === "string"
+      ? parseMoneyInput(value)
+      : value === undefined
+        ? 0
+        : value,
+  z.number().min(0, "O valor não pode ser negativo"),
+);
+
 const date = z
   .string()
   .min(1, "Informe a data")
@@ -29,6 +39,7 @@ const date = z
 export const agreementFiltersSchema = z.object({
   q: optionalText(120),
   clientId: optionalId,
+  processId: optionalId,
   responsibleId: optionalId,
   type: z.enum(["receita", "despesa"]).optional(),
   status: z.enum(AGREEMENT_STATUSES).optional(),
@@ -41,34 +52,59 @@ export const agreementFiltersSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
 });
 
+/** Uma linha da tabela de parcelas editável no formulário (ver AcordoForm). */
+const installmentInput = z
+  .object({
+    dueDate: date,
+    baseAmount: money,
+    adjustmentAmount: nonNegativeMoney.default(0),
+    discountAmount: nonNegativeMoney.default(0),
+    customNote: optionalText(300),
+  })
+  .superRefine((value, ctx) => {
+    const final = value.baseAmount + value.adjustmentAmount - value.discountAmount;
+    if (final <= 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["discountAmount"],
+        message: "O valor final da parcela deve ser maior que zero",
+      });
+    }
+  });
+
+// `agreementNumber` e `type` não vêm do cliente: número é gerado no backend
+// (generateAgreementNumber) e todo acordo novo nasce como receita.
 export const createAgreementSchema = z.object({
   clientId: requiredId("Selecione o cliente"),
   processId: optionalId,
   responsibleId: optionalId,
-  agreementNumber: optionalText(80),
-  type: z.enum(["receita", "despesa"]),
   notes: optionalText(2000),
-  installmentCount: z.coerce.number().int().min(1).max(120),
-  installmentAmount: money,
-  firstDueDate: date,
-  frequency: z.enum(["weekly", "fortnightly", "monthly"]).default("monthly"),
+  installments: z
+    .array(installmentInput)
+    .min(1, "Informe ao menos uma parcela")
+    .max(120, "Máximo de 120 parcelas"),
 });
 
 export const updateAgreementSchema = z.object({
   processId: optionalId.nullable().optional(),
   responsibleId: optionalId.nullable().optional(),
-  agreementNumber: optionalText(80).nullable().optional(),
   notes: optionalText(2000).nullable().optional(),
 });
 
 export const updateAgreementInstallmentSchema = z
   .object({
-    amount: money.optional(),
+    baseAmount: money.optional(),
+    adjustmentAmount: nonNegativeMoney.optional(),
+    discountAmount: nonNegativeMoney.optional(),
+    customNote: optionalText(300).nullable().optional(),
     dueDate: date.optional(),
     paid: z.boolean().optional(),
     paidAt: z.preprocess(emptyToUndefined, date.optional()),
     paidAmount: money.optional(),
     canceled: z.boolean().optional(),
+    // Exigido pelo backend quando a parcela já foi recebida e a alteração
+    // muda valor/vencimento — evita sobrescrever silenciosamente um recebimento.
+    confirmPaidEdit: z.boolean().optional(),
   })
   .superRefine((value, ctx) => {
     if (value.paid === true && !value.paidAt) {
@@ -88,6 +124,7 @@ export const updateAgreementInstallmentSchema = z
   });
 
 export type AgreementFilters = z.infer<typeof agreementFiltersSchema>;
+export type AgreementInstallmentInput = z.infer<typeof installmentInput>;
 export type AgreementCreateInput = z.infer<typeof createAgreementSchema>;
 export type AgreementUpdateInput = z.infer<typeof updateAgreementSchema>;
 export type AgreementInstallmentUpdateInput = z.infer<

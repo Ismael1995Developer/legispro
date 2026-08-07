@@ -19,6 +19,10 @@ import type {
 import type { AgreementStatus } from "@/lib/acordos/status";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { Select } from "@/components/ui/Select";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
+import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
+import { fetchProcessOptions } from "./agenda/pickers";
+import { formatCnj } from "@/lib/processos/cnj";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -61,20 +65,22 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [agreementNumber, setAgreementNumber] = useState("");
   const [notes, setNotes] = useState("");
   const [responsibleId, setResponsibleId] = useState("");
-  const [processId, setProcessId] = useState("");
+  const [linkedProcess, setLinkedProcess] = useState<ComboboxOption | null>(
+    null,
+  );
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
-  const [processes, setProcesses] = useState<
-    { id: number; processNumber: string }[]
-  >([]);
   const [modal, setModal] = useState<{
     kind: "pay" | "edit";
     installment: AgreementInstallmentDTO;
   } | null>(null);
   const [modalDate, setModalDate] = useState("");
   const [modalAmount, setModalAmount] = useState("");
+  const [modalBase, setModalBase] = useState(0);
+  const [modalAdjustment, setModalAdjustment] = useState(0);
+  const [modalDiscount, setModalDiscount] = useState(0);
+  const [modalNote, setModalNote] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -86,15 +92,19 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
       if (!response.ok)
         throw new Error(result.error || "Acordo não encontrado");
       setAgreement(result.agreement);
-      setAgreementNumber(result.agreement.agreementNumber ?? "");
       setNotes(result.agreement.notes ?? "");
       setResponsibleId(
         result.agreement.responsibleId
           ? String(result.agreement.responsibleId)
           : "",
       );
-      setProcessId(
-        result.agreement.processId ? String(result.agreement.processId) : "",
+      setLinkedProcess(
+        result.agreement.processId
+          ? {
+              id: result.agreement.processId,
+              label: formatCnj(result.agreement.processNumber ?? ""),
+            }
+          : null,
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Erro ao carregar");
@@ -112,13 +122,6 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
       .then((d) => setUsers(d?.users ?? []))
       .catch(() => {});
   }, []);
-  useEffect(() => {
-    if (!agreement) return;
-    fetch(`/api/painel/processos?clientId=${agreement.clientId}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setProcesses(d?.processes ?? []))
-      .catch(() => {});
-  }, [agreement]);
 
   async function saveMetadata() {
     setBusy(true);
@@ -128,10 +131,9 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          agreementNumber: agreementNumber || null,
           notes: notes || null,
           responsibleId: responsibleId || null,
-          processId: processId || null,
+          processId: linkedProcess?.id ?? null,
         }),
       });
       const result = await response.json();
@@ -152,12 +154,12 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
   ) {
     setModal({ kind, installment });
     setModalAmount(
-      String(
-        kind === "pay"
-          ? (installment.paidAmount ?? installment.amount)
-          : installment.amount,
-      ).replace(".", ","),
+      String(installment.paidAmount ?? installment.amount).replace(".", ","),
     );
+    setModalBase(installment.baseAmount);
+    setModalAdjustment(installment.adjustmentAmount);
+    setModalDiscount(installment.discountAmount);
+    setModalNote(installment.customNote ?? "");
     setModalDate(
       kind === "pay"
         ? inputDate(new Date().toISOString())
@@ -168,7 +170,25 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
   async function updateInstallment(
     payload: Record<string, unknown>,
     id: number,
+    installment?: AgreementInstallmentDTO,
   ) {
+    // Parcela já recebida: alteração de valor/vencimento exige confirmação
+    // explícita (o backend também bloqueia — isto evita a ida e volta).
+    const changesValueOrDate =
+      "baseAmount" in payload ||
+      "adjustmentAmount" in payload ||
+      "discountAmount" in payload ||
+      "dueDate" in payload;
+    if (installment?.status === "pago" && changesValueOrDate) {
+      if (
+        !confirm(
+          "Esta parcela já foi recebida. Confirma a alteração de valor ou vencimento?",
+        )
+      ) {
+        return;
+      }
+      payload = { ...payload, confirmPaidEdit: true };
+    }
     setBusy(true);
     setError(null);
     try {
@@ -198,8 +218,15 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
     await updateInstallment(
       modal.kind === "pay"
         ? { paid: true, paidAt: modalDate, paidAmount: modalAmount }
-        : { amount: modalAmount, dueDate: modalDate },
+        : {
+            baseAmount: modalBase,
+            adjustmentAmount: modalAdjustment,
+            discountAmount: modalDiscount,
+            customNote: modalNote || null,
+            dueDate: modalDate,
+          },
       modal.installment.id,
+      modal.installment,
     );
   }
 
@@ -285,16 +312,6 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
       {editing && (
         <section className="grid grid-cols-1 gap-4 rounded-xl border border-gray-200 bg-white p-5 sm:grid-cols-2">
           <label>
-            <span className="mb-1 block text-sm font-medium">
-              Número do acordo
-            </span>
-            <input
-              value={agreementNumber}
-              onChange={(e) => setAgreementNumber(e.target.value)}
-              className={inputClass}
-            />
-          </label>
-          <label>
             <span className="mb-1 block text-sm font-medium">Responsável</span>
             <Select
               value={responsibleId}
@@ -310,17 +327,12 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
           </label>
           <label>
             <span className="mb-1 block text-sm font-medium">Processo</span>
-            <Select
-              value={processId}
-              onChange={(e) => setProcessId(e.target.value)}
-              placeholder="Sem processo"
-            >
-              {processes.map((process) => (
-                <option key={process.id} value={process.id}>
-                  {process.processNumber}
-                </option>
-              ))}
-            </Select>
+            <EntityCombobox
+              value={linkedProcess}
+              onChange={setLinkedProcess}
+              fetchOptions={(q) => fetchProcessOptions(q, agreement.clientId)}
+              placeholder="Buscar por número, parte contrária ou descrição"
+            />
           </label>
           <label className="sm:col-span-2">
             <span className="mb-1 block text-sm font-medium">Observações</span>
@@ -343,45 +355,58 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
         </section>
       )}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
-          {
-            label: "Tipo",
-            value: agreement.type === "receita" ? "A receber" : "A pagar",
-          },
-          {
-            label: "Processo",
-            value: agreement.processNumber || "Sem vínculo",
-          },
-          {
-            label: "Responsável",
-            value: agreement.responsibleName || "Não definido",
-          },
-          { label: "Atualizado em", value: dateLabel(agreement.updatedAt) },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="rounded-xl border border-gray-200 bg-white p-4"
-          >
-            <p className="text-xs uppercase tracking-wide text-gray-400">
-              {item.label}
-            </p>
+        <div className="rounded-xl border border-gray-200 bg-white p-4">
+          <p className="text-xs uppercase tracking-wide text-gray-400">Tipo</p>
+          <p className="mt-1 text-sm font-semibold text-gray-900">
+            {agreement.type === "receita" ? "A receber" : "A pagar"}
+          </p>
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-4">
+          <p className="text-xs uppercase tracking-wide text-gray-400">
+            Processo
+          </p>
+          {agreement.processId ? (
+            <Link
+              href={`/painel/processos/${agreement.processId}`}
+              className="mt-1 block text-sm font-semibold text-brand-primary hover:underline"
+            >
+              {formatCnj(agreement.processNumber ?? "")}
+            </Link>
+          ) : (
             <p className="mt-1 text-sm font-semibold text-gray-900">
-              {item.value}
+              Sem vínculo
             </p>
-          </div>
-        ))}
+          )}
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-4">
+          <p className="text-xs uppercase tracking-wide text-gray-400">
+            Responsável
+          </p>
+          <p className="mt-1 text-sm font-semibold text-gray-900">
+            {agreement.responsibleName || "Não definido"}
+          </p>
+        </div>
+        <div className="rounded-xl border border-gray-200 bg-white p-4">
+          <p className="text-xs uppercase tracking-wide text-gray-400">
+            Atualizado em
+          </p>
+          <p className="mt-1 text-sm font-semibold text-gray-900">
+            {dateLabel(agreement.updatedAt)}
+          </p>
+        </div>
       </div>
       <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 px-4 py-3">
           <h2 className="font-semibold text-gray-900">Parcelas</h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-[820px] w-full text-sm">
+          <table className="min-w-[900px] w-full text-sm">
             <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
               <tr>
                 {[
                   "Parcela",
                   "Valor previsto",
+                  "Composição",
                   "Vencimento",
                   "Pagamento",
                   "Valor pago",
@@ -397,11 +422,32 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
             </thead>
             <tbody className="divide-y divide-gray-100">
               {agreement.installments.map((item) => (
-                <tr key={item.id}>
+                <tr
+                  key={item.id}
+                  className={item.isCustomized ? "bg-brand-primary-light" : ""}
+                >
                   <td className="px-4 py-3 font-medium">
                     {item.installmentNumber}/{item.installmentTotal}
                   </td>
                   <td className="px-4 py-3">{formatBRL(item.amount)}</td>
+                  <td className="px-4 py-3 text-xs text-gray-500">
+                    {item.isCustomized ? (
+                      <>
+                        <span className="mr-1 rounded-full bg-brand-primary/10 px-1.5 py-0.5 font-semibold text-brand-primary-active">
+                          personalizada
+                        </span>
+                        {item.adjustmentAmount > 0 &&
+                          `+${formatBRL(item.adjustmentAmount)} `}
+                        {item.discountAmount > 0 &&
+                          `−${formatBRL(item.discountAmount)} `}
+                        {item.customNote && (
+                          <span className="block">{item.customNote}</span>
+                        )}
+                      </>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
                   <td className="px-4 py-3">{dateLabel(item.dueDate)}</td>
                   <td className="px-4 py-3">{dateLabel(item.paidAt)}</td>
                   <td className="px-4 py-3">
@@ -520,20 +566,62 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                   className={inputClass}
                 />
               </label>
-              <label>
-                <span className="mb-1 block text-sm font-medium">
-                  {modal.kind === "pay"
-                    ? "Valor efetivamente pago"
-                    : "Valor previsto"}
-                </span>
-                <input
-                  required
-                  inputMode="decimal"
-                  value={modalAmount}
-                  onChange={(e) => setModalAmount(e.target.value)}
-                  className={inputClass}
-                />
-              </label>
+              {modal.kind === "pay" ? (
+                <label>
+                  <span className="mb-1 block text-sm font-medium">
+                    Valor efetivamente pago
+                  </span>
+                  <input
+                    required
+                    inputMode="decimal"
+                    value={modalAmount}
+                    onChange={(e) => setModalAmount(e.target.value)}
+                    className={inputClass}
+                  />
+                </label>
+              ) : (
+                <>
+                  <CurrencyInput
+                    label="Valor base"
+                    value={modalBase}
+                    onChange={setModalBase}
+                  />
+                  <CurrencyInput
+                    label="Reforço"
+                    value={modalAdjustment}
+                    onChange={setModalAdjustment}
+                  />
+                  <CurrencyInput
+                    label="Desconto"
+                    value={modalDiscount}
+                    onChange={setModalDiscount}
+                  />
+                  <p className="text-sm text-gray-500">
+                    Valor final:{" "}
+                    <strong className="text-gray-900">
+                      {formatBRL(modalBase + modalAdjustment - modalDiscount)}
+                    </strong>
+                  </p>
+                  <label>
+                    <span className="mb-1 block text-sm font-medium">
+                      Observação
+                    </span>
+                    <input
+                      value={modalNote}
+                      onChange={(e) => setModalNote(e.target.value)}
+                      maxLength={300}
+                      placeholder="Ex.: reforço contratual"
+                      className={inputClass}
+                    />
+                  </label>
+                  {modal.installment.status === "pago" && (
+                    <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+                      Esta parcela já foi recebida — alterar valor ou
+                      vencimento vai pedir confirmação.
+                    </p>
+                  )}
+                </>
+              )}
             </div>
             <div className="mt-5 flex justify-end gap-2">
               <button

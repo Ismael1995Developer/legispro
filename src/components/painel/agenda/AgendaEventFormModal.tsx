@@ -492,7 +492,7 @@ export function AgendaEventFormModal({
                     onClick={() => toggleReminder(minutes)}
                     className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
                       reminderOffsets.includes(minutes)
-                        ? "border-primary bg-primary/10 text-primary-dark"
+                        ? "border-brand-primary bg-brand-primary-light text-brand-primary-active"
                         : "border-gray-200 text-gray-600 hover:bg-gray-50"
                     }`}
                   >
@@ -598,7 +598,7 @@ export function AgendaEventFormModal({
                     onClick={() => setModality(m)}
                     className={`flex-1 rounded-lg border px-3 py-2 text-sm font-medium capitalize transition-colors ${
                       modality === m
-                        ? "border-primary bg-primary/10 text-primary-dark"
+                        ? "border-brand-primary bg-brand-primary-light text-brand-primary-active"
                         : "border-gray-200 text-gray-600 hover:bg-gray-50"
                     }`}
                   >

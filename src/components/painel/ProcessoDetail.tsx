@@ -22,6 +22,7 @@ import {
 import type { ProcessDetailDTO, ProcessDTO } from "@/lib/processos/types";
 import ProcessoDeadlines from "./ProcessoDeadlines";
 import ProcessoHearings from "./ProcessoHearings";
+import AcordosList from "./AcordosList";
 
 function formatMoney(v: number | null): string | null {
   return v != null
@@ -215,6 +216,21 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
 
       <ProcessoDeadlines processId={processId} initial={p.deadlines} />
       <ProcessoHearings processId={processId} initial={p.hearings} />
+
+      <section className="space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-gray-900">
+            Acordos vinculados
+          </h2>
+          <Link
+            href={`/painel/acordos/novo?clienteId=${p.clientId}`}
+            className="rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
+          >
+            Novo acordo
+          </Link>
+        </div>
+        <AcordosList processId={processId} />
+      </section>
     </div>
   );
 }

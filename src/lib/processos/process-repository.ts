@@ -7,6 +7,7 @@
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { saoPauloDateRange } from "@/lib/dashboard/date";
+import { decimalToNumberOrNull } from "@/lib/money";
 import type {
   Deadline,
   Hearing,
@@ -75,10 +76,12 @@ function toProcessDTO(p: ProcessWithRels): ProcessDTO {
     adverseParties,
     createdAt,
     updatedAt,
+    claimValue,
     ...rest
   } = p;
   return {
     ...rest,
+    claimValue: decimalToNumberOrNull(claimValue),
     createdAt: createdAt.toISOString(),
     updatedAt: updatedAt.toISOString(),
     clientName: client?.name ?? null,
@@ -131,6 +134,7 @@ export async function listProcesses(
   if (filters.clientId) where.clientId = filters.clientId;
   if (filters.area) where.area = filters.area;
   if (filters.status) where.status = filters.status;
+  else if (filters.excludeArchived) where.status = { not: "arquivado" };
   if (filters.createdFrom || filters.createdTo) {
     where.createdAt = saoPauloDateRange(filters.createdFrom, filters.createdTo);
   }
@@ -140,6 +144,7 @@ export async function listProcesses(
     where.OR = [
       { processNumber: { contains: digits || q } },
       { opposingParty: { contains: q, mode: "insensitive" } },
+      { description: { contains: q, mode: "insensitive" } },
       { client: { name: { contains: q, mode: "insensitive" } } },
     ];
   }

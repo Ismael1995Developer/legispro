@@ -41,7 +41,13 @@ function formatDate(iso: string | null) {
   }).format(new Date(iso));
 }
 
-export default function AcordosList({ clientId }: { clientId?: number }) {
+export default function AcordosList({
+  clientId,
+  processId,
+}: {
+  clientId?: number;
+  processId?: number;
+}) {
   const [data, setData] = useState<AgreementListResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +88,7 @@ export default function AcordosList({ clientId }: { clientId?: number }) {
     if (createdTo) value.set("createdTo", createdTo);
     if (responsibleId) value.set("responsibleId", responsibleId);
     if (effectiveClientId) value.set("clientId", String(effectiveClientId));
+    if (processId) value.set("processId", String(processId));
     return value;
   }, [
     createdFrom,
@@ -89,6 +96,7 @@ export default function AcordosList({ clientId }: { clientId?: number }) {
     effectiveClientId,
     from,
     page,
+    processId,
     q,
     responsibleId,
     status,
@@ -147,7 +155,7 @@ export default function AcordosList({ clientId }: { clientId?: number }) {
 
   return (
     <div className="space-y-5">
-      {!clientId && (
+      {!clientId && !processId && (
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-xl font-bold text-gray-900">Acordos</h1>

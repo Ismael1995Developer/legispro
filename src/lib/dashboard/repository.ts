@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { computeDeadlineStatus } from "@/lib/processos/deadline-status";
 import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
+import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
 import {
   DASHBOARD_TIME_ZONE,
   dashboardPeriods,
@@ -16,7 +17,7 @@ async function sumAmount(
     _sum: { amount: true },
     where,
   });
-  return result._sum.amount ?? 0;
+  return decimalToNumber(result._sum.amount);
 }
 
 export async function computeDashboardFinance(
@@ -54,11 +55,13 @@ export async function computeDashboardFinance(
       }),
     ]);
   const recebido = receitasPagas.reduce(
-    (total, entry) => total + (entry.paidAmount ?? entry.amount),
+    (total, entry) =>
+      total + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
     0,
   );
   const despesaPaga = despesasPagas.reduce(
-    (total, entry) => total + (entry.paidAmount ?? entry.amount),
+    (total, entry) =>
+      total + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
     0,
   );
   return {
