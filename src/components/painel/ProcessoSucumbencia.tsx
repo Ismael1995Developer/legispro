@@ -75,21 +75,26 @@ export default function ProcessoSucumbencia({
         hasProvision,
         type: hasProvision ? type : undefined,
         fixedAmount: hasProvision && type === "fixo" ? fixedAmount : undefined,
-        percentage: hasProvision && type === "percentual" ? percentage : undefined,
+        percentage:
+          hasProvision && type === "percentual" ? percentage : undefined,
         baseType: hasProvision && type === "percentual" ? baseType : undefined,
         manualBaseAmount:
-          hasProvision && (baseType === "manual" || baseType === "valor_condenacao")
+          hasProvision &&
+          (baseType === "manual" || baseType === "valor_condenacao")
             ? manualBaseAmount
             : undefined,
         definedAmount: definedAmount || undefined,
         status,
         notes: notes || undefined,
       };
-      const res = await fetch(`/api/painel/processos/${processId}/sucumbencia`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const res = await fetch(
+        `/api/painel/processos/${processId}/sucumbencia`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Não foi possível salvar");
       applyFee(data.fee);
@@ -132,7 +137,9 @@ export default function ProcessoSucumbencia({
               <span className="mb-1 block text-xs text-gray-500">Tipo</span>
               <Select
                 value={type}
-                onChange={(e) => setType(e.target.value as "fixo" | "percentual")}
+                onChange={(e) =>
+                  setType(e.target.value as "fixo" | "percentual")
+                }
                 placeholder=""
               >
                 <option value="percentual">Percentual</option>

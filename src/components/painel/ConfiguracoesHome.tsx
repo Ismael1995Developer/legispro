@@ -98,9 +98,7 @@ function TagSettings() {
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-gray-900">
-        Tags de processos
-      </h2>
+      <h2 className="text-sm font-semibold text-gray-900">Tags de processos</h2>
       <p className="mt-1 text-xs text-gray-500">
         Use para marcar processos (urgente, aguardando cliente, alto valor…).
         Arquivar uma tag não remove o histórico dos processos já marcados.

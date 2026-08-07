@@ -35,7 +35,11 @@ export function computePartnerShare(
  * participações do tipo `fixo` (não competem por percentual).
  */
 export function validatePartnerPercentages(
-  partners: { id?: number; participationType: string; percentage: number | null }[],
+  partners: {
+    id?: number;
+    participationType: string;
+    percentage: number | null;
+  }[],
 ): string | null {
   let contractualSum = 0;
   let succumbencySum = 0;

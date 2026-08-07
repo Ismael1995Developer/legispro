@@ -526,6 +526,10 @@ model FinancialEntry {
   paidAt      DateTime?
   paidAmount  Decimal?  @db.Decimal(14, 2)
   canceledAt  DateTime?
+  /// Motivo do cancelamento/estorno — obrigatório na prática (validado na
+  /// aplicação), guardado aqui para ficar visível no próprio lançamento
+  /// (não só no AuditLog).
+  cancelReason String?
 
   category      String? // custas_processuais | honorarios_contratuais | sucumbenciais | consulta | ...
   paymentMethod String? // pix | transferencia | dinheiro | boleto | cartao | cheque

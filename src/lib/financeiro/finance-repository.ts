@@ -112,12 +112,16 @@ async function computeSummary(clientId?: number): Promise<FinanceSummary> {
   ]);
   const recebido = receitasPagas.reduce(
     (sum, entry) =>
-      sum + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
+      sum +
+      (decimalToNumberOrNull(entry.paidAmount) ??
+        decimalToNumber(entry.amount)),
     0,
   );
   const pago = despesasPagas.reduce(
     (sum, entry) =>
-      sum + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
+      sum +
+      (decimalToNumberOrNull(entry.paidAmount) ??
+        decimalToNumber(entry.amount)),
     0,
   );
   return { aReceber, recebido, aPagar, pago, saldo: recebido - pago };
@@ -311,10 +315,14 @@ export async function updateEntry(
   }
   if (input.canceled === true) {
     data.canceledAt = new Date();
+    data.cancelReason = input.cancelReason ?? null;
     data.paidAt = null;
     data.paidAmount = null;
   }
-  if (input.canceled === false) data.canceledAt = null;
+  if (input.canceled === false) {
+    data.canceledAt = null;
+    data.cancelReason = null;
+  }
 
   const e = await prisma.$transaction(async (tx) => {
     const updated = await tx.financialEntry.update({
@@ -350,6 +358,13 @@ export async function deleteEntry(id: number, actorId?: number): Promise<void> {
       "Esta parcela pertence a um acordo e deve ser excluída pelo módulo Acordos",
       409,
     );
+  // Nunca apaga um recebimento/pagamento já concretizado — o caminho correto
+  // é cancelar (preserva o histórico) em vez de excluir.
+  if (entry.paidAt)
+    throw new FinanceError(
+      'Este lançamento já foi recebido/pago — use "Cancelar" para preservar o histórico, em vez de excluir.',
+      409,
+    );
   await prisma.$transaction(async (tx) => {
     if (actorId)
       await recordAudit(
@@ -383,6 +398,17 @@ export async function deleteTitle(id: number, actorId?: number): Promise<void> {
     if (agreementCount)
       throw new FinanceError(
         "Este título pertence a um acordo e deve ser excluído pelo módulo Acordos",
+        409,
+      );
+    const paidCount = await prisma.financialEntry.count({
+      where: {
+        installmentGroupId: e.installmentGroupId,
+        paidAt: { not: null },
+      },
+    });
+    if (paidCount > 0)
+      throw new FinanceError(
+        'Este título tem parcelas recebidas — use "Cancelar" em cada parcela pendente para preservar o histórico, em vez de excluir o título inteiro.',
         409,
       );
     await prisma.$transaction(async (tx) => {

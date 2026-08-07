@@ -85,5 +85,9 @@ export const updatePartnerLawyerSchema = z
 
 export type LawyerCreateInput = z.infer<typeof createLawyerSchema>;
 export type LawyerUpdateInput = z.infer<typeof updateLawyerSchema>;
-export type PartnerLawyerCreateInput = z.infer<typeof createPartnerLawyerSchema>;
-export type PartnerLawyerUpdateInput = z.infer<typeof updatePartnerLawyerSchema>;
+export type PartnerLawyerCreateInput = z.infer<
+  typeof createPartnerLawyerSchema
+>;
+export type PartnerLawyerUpdateInput = z.infer<
+  typeof updatePartnerLawyerSchema
+>;

@@ -483,7 +483,8 @@ export const agreementAdapter: EntityAdapter<
       errors.push({ field: "responsibleId", message: responsible.error });
 
     const installmentCount = parseIntCell(row.installmentCount);
-    const installmentAmount = parseMoneyCell(row.installmentAmount) ?? undefined;
+    const installmentAmount =
+      parseMoneyCell(row.installmentAmount) ?? undefined;
     const firstDueDate = parseBrDateToDateKey(row.firstDueDate) ?? undefined;
     if (!installmentCount)
       errors.push({

@@ -42,25 +42,28 @@ async function getClaimValue(processId: number): Promise<number> {
 
 /* --------------------------- FeeConfiguration --------------------------- */
 
-function toFeeDTO(row: {
-  id: number;
-  processId: number;
-  kind: string;
-  percentage: unknown;
-  fixedAmount: unknown;
-  fixedPaymentPlan: string | null;
-  recurringAmount: unknown;
-  recurringFrequency: string | null;
-  recurringStartDate: Date | null;
-  recurringEndDate: Date | null;
-  recurringOccurrences: number | null;
-  recurringDueDay: number | null;
-  recurringAutoRenew: boolean;
-  notes: string | null;
-  active: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-}, claimValue: number): FeeConfigurationDTO {
+function toFeeDTO(
+  row: {
+    id: number;
+    processId: number;
+    kind: string;
+    percentage: unknown;
+    fixedAmount: unknown;
+    fixedPaymentPlan: string | null;
+    recurringAmount: unknown;
+    recurringFrequency: string | null;
+    recurringStartDate: Date | null;
+    recurringEndDate: Date | null;
+    recurringOccurrences: number | null;
+    recurringDueDay: number | null;
+    recurringAutoRenew: boolean;
+    notes: string | null;
+    active: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  claimValue: number,
+): FeeConfigurationDTO {
   const percentage = decimalToNumberOrNull(row.percentage as never);
   return {
     id: row.id,
@@ -149,7 +152,8 @@ export async function updateFeeConfiguration(
   const existing = await prisma.feeConfiguration.findFirst({
     where: { id: feeId, processId },
   });
-  if (!existing) throw new FeeError("Configuração de honorários não encontrada", 404);
+  if (!existing)
+    throw new FeeError("Configuração de honorários não encontrada", 404);
   const row = await prisma.feeConfiguration.update({
     where: { id: feeId },
     data: {
@@ -182,7 +186,8 @@ export async function deleteFeeConfiguration(
   const existing = await prisma.feeConfiguration.findFirst({
     where: { id: feeId, processId },
   });
-  if (!existing) throw new FeeError("Configuração de honorários não encontrada", 404);
+  if (!existing)
+    throw new FeeError("Configuração de honorários não encontrada", 404);
   await prisma.feeConfiguration.delete({ where: { id: feeId } });
   if (actorId) {
     await recordAudit({
@@ -344,7 +349,9 @@ export async function upsertSuccumbencyFee(
 
 /** Base para participação de parceiros sobre a sucumbência: o valor
  * efetivamente definido, ou a estimativa quando ainda não há definição. */
-export async function computeSuccumbencyBase(processId: number): Promise<number> {
+export async function computeSuccumbencyBase(
+  processId: number,
+): Promise<number> {
   const fee = await prisma.succumbencyFee.findUnique({ where: { processId } });
   if (!fee) return 0;
   return (

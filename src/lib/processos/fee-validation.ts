@@ -157,7 +157,8 @@ export const succumbencyFeeSchema = z
         });
       }
       if (
-        (value.baseType === "manual" || value.baseType === "valor_condenacao") &&
+        (value.baseType === "manual" ||
+          value.baseType === "valor_condenacao") &&
         value.manualBaseAmount === undefined
       ) {
         ctx.addIssue({

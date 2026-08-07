@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  cancelAgreementSchema,
   createAgreementSchema,
   updateAgreementInstallmentSchema,
 } from "./validation";
@@ -13,7 +14,10 @@ describe("createAgreementSchema", () => {
   it("aceita um acordo com parcelas válidas e sem tipo/número (gerados no backend)", () => {
     const result = createAgreementSchema.safeParse({
       clientId: 1,
-      installments: [baseInstallment, { ...baseInstallment, dueDate: "2026-10-05" }],
+      installments: [
+        baseInstallment,
+        { ...baseInstallment, dueDate: "2026-10-05" },
+      ],
     });
     expect(result.success).toBe(true);
   });
@@ -30,7 +34,11 @@ describe("createAgreementSchema", () => {
     const result = createAgreementSchema.safeParse({
       clientId: 1,
       installments: [
-        { dueDate: "2026-09-05", baseAmount: "300,00", discountAmount: "300,00" },
+        {
+          dueDate: "2026-09-05",
+          baseAmount: "300,00",
+          discountAmount: "300,00",
+        },
       ],
     });
     expect(result.success).toBe(false);
@@ -87,5 +95,25 @@ describe("updateAgreementInstallmentSchema", () => {
       customNote: "Parcela com reforço contratual",
     });
     expect(result.success).toBe(true);
+  });
+
+  it("aceita cancelamento com motivo", () => {
+    const result = updateAgreementInstallmentSchema.safeParse({
+      canceled: true,
+      cancelReason: "Cliente desistiu do acordo",
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
+describe("cancelAgreementSchema", () => {
+  it("exige um motivo com pelo menos 3 caracteres", () => {
+    expect(cancelAgreementSchema.safeParse({ reason: "" }).success).toBe(false);
+    expect(cancelAgreementSchema.safeParse({ reason: "ok" }).success).toBe(
+      false,
+    );
+    expect(
+      cancelAgreementSchema.safeParse({ reason: "Cliente desistiu" }).success,
+    ).toBe(true);
   });
 });

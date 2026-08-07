@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { computePartnerShare, validatePartnerPercentages } from "./partner-calc";
+import {
+  computePartnerShare,
+  validatePartnerPercentages,
+} from "./partner-calc";
 
 describe("computePartnerShare", () => {
   it("calcula percentual sobre honorários contratuais", () => {
     const share = computePartnerShare(
-      { participationType: "percentual_contratual", percentage: 30, fixedAmount: null },
+      {
+        participationType: "percentual_contratual",
+        percentage: 30,
+        fixedAmount: null,
+      },
       10000,
       2000,
     );
@@ -13,7 +20,11 @@ describe("computePartnerShare", () => {
 
   it("calcula percentual sobre sucumbência", () => {
     const share = computePartnerShare(
-      { participationType: "percentual_sucumbencia", percentage: 50, fixedAmount: null },
+      {
+        participationType: "percentual_sucumbencia",
+        percentage: 50,
+        fixedAmount: null,
+      },
       10000,
       2000,
     );
@@ -22,7 +33,11 @@ describe("computePartnerShare", () => {
 
   it("calcula percentual sobre ambas as bases somadas", () => {
     const share = computePartnerShare(
-      { participationType: "percentual_ambos", percentage: 10, fixedAmount: null },
+      {
+        participationType: "percentual_ambos",
+        percentage: 10,
+        fixedAmount: null,
+      },
       10000,
       2000,
     );

@@ -173,7 +173,9 @@ export async function listProcesses(
           createdAt: true,
           client: { select: { name: true } },
           responsibleLawyer: { select: { name: true } },
-          tags: { select: { id: true, name: true, color: true, archived: true } },
+          tags: {
+            select: { id: true, name: true, color: true, archived: true },
+          },
         },
       }),
       prisma.process.count(),

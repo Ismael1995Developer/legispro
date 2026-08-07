@@ -69,7 +69,10 @@ export default function ProcessoHonorarios({
     setBusy(true);
     setError(null);
     try {
-      const payload: Record<string, unknown> = { kind, notes: notes || undefined };
+      const payload: Record<string, unknown> = {
+        kind,
+        notes: notes || undefined,
+      };
       if (kind === "percentual") payload.percentage = percentage;
       if (kind === "fixo") {
         payload.fixedAmount = fixedAmount;
@@ -126,7 +129,9 @@ export default function ProcessoHonorarios({
             onChange={(e) => setKind(e.target.value as FeeKind)}
             placeholder=""
           >
-            <option value="percentual">Percentual sobre o valor da causa</option>
+            <option value="percentual">
+              Percentual sobre o valor da causa
+            </option>
             <option value="fixo">Valor fixo</option>
             <option value="recorrente">Recorrente</option>
           </Select>

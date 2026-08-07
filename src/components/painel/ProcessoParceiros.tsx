@@ -23,7 +23,9 @@ const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
 async function fetchLawyerOptions(q: string): Promise<ComboboxOption[]> {
-  const res = await fetch(`/api/painel/advogados-parceiros?q=${encodeURIComponent(q)}`);
+  const res = await fetch(
+    `/api/painel/advogados-parceiros?q=${encodeURIComponent(q)}`,
+  );
   if (!res.ok) return [];
   const data = await res.json();
   return (data.lawyers ?? []).map(
@@ -40,19 +42,24 @@ export default function ProcessoParceiros({
 }: {
   processId: number;
 }) {
-  const [partners, setPartners] = useState<ProcessPartnerLawyerDTO[] | null>(null);
+  const [partners, setPartners] = useState<ProcessPartnerLawyerDTO[] | null>(
+    null,
+  );
   const [summary, setSummary] = useState<PartnerFinancialSummary | null>(null);
   const [adding, setAdding] = useState(false);
   const [lawyer, setLawyer] = useState<ComboboxOption | null>(null);
-  const [participationType, setParticipationType] =
-    useState<ParticipationType>("percentual_contratual");
+  const [participationType, setParticipationType] = useState<ParticipationType>(
+    "percentual_contratual",
+  );
   const [percentage, setPercentage] = useState("20");
   const [fixedAmount, setFixedAmount] = useState(0);
   const [includeSuccumbency, setIncludeSuccumbency] = useState(false);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [payoutFor, setPayoutFor] = useState<ProcessPartnerLawyerDTO | null>(null);
+  const [payoutFor, setPayoutFor] = useState<ProcessPartnerLawyerDTO | null>(
+    null,
+  );
   const [payoutAmount, setPayoutAmount] = useState(0);
   const [payoutDate, setPayoutDate] = useState("");
 

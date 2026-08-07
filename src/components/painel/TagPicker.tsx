@@ -19,7 +19,10 @@ export function TagBadge({ tag }: { tag: TagRefDTO }) {
   return (
     <span
       className="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium"
-      style={{ backgroundColor: tag.color, color: readableTextColor(tag.color) }}
+      style={{
+        backgroundColor: tag.color,
+        color: readableTextColor(tag.color),
+      }}
     >
       {tag.name}
     </span>

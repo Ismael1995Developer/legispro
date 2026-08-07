@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Ban,
   Pencil,
   Trash2,
   Loader2,
@@ -77,6 +78,26 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
       });
       if (res.ok) load();
       else alert("Não foi possível atualizar.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cancelEntry = async (id: number) => {
+    const reason = window.prompt("Motivo do cancelamento:");
+    if (!reason || !reason.trim()) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/painel/financeiro/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ canceled: true, cancelReason: reason.trim() }),
+      });
+      if (res.ok) load();
+      else {
+        const d = await res.json().catch(() => ({}));
+        alert(d.error || "Não foi possível cancelar.");
+      }
     } finally {
       setBusy(false);
     }
@@ -188,9 +209,24 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
           >
             <Pencil className="w-4 h-4" /> Editar
           </Link>
+          {entry.status !== "cancelado" && entry.status !== "pago" && (
+            <button
+              onClick={() => cancelEntry(entry.id)}
+              disabled={busy}
+              title="Cancela sem excluir — preserva o histórico"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 text-amber-700 text-sm font-medium hover:bg-amber-50 transition-colors disabled:opacity-50"
+            >
+              <Ban className="w-4 h-4" /> Cancelar
+            </button>
+          )}
           <button
             onClick={() => remove(false)}
             disabled={busy}
+            title={
+              entry.status === "pago"
+                ? "Lançamentos recebidos/pagos não podem ser excluídos"
+                : undefined
+            }
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors disabled:opacity-50"
           >
             <Trash2 className="w-4 h-4" /> Excluir
