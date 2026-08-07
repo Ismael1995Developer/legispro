@@ -152,7 +152,7 @@ export default function AcordoForm({
   function validate(): string | null {
     if (!client) return "Selecione o cliente";
     if (!noProcess && !linkedProcess)
-      return "Selecione um processo ou marque \"Acordo sem processo vinculado\"";
+      return 'Selecione um processo ou marque "Acordo sem processo vinculado"';
     if (rows.length === 0)
       return "Gere ao menos uma parcela antes de continuar";
     for (const row of rows) {
@@ -225,8 +225,8 @@ export default function AcordoForm({
         <div>
           <h1 className="text-xl font-bold text-gray-900">Novo acordo</h1>
           <p className="text-sm text-gray-500">
-            Acordo jurídico é sempre uma receita a receber — as parcelas
-            geram lançamentos no Financeiro automaticamente.
+            Acordo jurídico é sempre uma receita a receber — as parcelas geram
+            lançamentos no Financeiro automaticamente.
           </p>
         </div>
         <Link
@@ -527,10 +527,15 @@ export default function AcordoForm({
             <SummaryItem
               label="Processo"
               value={
-                noProcess ? "Sem processo vinculado" : (linkedProcess?.label ?? "—")
+                noProcess
+                  ? "Sem processo vinculado"
+                  : (linkedProcess?.label ?? "—")
               }
             />
-            <SummaryItem label="Quantidade de parcelas" value={String(rows.length)} />
+            <SummaryItem
+              label="Quantidade de parcelas"
+              value={String(rows.length)}
+            />
             <SummaryItem
               label="Primeiro vencimento"
               value={
@@ -544,15 +549,29 @@ export default function AcordoForm({
             <SummaryItem
               label="Periodicidade"
               value={
-                { monthly: "Mensal", fortnightly: "Quinzenal", weekly: "Semanal" }[
-                  planFrequency
-                ]
+                {
+                  monthly: "Mensal",
+                  fortnightly: "Quinzenal",
+                  weekly: "Semanal",
+                }[planFrequency]
               }
             />
-            <SummaryItem label="Responsável" value={responsibleName ?? "Não definido"} />
-            <SummaryItem label="Total previsto (base)" value={formatBRL(totals.base)} />
-            <SummaryItem label="Total de reforços" value={formatBRL(totals.adjustments)} />
-            <SummaryItem label="Total de descontos" value={formatBRL(totals.discounts)} />
+            <SummaryItem
+              label="Responsável"
+              value={responsibleName ?? "Não definido"}
+            />
+            <SummaryItem
+              label="Total previsto (base)"
+              value={formatBRL(totals.base)}
+            />
+            <SummaryItem
+              label="Total de reforços"
+              value={formatBRL(totals.adjustments)}
+            />
+            <SummaryItem
+              label="Total de descontos"
+              value={formatBRL(totals.discounts)}
+            />
             <SummaryItem
               label="Valor final"
               value={formatBRL(totals.final)}
@@ -568,7 +587,11 @@ export default function AcordoForm({
                 {totals.customized.map((row) => (
                   <li key={row.key}>
                     Parcela {rows.indexOf(row) + 1}/{rows.length} —{" "}
-                    {formatBRL(row.baseAmount + row.adjustmentAmount - row.discountAmount)}
+                    {formatBRL(
+                      row.baseAmount +
+                        row.adjustmentAmount -
+                        row.discountAmount,
+                    )}
                     {row.customNote ? ` — ${row.customNote}` : ""}
                   </li>
                 ))}
@@ -612,10 +635,7 @@ function SummaryItem({
     <div>
       <dt className="text-xs uppercase tracking-wide text-gray-400">{label}</dt>
       <dd
-        className={cn(
-          "text-sm text-gray-900",
-          emphasis && "text-lg font-bold",
-        )}
+        className={cn("text-sm text-gray-900", emphasis && "text-lg font-bold")}
       >
         {value}
       </dd>

@@ -112,12 +112,16 @@ async function computeSummary(clientId?: number): Promise<FinanceSummary> {
   ]);
   const recebido = receitasPagas.reduce(
     (sum, entry) =>
-      sum + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
+      sum +
+      (decimalToNumberOrNull(entry.paidAmount) ??
+        decimalToNumber(entry.amount)),
     0,
   );
   const pago = despesasPagas.reduce(
     (sum, entry) =>
-      sum + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
+      sum +
+      (decimalToNumberOrNull(entry.paidAmount) ??
+        decimalToNumber(entry.amount)),
     0,
   );
   return { aReceber, recebido, aPagar, pago, saldo: recebido - pago };

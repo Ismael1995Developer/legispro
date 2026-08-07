@@ -56,12 +56,16 @@ export async function computeDashboardFinance(
     ]);
   const recebido = receitasPagas.reduce(
     (total, entry) =>
-      total + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
+      total +
+      (decimalToNumberOrNull(entry.paidAmount) ??
+        decimalToNumber(entry.amount)),
     0,
   );
   const despesaPaga = despesasPagas.reduce(
     (total, entry) =>
-      total + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
+      total +
+      (decimalToNumberOrNull(entry.paidAmount) ??
+        decimalToNumber(entry.amount)),
     0,
   );
   return {
