@@ -61,6 +61,7 @@ type ProcessWithRels = Process & {
   client?: { name: string } | null;
   responsibleLawyer?: { name: string } | null;
   adverseParties?: AdversePartyRef[];
+  tags?: { id: number; name: string; color: string; archived: boolean }[];
 };
 
 const adversePartySelect = {
@@ -74,6 +75,7 @@ function toProcessDTO(p: ProcessWithRels): ProcessDTO {
     client,
     responsibleLawyer,
     adverseParties,
+    tags,
     createdAt,
     updatedAt,
     claimValue,
@@ -87,6 +89,7 @@ function toProcessDTO(p: ProcessWithRels): ProcessDTO {
     clientName: client?.name ?? null,
     responsibleLawyerName: responsibleLawyer?.name ?? null,
     adverseParties: adverseParties ?? [],
+    tags: tags ?? [],
   };
 }
 
@@ -148,6 +151,9 @@ export async function listProcesses(
       { client: { name: { contains: q, mode: "insensitive" } } },
     ];
   }
+  if (filters.tagIds && filters.tagIds.length > 0) {
+    where.tags = { some: { id: { in: filters.tagIds } } };
+  }
 
   const [total, rows, statsTotal, emAndamento, arquivado, finalizado] =
     await Promise.all([
@@ -167,6 +173,9 @@ export async function listProcesses(
           createdAt: true,
           client: { select: { name: true } },
           responsibleLawyer: { select: { name: true } },
+          tags: {
+            select: { id: true, name: true, color: true, archived: true },
+          },
         },
       }),
       prisma.process.count(),
@@ -189,6 +198,7 @@ export async function listProcesses(
       status: r.status,
       priority: r.priority,
       responsibleLawyerName: r.responsibleLawyer?.name ?? null,
+      tags: r.tags,
       createdAt: r.createdAt.toISOString(),
     })),
   };
@@ -203,6 +213,7 @@ export async function getProcessDetail(
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
       adverseParties: adversePartySelect,
+      tags: { select: { id: true, name: true, color: true, archived: true } },
       deadlines: {
         orderBy: { dueDate: "asc" },
         include: { responsible: { select: { name: true } } },
@@ -229,7 +240,7 @@ export async function createProcess(
   userId?: number,
   db: ProcessDb = prisma,
 ): Promise<ProcessDTO> {
-  const { adversePartyIds, ...data } = input;
+  const { adversePartyIds, tagIds, ...data } = input;
   const p = await db.process.create({
     data: {
       ...data,
@@ -237,11 +248,15 @@ export async function createProcess(
       ...(adversePartyIds && adversePartyIds.length
         ? { adverseParties: { connect: adversePartyIds.map((id) => ({ id })) } }
         : {}),
+      ...(tagIds && tagIds.length
+        ? { tags: { connect: tagIds.map((id) => ({ id })) } }
+        : {}),
     },
     include: {
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
       adverseParties: adversePartySelect,
+      tags: { select: { id: true, name: true, color: true, archived: true } },
     },
   });
   return toProcessDTO(p);
@@ -252,7 +267,7 @@ export async function updateProcess(
   input: ProcessUpdateInput | Prisma.ProcessUncheckedUpdateInput,
   db: ProcessDb = prisma,
 ): Promise<ProcessDTO> {
-  const { adversePartyIds, ...data } = input as ProcessUpdateInput &
+  const { adversePartyIds, tagIds, ...data } = input as ProcessUpdateInput &
     Prisma.ProcessUncheckedUpdateInput;
   const p = await db.process.update({
     where: { id },
@@ -265,11 +280,15 @@ export async function updateProcess(
             },
           }
         : {}),
+      ...(tagIds !== undefined
+        ? { tags: { set: (tagIds as number[]).map((tid) => ({ id: tid })) } }
+        : {}),
     },
     include: {
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
       adverseParties: adversePartySelect,
+      tags: { select: { id: true, name: true, color: true, archived: true } },
     },
   });
   return toProcessDTO(p);

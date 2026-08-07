@@ -6,6 +6,7 @@
 
 import type { Deadline, Hearing, Process } from "@prisma/client";
 import type { DeadlineStatus } from "./deadline-status";
+import type { TagRefDTO } from "@/lib/tags/types";
 
 export const PROCESS_AREAS = [
   "civil",
@@ -69,6 +70,7 @@ export interface ProcessDTO
   clientName?: string | null;
   responsibleLawyerName?: string | null;
   adverseParties?: AdversePartyRefDTO[];
+  tags?: TagRefDTO[];
 }
 
 export interface DeadlineDTO
@@ -109,6 +111,8 @@ export interface ProcessListFilters {
   /** Usado pelo seletor de processo (Acordos): oculta arquivados por padrão,
    * sem afetar a listagem normal de Processos. Ignorado se `status` já foi informado. */
   excludeArchived?: boolean;
+  /** Filtra processos que tenham QUALQUER uma destas tags. */
+  tagIds?: number[];
 }
 
 export interface ProcessListRow {
@@ -120,6 +124,7 @@ export interface ProcessListRow {
   status: string;
   priority: string;
   responsibleLawyerName: string | null;
+  tags: TagRefDTO[];
   createdAt: string;
 }
 

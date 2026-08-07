@@ -20,6 +20,7 @@ import {
   type OptionDTO,
 } from "@/lib/config/options";
 import type { LegalActionStageDTO } from "@/lib/acoes/types";
+import type { TagDTO } from "@/lib/tags/types";
 
 export default function ConfiguracoesHome() {
   return (
@@ -37,10 +38,143 @@ export default function ConfiguracoesHome() {
 
       <ActionStageSettings />
 
+      <TagSettings />
+
       {OPTION_KINDS.map((kind) => (
         <OptionList key={kind} kind={kind} />
       ))}
     </div>
+  );
+}
+
+/* --------------------------- Tags de processos --------------------------- */
+
+function TagSettings() {
+  const [tags, setTags] = useState<TagDTO[] | null>(null);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("#8b0000");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    fetch("/api/painel/tags?includeArchived=1")
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result) => setTags(result?.tags ?? []))
+      .catch(() => setTags([]));
+  }, []);
+
+  useEffect(() => load(), [load]);
+
+  async function add() {
+    const label = name.trim();
+    if (!label) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch("/api/painel/tags", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: label, color }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Erro ao criar tag");
+      setName("");
+      load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro ao criar tag");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function update(tag: TagDTO, patch: Partial<TagDTO>) {
+    await fetch(`/api/painel/tags/${tag.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    load();
+  }
+
+  return (
+    <section className="rounded-xl border border-gray-200 bg-white p-4">
+      <h2 className="text-sm font-semibold text-gray-900">Tags de processos</h2>
+      <p className="mt-1 text-xs text-gray-500">
+        Use para marcar processos (urgente, aguardando cliente, alto valor…).
+        Arquivar uma tag não remove o histórico dos processos já marcados.
+      </p>
+      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+      {tags === null ? (
+        <div className="flex items-center gap-2 py-4 text-sm text-gray-400">
+          <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
+        </div>
+      ) : (
+        <ul className="my-3 divide-y divide-gray-100">
+          {tags.map((tag) => (
+            <li key={tag.id} className="flex items-center gap-2 py-2">
+              <input
+                type="color"
+                defaultValue={tag.color}
+                onBlur={(event) =>
+                  event.target.value !== tag.color &&
+                  update(tag, { color: event.target.value })
+                }
+                className="h-7 w-7 shrink-0 cursor-pointer rounded border border-gray-200"
+                aria-label={`Cor de ${tag.name}`}
+              />
+              <input
+                defaultValue={tag.name}
+                onBlur={(event) =>
+                  event.target.value.trim() !== tag.name &&
+                  event.target.value.trim() &&
+                  update(tag, { name: event.target.value.trim() })
+                }
+                className={`min-w-0 flex-1 rounded px-2 py-1 text-sm ${tag.archived ? "text-gray-400 line-through" : "text-gray-800"}`}
+              />
+              <span className="shrink-0 text-xs text-gray-400">
+                {tag.processCount} processo{tag.processCount === 1 ? "" : "s"}
+              </span>
+              <button
+                type="button"
+                onClick={() => update(tag, { archived: !tag.archived })}
+                className="rounded p-1.5 text-gray-400 hover:text-brand-primary"
+                title={tag.archived ? "Reativar" : "Arquivar"}
+              >
+                {tag.archived ? (
+                  <EyeOff className="h-4 w-4" />
+                ) : (
+                  <Eye className="h-4 w-4" />
+                )}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="flex gap-2">
+        <input
+          type="color"
+          value={color}
+          onChange={(event) => setColor(event.target.value)}
+          className="h-9 w-9 shrink-0 cursor-pointer rounded border border-gray-200"
+          aria-label="Cor da nova tag"
+        />
+        <input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => event.key === "Enter" && add()}
+          placeholder="Nova tag"
+          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+        />
+        <button
+          type="button"
+          onClick={add}
+          disabled={busy || !name.trim()}
+          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+        >
+          <Plus className="h-4 w-4" /> Adicionar
+        </button>
+      </div>
+    </section>
   );
 }
 

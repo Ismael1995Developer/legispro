@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Ban,
   CheckCircle2,
   Loader2,
   Pencil,
@@ -234,7 +235,7 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
     if (
       !agreement ||
       !confirm(
-        `Excluir o acordo ${agreement.agreementNumber || `#${agreement.id}`} e seus lançamentos financeiros?`,
+        `Excluir o acordo ${agreement.agreementNumber || `#${agreement.id}`} e seus lançamentos financeiros? Só é possível quando nenhuma parcela foi recebida.`,
       )
     )
       return;
@@ -250,6 +251,33 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
     const result = await response.json().catch(() => ({}));
     setError(result.error || "Apenas administradores podem excluir acordos");
     setBusy(false);
+  }
+
+  async function cancelAgreementAction() {
+    const reason = prompt(
+      "Motivo do cancelamento do acordo (parcelas já recebidas serão preservadas):",
+    );
+    if (!reason || !reason.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `/api/painel/acordos/${agreementId}/cancelar`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ reason: reason.trim() }),
+        },
+      );
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Não foi possível cancelar o acordo");
+      setAgreement(result.agreement);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Erro ao cancelar");
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (loading)
@@ -297,7 +325,16 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
           </button>
           <button
             disabled={busy}
+            onClick={cancelAgreementAction}
+            title="Cancela as parcelas ainda não recebidas; preserva as já pagas"
+            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50"
+          >
+            <Ban className="h-4 w-4" /> Cancelar acordo
+          </button>
+          <button
+            disabled={busy}
             onClick={remove}
+            title="Só é possível quando nenhuma parcela foi recebida"
             className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
           >
             <Trash2 className="h-4 w-4" /> Excluir
@@ -507,11 +544,18 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                       ) : (
                         item.status !== "pago" && (
                           <button
-                            onClick={() =>
-                              confirm("Cancelar esta parcela?") &&
-                              updateInstallment({ canceled: true }, item.id)
-                            }
-                            className="text-xs text-red-600 hover:underline"
+                            onClick={() => {
+                              const reason = prompt("Motivo do cancelamento:");
+                              if (reason && reason.trim())
+                                updateInstallment(
+                                  {
+                                    canceled: true,
+                                    cancelReason: reason.trim(),
+                                  },
+                                  item.id,
+                                );
+                            }}
+                            className="text-xs text-danger hover:underline"
                           >
                             Cancelar
                           </button>

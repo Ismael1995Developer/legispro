@@ -23,6 +23,10 @@ import type { ProcessDetailDTO, ProcessDTO } from "@/lib/processos/types";
 import ProcessoDeadlines from "./ProcessoDeadlines";
 import ProcessoHearings from "./ProcessoHearings";
 import AcordosList from "./AcordosList";
+import { TagBadge } from "./TagPicker";
+import ProcessoHonorarios from "./ProcessoHonorarios";
+import ProcessoSucumbencia from "./ProcessoSucumbencia";
+import ProcessoParceiros from "./ProcessoParceiros";
 
 function formatMoney(v: number | null): string | null {
   return v != null
@@ -146,6 +150,9 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
             >
               {PROCESS_STATUS_LABELS[p.status] || p.status}
             </span>
+            {(p.tags ?? []).map((tag) => (
+              <TagBadge key={tag.id} tag={tag} />
+            ))}
           </div>
           <p className="text-sm text-gray-500 mt-1">
             {AREA_LABELS[p.area] || p.area}
@@ -216,6 +223,10 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
 
       <ProcessoDeadlines processId={processId} initial={p.deadlines} />
       <ProcessoHearings processId={processId} initial={p.hearings} />
+
+      <ProcessoHonorarios processId={processId} clientId={p.clientId} />
+      <ProcessoSucumbencia processId={processId} />
+      <ProcessoParceiros processId={processId} />
 
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-3">

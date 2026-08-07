@@ -544,10 +544,24 @@ export async function updateAgreementInstallment(
   }
   if (input.canceled === true) {
     entryData.canceledAt = new Date();
+    entryData.cancelReason = input.cancelReason ?? null;
     entryData.paidAt = null;
     entryData.paidAmount = null;
   }
-  if (input.canceled === false) entryData.canceledAt = null;
+  if (input.canceled === false) {
+    entryData.canceledAt = null;
+    entryData.cancelReason = null;
+  }
+
+  const before = {
+    baseAmount: decimalToNumber(row.baseAmount),
+    adjustmentAmount: decimalToNumber(row.adjustmentAmount),
+    discountAmount: decimalToNumber(row.discountAmount),
+    amount: decimalToNumber(row.financialEntry.amount),
+    dueDate: row.financialEntry.dueDate.toISOString(),
+    paidAt: row.financialEntry.paidAt?.toISOString() ?? null,
+    canceledAt: row.financialEntry.canceledAt?.toISOString() ?? null,
+  };
 
   const updated = await prisma.$transaction(async (tx) => {
     if (Object.keys(installmentData).length > 0) {
@@ -568,7 +582,10 @@ export async function updateAgreementInstallment(
         action: input.paid ? "PAY" : input.canceled ? "CANCEL" : "UPDATE",
         entityType: "AgreementInstallment",
         entityId: installmentId,
-        changes: input as Prisma.InputJsonValue,
+        changes: {
+          before,
+          requested: input,
+        } as Prisma.InputJsonValue,
       },
       tx,
     );
@@ -586,9 +603,27 @@ export async function deleteAgreement(
 ): Promise<void> {
   const agreement = await prisma.agreement.findUnique({
     where: { id },
-    include: { installments: { select: { financialEntryId: true } } },
+    include: {
+      installments: {
+        include: { financialEntry: { select: { id: true, paidAt: true } } },
+      },
+    },
   });
   if (!agreement) throw new AgreementError("Acordo não encontrado", 404);
+
+  // Nunca apaga histórico financeiro que já se concretizou — exclusão total
+  // só é permitida quando NENHUMA parcela foi recebida (cadastro por engano).
+  // Havendo recebimento, o caminho correto é cancelar (preserva o que foi pago).
+  const hasPaidInstallment = agreement.installments.some(
+    (item) => item.financialEntry.paidAt,
+  );
+  if (hasPaidInstallment) {
+    throw new AgreementError(
+      'Este acordo tem parcelas recebidas — use "Cancelar acordo" para preservar o histórico financeiro, em vez de excluir.',
+      409,
+    );
+  }
+
   const entryIds = agreement.installments.map((item) => item.financialEntryId);
 
   await prisma.$transaction(async (tx) => {
@@ -606,4 +641,52 @@ export async function deleteAgreement(
     await tx.financialEntry.deleteMany({ where: { id: { in: entryIds } } });
     await tx.agreement.delete({ where: { id } });
   });
+}
+
+/** Cancela o acordo sem apagar nada: parcelas futuras/pendentes (ainda não
+ * recebidas) são marcadas como canceladas no Financeiro; parcelas já pagas
+ * são preservadas intactas. Sempre exige motivo — fica registrado no
+ * lançamento (`cancelReason`) e no AuditLog (ator + data). */
+export async function cancelAgreement(
+  id: number,
+  reason: string,
+  actorId: number,
+): Promise<AgreementDTO> {
+  const agreement = await prisma.agreement.findUnique({
+    where: { id },
+    include: { installments: { include: { financialEntry: true } } },
+  });
+  if (!agreement) throw new AgreementError("Acordo não encontrado", 404);
+
+  const toCancel = agreement.installments.filter(
+    (item) => !item.financialEntry.paidAt && !item.financialEntry.canceledAt,
+  );
+
+  await prisma.$transaction(async (tx) => {
+    if (toCancel.length > 0) {
+      await tx.financialEntry.updateMany({
+        where: { id: { in: toCancel.map((item) => item.financialEntryId) } },
+        data: { canceledAt: new Date(), cancelReason: reason },
+      });
+    }
+    await recordAudit(
+      {
+        actorId,
+        action: "CANCEL",
+        entityType: "Agreement",
+        entityId: id,
+        changes: {
+          reason,
+          canceledInstallments: toCancel.length,
+          preservedPaidInstallments:
+            agreement.installments.length - toCancel.length,
+        },
+      },
+      tx,
+    );
+  });
+
+  const result = await getAgreement(id);
+  if (!result) throw new AgreementError("Acordo não encontrado", 404);
+  return result;
 }

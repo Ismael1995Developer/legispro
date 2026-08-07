@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, RotateCcw, Save, Sparkles } from "lucide-react";
@@ -71,6 +71,10 @@ export default function AcordoForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  // Guarda síncrona contra duplo clique/duplo submit — `submitting` (estado)
+  // só reflete no próximo render, o que não é rápido o suficiente para
+  // bloquear dois cliques quase simultâneos no botão de confirmar.
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     fetch("/api/painel/advogados")
@@ -175,6 +179,8 @@ export default function AcordoForm({
   }
 
   async function confirmCreate() {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
     setError(null);
     const payload = {
       clientId: client?.id,
@@ -193,6 +199,7 @@ export default function AcordoForm({
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message || "Revise os campos");
       setReviewing(false);
+      submittingRef.current = false;
       return;
     }
     setSubmitting(true);
@@ -207,9 +214,11 @@ export default function AcordoForm({
         throw new Error(result.error || "Não foi possível criar o acordo");
       router.push(`/painel/acordos/${result.agreement.id}`);
       router.refresh();
+      // Não reseta submittingRef: a navegação já está em curso.
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Erro ao salvar");
       setReviewing(false);
+      submittingRef.current = false;
     } finally {
       setSubmitting(false);
     }

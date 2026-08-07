@@ -103,6 +103,7 @@ export const updateAgreementInstallmentSchema = z
     paidAt: z.preprocess(emptyToUndefined, date.optional()),
     paidAmount: money.optional(),
     canceled: z.boolean().optional(),
+    cancelReason: optionalText(500),
     // Exigido pelo backend quando a parcela já foi recebida e a alteração
     // muda valor/vencimento — evita sobrescrever silenciosamente um recebimento.
     confirmPaidEdit: z.boolean().optional(),
@@ -124,7 +125,12 @@ export const updateAgreementInstallmentSchema = z
     }
   });
 
+export const cancelAgreementSchema = z.object({
+  reason: z.string().trim().min(3, "Informe o motivo do cancelamento").max(500),
+});
+
 export type AgreementFilters = z.infer<typeof agreementFiltersSchema>;
+export type CancelAgreementInput = z.infer<typeof cancelAgreementSchema>;
 export type AgreementInstallmentInput = z.infer<typeof installmentInput>;
 export type AgreementCreateInput = z.infer<typeof createAgreementSchema>;
 export type AgreementUpdateInput = z.infer<typeof updateAgreementSchema>;

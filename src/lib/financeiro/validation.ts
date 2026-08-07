@@ -89,6 +89,7 @@ export const updateEntrySchema = z
       z.number().positive("Informe o valor efetivamente pago").optional(),
     ),
     canceled: z.boolean().optional(),
+    cancelReason: optStr(500),
   })
   .superRefine((value, ctx) => {
     if (value.paid === true && !value.paidAt) {
@@ -96,6 +97,13 @@ export const updateEntrySchema = z
         code: "custom",
         path: ["paidAt"],
         message: "Informe a data efetiva do pagamento",
+      });
+    }
+    if (value.canceled === true && !value.cancelReason) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["cancelReason"],
+        message: "Informe o motivo do cancelamento",
       });
     }
   });

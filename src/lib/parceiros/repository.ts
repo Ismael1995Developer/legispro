@@ -1,0 +1,391 @@
+/**
+ * Repositório de Advogados parceiros — cadastro (`Lawyer`, reaproveitável
+ * entre processos) e vínculo por processo (`ProcessPartnerLawyer`), com
+ * cálculo de participação sobre honorários brutos/sucumbência.
+ */
+
+import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
+import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import {
+  computeGrossFees,
+  computeSuccumbencyBase,
+} from "@/lib/processos/fee-repository";
+import {
+  computePartnerShare,
+  validatePartnerPercentages,
+} from "./partner-calc";
+import type {
+  LawyerCreateInput,
+  LawyerUpdateInput,
+  PartnerLawyerCreateInput,
+  PartnerLawyerUpdateInput,
+} from "./validation";
+import type {
+  LawyerDTO,
+  ParticipationType,
+  PartnerFinancialSummary,
+  ProcessPartnerLawyerDTO,
+} from "./types";
+
+export class PartnerError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+/* ------------------------------- Lawyer ------------------------------- */
+
+function toLawyerDTO(l: {
+  id: number;
+  name: string;
+  oab: string | null;
+  email: string | null;
+  phone: string | null;
+  notes: string | null;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}): LawyerDTO {
+  return {
+    ...l,
+    createdAt: l.createdAt.toISOString(),
+    updatedAt: l.updatedAt.toISOString(),
+  };
+}
+
+export async function listLawyers(
+  q?: string,
+  activeOnly = true,
+): Promise<LawyerDTO[]> {
+  const lawyers = await prisma.lawyer.findMany({
+    where: {
+      ...(activeOnly ? { active: true } : {}),
+      ...(q
+        ? {
+            OR: [
+              { name: { contains: q, mode: "insensitive" } },
+              { oab: { contains: q, mode: "insensitive" } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: { name: "asc" },
+    take: 50,
+  });
+  return lawyers.map(toLawyerDTO);
+}
+
+export async function createLawyer(
+  input: LawyerCreateInput,
+  actorId?: number,
+): Promise<LawyerDTO> {
+  const lawyer = await prisma.lawyer.create({
+    data: {
+      name: input.name,
+      oab: input.oab ?? null,
+      email: input.email ?? null,
+      phone: input.phone ?? null,
+      notes: input.notes ?? null,
+    },
+  });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "CREATE",
+      entityType: "Lawyer",
+      entityId: lawyer.id,
+      changes: input,
+    });
+  }
+  return toLawyerDTO(lawyer);
+}
+
+export async function updateLawyer(
+  id: number,
+  input: LawyerUpdateInput,
+  actorId?: number,
+): Promise<LawyerDTO> {
+  const existing = await prisma.lawyer.findUnique({ where: { id } });
+  if (!existing)
+    throw new PartnerError("Advogado parceiro não encontrado", 404);
+  const lawyer = await prisma.lawyer.update({ where: { id }, data: input });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "UPDATE",
+      entityType: "Lawyer",
+      entityId: id,
+      changes: input,
+    });
+  }
+  return toLawyerDTO(lawyer);
+}
+
+/* ------------------------- ProcessPartnerLawyer ------------------------ */
+
+const partnerInclude = {
+  lawyer: { select: { name: true, oab: true } },
+  payouts: { select: { amount: true, paidAt: true, paidAmount: true } },
+} as const;
+
+type PartnerRow = Awaited<
+  ReturnType<
+    typeof prisma.processPartnerLawyer.findFirstOrThrow<{
+      include: typeof partnerInclude;
+    }>
+  >
+>;
+
+async function toPartnerDTO(
+  row: PartnerRow,
+  contractualBase: number,
+  succumbencyBase: number,
+): Promise<ProcessPartnerLawyerDTO> {
+  const percentage = decimalToNumberOrNull(row.percentage);
+  const fixedAmount = decimalToNumberOrNull(row.fixedAmount);
+  const estimatedShare = computePartnerShare(
+    {
+      participationType: row.participationType as ParticipationType,
+      percentage,
+      fixedAmount,
+    },
+    contractualBase,
+    succumbencyBase,
+  );
+  const paidOut = row.payouts
+    .filter((p) => p.paidAt)
+    .reduce(
+      (sum, p) =>
+        sum +
+        (decimalToNumberOrNull(p.paidAmount) ?? decimalToNumber(p.amount)),
+      0,
+    );
+  return {
+    id: row.id,
+    processId: row.processId,
+    lawyerId: row.lawyerId,
+    lawyerName: row.lawyer.name,
+    lawyerOab: row.lawyer.oab,
+    participationType: row.participationType as ParticipationType,
+    percentage,
+    fixedAmount,
+    includeSuccumbency: row.includeSuccumbency,
+    agreementDate: row.agreementDate?.toISOString() ?? null,
+    notes: row.notes,
+    estimatedShare,
+    paidOut,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listPartnerLawyers(
+  processId: number,
+): Promise<ProcessPartnerLawyerDTO[]> {
+  const [rows, contractualBase, succumbencyBase] = await Promise.all([
+    prisma.processPartnerLawyer.findMany({
+      where: { processId },
+      include: partnerInclude,
+      orderBy: { createdAt: "asc" },
+    }),
+    computeGrossFees(processId),
+    computeSuccumbencyBase(processId),
+  ]);
+  return Promise.all(
+    rows.map((row) => toPartnerDTO(row, contractualBase, succumbencyBase)),
+  );
+}
+
+export async function financialSummary(
+  processId: number,
+): Promise<PartnerFinancialSummary> {
+  const partners = await listPartnerLawyers(processId);
+  const grossFees = await computeGrossFees(processId);
+  const partnerShare = partners.reduce((sum, p) => sum + p.estimatedShare, 0);
+  return { grossFees, partnerShare, netFees: grossFees - partnerShare };
+}
+
+export async function createPartnerLawyer(
+  processId: number,
+  input: PartnerLawyerCreateInput,
+  actorId?: number,
+): Promise<ProcessPartnerLawyerDTO> {
+  const process = await prisma.process.findUnique({
+    where: { id: processId },
+    select: { id: true },
+  });
+  if (!process) throw new PartnerError("Processo não encontrado", 404);
+  const lawyer = await prisma.lawyer.findUnique({
+    where: { id: input.lawyerId },
+  });
+  if (!lawyer) throw new PartnerError("Advogado parceiro não encontrado", 404);
+
+  const existing = await prisma.processPartnerLawyer.findMany({
+    where: { processId },
+    select: { participationType: true, percentage: true },
+  });
+  const percentageError = validatePartnerPercentages([
+    ...existing.map((e) => ({
+      participationType: e.participationType,
+      percentage: decimalToNumberOrNull(e.percentage),
+    })),
+    {
+      participationType: input.participationType,
+      percentage: input.percentage ?? null,
+    },
+  ]);
+  if (percentageError) throw new PartnerError(percentageError);
+
+  const created = await prisma.processPartnerLawyer.create({
+    data: {
+      processId,
+      lawyerId: input.lawyerId,
+      participationType: input.participationType,
+      percentage: input.percentage ?? null,
+      fixedAmount: input.fixedAmount ?? null,
+      includeSuccumbency: input.includeSuccumbency,
+      agreementDate: input.agreementDate ? new Date(input.agreementDate) : null,
+      notes: input.notes ?? null,
+    },
+    include: partnerInclude,
+  });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "CREATE",
+      entityType: "ProcessPartnerLawyer",
+      entityId: created.id,
+      changes: input,
+    });
+  }
+  const [contractualBase, succumbencyBase] = await Promise.all([
+    computeGrossFees(processId),
+    computeSuccumbencyBase(processId),
+  ]);
+  return toPartnerDTO(created, contractualBase, succumbencyBase);
+}
+
+export async function updatePartnerLawyer(
+  processId: number,
+  partnerId: number,
+  input: PartnerLawyerUpdateInput,
+  actorId?: number,
+): Promise<ProcessPartnerLawyerDTO> {
+  const existing = await prisma.processPartnerLawyer.findFirst({
+    where: { id: partnerId, processId },
+  });
+  if (!existing) throw new PartnerError("Vínculo não encontrado", 404);
+
+  if (input.percentage !== undefined || input.participationType !== undefined) {
+    const others = await prisma.processPartnerLawyer.findMany({
+      where: { processId, id: { not: partnerId } },
+      select: { participationType: true, percentage: true },
+    });
+    const percentageError = validatePartnerPercentages([
+      ...others.map((e) => ({
+        participationType: e.participationType,
+        percentage: decimalToNumberOrNull(e.percentage),
+      })),
+      {
+        participationType:
+          input.participationType ?? existing.participationType,
+        percentage:
+          input.percentage ?? decimalToNumberOrNull(existing.percentage),
+      },
+    ]);
+    if (percentageError) throw new PartnerError(percentageError);
+  }
+
+  const updated = await prisma.processPartnerLawyer.update({
+    where: { id: partnerId },
+    data: {
+      ...input,
+      agreementDate: input.agreementDate
+        ? new Date(input.agreementDate)
+        : undefined,
+    },
+    include: partnerInclude,
+  });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "UPDATE",
+      entityType: "ProcessPartnerLawyer",
+      entityId: partnerId,
+      changes: input,
+    });
+  }
+  const [contractualBase, succumbencyBase] = await Promise.all([
+    computeGrossFees(processId),
+    computeSuccumbencyBase(processId),
+  ]);
+  return toPartnerDTO(updated, contractualBase, succumbencyBase);
+}
+
+export async function deletePartnerLawyer(
+  processId: number,
+  partnerId: number,
+  actorId?: number,
+): Promise<void> {
+  const existing = await prisma.processPartnerLawyer.findFirst({
+    where: { id: partnerId, processId },
+  });
+  if (!existing) throw new PartnerError("Vínculo não encontrado", 404);
+  await prisma.processPartnerLawyer.delete({ where: { id: partnerId } });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "DELETE",
+      entityType: "ProcessPartnerLawyer",
+      entityId: partnerId,
+      changes: {},
+    });
+  }
+}
+
+/** Cria o lançamento a pagar (repasse) devido ao parceiro. Não marca como
+ * pago automaticamente — o pagamento é registrado depois, no Financeiro. */
+export async function createPartnerPayout(
+  processId: number,
+  partnerId: number,
+  input: { amount: number; dueDate: string; notes?: string },
+  actorId?: number,
+): Promise<{ id: number }> {
+  const partner = await prisma.processPartnerLawyer.findFirst({
+    where: { id: partnerId, processId },
+    include: {
+      lawyer: { select: { name: true } },
+      process: { select: { clientId: true } },
+    },
+  });
+  if (!partner) throw new PartnerError("Vínculo não encontrado", 404);
+
+  const entry = await prisma.financialEntry.create({
+    data: {
+      type: "despesa",
+      description: `Repasse — ${partner.lawyer.name}`,
+      amount: input.amount,
+      dueDate: new Date(input.dueDate),
+      category: "outros",
+      notes: input.notes ?? null,
+      clientId: partner.process.clientId,
+      processId,
+      partnerLawyerId: partnerId,
+      createdById: actorId ?? null,
+    },
+  });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "CREATE",
+      entityType: "FinancialEntry",
+      entityId: entry.id,
+      changes: { partnerLawyerId: partnerId, amount: input.amount },
+    });
+  }
+  return { id: entry.id };
+}
