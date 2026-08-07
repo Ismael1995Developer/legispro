@@ -616,8 +616,8 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                   </label>
                   {modal.installment.status === "pago" && (
                     <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
-                      Esta parcela já foi recebida — alterar valor ou
-                      vencimento vai pedir confirmação.
+                      Esta parcela já foi recebida — alterar valor ou vencimento
+                      vai pedir confirmação.
                     </p>
                   )}
                 </>

@@ -5,10 +5,7 @@ import { saoPauloDateRange } from "@/lib/dashboard/date";
 import { recordAudit } from "@/lib/audit";
 import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
 import { generateAgreementNumber } from "./number";
-import {
-  computeAgreementStatus,
-  parseBrazilDate,
-} from "./status";
+import { computeAgreementStatus, parseBrazilDate } from "./status";
 import type {
   AgreementCreateInput,
   AgreementFilters,
@@ -398,7 +395,9 @@ export async function createAgreement(
     });
   } catch (error) {
     // Não deixa órfão um Agreement sem parcelas se a transação falhar.
-    await prisma.agreement.delete({ where: { id: agreement.id } }).catch(() => {});
+    await prisma.agreement
+      .delete({ where: { id: agreement.id } })
+      .catch(() => {});
     throw error;
   }
 
@@ -493,7 +492,11 @@ export async function updateAgreementInstallment(
 
   // Parcela já recebida: alteração de valor/vencimento exige confirmação
   // explícita — nunca sobrescrita silenciosa de um recebimento.
-  if (row.financialEntry.paidAt && changesValueOrDate && !input.confirmPaidEdit) {
+  if (
+    row.financialEntry.paidAt &&
+    changesValueOrDate &&
+    !input.confirmPaidEdit
+  ) {
     throw new AgreementError(
       "Esta parcela já foi recebida. Confirme explicitamente para alterar valor ou vencimento.",
       409,

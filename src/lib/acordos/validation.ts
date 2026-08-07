@@ -62,7 +62,8 @@ const installmentInput = z
     customNote: optionalText(300),
   })
   .superRefine((value, ctx) => {
-    const final = value.baseAmount + value.adjustmentAmount - value.discountAmount;
+    const final =
+      value.baseAmount + value.adjustmentAmount - value.discountAmount;
     if (final <= 0) {
       ctx.addIssue({
         code: "custom",

@@ -13,7 +13,10 @@ describe("createAgreementSchema", () => {
   it("aceita um acordo com parcelas válidas e sem tipo/número (gerados no backend)", () => {
     const result = createAgreementSchema.safeParse({
       clientId: 1,
-      installments: [baseInstallment, { ...baseInstallment, dueDate: "2026-10-05" }],
+      installments: [
+        baseInstallment,
+        { ...baseInstallment, dueDate: "2026-10-05" },
+      ],
     });
     expect(result.success).toBe(true);
   });
@@ -30,7 +33,11 @@ describe("createAgreementSchema", () => {
     const result = createAgreementSchema.safeParse({
       clientId: 1,
       installments: [
-        { dueDate: "2026-09-05", baseAmount: "300,00", discountAmount: "300,00" },
+        {
+          dueDate: "2026-09-05",
+          baseAmount: "300,00",
+          discountAmount: "300,00",
+        },
       ],
     });
     expect(result.success).toBe(false);
