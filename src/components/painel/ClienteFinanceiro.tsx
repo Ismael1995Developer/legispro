@@ -106,7 +106,7 @@ export default function ClienteFinanceiro({
                 id={`financial-entry-${e.id}`}
                 className={`flex items-center justify-between gap-2 rounded-lg px-2 py-2 ${
                   highlightedEntryId === e.id
-                    ? "bg-primary/5 ring-2 ring-primary/30"
+                    ? "bg-brand-primary-light ring-2 ring-brand-primary/40"
                     : ""
                 }`}
               >

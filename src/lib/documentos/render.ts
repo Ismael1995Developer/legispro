@@ -5,6 +5,7 @@
 
 import type { Client, Process } from "@prisma/client";
 import { formatBRL } from "@/lib/financeiro/labels";
+import { decimalToNumber } from "@/lib/money";
 import { AREA_LABELS, MARITAL_STATUS_LABELS } from "./labels";
 import { OFFICE } from "./office";
 
@@ -91,7 +92,9 @@ export function buildContext(
     vara: process?.court ?? "",
     comarca: process?.district ?? "",
     valor_causa:
-      process?.claimValue != null ? formatBRL(process.claimValue) : "",
+      process?.claimValue != null
+        ? formatBRL(decimalToNumber(process.claimValue))
+        : "",
     parte_contraria: process?.opposingParty ?? "",
 
     // Escritório / advogada

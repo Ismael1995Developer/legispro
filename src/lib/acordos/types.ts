@@ -7,6 +7,11 @@ export interface AgreementInstallmentDTO {
   installmentNumber: number;
   installmentTotal: number;
   amount: number;
+  baseAmount: number;
+  adjustmentAmount: number;
+  discountAmount: number;
+  isCustomized: boolean;
+  customNote: string | null;
   dueDate: string;
   paidAt: string | null;
   paidAmount: number | null;
@@ -18,7 +23,7 @@ export interface AgreementInstallmentDTO {
 
 export interface AgreementDTO {
   id: number;
-  agreementNumber: string | null;
+  agreementNumber: string;
   type: "receita" | "despesa";
   notes: string | null;
   clientId: number;
@@ -34,7 +39,7 @@ export interface AgreementDTO {
 }
 
 export interface AgreementListRow extends AgreementInstallmentDTO {
-  agreementNumber: string | null;
+  agreementNumber: string;
   type: "receita" | "despesa";
   clientId: number;
   clientName: string;

@@ -343,7 +343,7 @@ model Process {
   status   String @default("em_andamento") // em_andamento | suspenso | arquivado | finalizado
   priority String @default("normal") // baixa | normal | alta | urgente
 
-  claimValue    Float?
+  claimValue    Decimal? @db.Decimal(14, 2)
   opposingParty String?
 
   responsibleLawyerId Int?
@@ -515,10 +515,10 @@ model FinancialEntry {
   id          Int       @id @default(autoincrement())
   type        String // receita | despesa
   description String
-  amount      Float
+  amount      Decimal   @db.Decimal(14, 2)
   dueDate     DateTime
   paidAt      DateTime?
-  paidAmount  Float?
+  paidAmount  Decimal?  @db.Decimal(14, 2)
   canceledAt  DateTime?
 
   category      String? // custas_processuais | honorarios_contratuais | sucumbenciais | consulta | ...
@@ -721,8 +721,12 @@ model Setting {
 /// independentes para valor, vencimento e pagamento.
 model Agreement {
   id              Int     @id @default(autoincrement())
-  agreementNumber String?
-  type            String  // receita | despesa
+  /// Gerado automaticamente no backend (ex.: ACD-2608-X7K9P2). Nunca digitado
+  /// pelo usuário no cadastro comum — ver `generateAgreementNumber`.
+  agreementNumber String  @unique
+  // Sempre "receita" para acordos novos (regra de negócio: acordo jurídico é
+  // sempre conta a receber). "despesa" preservado só em registros legados.
+  type            String
   notes           String?
 
   // Identificador de importação/exportação em massa (Configurações). Nunca
@@ -762,8 +766,18 @@ model AgreementInstallment {
   financialEntryId  Int            @unique
   financialEntry    FinancialEntry @relation(fields: [financialEntryId], references: [id], onDelete: Restrict)
   installmentNumber Int
-  createdAt         DateTime       @default(now())
-  updatedAt         DateTime       @updatedAt
+
+  // Composição do valor final (= baseAmount + adjustmentAmount - discountAmount,
+  // espelhado em FinancialEntry.amount). Permite reforço/desconto por parcela
+  // sem recalcular as demais.
+  baseAmount       Decimal @db.Decimal(14, 2)
+  adjustmentAmount Decimal @default(0) @db.Decimal(14, 2)
+  discountAmount   Decimal @default(0) @db.Decimal(14, 2)
+  isCustomized     Boolean @default(false)
+  customNote       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([agreementId, installmentNumber])
   @@index([agreementId])

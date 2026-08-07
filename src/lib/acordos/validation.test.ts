@@ -1,0 +1,91 @@
+import { describe, expect, it } from "vitest";
+import {
+  createAgreementSchema,
+  updateAgreementInstallmentSchema,
+} from "./validation";
+
+const baseInstallment = {
+  dueDate: "2026-09-05",
+  baseAmount: "300,00",
+};
+
+describe("createAgreementSchema", () => {
+  it("aceita um acordo com parcelas válidas e sem tipo/número (gerados no backend)", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      installments: [baseInstallment, { ...baseInstallment, dueDate: "2026-10-05" }],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejeita quando não há nenhuma parcela", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      installments: [],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("rejeita quando o desconto zera ou inverte o valor final da parcela", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      installments: [
+        { dueDate: "2026-09-05", baseAmount: "300,00", discountAmount: "300,00" },
+      ],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("aceita reforço somado ao valor base (parcela personalizada)", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      installments: [
+        {
+          dueDate: "2026-09-05",
+          baseAmount: "300,00",
+          adjustmentAmount: "200,00",
+          customNote: "Parcela com reforço contratual",
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("ignora silenciosamente 'type' e 'agreementNumber' enviados pelo cliente (não fazem parte do contrato)", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      type: "despesa",
+      agreementNumber: "QUALQUER-COISA",
+      installments: [baseInstallment],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).not.toHaveProperty("type");
+      expect(result.data).not.toHaveProperty("agreementNumber");
+    }
+  });
+});
+
+describe("updateAgreementInstallmentSchema", () => {
+  it("exige data efetiva ao marcar como pago", () => {
+    const result = updateAgreementInstallmentSchema.safeParse({ paid: true });
+    expect(result.success).toBe(false);
+  });
+
+  it("não permite pagar e cancelar ao mesmo tempo", () => {
+    const result = updateAgreementInstallmentSchema.safeParse({
+      paid: true,
+      paidAt: "2026-08-06",
+      canceled: true,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("aceita ajuste de reforço/desconto/observação isolado", () => {
+    const result = updateAgreementInstallmentSchema.safeParse({
+      adjustmentAmount: "50,00",
+      customNote: "Parcela com reforço contratual",
+    });
+    expect(result.success).toBe(true);
+  });
+});

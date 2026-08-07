@@ -11,6 +11,8 @@ import { useSystemOptions } from "@/hooks/useSystemOptions";
 import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
+import { CurrencyInput } from "@/components/ui/CurrencyInput";
+import { parseMoneyInput } from "@/lib/money";
 import {
   AREA_LABELS,
   PROCESS_STATUS_LABELS,
@@ -81,11 +83,13 @@ export default function ProcessoForm({
     register,
     handleSubmit,
     setValue,
+    watch,
     setError,
     clearErrors,
     reset,
     formState: { errors },
   } = useForm<FormValues>({ defaultValues: EMPTY });
+  const claimValueText = watch("claimValue");
 
   // Áreas configuráveis (Configurações) com fallback nas internas.
   const areaOptions = useSystemOptions(
@@ -391,12 +395,12 @@ export default function ProcessoForm({
           <input {...register("district")} className={inputClass} />
         </Field>
 
-        <Field label="Valor da causa (R$)" error={errors.claimValue?.message}>
-          <input
-            {...register("claimValue")}
-            inputMode="decimal"
-            className={inputClass}
-            placeholder="0,00"
+        <Field label="Valor da causa" error={errors.claimValue?.message}>
+          <CurrencyInput
+            value={claimValueText ? parseMoneyInput(claimValueText) : 0}
+            onChange={(value) =>
+              setValue("claimValue", value ? String(value) : "")
+            }
           />
         </Field>
         <Field label="Partes contrárias (réus)">

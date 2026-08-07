@@ -67,3 +67,34 @@ export function installmentDueDate(
   result.setUTCDate(result.getUTCDate() + installmentIndex * days);
   return result;
 }
+
+export interface UniformInstallmentDraft {
+  dueDate: string;
+  baseAmount: number;
+  adjustmentAmount: number;
+  discountAmount: number;
+}
+
+/** Gera um plano de parcelas iguais (mesmo valor, vencimentos regulares) —
+ * usado como ponto de partida editável no formulário e pela importação em
+ * massa (que não oferece personalização por parcela). */
+export function buildUniformInstallments(
+  count: number,
+  amount: number,
+  firstDueDate: string,
+  frequency: AgreementFrequency,
+): UniformInstallmentDraft[] {
+  const total = Math.max(0, Math.floor(count));
+  const result: UniformInstallmentDraft[] = [];
+  for (let index = 0; index < total; index += 1) {
+    result.push({
+      dueDate: installmentDueDate(firstDueDate, index, frequency)
+        .toISOString()
+        .slice(0, 10),
+      baseAmount: amount,
+      adjustmentAmount: 0,
+      discountAmount: 0,
+    });
+  }
+  return result;
+}

@@ -29,6 +29,17 @@
     --info: 199 89% 40%;
     --disabled: 215 16% 80%;
     --radius: 0.5rem;
+
+    /* Tokens semânticos do painel (ERP) — vermelho institucional forte e
+       consistente, separado do "danger" de ações destrutivas. Não altera
+       primary/primary-dark/primary-light (usados nas páginas de marketing). */
+    --brand-primary: 0 100% 27%; /* #8b0000 */
+    --brand-primary-hover: 0 100% 21%; /* #6b0000 */
+    --brand-primary-active: 0 100% 15%; /* #4a0000 */
+    --brand-primary-light: 0 65% 95%; /* fundo de seleção com contraste real */
+    --brand-primary-foreground: 0 0% 100%;
+    --danger: 0 72% 42%; /* #b91c1c */
+    --danger-hover: 0 74% 33%; /* #991b1b */
   }
 
   .dark {

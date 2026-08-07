@@ -21,6 +21,7 @@ export async function GET(req: NextRequest) {
     const clientId = Number(searchParams.get("clientId")) || undefined;
     const area = searchParams.get("area")?.trim() || undefined;
     const status = searchParams.get("status")?.trim() || undefined;
+    const excludeArchived = searchParams.get("excludeArchived") === "1";
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
     const createdFromParam = searchParams.get("createdFrom") ?? undefined;
     const createdToParam = searchParams.get("createdTo") ?? undefined;
@@ -34,6 +35,7 @@ export async function GET(req: NextRequest) {
       clientId,
       area,
       status,
+      excludeArchived,
       createdFrom,
       createdTo,
       page,

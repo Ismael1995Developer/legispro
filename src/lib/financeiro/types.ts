@@ -37,12 +37,22 @@ export const PAYMENT_METHODS = [
 ] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-/** Lançamento serializado (datas ISO) + status derivado e joins úteis. */
+/** Lançamento serializado (datas ISO) + status derivado e joins úteis.
+ * `amount`/`paidAmount` são Decimal no banco (evita erro de arredondamento)
+ * mas viram `number` aqui — a conversão acontece no repositório. */
 export interface EntryDTO
   extends Omit<
     FinancialEntry,
-    "dueDate" | "paidAt" | "canceledAt" | "createdAt" | "updatedAt"
+    | "dueDate"
+    | "paidAt"
+    | "canceledAt"
+    | "createdAt"
+    | "updatedAt"
+    | "amount"
+    | "paidAmount"
   > {
+  amount: number;
+  paidAmount: number | null;
   dueDate: string;
   paidAt: string | null;
   canceledAt: string | null;

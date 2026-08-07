@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { computeAgreementStatus, installmentDueDate } from "./status";
+import {
+  buildUniformInstallments,
+  computeAgreementStatus,
+  installmentDueDate,
+} from "./status";
 
 const NOW = new Date("2026-08-04T15:00:00-03:00");
 
@@ -52,5 +56,25 @@ describe("installmentDueDate", () => {
     expect(
       installmentDueDate("2026-08-04", 1, "fortnightly").toISOString(),
     ).toContain("2026-08-18");
+  });
+});
+
+describe("buildUniformInstallments", () => {
+  it("gera N parcelas iguais sem reforço/desconto", () => {
+    const rows = buildUniformInstallments(6, 300, "2026-09-05", "monthly");
+    expect(rows).toHaveLength(6);
+    for (const row of rows) {
+      expect(row.baseAmount).toBe(300);
+      expect(row.adjustmentAmount).toBe(0);
+      expect(row.discountAmount).toBe(0);
+    }
+    expect(rows[0].dueDate).toBe("2026-09-05");
+    expect(rows[5].dueDate).toBe("2027-02-05");
+  });
+
+  it("retorna lista vazia para quantidade zero", () => {
+    expect(buildUniformInstallments(0, 300, "2026-09-05", "monthly")).toEqual(
+      [],
+    );
   });
 });
