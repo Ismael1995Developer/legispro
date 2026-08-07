@@ -22,6 +22,13 @@ export async function GET(req: NextRequest) {
     const area = searchParams.get("area")?.trim() || undefined;
     const status = searchParams.get("status")?.trim() || undefined;
     const excludeArchived = searchParams.get("excludeArchived") === "1";
+    const tagIdsParam = searchParams.get("tagIds");
+    const tagIds = tagIdsParam
+      ? tagIdsParam
+          .split(",")
+          .map((v) => Number(v))
+          .filter((v) => Number.isInteger(v) && v > 0)
+      : undefined;
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
     const createdFromParam = searchParams.get("createdFrom") ?? undefined;
     const createdToParam = searchParams.get("createdTo") ?? undefined;
@@ -36,6 +43,7 @@ export async function GET(req: NextRequest) {
       area,
       status,
       excludeArchived,
+      tagIds,
       createdFrom,
       createdTo,
       page,

@@ -1,0 +1,355 @@
+/**
+ * Repositório de Honorários (FeeConfiguration) e Sucumbência (SuccumbencyFee)
+ * do processo. Valores são sempre ESTIMATIVAS calculadas — nunca criam
+ * lançamento financeiro sozinhos (isso exige a ação explícita "Gerar acordo
+ * e lançamentos financeiros", feita pelo módulo de Acordos).
+ */
+
+import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
+import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import type {
+  FeeConfigurationCreateInput,
+  FeeConfigurationUpdateInput,
+  SuccumbencyFeeInput,
+} from "./fee-validation";
+import type { FeeConfigurationDTO, SuccumbencyFeeDTO } from "./fee-types";
+
+export class FeeError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+async function ensureProcess(processId: number): Promise<void> {
+  const exists = await prisma.process.findUnique({
+    where: { id: processId },
+    select: { id: true },
+  });
+  if (!exists) throw new FeeError("Processo não encontrado", 404);
+}
+
+async function getClaimValue(processId: number): Promise<number> {
+  const process = await prisma.process.findUnique({
+    where: { id: processId },
+    select: { claimValue: true },
+  });
+  return decimalToNumberOrNull(process?.claimValue) ?? 0;
+}
+
+/* --------------------------- FeeConfiguration --------------------------- */
+
+function toFeeDTO(row: {
+  id: number;
+  processId: number;
+  kind: string;
+  percentage: unknown;
+  fixedAmount: unknown;
+  fixedPaymentPlan: string | null;
+  recurringAmount: unknown;
+  recurringFrequency: string | null;
+  recurringStartDate: Date | null;
+  recurringEndDate: Date | null;
+  recurringOccurrences: number | null;
+  recurringDueDay: number | null;
+  recurringAutoRenew: boolean;
+  notes: string | null;
+  active: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}, claimValue: number): FeeConfigurationDTO {
+  const percentage = decimalToNumberOrNull(row.percentage as never);
+  return {
+    id: row.id,
+    processId: row.processId,
+    kind: row.kind as FeeConfigurationDTO["kind"],
+    percentage,
+    percentagePreview:
+      row.kind === "percentual" && percentage != null
+        ? claimValue * (percentage / 100)
+        : null,
+    fixedAmount: decimalToNumberOrNull(row.fixedAmount as never),
+    fixedPaymentPlan: row.fixedPaymentPlan,
+    recurringAmount: decimalToNumberOrNull(row.recurringAmount as never),
+    recurringFrequency:
+      row.recurringFrequency as FeeConfigurationDTO["recurringFrequency"],
+    recurringStartDate: row.recurringStartDate?.toISOString() ?? null,
+    recurringEndDate: row.recurringEndDate?.toISOString() ?? null,
+    recurringOccurrences: row.recurringOccurrences,
+    recurringDueDay: row.recurringDueDay,
+    recurringAutoRenew: row.recurringAutoRenew,
+    notes: row.notes,
+    active: row.active,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listFeeConfigurations(
+  processId: number,
+): Promise<FeeConfigurationDTO[]> {
+  const [rows, claimValue] = await Promise.all([
+    prisma.feeConfiguration.findMany({
+      where: { processId },
+      orderBy: { createdAt: "asc" },
+    }),
+    getClaimValue(processId),
+  ]);
+  return rows.map((row) => toFeeDTO(row, claimValue));
+}
+
+export async function createFeeConfiguration(
+  processId: number,
+  input: FeeConfigurationCreateInput,
+  actorId?: number,
+): Promise<FeeConfigurationDTO> {
+  await ensureProcess(processId);
+  const row = await prisma.feeConfiguration.create({
+    data: {
+      processId,
+      kind: input.kind,
+      percentage: input.percentage ?? null,
+      fixedAmount: input.fixedAmount ?? null,
+      fixedPaymentPlan: input.fixedPaymentPlan ?? null,
+      recurringAmount: input.recurringAmount ?? null,
+      recurringFrequency: input.recurringFrequency ?? null,
+      recurringStartDate: input.recurringStartDate
+        ? new Date(input.recurringStartDate)
+        : null,
+      recurringEndDate: input.recurringEndDate
+        ? new Date(input.recurringEndDate)
+        : null,
+      recurringOccurrences: input.recurringOccurrences ?? null,
+      recurringDueDay: input.recurringDueDay ?? null,
+      recurringAutoRenew: input.recurringAutoRenew,
+      notes: input.notes ?? null,
+    },
+  });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "CREATE",
+      entityType: "FeeConfiguration",
+      entityId: row.id,
+      changes: input,
+    });
+  }
+  return toFeeDTO(row, await getClaimValue(processId));
+}
+
+export async function updateFeeConfiguration(
+  processId: number,
+  feeId: number,
+  input: FeeConfigurationUpdateInput,
+  actorId?: number,
+): Promise<FeeConfigurationDTO> {
+  const existing = await prisma.feeConfiguration.findFirst({
+    where: { id: feeId, processId },
+  });
+  if (!existing) throw new FeeError("Configuração de honorários não encontrada", 404);
+  const row = await prisma.feeConfiguration.update({
+    where: { id: feeId },
+    data: {
+      ...input,
+      recurringStartDate: input.recurringStartDate
+        ? new Date(input.recurringStartDate)
+        : undefined,
+      recurringEndDate: input.recurringEndDate
+        ? new Date(input.recurringEndDate)
+        : undefined,
+    },
+  });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "UPDATE",
+      entityType: "FeeConfiguration",
+      entityId: feeId,
+      changes: input,
+    });
+  }
+  return toFeeDTO(row, await getClaimValue(processId));
+}
+
+export async function deleteFeeConfiguration(
+  processId: number,
+  feeId: number,
+  actorId?: number,
+): Promise<void> {
+  const existing = await prisma.feeConfiguration.findFirst({
+    where: { id: feeId, processId },
+  });
+  if (!existing) throw new FeeError("Configuração de honorários não encontrada", 404);
+  await prisma.feeConfiguration.delete({ where: { id: feeId } });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "DELETE",
+      entityType: "FeeConfiguration",
+      entityId: feeId,
+      changes: {},
+    });
+  }
+}
+
+/** Honorários brutos estimados do processo — soma das configurações ativas.
+ * Recorrente sem quantidade definida de cobranças conta só 1 período (chão
+ * conservador; não há como prever "para sempre"). Nunca é um valor faturado. */
+export async function computeGrossFees(processId: number): Promise<number> {
+  const [claimValue, fees] = await Promise.all([
+    getClaimValue(processId),
+    prisma.feeConfiguration.findMany({ where: { processId, active: true } }),
+  ]);
+  return fees.reduce((sum, fee) => {
+    if (fee.kind === "percentual") {
+      const pct = decimalToNumberOrNull(fee.percentage) ?? 0;
+      return sum + claimValue * (pct / 100);
+    }
+    if (fee.kind === "fixo") {
+      return sum + (decimalToNumberOrNull(fee.fixedAmount) ?? 0);
+    }
+    if (fee.kind === "recorrente") {
+      const amount = decimalToNumberOrNull(fee.recurringAmount) ?? 0;
+      return sum + amount * (fee.recurringOccurrences ?? 1);
+    }
+    return sum;
+  }, 0);
+}
+
+/* ----------------------------- SuccumbencyFee ---------------------------- */
+
+async function resolveSuccumbencyBase(
+  processId: number,
+  baseType: string | null,
+  manualBaseAmount: number | null,
+): Promise<number> {
+  if (baseType === "valor_causa") return getClaimValue(processId);
+  if (baseType === "valor_acordo") {
+    const agg = await prisma.financialEntry.aggregate({
+      _sum: { amount: true },
+      where: {
+        processId,
+        canceledAt: null,
+        agreementInstallment: { isNot: null },
+      },
+    });
+    return decimalToNumber(agg._sum.amount);
+  }
+  // valor_condenacao | manual: sem fonte automática — só o valor informado.
+  return manualBaseAmount ?? 0;
+}
+
+function toSuccumbencyDTO(
+  row: {
+    processId: number;
+    hasProvision: boolean;
+    type: string | null;
+    fixedAmount: unknown;
+    percentage: unknown;
+    baseType: string | null;
+    manualBaseAmount: unknown;
+    estimatedAmount: unknown;
+    definedAmount: unknown;
+    definedAt: Date | null;
+    status: string;
+    notes: string | null;
+    updatedAt: Date;
+  },
+  resolvedBaseAmount: number,
+): SuccumbencyFeeDTO {
+  return {
+    processId: row.processId,
+    hasProvision: row.hasProvision,
+    type: row.type as SuccumbencyFeeDTO["type"],
+    fixedAmount: decimalToNumberOrNull(row.fixedAmount as never),
+    percentage: decimalToNumberOrNull(row.percentage as never),
+    baseType: row.baseType as SuccumbencyFeeDTO["baseType"],
+    manualBaseAmount: decimalToNumberOrNull(row.manualBaseAmount as never),
+    resolvedBaseAmount,
+    estimatedAmount: decimalToNumberOrNull(row.estimatedAmount as never),
+    definedAmount: decimalToNumberOrNull(row.definedAmount as never),
+    definedAt: row.definedAt?.toISOString() ?? null,
+    status: row.status as SuccumbencyFeeDTO["status"],
+    notes: row.notes,
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function getSuccumbencyFee(
+  processId: number,
+): Promise<SuccumbencyFeeDTO | null> {
+  const row = await prisma.succumbencyFee.findUnique({ where: { processId } });
+  if (!row) return null;
+  const base = await resolveSuccumbencyBase(
+    processId,
+    row.baseType,
+    decimalToNumberOrNull(row.manualBaseAmount),
+  );
+  return toSuccumbencyDTO(row, base);
+}
+
+export async function upsertSuccumbencyFee(
+  processId: number,
+  input: SuccumbencyFeeInput,
+  actorId?: number,
+): Promise<SuccumbencyFeeDTO> {
+  await ensureProcess(processId);
+  const resolvedBase = await resolveSuccumbencyBase(
+    processId,
+    input.baseType ?? null,
+    input.manualBaseAmount ?? null,
+  );
+  // Estimativa automática quando não informada explicitamente: percentual
+  // sobre a base resolvida, ou o próprio valor fixo.
+  const autoEstimate =
+    input.type === "percentual" && input.percentage !== undefined
+      ? resolvedBase * (input.percentage / 100)
+      : input.type === "fixo"
+        ? input.fixedAmount
+        : undefined;
+
+  const data = {
+    hasProvision: input.hasProvision,
+    type: input.type ?? null,
+    fixedAmount: input.fixedAmount ?? null,
+    percentage: input.percentage ?? null,
+    baseType: input.baseType ?? null,
+    manualBaseAmount: input.manualBaseAmount ?? null,
+    estimatedAmount: input.estimatedAmount ?? autoEstimate ?? null,
+    definedAmount: input.definedAmount ?? null,
+    definedAt: input.definedAt ? new Date(input.definedAt) : null,
+    status: input.status,
+    notes: input.notes ?? null,
+  };
+
+  const row = await prisma.succumbencyFee.upsert({
+    where: { processId },
+    create: { processId, ...data },
+    update: data,
+  });
+  if (actorId) {
+    await recordAudit({
+      actorId,
+      action: "UPSERT",
+      entityType: "SuccumbencyFee",
+      entityId: processId,
+      changes: input,
+    });
+  }
+  return toSuccumbencyDTO(row, resolvedBase);
+}
+
+/** Base para participação de parceiros sobre a sucumbência: o valor
+ * efetivamente definido, ou a estimativa quando ainda não há definição. */
+export async function computeSuccumbencyBase(processId: number): Promise<number> {
+  const fee = await prisma.succumbencyFee.findUnique({ where: { processId } });
+  if (!fee) return 0;
+  return (
+    decimalToNumberOrNull(fee.definedAmount) ??
+    decimalToNumberOrNull(fee.estimatedAmount) ??
+    0
+  );
+}

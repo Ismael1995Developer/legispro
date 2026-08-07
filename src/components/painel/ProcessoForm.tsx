@@ -9,6 +9,8 @@ import { createProcessSchema } from "@/lib/processos/validation";
 import { maskCnj } from "@/lib/processos/cnj";
 import { useSystemOptions } from "@/hooks/useSystemOptions";
 import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
+import TagPicker from "./TagPicker";
+import type { TagRefDTO } from "@/lib/tags/types";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
@@ -107,6 +109,7 @@ export default function ProcessoForm({
   const [clientId, setClientId] = useState<number | null>(null);
   const [clientName, setClientName] = useState("");
   const [parties, setParties] = useState<AdversePartyRef[]>([]);
+  const [tags, setTags] = useState<TagRefDTO[]>([]);
   const [clientQuery, setClientQuery] = useState("");
   const [clientResults, setClientResults] = useState<ClientOption[]>([]);
   const [searching, setSearching] = useState(false);
@@ -153,6 +156,7 @@ export default function ProcessoForm({
           setClientId(process.clientId);
           setClientName(process.clientName ?? `Cliente #${process.clientId}`);
           setParties(process.adverseParties ?? []);
+          setTags(process.tags ?? []);
         }
       } finally {
         if (active) setLoading(false);
@@ -234,6 +238,7 @@ export default function ProcessoForm({
       ...values,
       clientId,
       adversePartyIds: parties.map((p) => p.id),
+      tagIds: tags.map((t) => t.id),
     });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -405,6 +410,9 @@ export default function ProcessoForm({
         </Field>
         <Field label="Partes contrárias (réus)">
           <AdversePartyPicker value={parties} onChange={setParties} />
+        </Field>
+        <Field label="Tags">
+          <TagPicker value={tags} onChange={setTags} />
         </Field>
 
         <Field label="Prioridade" error={errors.priority?.message}>

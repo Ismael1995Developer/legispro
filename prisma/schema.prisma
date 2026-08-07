@@ -367,6 +367,12 @@ model Process {
   agreements         Agreement[]
   legalActions       LegalAction[]
 
+  // ERP — honorários, sucumbência, advogados parceiros e tags
+  feeConfigurations FeeConfiguration[]
+  succumbencyFee    SuccumbencyFee?
+  partnerLawyers    ProcessPartnerLawyer[]
+  tags              Tag[]                  @relation("ProcessTags")
+
   @@index([clientId])
   @@index([status])
   @@index([area])
@@ -539,6 +545,11 @@ model FinancialEntry {
   // Parcela de acordo que originou este lançamento (quando aplicável).
   agreementInstallment AgreementInstallment?
 
+  // Repasse a advogado parceiro (quando este lançamento é o pagamento devido
+  // a ele — despesa vinculada ao processo e ao recebimento de origem).
+  partnerLawyerId Int?
+  partnerLawyer   ProcessPartnerLawyer? @relation(fields: [partnerLawyerId], references: [id], onDelete: SetNull)
+
   createdById Int?
   createdBy   User?    @relation("FinancialEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
@@ -550,6 +561,7 @@ model FinancialEntry {
   @@index([installmentGroupId])
   @@index([paidAt])
   @@index([canceledAt])
+  @@index([partnerLawyerId])
 }
 
 /// Modelo de documento reutilizável (ERP — Fase F). Texto com placeholders
@@ -714,6 +726,134 @@ model Setting {
   key       String   @unique
   value     String
   updatedAt DateTime @updatedAt
+}
+
+/// Advogado parceiro (externo ao escritório) — cadastro simples para
+/// vincular participação em processos. Não é um `User`: não acessa o painel.
+model Lawyer {
+  id     Int     @id @default(autoincrement())
+  name   String
+  oab    String?
+  email  String?
+  phone  String?
+  notes  String?
+  active Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  participations ProcessPartnerLawyer[]
+
+  @@index([active])
+  @@index([name])
+}
+
+/// Configuração de honorários contratuais de um processo. Mais de uma linha
+/// por processo permite combinar modalidades (ex.: entrada fixa + percentual).
+/// "Sem honorários cadastrados" é apenas a ausência de qualquer linha.
+model FeeConfiguration {
+  id        Int     @id @default(autoincrement())
+  processId Int
+  process   Process @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  kind String // percentual | fixo | recorrente
+
+  // Percentual — sempre sobre o valor da causa do processo.
+  percentage Decimal? @db.Decimal(5, 2) // 0 a 100
+
+  // Fixo — o valor efetivamente cobrado nasce como Agreement (ação explícita
+  // "Gerar acordo e lançamentos financeiros"); aqui só o planejamento.
+  fixedAmount     Decimal? @db.Decimal(14, 2)
+  fixedPaymentPlan String? // avista | parcelado | com_entrada
+
+  // Recorrente — cobranças geradas sob demanda (ação explícita), de forma
+  // idempotente via `installmentGroupId = fee-{id}` no FinancialEntry.
+  recurringAmount      Decimal?  @db.Decimal(14, 2)
+  recurringFrequency   String? // semanal|quinzenal|mensal|bimestral|trimestral|semestral|anual|personalizada
+  recurringStartDate   DateTime?
+  recurringEndDate     DateTime?
+  recurringOccurrences Int?
+  recurringDueDay      Int?
+  recurringAutoRenew   Boolean   @default(false)
+
+  notes  String?
+  active Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([processId])
+}
+
+/// Previsão/definição de honorários de sucumbência do processo (1:1) —
+/// separado dos honorários contratuais porque tem regras e status próprios.
+model SuccumbencyFee {
+  id        Int     @id @default(autoincrement())
+  processId Int     @unique
+  process   Process @relation(fields: [processId], references: [id], onDelete: Cascade)
+
+  hasProvision Boolean @default(false)
+  type         String? // fixo | percentual
+  fixedAmount  Decimal? @db.Decimal(14, 2)
+  percentage   Decimal? @db.Decimal(5, 2)
+  // Base explícita quando percentual — nunca assumida automaticamente.
+  baseType         String? // valor_causa | valor_condenacao | valor_acordo | manual
+  manualBaseAmount Decimal? @db.Decimal(14, 2)
+
+  estimatedAmount Decimal?  @db.Decimal(14, 2)
+  definedAmount   Decimal?  @db.Decimal(14, 2)
+  definedAt       DateTime?
+
+  status String @default("nao_definido")
+  // nao_definido | estimado | deferido | em_cobranca | recebido | cancelado
+
+  notes String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Advogado parceiro vinculado a um processo, com a regra de participação
+/// nos honorários e/ou na sucumbência.
+model ProcessPartnerLawyer {
+  id        Int     @id @default(autoincrement())
+  processId Int
+  process   Process @relation(fields: [processId], references: [id], onDelete: Cascade)
+  lawyerId  Int
+  lawyer    Lawyer  @relation(fields: [lawyerId], references: [id], onDelete: Restrict)
+
+  participationType String // percentual_contratual | percentual_sucumbencia | percentual_ambos | fixo
+  percentage         Decimal? @db.Decimal(5, 2)
+  fixedAmount        Decimal? @db.Decimal(14, 2)
+  includeSuccumbency Boolean  @default(false)
+
+  agreementDate DateTime?
+  notes         String?
+
+  // Repasses (lançamentos a pagar) gerados para este parceiro.
+  payouts FinancialEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([processId])
+  @@index([lawyerId])
+}
+
+/// Tag personalizável de processo (Configurações). Arquivar preserva o
+/// histórico — os vínculos com processos não são apagados.
+model Tag {
+  id       Int     @id @default(autoincrement())
+  name     String  @unique
+  color    String  @default("#8b0000")
+  archived Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  processes Process[] @relation("ProcessTags")
+
+  @@index([archived])
 }
 
 /// Título de acordo do escritório. As parcelas são registros próprios e cada
