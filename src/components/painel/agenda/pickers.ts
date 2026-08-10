@@ -45,9 +45,7 @@ export async function fetchProcessOptions(
   const res = await fetch(`/api/painel/processos?${params}`);
   if (!res.ok) return [];
   const data = await res.json();
-  return (
-    data.processes ?? []
-  ).map(
+  return (data.processes ?? []).map(
     (p: {
       id: number;
       processNumber: string;
