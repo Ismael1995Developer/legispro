@@ -6,12 +6,20 @@ export interface AgreementInstallmentDTO {
   financialEntryId: number;
   installmentNumber: number;
   installmentTotal: number;
+  /** Valor do acordo desta parcela (bruto) = baseAmount+adjustmentAmount-discountAmount. */
   amount: number;
   baseAmount: number;
   adjustmentAmount: number;
   discountAmount: number;
   isCustomized: boolean;
   customNote: string | null;
+  /** Honorários contratuais (parte do escritório). */
+  feeAmount: number;
+  /** Honorários sucumbenciais (parte do escritório). */
+  succumbencyFeeAmount: number;
+  /** Derivado: amount - feeAmount - succumbencyFeeAmount. Nunca é receita do
+   * escritório — é o valor repassado ao cliente (ver ClientCaseReceipt). */
+  clientAmount: number;
   dueDate: string;
   paidAt: string | null;
   paidAmount: number | null;
@@ -57,10 +65,19 @@ export interface AgreementTotals {
   atrasado: number;
 }
 
+export interface AgreementPeriod {
+  /** 1-12, ou null quando o período é o ano inteiro. */
+  month: number | null;
+  year: number;
+}
+
 export interface AgreementListResult {
   rows: AgreementListRow[];
   totals: AgreementTotals;
   total: number;
   page: number;
   pageSize: number;
+  /** Período efetivamente usado para calcular `totals` (eco do backend —
+   * evita divergência entre o relógio do cliente e o do servidor). */
+  period: AgreementPeriod;
 }

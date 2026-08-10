@@ -24,6 +24,11 @@ interface Row {
   adjustmentAmount: number;
   discountAmount: number;
   customNote: string;
+  /** Honorários contratuais (parte do escritório). Nasce igual ao valor
+   * final da parcela — comportamento padrão (acordo 100% honorário). */
+  feeAmount: number;
+  /** Honorários sucumbenciais (parte do escritório). */
+  succumbencyFeeAmount: number;
 }
 
 function buildRows(
@@ -41,6 +46,8 @@ function buildRows(
       adjustmentAmount: item.adjustmentAmount,
       discountAmount: item.discountAmount,
       customNote: "",
+      feeAmount: item.baseAmount,
+      succumbencyFeeAmount: 0,
     }),
   );
 }
@@ -67,6 +74,10 @@ export default function AcordoForm({
   >("monthly");
 
   const [rows, setRows] = useState<Row[]>([]);
+  // Por padrão o acordo inteiro é honorário do escritório (comportamento de
+  // sempre). Ativar este modo revela honorários/sucumbência editáveis por
+  // parcela e o valor destinado ao cliente deixa de ser zero.
+  const [hasClientSplit, setHasClientSplit] = useState(false);
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -139,6 +150,8 @@ export default function AcordoForm({
       adjustmentAmount: 0,
       discountAmount: 0,
       customNote: "",
+      feeAmount: planAmount,
+      succumbencyFeeAmount: 0,
     });
   }
 
@@ -147,10 +160,37 @@ export default function AcordoForm({
     const adjustments = rows.reduce((sum, r) => sum + r.adjustmentAmount, 0);
     const discounts = rows.reduce((sum, r) => sum + r.discountAmount, 0);
     const final = base + adjustments - discounts;
+    const fees = rows.reduce((sum, r) => sum + r.feeAmount, 0);
+    const succumbencyFees = rows.reduce(
+      (sum, r) => sum + r.succumbencyFeeAmount,
+      0,
+    );
+    const clientTotal = rows.reduce(
+      (sum, r) =>
+        sum +
+        Math.max(
+          0,
+          r.baseAmount +
+            r.adjustmentAmount -
+            r.discountAmount -
+            r.feeAmount -
+            r.succumbencyFeeAmount,
+        ),
+      0,
+    );
     const customized = rows.filter(
       (r) => r.adjustmentAmount || r.discountAmount || r.customNote,
     );
-    return { base, adjustments, discounts, final, customized };
+    return {
+      base,
+      adjustments,
+      discounts,
+      final,
+      fees,
+      succumbencyFees,
+      clientTotal,
+      customized,
+    };
   }, [rows]);
 
   function validate(): string | null {
@@ -159,6 +199,15 @@ export default function AcordoForm({
       return 'Selecione um processo ou marque "Acordo sem processo vinculado"';
     if (rows.length === 0)
       return "Gere ao menos uma parcela antes de continuar";
+    if (hasClientSplit) {
+      for (const row of rows) {
+        const final =
+          row.baseAmount + row.adjustmentAmount - row.discountAmount;
+        if (row.feeAmount + row.succumbencyFeeAmount > final + 0.005) {
+          return "Honorários + honorários sucumbenciais não podem ultrapassar o valor final de nenhuma parcela";
+        }
+      }
+    }
     for (const row of rows) {
       if (!row.dueDate) return "Toda parcela precisa de um vencimento";
       if (row.baseAmount + row.adjustmentAmount - row.discountAmount <= 0)
@@ -193,6 +242,12 @@ export default function AcordoForm({
         adjustmentAmount: row.adjustmentAmount,
         discountAmount: row.discountAmount,
         customNote: row.customNote || undefined,
+        // Fora do modo de repasse, omite os dois campos — o backend assume
+        // feeAmount = valor final (100% honorário, comportamento de sempre).
+        feeAmount: hasClientSplit ? row.feeAmount : undefined,
+        succumbencyFeeAmount: hasClientSplit
+          ? row.succumbencyFeeAmount
+          : undefined,
       })),
     };
     const parsed = createAgreementSchema.safeParse(payload);
@@ -335,9 +390,23 @@ export default function AcordoForm({
           </section>
 
           <section className="space-y-4 rounded-xl border border-gray-200 bg-white p-5">
-            <h2 className="text-sm font-semibold text-gray-900">
-              Plano de parcelas
-            </h2>
+            <div>
+              <h2 className="text-sm font-semibold text-gray-900">
+                Plano de parcelas
+              </h2>
+              <label className="mt-2 flex items-start gap-2 text-sm text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={hasClientSplit}
+                  onChange={(e) => setHasClientSplit(e.target.checked)}
+                  className="mt-0.5 rounded border-gray-300 text-brand-primary focus:ring-brand-primary/30"
+                />
+                <span>
+                  Este acordo inclui valor destinado ao cliente (o valor da
+                  parcela não é 100% honorário do escritório)
+                </span>
+              </label>
+            </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
               <label>
                 <span className="mb-1 block text-sm font-medium text-gray-700">
@@ -406,7 +475,10 @@ export default function AcordoForm({
                         "Valor base",
                         "Reforço",
                         "Desconto",
-                        "Valor final",
+                        "Valor final (acordo)",
+                        ...(hasClientSplit
+                          ? ["Honorários", "Sucumbência", "Valor do cliente"]
+                          : []),
                         "Observação",
                         "",
                       ].map((label) => (
@@ -477,6 +549,46 @@ export default function AcordoForm({
                           <td className="px-3 py-2 font-semibold text-gray-900">
                             {formatBRL(final)}
                           </td>
+                          {hasClientSplit && (
+                            <>
+                              <td className="px-3 py-2">
+                                <CurrencyInput
+                                  value={row.feeAmount}
+                                  onChange={(v) =>
+                                    updateRow(row.key, { feeAmount: v })
+                                  }
+                                />
+                              </td>
+                              <td className="px-3 py-2">
+                                <CurrencyInput
+                                  value={row.succumbencyFeeAmount}
+                                  onChange={(v) =>
+                                    updateRow(row.key, {
+                                      succumbencyFeeAmount: v,
+                                    })
+                                  }
+                                />
+                              </td>
+                              <td
+                                className={cn(
+                                  "px-3 py-2 font-semibold",
+                                  row.feeAmount + row.succumbencyFeeAmount >
+                                    final + 0.005
+                                    ? "text-danger"
+                                    : "text-emerald-700",
+                                )}
+                              >
+                                {formatBRL(
+                                  Math.max(
+                                    0,
+                                    final -
+                                      row.feeAmount -
+                                      row.succumbencyFeeAmount,
+                                  ),
+                                )}
+                              </td>
+                            </>
+                          )}
                           <td className="px-3 py-2">
                             <input
                               value={row.customNote}
@@ -513,13 +625,35 @@ export default function AcordoForm({
           </section>
 
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white p-4">
-            <div>
-              <p className="text-xs uppercase tracking-wide text-gray-400">
-                Valor final previsto
-              </p>
-              <p className="text-xl font-bold text-gray-900">
-                {formatBRL(totals.final)}
-              </p>
+            <div className="flex flex-wrap gap-6">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-gray-400">
+                  Valor do acordo
+                </p>
+                <p className="text-xl font-bold text-gray-900">
+                  {formatBRL(totals.final)}
+                </p>
+              </div>
+              {hasClientSplit && (
+                <>
+                  <div>
+                    <p className="text-xs uppercase tracking-wide text-gray-400">
+                      Honorários (escritório)
+                    </p>
+                    <p className="text-xl font-bold text-brand-primary-active">
+                      {formatBRL(totals.fees + totals.succumbencyFees)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs uppercase tracking-wide text-gray-400">
+                      Valor do cliente
+                    </p>
+                    <p className="text-xl font-bold text-emerald-700">
+                      {formatBRL(totals.clientTotal)}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
             <Button type="submit" leftIcon={<Save className="h-4 w-4" />}>
               Revisar acordo
@@ -582,10 +716,27 @@ export default function AcordoForm({
               value={formatBRL(totals.discounts)}
             />
             <SummaryItem
-              label="Valor final"
+              label="Valor do acordo"
               value={formatBRL(totals.final)}
               emphasis
             />
+            {hasClientSplit && (
+              <>
+                <SummaryItem
+                  label="Honorários contratuais"
+                  value={formatBRL(totals.fees)}
+                />
+                <SummaryItem
+                  label="Honorários sucumbenciais"
+                  value={formatBRL(totals.succumbencyFees)}
+                />
+                <SummaryItem
+                  label="Valor do cliente"
+                  value={formatBRL(totals.clientTotal)}
+                  emphasis
+                />
+              </>
+            )}
           </dl>
           {totals.customized.length > 0 && (
             <div>

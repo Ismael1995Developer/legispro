@@ -82,6 +82,8 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
   const [modalAdjustment, setModalAdjustment] = useState(0);
   const [modalDiscount, setModalDiscount] = useState(0);
   const [modalNote, setModalNote] = useState("");
+  const [modalFee, setModalFee] = useState(0);
+  const [modalSuccumbencyFee, setModalSuccumbencyFee] = useState(0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -161,6 +163,8 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
     setModalAdjustment(installment.adjustmentAmount);
     setModalDiscount(installment.discountAmount);
     setModalNote(installment.customNote ?? "");
+    setModalFee(installment.feeAmount);
+    setModalSuccumbencyFee(installment.succumbencyFeeAmount);
     setModalDate(
       kind === "pay"
         ? inputDate(new Date().toISOString())
@@ -225,6 +229,8 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
             discountAmount: modalDiscount,
             customNote: modalNote || null,
             dueDate: modalDate,
+            feeAmount: modalFee,
+            succumbencyFeeAmount: modalSuccumbencyFee,
           },
       modal.installment.id,
       modal.installment,
@@ -292,6 +298,10 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
         {error || "Acordo não encontrado"}
       </div>
     );
+
+  const hasClientReceipt = agreement.installments.some(
+    (item) => item.clientAmount > 0,
+  );
 
   return (
     <div className="mx-auto max-w-5xl space-y-5">
@@ -444,6 +454,9 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                   "Parcela",
                   "Valor previsto",
                   "Composição",
+                  ...(hasClientReceipt
+                    ? ["Honorários", "Valor do cliente"]
+                    : []),
                   "Vencimento",
                   "Pagamento",
                   "Valor pago",
@@ -485,6 +498,27 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                       "—"
                     )}
                   </td>
+                  {hasClientReceipt && (
+                    <>
+                      <td className="px-4 py-3 text-xs text-gray-600">
+                        {item.feeAmount > 0 &&
+                          `Contratual: ${formatBRL(item.feeAmount)}`}
+                        {item.succumbencyFeeAmount > 0 && (
+                          <span className="block">
+                            Sucumbencial: {formatBRL(item.succumbencyFeeAmount)}
+                          </span>
+                        )}
+                        {item.feeAmount === 0 &&
+                          item.succumbencyFeeAmount === 0 &&
+                          "—"}
+                      </td>
+                      <td className="px-4 py-3 font-medium text-emerald-700">
+                        {item.clientAmount > 0
+                          ? formatBRL(item.clientAmount)
+                          : "—"}
+                      </td>
+                    </>
+                  )}
                   <td className="px-4 py-3">{dateLabel(item.dueDate)}</td>
                   <td className="px-4 py-3">{dateLabel(item.paidAt)}</td>
                   <td className="px-4 py-3">
@@ -641,9 +675,41 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                     onChange={setModalDiscount}
                   />
                   <p className="text-sm text-gray-500">
-                    Valor final:{" "}
+                    Valor do acordo:{" "}
                     <strong className="text-gray-900">
                       {formatBRL(modalBase + modalAdjustment - modalDiscount)}
+                    </strong>
+                  </p>
+                  <CurrencyInput
+                    label="Honorários (escritório)"
+                    value={modalFee}
+                    onChange={setModalFee}
+                  />
+                  <CurrencyInput
+                    label="Honorários sucumbenciais (escritório)"
+                    value={modalSuccumbencyFee}
+                    onChange={setModalSuccumbencyFee}
+                  />
+                  <p className="text-sm text-gray-500">
+                    Valor do cliente:{" "}
+                    <strong
+                      className={
+                        modalFee + modalSuccumbencyFee >
+                        modalBase + modalAdjustment - modalDiscount + 0.005
+                          ? "text-danger"
+                          : "text-emerald-700"
+                      }
+                    >
+                      {formatBRL(
+                        Math.max(
+                          0,
+                          modalBase +
+                            modalAdjustment -
+                            modalDiscount -
+                            modalFee -
+                            modalSuccumbencyFee,
+                        ),
+                      )}
                     </strong>
                   </p>
                   <label>
