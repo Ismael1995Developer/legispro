@@ -3,7 +3,9 @@ import { generateAgreementNumber } from "./number";
 
 describe("generateAgreementNumber", () => {
   it("segue o formato ACD-AAMM-XXXXXX", () => {
-    const number = generateAgreementNumber(new Date("2026-08-06T12:00:00-03:00"));
+    const number = generateAgreementNumber(
+      new Date("2026-08-06T12:00:00-03:00"),
+    );
     expect(number).toMatch(/^ACD-2608-[A-Z0-9]{6}$/);
   });
 
