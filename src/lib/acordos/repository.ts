@@ -1,9 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { saoPauloDateRange } from "@/lib/dashboard/date";
+import {
+  dateKeyInSaoPaulo,
+  saoPauloDateRange,
+  startOfSaoPauloDate,
+} from "@/lib/dashboard/date";
 import { recordAudit } from "@/lib/audit";
 import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import {
+  CLIENT_CASE_RECEIPT_SOURCE,
+  syncClientCaseReceipt,
+} from "@/lib/financeiro/client-case-receipt";
 import { generateAgreementNumber } from "./number";
 import { computeAgreementStatus, parseBrazilDate } from "./status";
 import type {
@@ -50,18 +58,24 @@ function toInstallmentDTO(
   row: InstallmentWithRelations,
 ): AgreementInstallmentDTO {
   const entry = row.financialEntry;
+  const amount = decimalToNumber(entry.amount);
+  const feeAmount = decimalToNumber(row.feeAmount);
+  const succumbencyFeeAmount = decimalToNumber(row.succumbencyFeeAmount);
   return {
     id: row.id,
     agreementId: row.agreementId,
     financialEntryId: row.financialEntryId,
     installmentNumber: row.installmentNumber,
     installmentTotal: entry.installmentTotal,
-    amount: decimalToNumber(entry.amount),
+    amount,
     baseAmount: decimalToNumber(row.baseAmount),
     adjustmentAmount: decimalToNumber(row.adjustmentAmount),
     discountAmount: decimalToNumber(row.discountAmount),
     isCustomized: row.isCustomized,
     customNote: row.customNote,
+    feeAmount,
+    succumbencyFeeAmount,
+    clientAmount: Math.max(0, amount - feeAmount - succumbencyFeeAmount),
     dueDate: entry.dueDate.toISOString(),
     paidAt: entry.paidAt?.toISOString() ?? null,
     paidAmount: decimalToNumberOrNull(entry.paidAmount),
@@ -185,11 +199,73 @@ function orderBy(
   filters: AgreementFilters,
 ): Prisma.AgreementInstallmentOrderByWithRelationInput[] {
   const direction = filters.direction;
-  if (filters.sort === "amount")
-    return [{ financialEntry: { amount: direction } }];
-  if (filters.sort === "client")
-    return [{ agreement: { client: { name: direction } } }];
-  return [{ financialEntry: { dueDate: direction } }];
+  switch (filters.sort) {
+    case "amount":
+      return [{ financialEntry: { amount: direction } }];
+    case "client":
+      return [{ agreement: { client: { name: direction } } }];
+    case "installmentNumber":
+      return [{ installmentNumber: direction }];
+    case "createdAt":
+      return [{ agreement: { createdAt: direction } }];
+    case "agreementNumber":
+      return [{ agreement: { agreementNumber: direction } }];
+    case "dueDate":
+    default:
+      return [{ financialEntry: { dueDate: direction } }];
+  }
+}
+
+/** Intervalo [gte, lt) do período global dos indicadores, em São Paulo.
+ * Sem mês nem ano informados -> mês atual. Ano sem mês -> ano inteiro. */
+function resolvePeriodRange(filters: AgreementFilters): {
+  gte: Date;
+  lt: Date;
+  month: number | null;
+  year: number;
+} {
+  const [currentYear, currentMonth] = dateKeyInSaoPaulo()
+    .split("-")
+    .map(Number);
+  const year = filters.periodYear ?? currentYear;
+  const pad = (value: number) => String(value).padStart(2, "0");
+
+  if (filters.periodMonth || !filters.periodYear) {
+    const month = filters.periodMonth ?? currentMonth;
+    const nextMonth = month === 12 ? 1 : month + 1;
+    const nextYear = month === 12 ? year + 1 : year;
+    return {
+      gte: startOfSaoPauloDate(`${year}-${pad(month)}-01`),
+      lt: startOfSaoPauloDate(`${nextYear}-${pad(nextMonth)}-01`),
+      month,
+      year,
+    };
+  }
+
+  // Ano inteiro: periodYear informado explicitamente sem periodMonth.
+  return {
+    gte: startOfSaoPauloDate(`${year}-01-01`),
+    lt: startOfSaoPauloDate(`${year + 1}-01-01`),
+    month: null,
+    year,
+  };
+}
+
+/** Escopo dos indicadores: mesma entidade (cliente/processo) da tabela, mas
+ * SEMPRE recortado pelo período global — nunca pelos filtros de vencimento,
+ * status, responsável ou busca da tabela (o seletor de período é a única
+ * fonte de verdade dos 4 cards). */
+function buildTotalsWhere(
+  filters: AgreementFilters,
+  range: { gte: Date; lt: Date },
+): Prisma.AgreementInstallmentWhereInput {
+  const agreement: Prisma.AgreementWhereInput = {};
+  if (filters.clientId) agreement.clientId = filters.clientId;
+  if (filters.processId) agreement.processId = filters.processId;
+  return {
+    agreement,
+    financialEntry: { dueDate: { gte: range.gte, lt: range.lt } },
+  };
 }
 
 export async function listAgreements(
@@ -197,6 +273,8 @@ export async function listAgreements(
 ): Promise<AgreementListResult> {
   const where = buildInstallmentWhere(filters);
   const shouldSortStatus = filters.sort === "status";
+  const period = resolvePeriodRange(filters);
+  const totalsWhere = buildTotalsWhere(filters, period);
   const [total, rawRows, values] = await Promise.all([
     prisma.agreementInstallment.count({ where }),
     prisma.agreementInstallment.findMany({
@@ -207,7 +285,7 @@ export async function listAgreements(
       take: shouldSortStatus ? undefined : PAGE_SIZE,
     }),
     prisma.agreementInstallment.findMany({
-      where,
+      where: totalsWhere,
       select: { financialEntry: true },
     }),
   ]);
@@ -260,6 +338,7 @@ export async function listAgreements(
     total,
     page: filters.page,
     pageSize: PAGE_SIZE,
+    period: { month: period.month, year: period.year },
   };
 }
 
@@ -339,6 +418,14 @@ export async function createAgreement(
         number += 1;
         const finalAmount =
           item.baseAmount + item.adjustmentAmount - item.discountAmount;
+        // Sem honorários informados: preserva a regra vigente até aqui
+        // (acordo é 100% honorário do escritório, nada repassado ao cliente).
+        const feeAmount = item.feeAmount ?? finalAmount;
+        const succumbencyFeeAmount = item.succumbencyFeeAmount ?? 0;
+        const clientAmount = Math.max(
+          0,
+          finalAmount - feeAmount - succumbencyFeeAmount,
+        );
         const isCustomized =
           item.adjustmentAmount > 0 ||
           item.discountAmount > 0 ||
@@ -353,7 +440,10 @@ export async function createAgreement(
             description,
             amount: finalAmount,
             dueDate: parseBrazilDate(item.dueDate),
-            category: "honorarios_contratuais",
+            category:
+              succumbencyFeeAmount > 0 && feeAmount === 0
+                ? "sucumbenciais"
+                : "honorarios_contratuais",
             notes: input.notes ?? null,
             clientId: input.clientId,
             processId: input.processId ?? null,
@@ -363,7 +453,7 @@ export async function createAgreement(
             createdById: actorId,
           },
         });
-        await tx.agreementInstallment.create({
+        const installment = await tx.agreementInstallment.create({
           data: {
             agreementId: agreement.id,
             financialEntryId: entry.id,
@@ -373,7 +463,20 @@ export async function createAgreement(
             discountAmount: item.discountAmount,
             isCustomized,
             customNote: item.customNote ?? null,
+            feeAmount,
+            succumbencyFeeAmount,
           },
+        });
+        await syncClientCaseReceipt(tx, {
+          sourceType: CLIENT_CASE_RECEIPT_SOURCE.AGREEMENT_INSTALLMENT,
+          sourceId: installment.id,
+          agreementInstallmentId: installment.id,
+          clientId: input.clientId,
+          processId: input.processId ?? null,
+          clientAmount,
+          dueDate: entry.dueDate,
+          paidAt: null,
+          canceledAt: null,
         });
       }
 
@@ -509,6 +612,9 @@ export async function updateAgreementInstallment(
   const nextDiscount =
     input.discountAmount ?? decimalToNumber(row.discountAmount);
   const finalAmount = nextBase + nextAdjustment - nextDiscount;
+  const nextFeeAmount = input.feeAmount ?? decimalToNumber(row.feeAmount);
+  const nextSuccumbencyFeeAmount =
+    input.succumbencyFeeAmount ?? decimalToNumber(row.succumbencyFeeAmount);
 
   const installmentData: Prisma.AgreementInstallmentUpdateInput = {};
   const entryData: Prisma.FinancialEntryUpdateInput = {};
@@ -527,6 +633,22 @@ export async function updateAgreementInstallment(
       nextDiscount > 0 ||
       Boolean(input.customNote ?? row.customNote);
     entryData.amount = finalAmount;
+  }
+  // Honorários + honorários sucumbenciais nunca podem ultrapassar o valor
+  // final da parcela — validado sempre que algum dos três muda, usando o
+  // valor final já resolvido (novo ou existente).
+  if (
+    input.feeAmount !== undefined ||
+    input.succumbencyFeeAmount !== undefined ||
+    changesValueOrDate
+  ) {
+    if (nextFeeAmount + nextSuccumbencyFeeAmount > finalAmount + 0.005) {
+      throw new AgreementError(
+        "Honorários + honorários sucumbenciais não podem ultrapassar o valor final da parcela",
+      );
+    }
+    installmentData.feeAmount = nextFeeAmount;
+    installmentData.succumbencyFeeAmount = nextSuccumbencyFeeAmount;
   }
   if (input.customNote !== undefined) {
     installmentData.customNote = input.customNote;
@@ -576,6 +698,32 @@ export async function updateAgreementInstallment(
         data: entryData,
       });
     }
+
+    const resolvedDueDate =
+      (entryData.dueDate as Date | undefined) ?? row.financialEntry.dueDate;
+    const resolvedPaidAt =
+      "paidAt" in entryData
+        ? (entryData.paidAt as Date | null)
+        : row.financialEntry.paidAt;
+    const resolvedCanceledAt =
+      "canceledAt" in entryData
+        ? (entryData.canceledAt as Date | null)
+        : row.financialEntry.canceledAt;
+    await syncClientCaseReceipt(tx, {
+      sourceType: CLIENT_CASE_RECEIPT_SOURCE.AGREEMENT_INSTALLMENT,
+      sourceId: installmentId,
+      agreementInstallmentId: installmentId,
+      clientId: row.agreement.clientId,
+      processId: row.agreement.processId,
+      clientAmount: Math.max(
+        0,
+        finalAmount - nextFeeAmount - nextSuccumbencyFeeAmount,
+      ),
+      dueDate: resolvedDueDate,
+      paidAt: resolvedPaidAt,
+      canceledAt: resolvedCanceledAt,
+    });
+
     await recordAudit(
       {
         actorId,
@@ -664,9 +812,19 @@ export async function cancelAgreement(
 
   await prisma.$transaction(async (tx) => {
     if (toCancel.length > 0) {
+      const canceledAt = new Date();
       await tx.financialEntry.updateMany({
         where: { id: { in: toCancel.map((item) => item.financialEntryId) } },
-        data: { canceledAt: new Date(), cancelReason: reason },
+        data: { canceledAt, cancelReason: reason },
+      });
+      // Espelha o cancelamento no recebimento do cliente (se houver) — nunca
+      // deixa um repasse "vivo" para uma parcela cancelada.
+      await tx.clientCaseReceipt.updateMany({
+        where: {
+          sourceType: CLIENT_CASE_RECEIPT_SOURCE.AGREEMENT_INSTALLMENT,
+          sourceId: { in: toCancel.map((item) => item.id) },
+        },
+        data: { canceledAt },
       });
     }
     await recordAudit(

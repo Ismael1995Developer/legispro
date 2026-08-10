@@ -36,23 +36,53 @@ const date = z
   .min(1, "Informe a data")
   .refine((value) => !Number.isNaN(Date.parse(value)), "Data inválida");
 
+const periodMonth = z.preprocess(
+  emptyToUndefined,
+  z.coerce.number().int().min(1).max(12).optional(),
+);
+const periodYear = z.preprocess(
+  emptyToUndefined,
+  z.coerce.number().int().min(2000).max(2100).optional(),
+);
+
+export const AGREEMENT_SORT_KEYS = [
+  "client",
+  "amount",
+  "dueDate",
+  "installmentNumber",
+  "status",
+  "createdAt",
+  "agreementNumber",
+] as const;
+
 export const agreementFiltersSchema = z.object({
   q: optionalText(120),
   clientId: optionalId,
   processId: optionalId,
   responsibleId: optionalId,
+  // Filtro "A receber/A pagar" removido da UI (módulo é exclusivamente
+  // receita) — o parâmetro fica aceito no backend por compatibilidade com
+  // integrações existentes e registros legados marcados como "despesa".
   type: z.enum(["receita", "despesa"]).optional(),
   status: z.enum(AGREEMENT_STATUSES).optional(),
   from: z.preprocess(emptyToUndefined, date.optional()),
   to: z.preprocess(emptyToUndefined, date.optional()),
   createdFrom: z.preprocess(emptyToUndefined, date.optional()),
   createdTo: z.preprocess(emptyToUndefined, date.optional()),
-  sort: z.enum(["dueDate", "amount", "client", "status"]).default("dueDate"),
+  sort: z.enum(AGREEMENT_SORT_KEYS).default("client"),
   direction: z.enum(["asc", "desc"]).default("asc"),
   page: z.coerce.number().int().min(1).default(1),
+  // Período global dos indicadores (independente do filtro de vencimento da
+  // tabela). Sem periodMonth nem periodYear -> mês atual. Só periodYear
+  // (sem mês) -> ano inteiro.
+  periodMonth,
+  periodYear,
 });
 
-/** Uma linha da tabela de parcelas editável no formulário (ver AcordoForm). */
+/** Uma linha da tabela de parcelas editável no formulário (ver AcordoForm).
+ * `feeAmount`/`succumbencyFeeAmount` são opcionais: quando omitidos, o
+ * backend assume feeAmount = valor final da parcela (100% honorário — o
+ * mesmo comportamento de sempre) e succumbencyFeeAmount = 0. */
 const installmentInput = z
   .object({
     dueDate: date,
@@ -60,6 +90,8 @@ const installmentInput = z
     adjustmentAmount: nonNegativeMoney.default(0),
     discountAmount: nonNegativeMoney.default(0),
     customNote: optionalText(300),
+    feeAmount: nonNegativeMoney.optional(),
+    succumbencyFeeAmount: nonNegativeMoney.optional(),
   })
   .superRefine((value, ctx) => {
     const final =
@@ -69,6 +101,16 @@ const installmentInput = z
         code: "custom",
         path: ["discountAmount"],
         message: "O valor final da parcela deve ser maior que zero",
+      });
+    }
+    const fee = value.feeAmount ?? final;
+    const succumbency = value.succumbencyFeeAmount ?? 0;
+    if (fee + succumbency > final + 0.005) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["feeAmount"],
+        message:
+          "Honorários + honorários sucumbenciais não podem ultrapassar o valor final da parcela",
       });
     }
   });
@@ -99,6 +141,8 @@ export const updateAgreementInstallmentSchema = z
     discountAmount: nonNegativeMoney.optional(),
     customNote: optionalText(300).nullable().optional(),
     dueDate: date.optional(),
+    feeAmount: nonNegativeMoney.optional(),
+    succumbencyFeeAmount: nonNegativeMoney.optional(),
     paid: z.boolean().optional(),
     paidAt: z.preprocess(emptyToUndefined, date.optional()),
     paidAmount: money.optional(),
@@ -130,6 +174,7 @@ export const cancelAgreementSchema = z.object({
 });
 
 export type AgreementFilters = z.infer<typeof agreementFiltersSchema>;
+export type AgreementSortKey = (typeof AGREEMENT_SORT_KEYS)[number];
 export type CancelAgreementInput = z.infer<typeof cancelAgreementSchema>;
 export type AgreementInstallmentInput = z.infer<typeof installmentInput>;
 export type AgreementCreateInput = z.infer<typeof createAgreementSchema>;

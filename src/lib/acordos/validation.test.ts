@@ -72,6 +72,48 @@ describe("createAgreementSchema", () => {
       expect(result.data).not.toHaveProperty("agreementNumber");
     }
   });
+
+  it("aceita honorários + honorários sucumbenciais dentro do valor final da parcela", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      installments: [
+        {
+          dueDate: "2026-09-05",
+          baseAmount: "30000,00",
+          feeAmount: "9000,00",
+          succumbencyFeeAmount: "1000,00",
+        },
+      ],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("rejeita honorários + honorários sucumbenciais acima do valor final da parcela (Cenário B/27)", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      installments: [
+        {
+          dueDate: "2026-09-05",
+          baseAmount: "30000,00",
+          feeAmount: "25000,00",
+          succumbencyFeeAmount: "10000,00",
+        },
+      ],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("sem honorários informados, não força nenhum valor (backend assume 100% honorário)", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      installments: [baseInstallment],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.installments[0].feeAmount).toBeUndefined();
+      expect(result.data.installments[0].succumbencyFeeAmount).toBeUndefined();
+    }
+  });
 });
 
 describe("updateAgreementInstallmentSchema", () => {

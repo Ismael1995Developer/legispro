@@ -57,12 +57,12 @@ model User {
   responsibleDeadlines     Deadline[]    @relation("DeadlineResponsible")
 
   // ERP — acordos, ações e auditoria
-  responsibleAgreements Agreement[] @relation("AgreementResponsible")
-  createdAgreements     Agreement[] @relation("AgreementCreatedBy")
-  responsibleActions    LegalAction[] @relation("LegalActionResponsible")
-  createdActions        LegalAction[] @relation("LegalActionCreatedBy")
+  responsibleAgreements Agreement[]               @relation("AgreementResponsible")
+  createdAgreements     Agreement[]               @relation("AgreementCreatedBy")
+  responsibleActions    LegalAction[]             @relation("LegalActionResponsible")
+  createdActions        LegalAction[]             @relation("LegalActionCreatedBy")
   actionStageChanges    LegalActionStageHistory[] @relation("LegalActionStageChangedBy")
-  auditLogs             AuditLog[] @relation("AuditLogActor")
+  auditLogs             AuditLog[]                @relation("AuditLogActor")
 
   // ERP — importação e exportação de dados em massa (Configurações)
   dataImportBatches DataImportBatch[] @relation("DataImportBatchUser")
@@ -314,6 +314,9 @@ model Client {
   agreements   Agreement[]
   legalActions LegalAction[]
 
+  // ERP — recebimentos do cliente (valor repassado, não é receita do escritório)
+  caseReceipts ClientCaseReceipt[]
+
   @@index([type, isActive])
   @@index([name])
   @@index([cpf])
@@ -373,6 +376,9 @@ model Process {
   partnerLawyers    ProcessPartnerLawyer[]
   tags              Tag[]                  @relation("ProcessTags")
 
+  // ERP — recebimentos do cliente originados de acordos deste processo
+  clientCaseReceipts ClientCaseReceipt[]
+
   @@index([clientId])
   @@index([status])
   @@index([area])
@@ -396,7 +402,7 @@ model Deadline {
   responsibleId Int?
   responsible   User? @relation("DeadlineResponsible", fields: [responsibleId], references: [id], onDelete: SetNull)
 
-  priority String  @default("normal") // baixa | normal | alta | urgente
+  priority String    @default("normal") // baixa | normal | alta | urgente
   // Fim e "dia inteiro" ficam explícitos (antes hardcoded no repositório da
   // Agenda); default `true` preserva o comportamento exibido hoje.
   endDate  DateTime?
@@ -469,7 +475,7 @@ model AgendaEvent {
   end         DateTime?
   allDay      Boolean   @default(false)
 
-  category String // PRAZO | AUDIENCIA | AGENDAMENTO | PERICIA | REUNIAO | OUTRO
+  category       String // PRAZO | AUDIENCIA | AGENDAMENTO | PERICIA | REUNIAO | OUTRO
   // AUTO = classificado pela regra determinística (pode ser sobrescrito no
   // próximo resync); MANUAL = usuário corrigiu a categoria (nunca sobrescrever).
   categorySource String // AUTO | MANUAL
@@ -500,7 +506,7 @@ model AgendaEvent {
   createdById Int?
   createdBy   User? @relation("AgendaEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
-  participants User[] @relation("AgendaEventParticipants")
+  participants User[]     @relation("AgendaEventParticipants")
   reminders    Reminder[]
 
   createdAt DateTime @default(now())
@@ -518,14 +524,14 @@ model AgendaEvent {
 /// mesmo título compartilham `installmentGroupId`. O status (pago/vencido/
 /// pendente) é DERIVADO de `paidAt`/`dueDate` no servidor — sem coluna.
 model FinancialEntry {
-  id          Int       @id @default(autoincrement())
-  type        String // receita | despesa
-  description String
-  amount      Decimal   @db.Decimal(14, 2)
-  dueDate     DateTime
-  paidAt      DateTime?
-  paidAmount  Decimal?  @db.Decimal(14, 2)
-  canceledAt  DateTime?
+  id           Int       @id @default(autoincrement())
+  type         String // receita | despesa
+  description  String
+  amount       Decimal   @db.Decimal(14, 2)
+  dueDate      DateTime
+  paidAt       DateTime?
+  paidAmount   Decimal?  @db.Decimal(14, 2)
+  canceledAt   DateTime?
   /// Motivo do cancelamento/estorno — obrigatório na prática (validado na
   /// aplicação), guardado aqui para ficar visível no próprio lançamento
   /// (não só no AuditLog).
@@ -767,7 +773,7 @@ model FeeConfiguration {
 
   // Fixo — o valor efetivamente cobrado nasce como Agreement (ação explícita
   // "Gerar acordo e lançamentos financeiros"); aqui só o planejamento.
-  fixedAmount     Decimal? @db.Decimal(14, 2)
+  fixedAmount      Decimal? @db.Decimal(14, 2)
   fixedPaymentPlan String? // avista | parcelado | com_entrada
 
   // Recorrente — cobranças geradas sob demanda (ação explícita), de forma
@@ -796,10 +802,10 @@ model SuccumbencyFee {
   processId Int     @unique
   process   Process @relation(fields: [processId], references: [id], onDelete: Cascade)
 
-  hasProvision Boolean @default(false)
-  type         String? // fixo | percentual
-  fixedAmount  Decimal? @db.Decimal(14, 2)
-  percentage   Decimal? @db.Decimal(5, 2)
+  hasProvision     Boolean  @default(false)
+  type             String? // fixo | percentual
+  fixedAmount      Decimal? @db.Decimal(14, 2)
+  percentage       Decimal? @db.Decimal(5, 2)
   // Base explícita quando percentual — nunca assumida automaticamente.
   baseType         String? // valor_causa | valor_condenacao | valor_acordo | manual
   manualBaseAmount Decimal? @db.Decimal(14, 2)
@@ -826,7 +832,7 @@ model ProcessPartnerLawyer {
   lawyerId  Int
   lawyer    Lawyer  @relation(fields: [lawyerId], references: [id], onDelete: Restrict)
 
-  participationType String // percentual_contratual | percentual_sucumbencia | percentual_ambos | fixo
+  participationType  String // percentual_contratual | percentual_sucumbencia | percentual_ambos | fixo
   percentage         Decimal? @db.Decimal(5, 2)
   fixedAmount        Decimal? @db.Decimal(14, 2)
   includeSuccumbency Boolean  @default(false)
@@ -920,11 +926,62 @@ model AgreementInstallment {
   isCustomized     Boolean @default(false)
   customNote       String?
 
+  // Composição financeira da parcela (valor do acordo continua sendo
+  // baseAmount+adjustmentAmount-discountAmount, espelhado em
+  // FinancialEntry.amount — nunca alterado por estes campos).
+  // `feeAmount` + `succumbencyFeeAmount` = parte pertencente ao escritório;
+  // o restante (calculado, nunca armazenado) é o valor destinado ao cliente
+  // e vira um ClientCaseReceipt — nunca é contado como receita do escritório.
+  // Em registros antigos (antes deste campo existir) feeAmount foi
+  // preenchido com o valor total da parcela (backfill da migration),
+  // preservando a regra vigente até então: acordo sempre foi 100% honorário.
+  feeAmount            Decimal @default(0) @db.Decimal(14, 2)
+  succumbencyFeeAmount Decimal @default(0) @db.Decimal(14, 2)
+
+  clientReceipt ClientCaseReceipt?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([agreementId, installmentNumber])
   @@index([agreementId])
+}
+
+/// Recebimento do CLIENTE (ERP) — parte do valor de uma parcela de acordo que
+/// NÃO pertence ao escritório (valor do acordo menos honorários e honorários
+/// sucumbenciais). Nunca é contado como receita do escritório em nenhum
+/// relatório do Financeiro; alimenta apenas a ficha financeira do cliente.
+/// Idempotente por natureza: 1 parcela de acordo -> no máximo 1 registro,
+/// sempre atualizado (nunca duplicado) via upsert em (sourceType, sourceId).
+model ClientCaseReceipt {
+  id Int @id @default(autoincrement())
+
+  clientId Int
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  // Origem do evento financeiro — hoje só AGREEMENT_INSTALLMENT (parcela de
+  // acordo); a chave (sourceType, sourceId) é o que garante que o mesmo
+  // evento nunca gera dois recebimentos, mesmo salvando o acordo várias vezes.
+  sourceType String
+  sourceId   Int
+
+  agreementInstallmentId Int?                  @unique
+  agreementInstallment   AgreementInstallment? @relation(fields: [agreementInstallmentId], references: [id], onDelete: Cascade)
+
+  amount     Decimal   @db.Decimal(14, 2)
+  dueDate    DateTime
+  paidAt     DateTime?
+  canceledAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([sourceType, sourceId])
+  @@index([clientId])
+  @@index([processId])
 }
 
 /// Etapas configuráveis do Kanban de ações jurídicas.
@@ -972,9 +1029,9 @@ model LegalAction {
   createdById Int?
   createdBy   User? @relation("LegalActionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
-  checklist   LegalActionChecklistItem[]
+  checklist    LegalActionChecklistItem[]
   stageHistory LegalActionStageHistory[]
-  documents   GeneratedDocument[] @relation("LegalActionDocuments")
+  documents    GeneratedDocument[]        @relation("LegalActionDocuments")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -987,29 +1044,29 @@ model LegalAction {
 }
 
 model LegalActionChecklistItem {
-  id        Int      @id @default(autoincrement())
+  id        Int         @id @default(autoincrement())
   actionId  Int
   action    LegalAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
   title     String
-  completed Boolean  @default(false)
-  position  Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  completed Boolean     @default(false)
+  position  Int         @default(0)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
 
   @@index([actionId, position])
 }
 
 model LegalActionStageHistory {
-  id          Int       @id @default(autoincrement())
+  id          Int               @id @default(autoincrement())
   actionId    Int
-  action      LegalAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  action      LegalAction       @relation(fields: [actionId], references: [id], onDelete: Cascade)
   fromStageId Int?
   fromStage   LegalActionStage? @relation("LegalActionHistoryFrom", fields: [fromStageId], references: [id], onDelete: SetNull)
   toStageId   Int
-  toStage     LegalActionStage @relation("LegalActionHistoryTo", fields: [toStageId], references: [id], onDelete: Restrict)
+  toStage     LegalActionStage  @relation("LegalActionHistoryTo", fields: [toStageId], references: [id], onDelete: Restrict)
   changedById Int?
-  changedBy   User? @relation("LegalActionStageChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
-  createdAt   DateTime @default(now())
+  changedBy   User?             @relation("LegalActionStageChangedBy", fields: [changedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime          @default(now())
 
   @@index([actionId, createdAt])
 }
@@ -1039,10 +1096,10 @@ model DataImportBatch {
   id      Int     @id @default(autoincrement())
   groupId String? // liga os sub-lotes de uma "importação completa"
 
-  entityType String // Client | Process | Agreement
-  mode       String // CREATE_ONLY | UPDATE_ONLY | UPSERT | VALIDATE_ONLY
+  entityType      String // Client | Process | Agreement
+  mode            String // CREATE_ONLY | UPDATE_ONLY | UPSERT | VALIDATE_ONLY
   emptyCellPolicy String @default("IGNORE") // IGNORE | CLEAR
-  status     String @default("PENDING")
+  status          String @default("PENDING")
   // PENDING | VALIDATING | VALIDATED | PROCESSING | COMPLETED |
   // COMPLETED_WITH_ERRORS | CANCELED | FAILED | ROLLED_BACK
 
@@ -1069,8 +1126,8 @@ model DataImportBatch {
 
   startedAt  DateTime?
   finishedAt DateTime?
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
 
   @@index([entityType, status])
   @@index([groupId])
