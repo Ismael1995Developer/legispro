@@ -59,6 +59,38 @@ describe("createProcessSchema", () => {
       expect(r.data.court).toBeUndefined();
     }
   });
+
+  it("aceita UF válida e normaliza para maiúsculas", () => {
+    const r = createProcessSchema.safeParse({
+      processNumber: VALID_CNJ,
+      clientId: 1,
+      area: "civil",
+      state: "rs",
+    });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.state).toBe("RS");
+  });
+
+  it("rejeita UF inválida", () => {
+    const r = createProcessSchema.safeParse({
+      processNumber: VALID_CNJ,
+      clientId: 1,
+      area: "civil",
+      state: "XX",
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it("UF vazia vira undefined (compatibilidade com registros antigos sem estado)", () => {
+    const r = createProcessSchema.safeParse({
+      processNumber: VALID_CNJ,
+      clientId: 1,
+      area: "civil",
+      state: "",
+    });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.state).toBeUndefined();
+  });
 });
 
 describe("updateProcessSchema", () => {

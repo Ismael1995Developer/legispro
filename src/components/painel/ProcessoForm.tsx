@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -15,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { parseMoneyInput } from "@/lib/money";
+import { cn } from "@/lib/utils";
 import {
   AREA_LABELS,
   PROCESS_STATUS_LABELS,
@@ -28,12 +35,14 @@ import {
   type ProcessStatus,
   type ProcessPriority,
 } from "@/lib/processos/types";
+import { BRAZILIAN_STATES, getCitiesByState } from "@/data/br-locations";
 
 interface FormValues {
   processNumber: string;
   internalNumber: string;
   area: ProcessArea;
   court: string;
+  state: string;
   district: string;
   status: ProcessStatus;
   priority: ProcessPriority;
@@ -49,6 +58,7 @@ const EMPTY: FormValues = {
   internalNumber: "",
   area: "civil",
   court: "",
+  state: "",
   district: "",
   status: "em_andamento",
   priority: "normal",
@@ -92,6 +102,8 @@ export default function ProcessoForm({
     formState: { errors },
   } = useForm<FormValues>({ defaultValues: EMPTY });
   const claimValueText = watch("claimValue");
+  const stateValue = watch("state");
+  const cityOptions = getCitiesByState(stateValue);
 
   // Áreas configuráveis (Configurações) com fallback nas internas.
   const areaOptions = useSystemOptions(
@@ -140,6 +152,7 @@ export default function ProcessoForm({
             internalNumber: process.internalNumber ?? "",
             area: process.area,
             court: process.court ?? "",
+            state: process.state ?? "",
             district: process.district ?? "",
             status: process.status,
             priority: process.priority,
@@ -301,9 +314,9 @@ export default function ProcessoForm({
         </Link>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Cliente */}
-        <div className="sm:col-span-2">
+      <section className="bg-white rounded-xl border border-gray-200 p-4 space-y-4">
+        <h2 className="text-sm font-semibold text-gray-900">Cliente</h2>
+        <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">
             Cliente
           </label>
@@ -354,7 +367,12 @@ export default function ProcessoForm({
             <p className="text-xs text-red-600 mt-1">{clientError}</p>
           )}
         </div>
+      </section>
 
+      <section className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <h2 className="sm:col-span-2 text-sm font-semibold text-gray-900">
+          Identificação
+        </h2>
         <Field
           label="Número do processo (CNJ)"
           error={errors.processNumber?.message}
@@ -392,14 +410,57 @@ export default function ProcessoForm({
             ))}
           </Select>
         </Field>
+      </section>
 
-        <Field label="Vara / Tribunal" error={errors.court?.message}>
+      <section className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <h2 className="sm:col-span-2 text-sm font-semibold text-gray-900">
+          Localização
+        </h2>
+        <Field full label="Vara / Tribunal" error={errors.court?.message}>
           <input {...register("court")} className={inputClass} />
         </Field>
-        <Field label="Comarca" error={errors.district?.message}>
-          <input {...register("district")} className={inputClass} />
-        </Field>
 
+        <Field label="Estado (UF)" error={errors.state?.message}>
+          <Select
+            {...register("state")}
+            placeholder="Selecione o estado"
+            onChange={(e) => {
+              setValue("state", e.target.value);
+              setValue("district", "");
+            }}
+          >
+            {BRAZILIAN_STATES.map((s) => (
+              <option key={s.code} value={s.code}>
+                {s.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Comarca" error={errors.district?.message}>
+          <input
+            {...register("district")}
+            list="processo-comarca-opcoes"
+            disabled={!stateValue}
+            placeholder={
+              stateValue ? "Buscar comarca…" : "Selecione o estado primeiro"
+            }
+            className={cn(
+              inputClass,
+              "disabled:bg-gray-50 disabled:text-gray-400",
+            )}
+          />
+          <datalist id="processo-comarca-opcoes">
+            {cityOptions.map((c) => (
+              <option key={c.name} value={c.name} />
+            ))}
+          </datalist>
+        </Field>
+      </section>
+
+      <section className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <h2 className="sm:col-span-2 text-sm font-semibold text-gray-900">
+          Valores e classificação
+        </h2>
         <Field label="Valor da causa" error={errors.claimValue?.message}>
           <CurrencyInput
             value={claimValueText ? parseMoneyInput(claimValueText) : 0}
@@ -435,7 +496,12 @@ export default function ProcessoForm({
             </Select>
           </Field>
         )}
+      </section>
 
+      <section className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <h2 className="sm:col-span-2 text-sm font-semibold text-gray-900">
+          Detalhes
+        </h2>
         <Field
           full
           label="Descrição / objeto"
@@ -450,7 +516,7 @@ export default function ProcessoForm({
         <Field full label="Observações internas" error={errors.notes?.message}>
           <textarea {...register("notes")} rows={3} className={inputClass} />
         </Field>
-      </div>
+      </section>
 
       {submitError && (
         <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
@@ -484,12 +550,19 @@ function Field({
   children: React.ReactNode;
   full?: boolean;
 }) {
+  const inputId = useId();
+  const child = isValidElement<{ id?: string }>(children)
+    ? cloneElement(children, { id: children.props.id ?? inputId })
+    : children;
   return (
     <div className={full ? "sm:col-span-2" : ""}>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
+      <label
+        htmlFor={inputId}
+        className="block text-sm font-medium text-gray-700 mb-1"
+      >
         {label}
       </label>
-      {children}
+      {child}
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
     </div>
   );

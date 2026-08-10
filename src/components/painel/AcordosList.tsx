@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
@@ -19,15 +20,37 @@ import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchClientOptions } from "./agenda/pickers";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/button";
-import type { AgreementListResult } from "@/lib/acordos/types";
-import type { AgreementStatus } from "@/lib/acordos/status";
+import type { AgreementDTO, AgreementListResult } from "@/lib/acordos/types";
+import type {
+  AgreementAggregateStatus,
+  AgreementStatus,
+} from "@/lib/acordos/status";
 import type { AgreementSortKey } from "@/lib/acordos/validation";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { downloadExport } from "@/components/painel/dados/download-export";
 import { dateKeyInSaoPaulo } from "@/lib/dashboard/date";
 import { cn } from "@/lib/utils";
 
-const STATUS: Record<AgreementStatus, { label: string; className: string }> = {
+const STATUS: Record<
+  AgreementAggregateStatus,
+  { label: string; className: string }
+> = {
+  pendente: { label: "Pendente", className: "bg-blue-50 text-blue-700" },
+  em_andamento: {
+    label: "Em andamento",
+    className: "bg-amber-50 text-amber-700",
+  },
+  quitado: { label: "Quitado", className: "bg-emerald-50 text-emerald-700" },
+  atrasado: { label: "Atrasado", className: "bg-red-100 text-red-800" },
+  cancelado: { label: "Cancelado", className: "bg-gray-100 text-gray-600" },
+};
+
+/** Status de UMA parcela (dentro do painel expandido) — não confundir com
+ * `STATUS` acima, que é o status agregado do acordo inteiro. */
+const INSTALLMENT_STATUS: Record<
+  AgreementStatus,
+  { label: string; className: string }
+> = {
   previsto: { label: "Previsto", className: "bg-blue-50 text-blue-700" },
   pendente: { label: "Pendente", className: "bg-amber-50 text-amber-700" },
   pago: { label: "Pago", className: "bg-emerald-50 text-emerald-700" },
@@ -74,37 +97,37 @@ const SORT_OPTIONS: SortOption[] = [
     value: "amount-asc",
     sort: "amount",
     direction: "asc",
-    label: "Valor — menor → maior",
+    label: "Valor total — menor → maior",
   },
   {
     value: "amount-desc",
     sort: "amount",
     direction: "desc",
-    label: "Valor — maior → menor",
+    label: "Valor total — maior → menor",
   },
   {
     value: "dueDate-asc",
     sort: "dueDate",
     direction: "asc",
-    label: "Vencimento — mais antigo",
+    label: "Próximo vencimento — mais antigo",
   },
   {
     value: "dueDate-desc",
     sort: "dueDate",
     direction: "desc",
-    label: "Vencimento — mais recente",
+    label: "Próximo vencimento — mais recente",
   },
   {
-    value: "installmentNumber-asc",
-    sort: "installmentNumber",
+    value: "installmentCount-asc",
+    sort: "installmentCount",
     direction: "asc",
-    label: "Parcela — menor → maior",
+    label: "Quantidade de parcelas — menor → maior",
   },
   {
-    value: "installmentNumber-desc",
-    sort: "installmentNumber",
+    value: "installmentCount-desc",
+    sort: "installmentCount",
     direction: "desc",
-    label: "Parcela — maior → menor",
+    label: "Quantidade de parcelas — maior → menor",
   },
   { value: "status-asc", sort: "status", direction: "asc", label: "Status" },
   {
@@ -149,6 +172,88 @@ function currentSaoPauloParts(): { month: number; year: number } {
   return { month, year };
 }
 
+/** Conteúdo da linha expandida: parcelas do acordo, buscadas sob demanda
+ * (GET /api/painel/acordos/:id) — a listagem nunca traz todas as parcelas
+ * de todos os acordos de uma vez. Somente leitura; edição continua na
+ * página de detalhe do acordo. */
+function ExpandedInstallments({
+  loading,
+  error,
+  agreement,
+}: {
+  loading: boolean;
+  error?: string;
+  agreement?: AgreementDTO;
+}) {
+  if (loading) {
+    return (
+      <div className="flex items-center gap-2 py-2 text-sm text-gray-500">
+        <Loader2 className="h-4 w-4 animate-spin" /> Carregando parcelas…
+      </div>
+    );
+  }
+  if (error) {
+    return <p className="py-2 text-sm text-red-600">{error}</p>;
+  }
+  if (!agreement) return null;
+
+  return (
+    <div className="space-y-2 py-1">
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+          Parcelas do acordo {agreement.agreementNumber}
+        </p>
+        <Link
+          href={`/painel/acordos/${agreement.id}`}
+          className="shrink-0 text-xs font-medium text-primary-dark hover:underline"
+        >
+          Ver acordo completo →
+        </Link>
+      </div>
+      <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
+        <table className="min-w-[520px] w-full text-sm">
+          <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
+            <tr>
+              {["Parcela", "Vencimento", "Valor", "Status", "Pagamento"].map(
+                (label) => (
+                  <th key={label} className="px-3 py-2">
+                    {label}
+                  </th>
+                ),
+              )}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {agreement.installments.map((item) => (
+              <tr key={item.id}>
+                <td className="whitespace-nowrap px-3 py-2">
+                  {item.installmentNumber}/{item.installmentTotal}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2">
+                  {formatDate(item.dueDate)}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                  {formatBRL(item.amount)}
+                </td>
+                <td className="whitespace-nowrap px-3 py-2">
+                  <span
+                    className={`rounded-full px-2 py-1 text-xs font-medium ${INSTALLMENT_STATUS[item.status].className}`}
+                  >
+                    {INSTALLMENT_STATUS[item.status].label}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap px-3 py-2">
+                  {formatDate(item.paidAt)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export default function AcordosList({
   clientId,
   processId,
@@ -174,6 +279,16 @@ export default function AcordosList({
   const [page, setPage] = useState(1);
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
   const [exporting, setExporting] = useState(false);
+  const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
+  const [expandedData, setExpandedData] = useState<
+    Record<number, AgreementDTO>
+  >({});
+  const [expandedLoading, setExpandedLoading] = useState<
+    Record<number, boolean>
+  >({});
+  const [expandedError, setExpandedError] = useState<Record<number, string>>(
+    {},
+  );
 
   const initialPeriod = useMemo(currentSaoPauloParts, []);
   const [periodMonth, setPeriodMonth] = useState<number | null>(
@@ -298,6 +413,35 @@ export default function AcordosList({
     const timer = setTimeout(load, 250);
     return () => clearTimeout(timer);
   }, [load]);
+
+  async function toggleExpand(agreementId: number) {
+    setExpandedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(agreementId)) next.delete(agreementId);
+      else next.add(agreementId);
+      return next;
+    });
+    if (expandedData[agreementId] || expandedLoading[agreementId]) return;
+    setExpandedLoading((prev) => ({ ...prev, [agreementId]: true }));
+    setExpandedError((prev) => ({ ...prev, [agreementId]: "" }));
+    try {
+      const response = await fetch(`/api/painel/acordos/${agreementId}`, {
+        cache: "no-store",
+      });
+      const result = await response.json();
+      if (!response.ok)
+        throw new Error(result.error || "Não foi possível carregar");
+      setExpandedData((prev) => ({ ...prev, [agreementId]: result.agreement }));
+    } catch (cause) {
+      setExpandedError((prev) => ({
+        ...prev,
+        [agreementId]:
+          cause instanceof Error ? cause.message : "Erro ao carregar parcelas",
+      }));
+    } finally {
+      setExpandedLoading((prev) => ({ ...prev, [agreementId]: false }));
+    }
+  }
 
   function clearFilters() {
     setQ("");
@@ -621,13 +765,15 @@ export default function AcordosList({
                 <table className="min-w-full text-sm">
                   <thead className="bg-gray-50 text-left text-xs font-semibold uppercase tracking-wide text-gray-500">
                     <tr>
+                      <th className="w-10 px-2 py-3">
+                        <span className="sr-only">Expandir</span>
+                      </th>
                       {[
                         "Cliente",
-                        "Empresa",
-                        "Parcela",
-                        "Valor",
-                        "Vencimento",
-                        "Pagamento",
+                        "Acordo",
+                        "Parcelas",
+                        "Valor total",
+                        "Próximo vencimento",
                         ...(hasDespesaLegado ? ["Tipo"] : []),
                         "Status",
                         "Ações",
@@ -639,102 +785,176 @@ export default function AcordosList({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
-                    {data.rows.map((row) => (
-                      <tr key={row.id} className="hover:bg-gray-50">
-                        <td className="max-w-[220px] truncate px-4 py-3 font-medium text-gray-900">
-                          <Link
-                            href={`/painel/clientes/${row.clientId}?tab=acordos`}
-                            className="hover:text-primary"
-                          >
-                            {row.clientName}
-                          </Link>
-                        </td>
-                        <td className="max-w-[160px] truncate px-4 py-3 text-gray-500">
-                          {row.company || "—"}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          {row.installmentNumber}/{row.installmentTotal}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">
-                          {formatBRL(row.amount)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          {formatDate(row.dueDate)}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          {formatDate(row.paidAt)}
-                        </td>
-                        {hasDespesaLegado && (
-                          <td className="whitespace-nowrap px-4 py-3">
-                            {row.type === "receita" ? "A receber" : "A pagar"}
-                          </td>
-                        )}
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <span
-                            className={`rounded-full px-2 py-1 text-xs font-medium ${STATUS[row.status].className}`}
-                          >
-                            {STATUS[row.status].label}
-                          </span>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-3">
-                          <Link
-                            href={`/painel/acordos/${row.agreementId}`}
-                            className="font-medium text-primary-dark hover:underline"
-                          >
-                            Abrir
-                          </Link>
-                        </td>
-                      </tr>
-                    ))}
+                    {data.rows.map((row) => {
+                      const isExpanded = expandedIds.has(row.id);
+                      const panelId = `acordo-parcelas-${row.id}`;
+                      return (
+                        <Fragment key={row.id}>
+                          <tr className="hover:bg-gray-50">
+                            <td className="px-2 py-3">
+                              <button
+                                type="button"
+                                onClick={() => toggleExpand(row.id)}
+                                aria-expanded={isExpanded}
+                                aria-controls={panelId}
+                                aria-label={
+                                  isExpanded
+                                    ? `Recolher parcelas do acordo ${row.agreementNumber}`
+                                    : `Expandir parcelas do acordo ${row.agreementNumber}`
+                                }
+                                className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                              >
+                                {isExpanded ? (
+                                  <ChevronDown className="h-4 w-4" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4" />
+                                )}
+                              </button>
+                            </td>
+                            <td className="max-w-[220px] truncate px-4 py-3 font-medium text-gray-900">
+                              <Link
+                                href={`/painel/clientes/${row.clientId}?tab=acordos`}
+                                className="hover:text-primary"
+                              >
+                                {row.clientName}
+                              </Link>
+                              <div className="truncate text-xs font-normal text-gray-400">
+                                {row.company || row.processNumber || "—"}
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-gray-500">
+                              {row.agreementNumber}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              {row.paidCount} de {row.installmentCount} pagas
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums">
+                              {formatBRL(row.totalAmount)}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              {formatDate(row.nextDueDate)}
+                            </td>
+                            {hasDespesaLegado && (
+                              <td className="whitespace-nowrap px-4 py-3">
+                                {row.type === "receita"
+                                  ? "A receber"
+                                  : "A pagar"}
+                              </td>
+                            )}
+                            <td className="whitespace-nowrap px-4 py-3">
+                              <span
+                                className={`rounded-full px-2 py-1 text-xs font-medium ${STATUS[row.status].className}`}
+                              >
+                                {STATUS[row.status].label}
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3">
+                              <Link
+                                href={`/painel/acordos/${row.id}`}
+                                className="font-medium text-primary-dark hover:underline"
+                              >
+                                Abrir
+                              </Link>
+                            </td>
+                          </tr>
+                          {isExpanded && (
+                            <tr id={panelId}>
+                              <td
+                                colSpan={hasDespesaLegado ? 9 : 8}
+                                className="bg-gray-50/70 px-4 py-2"
+                              >
+                                <ExpandedInstallments
+                                  loading={Boolean(expandedLoading[row.id])}
+                                  error={expandedError[row.id]}
+                                  agreement={expandedData[row.id]}
+                                />
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
               <div className="space-y-3 md:hidden">
-                {data.rows.map((row) => (
-                  <Link
-                    key={row.id}
-                    href={`/painel/acordos/${row.agreementId}`}
-                    className="block rounded-xl border border-gray-200 bg-white p-4"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-gray-900">
-                          {row.clientName}
-                        </p>
-                        <p className="truncate text-xs text-gray-500">
-                          {row.company ||
-                            row.processNumber ||
-                            "Sem empresa/processo"}
-                        </p>
-                      </div>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-1 text-xs font-medium ${STATUS[row.status].className}`}
-                      >
-                        {STATUS[row.status].label}
-                      </span>
-                    </div>
-                    <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
-                      <span>
-                        Parcela {row.installmentNumber}/{row.installmentTotal}
-                      </span>
-                      <strong className="text-right tabular-nums">
-                        {formatBRL(row.amount)}
-                      </strong>
-                      <span className="text-gray-500">
-                        Vence em {formatDate(row.dueDate)}
-                      </span>
-                      {hasDespesaLegado && (
-                        <span className="text-right text-gray-500">
-                          {row.type === "receita" ? "A receber" : "A pagar"}
+                {data.rows.map((row) => {
+                  const isExpanded = expandedIds.has(row.id);
+                  const panelId = `acordo-parcelas-m-${row.id}`;
+                  return (
+                    <div
+                      key={row.id}
+                      className="rounded-xl border border-gray-200 bg-white p-4"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="truncate font-semibold text-gray-900">
+                            {row.clientName}
+                          </p>
+                          <p className="truncate text-xs text-gray-500">
+                            {row.company ||
+                              row.processNumber ||
+                              "Sem empresa/processo"}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-1 text-xs font-medium ${STATUS[row.status].className}`}
+                        >
+                          {STATUS[row.status].label}
                         </span>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-2 text-sm">
+                        <span className="text-gray-500">
+                          Acordo {row.agreementNumber}
+                        </span>
+                        <strong className="text-right tabular-nums">
+                          {formatBRL(row.totalAmount)}
+                        </strong>
+                        <span className="text-gray-500">
+                          {row.paidCount} de {row.installmentCount} pagas
+                        </span>
+                        <span className="text-right text-gray-500">
+                          Próx.: {formatDate(row.nextDueDate)}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-center justify-between gap-3 border-t border-gray-100 pt-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleExpand(row.id)}
+                          aria-expanded={isExpanded}
+                          aria-controls={panelId}
+                          className="inline-flex items-center gap-1 text-sm font-medium text-gray-600 hover:text-gray-900"
+                        >
+                          {isExpanded ? (
+                            <ChevronDown className="h-4 w-4" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4" />
+                          )}
+                          Parcelas
+                        </button>
+                        <Link
+                          href={`/painel/acordos/${row.id}`}
+                          className="text-sm font-medium text-primary-dark hover:underline"
+                        >
+                          Abrir
+                        </Link>
+                      </div>
+                      {isExpanded && (
+                        <div id={panelId} className="mt-2">
+                          <ExpandedInstallments
+                            loading={Boolean(expandedLoading[row.id])}
+                            error={expandedError[row.id]}
+                            agreement={expandedData[row.id]}
+                          />
+                        </div>
                       )}
                     </div>
-                  </Link>
-                ))}
+                  );
+                })}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-gray-500">
                 <span>
-                  {data.total} parcelas · página {data.page} de {totalPages}
+                  {data.total} acordos · página {data.page} de {totalPages}
                 </span>
                 <div className="flex gap-2">
                   <button
@@ -761,9 +981,7 @@ export default function AcordosList({
           ) : (
             <div className="rounded-xl border border-dashed border-gray-300 bg-white py-14 text-center">
               <HandCoins className="mx-auto mb-3 h-8 w-8 text-gray-300" />
-              <p className="text-sm text-gray-500">
-                Nenhuma parcela encontrada.
-              </p>
+              <p className="text-sm text-gray-500">Nenhum acordo encontrado.</p>
               <Link
                 href={newHref}
                 className="mt-2 inline-block text-sm font-medium text-primary-dark hover:underline"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildUniformInstallments,
+  computeAgreementAggregateStatus,
   computeAgreementStatus,
   installmentDueDate,
 } from "./status";
@@ -39,6 +40,47 @@ describe("computeAgreementStatus", () => {
     const due = new Date("2026-08-01T12:00:00-03:00");
     expect(computeAgreementStatus(due, NOW, null, NOW)).toBe("pago");
     expect(computeAgreementStatus(due, NOW, NOW, NOW)).toBe("cancelado");
+  });
+});
+
+describe("computeAgreementAggregateStatus", () => {
+  it("PENDENTE: nenhuma parcela paga e nenhuma atrasada", () => {
+    expect(computeAgreementAggregateStatus(["previsto", "previsto"])).toBe(
+      "pendente",
+    );
+    expect(computeAgreementAggregateStatus(["pendente"])).toBe("pendente");
+  });
+
+  it("EM_ANDAMENTO: pelo menos uma paga e pelo menos uma ainda não", () => {
+    expect(
+      computeAgreementAggregateStatus(["pago", "previsto", "pendente"]),
+    ).toBe("em_andamento");
+  });
+
+  it("QUITADO: todas as parcelas ativas pagas", () => {
+    expect(computeAgreementAggregateStatus(["pago", "pago"])).toBe("quitado");
+  });
+
+  it("ATRASADO: qualquer parcela atrasada tem prioridade sobre as demais", () => {
+    expect(
+      computeAgreementAggregateStatus(["pago", "previsto", "atrasado"]),
+    ).toBe("atrasado");
+    expect(computeAgreementAggregateStatus(["atrasado"])).toBe("atrasado");
+  });
+
+  it("ignora parcelas canceladas na agregação", () => {
+    expect(
+      computeAgreementAggregateStatus(["pago", "cancelado", "cancelado"]),
+    ).toBe("quitado");
+    expect(computeAgreementAggregateStatus(["previsto", "cancelado"])).toBe(
+      "pendente",
+    );
+  });
+
+  it("CANCELADO: só quando todas as parcelas estão canceladas", () => {
+    expect(computeAgreementAggregateStatus(["cancelado", "cancelado"])).toBe(
+      "cancelado",
+    );
   });
 });
 

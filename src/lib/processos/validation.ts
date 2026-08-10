@@ -12,12 +12,31 @@ import {
   HEARING_TYPES,
 } from "./types";
 import { parseMoneyInput } from "@/lib/money";
+import { BRAZILIAN_STATES } from "@/data/br-locations";
+
+const BRAZILIAN_STATE_CODES = new Set(
+  BRAZILIAN_STATES.map((state) => state.code),
+);
 
 const emptyToUndef = (v: unknown): unknown =>
   typeof v === "string" && v.trim() === "" ? undefined : v;
 
 const optStr = (max = 255) =>
   z.preprocess(emptyToUndef, z.string().trim().max(max).optional());
+
+/** UF opcional — normaliza para maiúsculas e valida contra a lista oficial
+ * do IBGE (`br-locations.ts`). */
+const optState = z.preprocess(
+  (v) => {
+    if (typeof v !== "string") return v;
+    const trimmed = v.trim().toUpperCase();
+    return trimmed === "" ? undefined : trimmed;
+  },
+  z
+    .string()
+    .refine((v) => BRAZILIAN_STATE_CODES.has(v), "UF inválida")
+    .optional(),
+);
 
 /** Número opcional (aceita string com vírgula decimal). */
 const optNumber = z.preprocess((v) => {
@@ -64,6 +83,7 @@ const processBase = z.object({
   clientId: z.coerce.number().int().positive("Selecione o cliente"),
   area: z.string().trim().min(1, "Selecione a área"),
   court: optStr(180),
+  state: optState,
   district: optStr(120),
   status: z.enum(PROCESS_STATUSES).optional(),
   priority: z.enum(PROCESS_PRIORITIES).optional(),
@@ -149,6 +169,19 @@ const nullableId = z.preprocess((v) => {
   return Number(pre);
 }, z.number().int().positive().nullable().optional());
 
+const nullableState = z.preprocess(
+  (v) => {
+    const pre = emptyToNull(v);
+    if (pre === undefined || pre === null) return pre;
+    return String(pre).trim().toUpperCase();
+  },
+  z
+    .string()
+    .refine((v) => BRAZILIAN_STATE_CODES.has(v), "UF inválida")
+    .nullable()
+    .optional(),
+);
+
 const processNullableObject = z.object({
   // Obrigatórios: podem ser CORRIGIDOS via importação (reaproveitam a
   // validação exata do create), mas célula vazia nunca os limpa — por isso
@@ -158,6 +191,7 @@ const processNullableObject = z.object({
   area: processBase.shape.area.optional(),
   internalNumber: nullableStr(60),
   court: nullableStr(180),
+  state: nullableState,
   district: nullableStr(120),
   status: z.enum(PROCESS_STATUSES).optional(),
   priority: z.enum(PROCESS_PRIORITIES).optional(),

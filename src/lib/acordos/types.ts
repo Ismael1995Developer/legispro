@@ -1,4 +1,4 @@
-import type { AgreementStatus } from "./status";
+import type { AgreementAggregateStatus, AgreementStatus } from "./status";
 
 export interface AgreementInstallmentDTO {
   id: number;
@@ -46,7 +46,11 @@ export interface AgreementDTO {
   installments: AgreementInstallmentDTO[];
 }
 
-export interface AgreementListRow extends AgreementInstallmentDTO {
+/** Uma linha da listagem de Acordos = UM acordo (agrupando todas as suas
+ * parcelas). Os números aqui são agregados; as parcelas em si só são
+ * buscadas sob demanda, ao expandir a linha (GET /api/painel/acordos/:id). */
+export interface AgreementSummaryRow {
+  id: number;
   agreementNumber: string;
   type: "receita" | "despesa";
   clientId: number;
@@ -56,6 +60,20 @@ export interface AgreementListRow extends AgreementInstallmentDTO {
   processNumber: string | null;
   responsibleId: number | null;
   responsibleName: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Total de parcelas do acordo (inclui canceladas). */
+  installmentCount: number;
+  /** Quantas parcelas já foram pagas. */
+  paidCount: number;
+  /** Soma do valor das parcelas ativas (exclui canceladas). */
+  totalAmount: number;
+  /** Soma do valor efetivamente recebido nas parcelas pagas. */
+  paidAmount: number;
+  /** Vencimento da próxima parcela ainda não paga/cancelada, ou `null`
+   * quando não há nenhuma (acordo quitado ou totalmente cancelado). */
+  nextDueDate: string | null;
+  status: AgreementAggregateStatus;
 }
 
 export interface AgreementTotals {
@@ -72,7 +90,7 @@ export interface AgreementPeriod {
 }
 
 export interface AgreementListResult {
-  rows: AgreementListRow[];
+  rows: AgreementSummaryRow[];
   totals: AgreementTotals;
   total: number;
   page: number;
