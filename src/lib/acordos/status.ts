@@ -36,6 +36,40 @@ export function computeAgreementStatus(
   return "previsto";
 }
 
+export const AGREEMENT_AGGREGATE_STATUSES = [
+  "pendente",
+  "em_andamento",
+  "quitado",
+  "atrasado",
+  "cancelado",
+] as const;
+
+export type AgreementAggregateStatus =
+  (typeof AGREEMENT_AGGREGATE_STATUSES)[number];
+
+/**
+ * Status do acordo inteiro, derivado do status de cada parcela (via
+ * `computeAgreementStatus`). Parcelas canceladas são ignoradas na agregação
+ * — só viram "cancelado" se TODAS as parcelas do acordo estiverem canceladas.
+ *
+ * Não confundir com `AgreementStatus` (por parcela): aqui "pendente" quer
+ * dizer "nenhuma parcela paga e nenhuma atrasada", o que inclui parcelas
+ * individualmente "previsto" ou "pendente".
+ */
+export function computeAgreementAggregateStatus(
+  installmentStatuses: AgreementStatus[],
+): AgreementAggregateStatus {
+  const active = installmentStatuses.filter((status) => status !== "cancelado");
+  if (active.length === 0) return "cancelado";
+
+  if (active.some((status) => status === "atrasado")) return "atrasado";
+
+  const paidCount = active.filter((status) => status === "pago").length;
+  if (paidCount === active.length) return "quitado";
+  if (paidCount === 0) return "pendente";
+  return "em_andamento";
+}
+
 export function parseBrazilDate(value: string): Date {
   const date = value.slice(0, 10);
   return new Date(`${date}T12:00:00-03:00`);

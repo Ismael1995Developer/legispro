@@ -27,6 +27,7 @@ import { TagBadge } from "./TagPicker";
 import ProcessoHonorarios from "./ProcessoHonorarios";
 import ProcessoSucumbencia from "./ProcessoSucumbencia";
 import ProcessoParceiros from "./ProcessoParceiros";
+import { BRAZILIAN_STATES } from "@/data/br-locations";
 
 function formatMoney(v: number | null): string | null {
   return v != null
@@ -206,6 +207,15 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
           />
           <Item label="Responsável" value={p.responsibleLawyerName ?? null} />
           <Item label="Vara / Tribunal" value={p.court} />
+          <Item
+            label="Estado (UF)"
+            value={
+              p.state
+                ? (BRAZILIAN_STATES.find((s) => s.code === p.state)?.name ??
+                  p.state)
+                : null
+            }
+          />
           <Item label="Comarca" value={p.district} />
           <Item label="Valor da causa" value={formatMoney(p.claimValue)} />
           <Item

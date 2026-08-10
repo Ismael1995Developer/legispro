@@ -350,6 +350,7 @@ model Process {
 
   area     String // civil | trabalhista | penal | previdenciario | familia | empresarial | criminal | outros
   court    String? // vara / tribunal
+  state    String? // UF da comarca (ex.: RS, SP) — registros antigos podem não ter
   district String? // comarca
 
   status   String @default("em_andamento") // em_andamento | suspenso | arquivado | finalizado

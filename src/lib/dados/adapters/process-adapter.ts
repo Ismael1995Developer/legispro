@@ -154,6 +154,13 @@ export const PROCESS_COLUMNS: ColumnDef[] = [
     valueType: "string",
   },
   {
+    key: "state",
+    header: "UF",
+    description: "Sigla do estado (UF) da comarca — ex.: RS, SP.",
+    valueType: "string",
+    example: "RS",
+  },
+  {
     key: "district",
     header: "Comarca",
     description: "Comarca do processo.",
@@ -390,6 +397,7 @@ export const processAdapter: EntityAdapter<
       clientId: clientResult.ok === true ? clientResult.clientId : undefined,
       area,
       court: parseTextCell(row.court),
+      state: parseTextCell(row.state),
       district: parseTextCell(row.district),
       status: resolveLabeledCell(row.status, STATUS_OPTIONS),
       priority: resolveLabeledCell(row.priority, PRIORITY_OPTIONS),
@@ -453,6 +461,7 @@ export const processAdapter: EntityAdapter<
       area: required("area", () => area),
       internalNumber: clearable("internalNumber", parseTextCell),
       court: clearable("court", parseTextCell),
+      state: clearable("state", parseTextCell),
       district: clearable("district", parseTextCell),
       status: required("status", (v) => resolveLabeledCell(v, STATUS_OPTIONS)),
       priority: required("priority", (v) =>
@@ -531,6 +540,7 @@ export const processAdapter: EntityAdapter<
         AREA_LABELS[record.area as (typeof PROCESS_AREAS)[number]] ??
         record.area,
       court: record.court ?? "",
+      state: record.state ?? "",
       district: record.district ?? "",
       opposingParty: record.opposingParty ?? "",
       status:

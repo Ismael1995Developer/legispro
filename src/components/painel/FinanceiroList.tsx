@@ -9,13 +9,10 @@ import {
   ChevronRight,
   CircleCheck,
   CircleDashed,
+  Eye,
   Trash2,
 } from "lucide-react";
-import {
-  ENTRY_STATUS_META,
-  ENTRY_TYPE_LABELS,
-  formatBRL,
-} from "@/lib/financeiro/labels";
+import { ENTRY_STATUS_META, formatBRL } from "@/lib/financeiro/labels";
 import type { EntryDTO, EntryListResult } from "@/lib/financeiro/types";
 import { Button } from "@/components/ui/button";
 import { FilterSelect } from "@/components/ui/Select";
@@ -214,8 +211,8 @@ export default function FinanceiroList() {
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-gray-500 text-left">
               <tr>
-                <th className="px-4 py-3 font-medium">Descrição</th>
                 <th className="px-4 py-3 font-medium">Cliente</th>
+                <th className="px-4 py-3 font-medium">Parcela</th>
                 <th className="px-4 py-3 font-medium">Vencimento</th>
                 <th className="px-4 py-3 font-medium text-right">Valor</th>
                 <th className="px-4 py-3 font-medium">Status</th>
@@ -248,25 +245,16 @@ export default function FinanceiroList() {
                   const meta = ENTRY_STATUS_META[e.status];
                   const isReceita = e.type === "receita";
                   return (
-                    <tr key={e.id} className="hover:bg-gray-50">
+                    <tr
+                      key={e.id}
+                      className="hover:bg-gray-50"
+                      title={e.description}
+                    >
                       <td className="px-4 py-3">
-                        <Link
-                          href={`/painel/financeiro/${e.id}`}
-                          className="font-medium text-primary-dark hover:underline"
-                        >
-                          {e.description}
-                        </Link>
-                        <div className="text-xs text-gray-400">
-                          {ENTRY_TYPE_LABELS[e.type]}
-                          {e.installmentTotal > 1 &&
-                            ` · parcela ${e.installmentNumber}/${e.installmentTotal}`}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-gray-600">
                         {e.clientId && e.clientName ? (
                           <Link
                             href={`/painel/clientes/${e.clientId}?tab=financeiro&entryId=${e.id}`}
-                            className="hover:text-primary hover:underline"
+                            className="font-medium text-primary-dark hover:underline"
                           >
                             {e.clientName}
                           </Link>
@@ -278,6 +266,9 @@ export default function FinanceiroList() {
                             Vincular cliente
                           </Link>
                         )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-gray-600">
+                        {e.installmentNumber}/{e.installmentTotal}
                       </td>
                       <td className="px-4 py-3 text-gray-500">
                         {formatDate(e.dueDate)}
@@ -296,6 +287,13 @@ export default function FinanceiroList() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1">
+                          <Link
+                            href={`/painel/financeiro/${e.id}`}
+                            title="Abrir"
+                            className="text-gray-400 hover:text-primary p-1"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </Link>
                           <button
                             onClick={() => togglePaid(e)}
                             title={

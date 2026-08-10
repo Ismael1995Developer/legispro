@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseMoneyInput } from "@/lib/money";
-import { AGREEMENT_STATUSES } from "./status";
+import { AGREEMENT_AGGREGATE_STATUSES } from "./status";
 
 const emptyToUndefined = (value: unknown) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
@@ -49,7 +49,7 @@ export const AGREEMENT_SORT_KEYS = [
   "client",
   "amount",
   "dueDate",
-  "installmentNumber",
+  "installmentCount",
   "status",
   "createdAt",
   "agreementNumber",
@@ -64,7 +64,9 @@ export const agreementFiltersSchema = z.object({
   // receita) — o parâmetro fica aceito no backend por compatibilidade com
   // integrações existentes e registros legados marcados como "despesa".
   type: z.enum(["receita", "despesa"]).optional(),
-  status: z.enum(AGREEMENT_STATUSES).optional(),
+  // Status agregado do acordo (deriva de todas as parcelas — ver
+  // computeAgreementAggregateStatus), não o status por parcela.
+  status: z.enum(AGREEMENT_AGGREGATE_STATUSES).optional(),
   from: z.preprocess(emptyToUndefined, date.optional()),
   to: z.preprocess(emptyToUndefined, date.optional()),
   createdFrom: z.preprocess(emptyToUndefined, date.optional()),

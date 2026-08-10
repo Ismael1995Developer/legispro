@@ -13,7 +13,12 @@ import {
   syncClientCaseReceipt,
 } from "@/lib/financeiro/client-case-receipt";
 import { generateAgreementNumber } from "./number";
-import { computeAgreementStatus, parseBrazilDate } from "./status";
+import {
+  computeAgreementAggregateStatus,
+  computeAgreementStatus,
+  parseBrazilDate,
+} from "./status";
+import type { AgreementAggregateStatus, AgreementStatus } from "./status";
 import type {
   AgreementCreateInput,
   AgreementFilters,
@@ -24,7 +29,7 @@ import type {
   AgreementDTO,
   AgreementInstallmentDTO,
   AgreementListResult,
-  AgreementListRow,
+  AgreementSummaryRow,
 } from "./types";
 
 const PAGE_SIZE = 20;
@@ -90,55 +95,99 @@ function toInstallmentDTO(
   };
 }
 
-function toListRow(row: InstallmentWithRelations): AgreementListRow {
-  return {
-    ...toInstallmentDTO(row),
-    agreementNumber: row.agreement.agreementNumber,
-    type: row.agreement.type as "receita" | "despesa",
-    clientId: row.agreement.clientId,
-    clientName: row.agreement.client.name,
-    company: row.agreement.client.company,
-    processId: row.agreement.processId,
-    processNumber: row.agreement.process?.processNumber ?? null,
-    responsibleId: row.agreement.responsibleId,
-    responsibleName: row.agreement.responsible?.name ?? null,
-  };
-}
+const agreementSummaryInclude = {
+  client: { select: { name: true, company: true } },
+  process: { select: { processNumber: true } },
+  responsible: { select: { name: true } },
+  installments: {
+    include: { financialEntry: true },
+    orderBy: { installmentNumber: "asc" },
+  },
+} satisfies Prisma.AgreementInclude;
 
-function saoPauloDayBounds(value = new Date()) {
-  const label = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(value);
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    label.find((part) => part.type === type)?.value ?? "";
-  const key = `${get("year")}-${get("month")}-${get("day")}`;
-  return {
-    start: new Date(`${key}T00:00:00-03:00`),
-    end: new Date(`${key}T23:59:59.999-03:00`),
-  };
-}
+type AgreementWithInstallments = Prisma.AgreementGetPayload<{
+  include: typeof agreementSummaryInclude;
+}>;
 
-function buildInstallmentWhere(
-  filters: AgreementFilters,
-): Prisma.AgreementInstallmentWhereInput {
-  const where: Prisma.AgreementInstallmentWhereInput = { agreement: {} };
-  const agreement: Prisma.AgreementWhereInput = {};
-  if (filters.clientId) agreement.clientId = filters.clientId;
-  if (filters.processId) agreement.processId = filters.processId;
-  if (filters.responsibleId) agreement.responsibleId = filters.responsibleId;
-  if (filters.type) agreement.type = filters.type;
-  if (filters.createdFrom || filters.createdTo) {
-    agreement.createdAt = saoPauloDateRange(
-      filters.createdFrom,
-      filters.createdTo,
+/** Agrega as parcelas de UM acordo num resumo de uma linha só — é o que a
+ * listagem de Acordos mostra; as parcelas em si só são buscadas ao expandir
+ * a linha. Parcelas canceladas não contam para valor total/próximo
+ * vencimento, mas continuam no `installmentCount` (é a quantidade real de
+ * parcelas do acordo). */
+function toSummaryRow(
+  agreement: AgreementWithInstallments,
+  now = new Date(),
+): AgreementSummaryRow {
+  const statuses: AgreementStatus[] = [];
+  let totalAmount = 0;
+  let paidAmount = 0;
+  let paidCount = 0;
+  let nextDueDate: string | null = null;
+
+  for (const installment of agreement.installments) {
+    const entry = installment.financialEntry;
+    const status = computeAgreementStatus(
+      entry.dueDate,
+      entry.paidAt,
+      entry.canceledAt,
+      now,
     );
+    statuses.push(status);
+    if (status === "cancelado") continue;
+
+    const amount = decimalToNumber(entry.amount);
+    totalAmount += amount;
+    if (status === "pago") {
+      paidCount += 1;
+      paidAmount += decimalToNumberOrNull(entry.paidAmount) ?? amount;
+    } else {
+      const dueDateIso = entry.dueDate.toISOString();
+      if (nextDueDate === null || dueDateIso < nextDueDate) {
+        nextDueDate = dueDateIso;
+      }
+    }
+  }
+
+  return {
+    id: agreement.id,
+    agreementNumber: agreement.agreementNumber,
+    type: agreement.type as "receita" | "despesa",
+    clientId: agreement.clientId,
+    clientName: agreement.client.name,
+    company: agreement.client.company,
+    processId: agreement.processId,
+    processNumber: agreement.process?.processNumber ?? null,
+    responsibleId: agreement.responsibleId,
+    responsibleName: agreement.responsible?.name ?? null,
+    createdAt: agreement.createdAt.toISOString(),
+    updatedAt: agreement.updatedAt.toISOString(),
+    installmentCount: agreement.installments.length,
+    paidCount,
+    totalAmount,
+    paidAmount,
+    nextDueDate,
+    status: computeAgreementAggregateStatus(statuses),
+  };
+}
+
+/** Filtros que dão para empurrar pro SQL (campos do próprio Agreement, ou
+ * "tem pelo menos uma parcela vencendo no intervalo"). Status agregado NÃO
+ * entra aqui — é derivado de todas as parcelas, então só dá pra filtrar
+ * depois de montar o resumo de cada acordo (ver listAgreements). */
+function buildAgreementWhere(
+  filters: AgreementFilters,
+): Prisma.AgreementWhereInput {
+  const where: Prisma.AgreementWhereInput = {};
+  if (filters.clientId) where.clientId = filters.clientId;
+  if (filters.processId) where.processId = filters.processId;
+  if (filters.responsibleId) where.responsibleId = filters.responsibleId;
+  if (filters.type) where.type = filters.type;
+  if (filters.createdFrom || filters.createdTo) {
+    where.createdAt = saoPauloDateRange(filters.createdFrom, filters.createdTo);
   }
   if (filters.q) {
     const processNumber = filters.q.replace(/\D/g, "");
-    agreement.OR = [
+    where.OR = [
       { agreementNumber: { contains: filters.q, mode: "insensitive" } },
       { client: { name: { contains: filters.q, mode: "insensitive" } } },
       { client: { company: { contains: filters.q, mode: "insensitive" } } },
@@ -153,66 +202,62 @@ function buildInstallmentWhere(
         : []),
     ];
   }
-  where.agreement = agreement;
-
-  const entry: Prisma.FinancialEntryWhereInput = {};
-  const dueDate: Prisma.DateTimeFilter<"FinancialEntry"> = {};
   if (filters.from || filters.to) {
+    const dueDate: Prisma.DateTimeFilter<"FinancialEntry"> = {};
     if (filters.from) dueDate.gte = parseBrazilDate(filters.from);
     if (filters.to) {
       const to = parseBrazilDate(filters.to);
       to.setUTCHours(23, 59, 59, 999);
       dueDate.lte = to;
     }
+    where.installments = { some: { financialEntry: { dueDate } } };
   }
-
-  if (filters.status) {
-    const { start, end } = saoPauloDayBounds();
-    if (filters.status === "cancelado") entry.canceledAt = { not: null };
-    if (filters.status === "pago") {
-      entry.canceledAt = null;
-      entry.paidAt = { not: null };
-    }
-    if (filters.status === "atrasado") {
-      entry.canceledAt = null;
-      entry.paidAt = null;
-      dueDate.lt = start;
-    }
-    if (filters.status === "pendente") {
-      entry.canceledAt = null;
-      entry.paidAt = null;
-      dueDate.gte = start;
-      dueDate.lte = end;
-    }
-    if (filters.status === "previsto") {
-      entry.canceledAt = null;
-      entry.paidAt = null;
-      dueDate.gt = end;
-    }
-  }
-  if (Object.keys(dueDate).length > 0) entry.dueDate = dueDate;
-  where.financialEntry = entry;
   return where;
 }
 
-function orderBy(
+const AGGREGATE_STATUS_RANK: Record<AgreementAggregateStatus, number> = {
+  atrasado: 0,
+  em_andamento: 1,
+  pendente: 2,
+  quitado: 3,
+  cancelado: 4,
+};
+
+/** Ordena os resumos de acordo em memória — todas as chaves de ordenação
+ * dependem de campos agregados (valor total, próximo vencimento, status),
+ * então não dá pra empurrar pro SQL como no antigo `orderBy` por parcela. */
+function compareSummaries(
+  a: AgreementSummaryRow,
+  b: AgreementSummaryRow,
   filters: AgreementFilters,
-): Prisma.AgreementInstallmentOrderByWithRelationInput[] {
-  const direction = filters.direction;
+): number {
+  const dir = filters.direction === "asc" ? 1 : -1;
   switch (filters.sort) {
     case "amount":
-      return [{ financialEntry: { amount: direction } }];
-    case "client":
-      return [{ agreement: { client: { name: direction } } }];
-    case "installmentNumber":
-      return [{ installmentNumber: direction }];
-    case "createdAt":
-      return [{ agreement: { createdAt: direction } }];
-    case "agreementNumber":
-      return [{ agreement: { agreementNumber: direction } }];
+      return (a.totalAmount - b.totalAmount) * dir;
     case "dueDate":
+      if (a.nextDueDate === b.nextDueDate) return 0;
+      if (a.nextDueDate === null) return 1;
+      if (b.nextDueDate === null) return -1;
+      return a.nextDueDate.localeCompare(b.nextDueDate) * dir;
+    case "installmentCount":
+      return (a.installmentCount - b.installmentCount) * dir;
+    case "status":
+      return (
+        (AGGREGATE_STATUS_RANK[a.status] - AGGREGATE_STATUS_RANK[b.status]) *
+        dir
+      );
+    case "createdAt":
+      return a.createdAt.localeCompare(b.createdAt) * dir;
+    case "agreementNumber":
+      return a.agreementNumber.localeCompare(b.agreementNumber) * dir;
+    case "client":
     default:
-      return [{ financialEntry: { dueDate: direction } }];
+      return (
+        a.clientName.localeCompare(b.clientName, "pt-BR", {
+          sensitivity: "base",
+        }) * dir
+      );
   }
 }
 
@@ -271,18 +316,13 @@ function buildTotalsWhere(
 export async function listAgreements(
   filters: AgreementFilters,
 ): Promise<AgreementListResult> {
-  const where = buildInstallmentWhere(filters);
-  const shouldSortStatus = filters.sort === "status";
+  const where = buildAgreementWhere(filters);
   const period = resolvePeriodRange(filters);
   const totalsWhere = buildTotalsWhere(filters, period);
-  const [total, rawRows, values] = await Promise.all([
-    prisma.agreementInstallment.count({ where }),
-    prisma.agreementInstallment.findMany({
+  const [agreements, values] = await Promise.all([
+    prisma.agreement.findMany({
       where,
-      include: installmentInclude,
-      orderBy: orderBy(filters),
-      skip: shouldSortStatus ? undefined : (filters.page - 1) * PAGE_SIZE,
-      take: shouldSortStatus ? undefined : PAGE_SIZE,
+      include: agreementSummaryInclude,
     }),
     prisma.agreementInstallment.findMany({
       where: totalsWhere,
@@ -290,31 +330,19 @@ export async function listAgreements(
     }),
   ]);
 
-  const statusRank = {
-    atrasado: 0,
-    pendente: 1,
-    previsto: 2,
-    pago: 3,
-    cancelado: 4,
-  } as const;
-  const rows = shouldSortStatus
-    ? rawRows
-        .sort((left, right) => {
-          const leftStatus = computeAgreementStatus(
-            left.financialEntry.dueDate,
-            left.financialEntry.paidAt,
-            left.financialEntry.canceledAt,
-          );
-          const rightStatus = computeAgreementStatus(
-            right.financialEntry.dueDate,
-            right.financialEntry.paidAt,
-            right.financialEntry.canceledAt,
-          );
-          const result = statusRank[leftStatus] - statusRank[rightStatus];
-          return filters.direction === "asc" ? result : -result;
-        })
-        .slice((filters.page - 1) * PAGE_SIZE, filters.page * PAGE_SIZE)
-    : rawRows;
+  // Status agregado é derivado (não uma coluna) — filtra e ordena em
+  // memória, no mesmo espírito do que já era feito por parcela antes.
+  let summaries = agreements.map((agreement) => toSummaryRow(agreement));
+  if (filters.status) {
+    summaries = summaries.filter((row) => row.status === filters.status);
+  }
+  summaries = summaries.sort((a, b) => compareSummaries(a, b, filters));
+
+  const total = summaries.length;
+  const rows = summaries.slice(
+    (filters.page - 1) * PAGE_SIZE,
+    filters.page * PAGE_SIZE,
+  );
 
   const totals = { previsto: 0, pago: 0, pendente: 0, atrasado: 0 };
   for (const { financialEntry: entry } of values) {
@@ -333,7 +361,7 @@ export async function listAgreements(
   }
 
   return {
-    rows: rows.map(toListRow),
+    rows,
     totals,
     total,
     page: filters.page,

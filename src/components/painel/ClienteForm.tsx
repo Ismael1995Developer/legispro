@@ -1,6 +1,13 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useId,
+  useState,
+  type ReactNode,
+} from "react";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -533,12 +540,15 @@ function Section({
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const panelId = useId();
   return (
     <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50"
+        aria-expanded={open}
+        aria-controls={panelId}
+        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-inset focus:ring-primary/25"
       >
         <span className="flex items-center gap-2 font-medium text-gray-900">
           <Icon className="w-4 h-4 text-primary" />
@@ -549,7 +559,10 @@ function Section({
         />
       </button>
       {open && (
-        <div className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div
+          id={panelId}
+          className="px-4 pb-4 grid grid-cols-1 sm:grid-cols-2 gap-4"
+        >
           {children}
         </div>
       )}
@@ -568,14 +581,21 @@ function Field({
   children: ReactNode;
   full?: boolean;
 }) {
+  const inputId = useId();
+  const child = isValidElement<{ id?: string }>(children)
+    ? cloneElement(children, { id: children.props.id ?? inputId })
+    : children;
   return (
     <div className={full ? "sm:col-span-2" : ""}>
       {label && (
-        <label className="block text-sm font-medium text-gray-700 mb-1">
+        <label
+          htmlFor={inputId}
+          className="block text-sm font-medium text-gray-700 mb-1"
+        >
           {label}
         </label>
       )}
-      {children}
+      {child}
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
     </div>
   );

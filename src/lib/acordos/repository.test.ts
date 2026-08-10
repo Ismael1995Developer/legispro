@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const agreementInstallment = vi.hoisted(() => ({
-  count: vi.fn(),
-  findMany: vi.fn(),
-}));
+const agreement = vi.hoisted(() => ({ findMany: vi.fn() }));
+const agreementInstallment = vi.hoisted(() => ({ findMany: vi.fn() }));
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { agreementInstallment },
+  prisma: { agreement, agreementInstallment },
 }));
 
 import { listAgreements } from "./repository";
@@ -16,20 +14,47 @@ function filters(overrides: Record<string, unknown> = {}) {
   return agreementFiltersSchema.parse({ page: "1", ...overrides });
 }
 
-/** As duas chamadas a `findMany` (linhas paginadas x totais do período) só se
- * distinguem pelo shape do `select`/`include` — o cálculo de indicadores usa
- * `select: { financialEntry: true }`. */
-function totalsWhereFromCalls() {
-  const call = agreementInstallment.findMany.mock.calls.find(
-    ([args]) => args?.select?.financialEntry === true,
-  );
-  return call?.[0].where;
+function installment(
+  overrides: {
+    id?: number;
+    financialEntry?: Record<string, unknown>;
+  } = {},
+) {
+  return {
+    id: overrides.id ?? 1,
+    financialEntry: {
+      amount: 300,
+      dueDate: new Date("2026-09-05T12:00:00-03:00"),
+      paidAt: null,
+      paidAmount: null,
+      canceledAt: null,
+      ...(overrides.financialEntry ?? {}),
+    },
+  };
+}
+
+function agreementRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: 1,
+    agreementNumber: "2026-000001",
+    type: "receita",
+    clientId: 1,
+    client: { name: "Ana", company: null },
+    processId: null,
+    process: null,
+    responsibleId: null,
+    responsible: null,
+    createdAt: new Date("2026-01-01T12:00:00-03:00"),
+    updatedAt: new Date("2026-01-01T12:00:00-03:00"),
+    installments: [installment()],
+    ...overrides,
+  };
 }
 
 describe("listAgreements — período global dos indicadores", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    agreementInstallment.count.mockResolvedValue(0);
+    agreement.findMany.mockResolvedValue([]);
     agreementInstallment.findMany.mockResolvedValue([]);
   });
 
@@ -44,7 +69,7 @@ describe("listAgreements — período global dos indicadores", () => {
     const result = await listAgreements(filters());
 
     expect(result.period).toEqual({ month: 8, year: 2026 });
-    expect(totalsWhereFromCalls()).toEqual({
+    expect(agreementInstallment.findMany.mock.calls[0][0].where).toEqual({
       agreement: {},
       financialEntry: {
         dueDate: {
@@ -59,7 +84,7 @@ describe("listAgreements — período global dos indicadores", () => {
     const result = await listAgreements(filters({ periodYear: "2025" }));
 
     expect(result.period).toEqual({ month: null, year: 2025 });
-    expect(totalsWhereFromCalls()).toEqual({
+    expect(agreementInstallment.findMany.mock.calls[0][0].where).toEqual({
       agreement: {},
       financialEntry: {
         dueDate: {
@@ -83,7 +108,7 @@ describe("listAgreements — período global dos indicadores", () => {
       }),
     );
 
-    expect(totalsWhereFromCalls()).toEqual({
+    expect(agreementInstallment.findMany.mock.calls[0][0].where).toEqual({
       agreement: { clientId: 42 },
       financialEntry: {
         dueDate: {
@@ -93,28 +118,193 @@ describe("listAgreements — período global dos indicadores", () => {
       },
     });
   });
+});
+
+describe("listAgreements — agrupamento por acordo (uma linha por acordo)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    agreementInstallment.findMany.mockResolvedValue([]);
+  });
+
+  it("um acordo com várias parcelas vira UMA linha, com valor total e contagem agregados", async () => {
+    agreement.findMany.mockResolvedValue([
+      agreementRow({
+        installments: [
+          installment({
+            id: 1,
+            financialEntry: {
+              amount: 300,
+              dueDate: new Date("2026-09-05T12:00:00-03:00"),
+              paidAt: null,
+              paidAmount: null,
+              canceledAt: null,
+            },
+          }),
+          installment({
+            id: 2,
+            financialEntry: {
+              amount: 300,
+              dueDate: new Date("2026-10-05T12:00:00-03:00"),
+              paidAt: null,
+              paidAmount: null,
+              canceledAt: null,
+            },
+          }),
+          installment({
+            id: 3,
+            financialEntry: {
+              amount: 300,
+              dueDate: new Date("2026-11-05T12:00:00-03:00"),
+              paidAt: null,
+              paidAmount: null,
+              canceledAt: null,
+            },
+          }),
+        ],
+      }),
+    ]);
+
+    const result = await listAgreements(filters());
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.total).toBe(1);
+    expect(result.rows[0].installmentCount).toBe(3);
+    expect(result.rows[0].totalAmount).toBe(900);
+    expect(result.rows[0].paidCount).toBe(0);
+  });
+
+  it("a paginação conta acordos, não parcelas — um acordo de 13 parcelas ocupa 1 vaga, não 13", async () => {
+    agreement.findMany.mockResolvedValue([
+      agreementRow({
+        installments: Array.from({ length: 13 }, (_, index) =>
+          installment({
+            id: index + 1,
+            financialEntry: {
+              amount: 100,
+              dueDate: new Date(2026, 8 + index, 5, 12),
+              paidAt: null,
+              paidAmount: null,
+              canceledAt: null,
+            },
+          }),
+        ),
+      }),
+    ]);
+
+    const result = await listAgreements(filters());
+
+    expect(result.total).toBe(1);
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].installmentCount).toBe(13);
+  });
+
+  it("próximo vencimento ignora parcelas pagas e canceladas", async () => {
+    agreement.findMany.mockResolvedValue([
+      agreementRow({
+        installments: [
+          installment({
+            id: 1,
+            financialEntry: {
+              amount: 100,
+              dueDate: new Date("2026-01-01T12:00:00-03:00"),
+              paidAt: new Date("2026-01-01T12:00:00-03:00"),
+              paidAmount: 100,
+              canceledAt: null,
+            },
+          }),
+          installment({
+            id: 2,
+            financialEntry: {
+              amount: 100,
+              dueDate: new Date("2026-02-01T12:00:00-03:00"),
+              paidAt: null,
+              paidAmount: null,
+              canceledAt: new Date("2026-01-15T12:00:00-03:00"),
+            },
+          }),
+          installment({
+            id: 3,
+            financialEntry: {
+              amount: 100,
+              dueDate: new Date("2026-03-01T12:00:00-03:00"),
+              paidAt: null,
+              paidAmount: null,
+              canceledAt: null,
+            },
+          }),
+        ],
+      }),
+    ]);
+
+    const result = await listAgreements(filters());
+
+    expect(result.rows[0].nextDueDate).toBe(
+      new Date("2026-03-01T12:00:00-03:00").toISOString(),
+    );
+  });
+
+  it("filtra pelo status agregado do acordo (não pelo status de uma parcela)", async () => {
+    agreement.findMany.mockResolvedValue([
+      agreementRow({
+        id: 1,
+        installments: [
+          installment({
+            financialEntry: {
+              amount: 100,
+              dueDate: new Date("2026-01-01T12:00:00-03:00"),
+              paidAt: new Date("2026-01-01T12:00:00-03:00"),
+              paidAmount: 100,
+              canceledAt: null,
+            },
+          }),
+        ],
+      }),
+      agreementRow({
+        id: 2,
+        installments: [
+          installment({
+            financialEntry: {
+              amount: 100,
+              dueDate: new Date("2099-01-01T12:00:00-03:00"),
+              paidAt: null,
+              paidAmount: null,
+              canceledAt: null,
+            },
+          }),
+        ],
+      }),
+    ]);
+
+    const result = await listAgreements(filters({ status: "quitado" }));
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].id).toBe(1);
+  });
 
   it("ordena por cliente A-Z por padrão", async () => {
-    await listAgreements(filters());
-
-    const rowsCall = agreementInstallment.findMany.mock.calls.find(
-      ([args]) => args?.include,
-    );
-    expect(rowsCall?.[0].orderBy).toEqual([
-      { agreement: { client: { name: "asc" } } },
+    agreement.findMany.mockResolvedValue([
+      agreementRow({ id: 1, client: { name: "Zeca", company: null } }),
+      agreementRow({ id: 2, client: { name: "Ana", company: null } }),
     ]);
+
+    const result = await listAgreements(filters());
+
+    expect(result.rows.map((row) => row.clientName)).toEqual(["Ana", "Zeca"]);
   });
 
   it("ordena por número do acordo quando solicitado", async () => {
-    await listAgreements(
+    agreement.findMany.mockResolvedValue([
+      agreementRow({ id: 1, agreementNumber: "2026-000001" }),
+      agreementRow({ id: 2, agreementNumber: "2026-000002" }),
+    ]);
+
+    const result = await listAgreements(
       filters({ sort: "agreementNumber", direction: "desc" }),
     );
 
-    const rowsCall = agreementInstallment.findMany.mock.calls.find(
-      ([args]) => args?.include,
-    );
-    expect(rowsCall?.[0].orderBy).toEqual([
-      { agreement: { agreementNumber: "desc" } },
+    expect(result.rows.map((row) => row.agreementNumber)).toEqual([
+      "2026-000002",
+      "2026-000001",
     ]);
   });
 });
