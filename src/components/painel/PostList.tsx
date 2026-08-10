@@ -95,12 +95,9 @@ export default function PostList({ posts }: { posts: PanelPost[] }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Meus artigos</h1>
-          <p className="text-gray-500 text-sm">
-            {posts.length} {posts.length === 1 ? "artigo" : "artigos"}
-          </p>
-        </div>
+        <p className="text-gray-500 text-sm">
+          {posts.length} {posts.length === 1 ? "artigo" : "artigos"}
+        </p>
         <Link
           href="/painel/posts/novo"
           className="inline-flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-lg font-semibold hover:bg-primary-dark transition-colors"

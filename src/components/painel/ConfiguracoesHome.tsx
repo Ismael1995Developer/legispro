@@ -25,13 +25,6 @@ import type { TagDTO } from "@/lib/tags/types";
 export default function ConfiguracoesHome() {
   return (
     <div className="space-y-8 max-w-3xl">
-      <div>
-        <h1 className="text-xl font-semibold text-gray-900">Configurações</h1>
-        <p className="text-sm text-gray-500">
-          Personalize as listas do sistema e as integrações.
-        </p>
-      </div>
-
       <ImportacaoExportacaoCard />
 
       <Integracoes />

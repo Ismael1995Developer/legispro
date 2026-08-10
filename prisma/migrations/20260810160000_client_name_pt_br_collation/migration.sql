@@ -1,0 +1,22 @@
+-- Ordenação natural de nomes de cliente em pt-BR.
+--
+-- A collation padrão do Postgres (libc "C"/binária, dependendo do template)
+-- ordena por valor de byte: maiúsculas inteiras vêm antes de minúsculas
+-- inteiras, e caracteres acentuados ficam jogados no fim do alfabeto — ex.:
+-- "Ana, José, Zulu, ana, bruno, joão, Ábner, Álvaro, água" em vez da ordem
+-- que qualquer pessoa esperaria.
+--
+-- "pt-BR-x-icu" já vem embutida no Postgres 15+ (ICU integrado), é
+-- DETERMINÍSTICA (collisdeterministic = true — segura para índices/unicidade,
+-- sem as restrições de collations ICU não-determinísticas) e ordena de forma
+-- natural: "Ábner, água, Álvaro, ana, Ana, bruno, joão, José, Zulu".
+--
+-- Como é um atributo de coluna no banco (não existe `@db.Collate` no schema
+-- do Prisma), o `orderBy: { name: 'asc' }` já gerado hoje em toda a aplicação
+-- passa a usar a nova collation automaticamente — nenhuma mudança de código
+-- é necessária. Isso também corrige a ordenação "Cliente A-Z" de Acordos
+-- (que ordena por `client.name` via relação).
+--
+-- ALTER COLUMN ... TYPE reconstrói o índice existente (Client_name_idx)
+-- automaticamente com a nova collation.
+ALTER TABLE "Client" ALTER COLUMN "name" TYPE TEXT COLLATE "pt-BR-x-icu";

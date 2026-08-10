@@ -27,16 +27,6 @@ export default function ImportExportHome() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold text-gray-900">
-          Importação e exportação de dados
-        </h1>
-        <p className="text-sm text-gray-500">
-          Importe, atualize e exporte clientes, processos e acordos em massa
-          utilizando arquivos Excel.
-        </p>
-      </div>
-
       <div className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
         {ENTITY_CARDS.map((card) => (
           <TabButton

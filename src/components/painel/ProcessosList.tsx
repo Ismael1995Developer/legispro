@@ -99,13 +99,7 @@ export default function ProcessosList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">Processos</h1>
-          <p className="text-sm text-gray-500">
-            Processos jurídicos do escritório, vinculados aos clientes.
-          </p>
-        </div>
+      <div className="flex items-center justify-end flex-wrap gap-3">
         <div className="flex items-center gap-2">
           <Button
             variant="secondary"

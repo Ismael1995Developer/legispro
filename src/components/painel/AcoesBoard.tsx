@@ -318,13 +318,7 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
   return (
     <div className="space-y-5">
       {!clientId && (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Ações</h1>
-            <p className="text-sm text-gray-500">
-              Acompanhamento das atividades jurídicas por cliente.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-start justify-end gap-3">
           <div className="flex gap-2">
             <div className="flex rounded-lg border border-gray-200 bg-white p-1">
               <button

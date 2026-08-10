@@ -87,14 +87,8 @@ export default function DocumentosHome() {
 
   return (
     <div className="space-y-8">
-      {/* Cabeçalho */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Documentos</h1>
-          <p className="text-sm text-gray-500">
-            Gere contratos, procurações e declarações a partir de modelos.
-          </p>
-        </div>
+      {/* Ações */}
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex gap-2">
           <Link
             href="/painel/documentos/gerar"

@@ -1,0 +1,193 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resolveDashboardPeriod } from "./period";
+
+const financialEntry = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  aggregate: vi.fn(),
+}));
+const client = vi.hoisted(() => ({ count: vi.fn(), findMany: vi.fn() }));
+const lead = vi.hoisted(() => ({ count: vi.fn() }));
+const process = vi.hoisted(() => ({ count: vi.fn() }));
+const agreement = vi.hoisted(() => ({ count: vi.fn() }));
+const attendance = vi.hoisted(() => ({ count: vi.fn() }));
+const legalAction = vi.hoisted(() => ({ count: vi.fn() }));
+
+vi.mock("@/lib/prisma", () => ({
+  prisma: {
+    financialEntry,
+    client,
+    lead,
+    process,
+    agreement,
+    attendance,
+    legalAction,
+  },
+}));
+
+import {
+  computeExecutiveCommercial,
+  computeExecutiveFinance,
+  computeQuarterlyEstimate,
+  getCommercialSeries,
+  getRevenueSeries,
+} from "./executive-repository";
+
+const NOW = new Date("2026-08-10T15:00:00-03:00");
+
+describe("computeExecutiveFinance", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("receita usa officeRevenueAmount — repasse ao cliente nunca conta", async () => {
+    const range = resolveDashboardPeriod({ kind: "month" }, NOW);
+    financialEntry.findMany
+      .mockResolvedValueOnce([
+        // receita paga no mês: R$30k bruto, só R$9k é honorário.
+        {
+          amount: 30_000,
+          paidAmount: 30_000,
+          agreementInstallment: { feeAmount: 9_000, succumbencyFeeAmount: 0 },
+        },
+      ]) // sumPaidReceita (mês atual)
+      .mockResolvedValueOnce([]) // sumPaidDespesa (mês atual)
+      .mockResolvedValueOnce([]) // sumPaidReceita (mês anterior)
+      .mockResolvedValueOnce([]) // receitasAbertas
+      .mockResolvedValueOnce([]); // vencidas
+    financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
+
+    const result = await computeExecutiveFinance(range);
+    expect(result.receita).toBe(9_000);
+    expect(result.despesas).toBe(0);
+    expect(result.lucro).toBe(9_000);
+    expect(result.saldo).toBe(9_000);
+    expect(result.fluxoCaixa).toEqual({ entradas: 9_000, saidas: 0 });
+  });
+
+  it("compara com o período anterior (receitaAnterior)", async () => {
+    const range = resolveDashboardPeriod({ kind: "month" }, NOW);
+    financialEntry.findMany
+      .mockResolvedValueOnce([
+        { amount: 1_000, paidAmount: 1_000, agreementInstallment: null },
+      ]) // receita mês atual
+      .mockResolvedValueOnce([]) // despesas mês atual
+      .mockResolvedValueOnce([
+        { amount: 800, paidAmount: 800, agreementInstallment: null },
+      ]) // receita mês anterior
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
+
+    const result = await computeExecutiveFinance(range);
+    expect(result.receita).toBe(1_000);
+    expect(result.receitaAnterior).toBe(800);
+  });
+});
+
+describe("computeExecutiveCommercial", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("distingue novos clientes de contratos fechados (origem no CRM)", async () => {
+    const range = resolveDashboardPeriod({ kind: "month" }, NOW);
+    client.count
+      .mockResolvedValueOnce(5) // novosClientes (todos criados no período)
+      .mockResolvedValueOnce(3) // novosClientesAnterior
+      .mockResolvedValueOnce(2) // contratosFechados (com convertedFromLeadId)
+      .mockResolvedValueOnce(1) // contratosFechadosAnterior
+      .mockResolvedValueOnce(40); // clientesAtivos
+    lead.count.mockResolvedValueOnce(7); // clientesEmNegociacao
+    process.count
+      .mockResolvedValueOnce(12) // processosAtivos
+      .mockResolvedValueOnce(6); // processosCriados (no período)
+    agreement.count
+      .mockResolvedValueOnce(4) // acordosFechados
+      .mockResolvedValueOnce(9); // acordosAtivos
+    attendance.count.mockResolvedValueOnce(8);
+    legalAction.count.mockResolvedValueOnce(3);
+
+    const result = await computeExecutiveCommercial(range);
+    expect(result.novosClientes).toBe(5);
+    expect(result.contratosFechados).toBe(2);
+    expect(result.clientesEmNegociacao).toBe(7);
+    expect(result.atendimentos).toBe(8);
+    expect(result.processosCriados).toBe(6);
+    expect(result.acoesCriadas).toBe(3);
+
+    // contratosFechados sempre filtra por convertedFromLeadId — a distinção
+    // que evita duplicar/confundir com novosClientes.
+    expect(client.count).toHaveBeenNthCalledWith(3, {
+      where: expect.objectContaining({
+        convertedFromLeadId: { not: null },
+      }),
+    });
+    expect(lead.count).toHaveBeenCalledWith({
+      where: {
+        status: { in: ["EM_CONTATO", "QUALIFICADO"] },
+        isBot: false,
+      },
+    });
+  });
+});
+
+describe("computeQuarterlyEstimate", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("é sempre marcada explicitamente como estimativa e usa os 3 meses fechados anteriores", async () => {
+    // NOW = agosto/2026 → os 3 meses fechados são maio, junho e julho.
+    financialEntry.findMany
+      .mockResolvedValueOnce([
+        {
+          amount: 3_000,
+          paidAmount: 3_000,
+          paidAt: new Date("2026-05-15T15:00:00.000Z"),
+          agreementInstallment: null,
+        },
+        {
+          amount: 3_000,
+          paidAmount: 3_000,
+          paidAt: new Date("2026-06-15T15:00:00.000Z"),
+          agreementInstallment: null,
+        },
+        {
+          amount: 3_000,
+          paidAmount: 3_000,
+          paidAt: new Date("2026-07-15T15:00:00.000Z"),
+          agreementInstallment: null,
+        },
+      ]) // receita do trimestre inteiro em 1 consulta
+      .mockResolvedValueOnce([]); // despesa
+    client.findMany.mockResolvedValueOnce([
+      {
+        createdAt: new Date("2026-06-10T15:00:00.000Z"),
+        convertedFromLeadId: null,
+      },
+    ]);
+
+    const result = await computeQuarterlyEstimate(NOW);
+    expect(result.isEstimate).toBe(true);
+    expect(result.basedOnMonths).toBe(3);
+    expect(result.receitaMediaMensal).toBe(3_000);
+    expect(result.projecaoProximoMes.receita).toBe(3_000);
+    expect(result.novosClientesMediaMensal).toBeCloseTo(1 / 3);
+  });
+});
+
+describe("performance — séries mensais não fazem 1 consulta por mês (Épico 09.1)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("getRevenueSeries no ano inteiro (12 meses) faz só 2 consultas, não 24", async () => {
+    financialEntry.findMany.mockResolvedValue([]);
+    const range = resolveDashboardPeriod({ kind: "year", year: 2026 }, NOW);
+
+    await getRevenueSeries(range);
+
+    expect(financialEntry.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it("getCommercialSeries no ano inteiro faz só 1 consulta, não 24", async () => {
+    client.findMany.mockResolvedValue([]);
+    const range = resolveDashboardPeriod({ kind: "year", year: 2026 }, NOW);
+
+    await getCommercialSeries(range);
+
+    expect(client.findMany).toHaveBeenCalledTimes(1);
+  });
+});

@@ -16,6 +16,11 @@ import {
 import type { FinancialEntry, Prisma } from "@prisma/client";
 import { computeEntryStatus } from "./entry-status";
 import { generateInstallments } from "./installments";
+import {
+  officeRevenueAmount,
+  officeRevenuePaidAmount,
+  officeRevenueRelation,
+} from "./office-revenue";
 import type {
   EntryDetailResult,
   EntryDTO,
@@ -93,28 +98,38 @@ async function sumAmount(
   return decimalToNumber(r._sum.amount);
 }
 
-async function computeSummary(clientId?: number): Promise<FinanceSummary> {
+export async function computeSummary(
+  clientId?: number,
+): Promise<FinanceSummary> {
   const base: Prisma.FinancialEntryWhereInput = {
     ...(clientId ? { clientId } : {}),
     canceledAt: null,
   };
-  const [receitasPagas, aReceber, despesasPagas, aPagar] = await Promise.all([
-    prisma.financialEntry.findMany({
-      where: { ...base, type: "receita", paidAt: { not: null } },
-      select: { amount: true, paidAmount: true },
-    }),
-    sumAmount({ ...base, type: "receita", paidAt: null }),
-    prisma.financialEntry.findMany({
-      where: { ...base, type: "despesa", paidAt: { not: null } },
-      select: { amount: true, paidAmount: true },
-    }),
-    sumAmount({ ...base, type: "despesa", paidAt: null }),
-  ]);
+  const [receitasPagas, receitasAbertas, despesasPagas, aPagar] =
+    await Promise.all([
+      prisma.financialEntry.findMany({
+        where: { ...base, type: "receita", paidAt: { not: null } },
+        select: { amount: true, paidAmount: true, ...officeRevenueRelation },
+      }),
+      // Receita própria do escritório: para parcela de acordo com repasse ao
+      // cliente, `amount` é o valor bruto — não pode ser somado como receita
+      // (ver officeRevenueAmount). Por isso não usa `sumAmount`/aggregate.
+      prisma.financialEntry.findMany({
+        where: { ...base, type: "receita", paidAt: null },
+        select: { amount: true, ...officeRevenueRelation },
+      }),
+      prisma.financialEntry.findMany({
+        where: { ...base, type: "despesa", paidAt: { not: null } },
+        select: { amount: true, paidAmount: true },
+      }),
+      sumAmount({ ...base, type: "despesa", paidAt: null }),
+    ]);
   const recebido = receitasPagas.reduce(
-    (sum, entry) =>
-      sum +
-      (decimalToNumberOrNull(entry.paidAmount) ??
-        decimalToNumber(entry.amount)),
+    (sum, entry) => sum + officeRevenuePaidAmount(entry),
+    0,
+  );
+  const aReceber = receitasAbertas.reduce(
+    (sum, entry) => sum + officeRevenueAmount(entry),
     0,
   );
   const pago = despesasPagas.reduce(

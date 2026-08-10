@@ -340,13 +340,7 @@ export default function AcordosList({
   return (
     <div className="space-y-5">
       {!isEmbedded && (
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold text-gray-900">Acordos</h1>
-            <p className="text-sm text-gray-500">
-              Parcelas a receber integradas ao Financeiro.
-            </p>
-          </div>
+        <div className="flex flex-wrap items-start justify-end gap-3">
           <div className="flex items-center gap-2">
             <Button
               variant="secondary"
