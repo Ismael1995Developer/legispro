@@ -46,7 +46,8 @@ export default function ProcessoHonorarios({
   const [fees, setFees] = useState<FeeConfigurationDTO[] | null>(null);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<FeeKind>("percentual");
-  const [percentage, setPercentage] = useState("10");
+  // 30% já pré-selecionado — divisão mais comum na prática do escritório.
+  const [percentage, setPercentage] = useState("30");
   const [fixedAmount, setFixedAmount] = useState(0);
   const [fixedPlan, setFixedPlan] = useState("avista");
   const [recurringAmount, setRecurringAmount] = useState(0);

@@ -105,14 +105,15 @@ const installmentInput = z
         message: "O valor final da parcela deve ser maior que zero",
       });
     }
+    // Sucumbência é valor adicional pago pela parte contrária (arbitrado
+    // pelo juiz) — não sai do valor acordado, então não entra nesta conta.
+    // Só o honorário contratual é uma fatia do valor final da parcela.
     const fee = value.feeAmount ?? final;
-    const succumbency = value.succumbencyFeeAmount ?? 0;
-    if (fee + succumbency > final + 0.005) {
+    if (fee > final + 0.005) {
       ctx.addIssue({
         code: "custom",
         path: ["feeAmount"],
-        message:
-          "Honorários + honorários sucumbenciais não podem ultrapassar o valor final da parcela",
+        message: "Honorários não podem ultrapassar o valor final da parcela",
       });
     }
   });

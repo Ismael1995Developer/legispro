@@ -17,6 +17,10 @@ import { cn } from "@/lib/utils";
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
+/** Múltiplos de 5, de 0% a 100% — cobre os percentuais mais comuns sem
+ * exigir digitação. */
+const PERCENT_OPTIONS = Array.from({ length: 21 }, (_, index) => index * 5);
+
 interface Row {
   key: string;
   dueDate: string;
@@ -31,24 +35,58 @@ interface Row {
   succumbencyFeeAmount: number;
 }
 
+type FeeMode = "percent" | "fixed";
+
+interface FeeConfig {
+  mode: FeeMode;
+  /** 0–100. */
+  percent: number;
+  /** Valor fixo por parcela, em reais. */
+  fixed: number;
+}
+
+interface SuccumbencyConfig extends FeeConfig {
+  enabled: boolean;
+}
+
+function round2(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/** Honorário/sucumbência de UMA parcela a partir da configuração de geração
+ * — percentual incide sobre o valor final da parcela (base+reforço-desconto). */
+function computeFeeFromConfig(finalAmount: number, config: FeeConfig): number {
+  return config.mode === "percent"
+    ? round2(finalAmount * (config.percent / 100))
+    : config.fixed;
+}
+
 function buildRows(
   count: number,
   amount: number,
   firstDueDate: string,
   frequency: "weekly" | "fortnightly" | "monthly",
+  fee: FeeConfig,
+  succumbency: SuccumbencyConfig,
 ): Row[] {
   if (!count || !amount || !firstDueDate) return [];
   return buildUniformInstallments(count, amount, firstDueDate, frequency).map(
-    (item, index) => ({
-      key: `${Date.now()}-${index}`,
-      dueDate: item.dueDate,
-      baseAmount: item.baseAmount,
-      adjustmentAmount: item.adjustmentAmount,
-      discountAmount: item.discountAmount,
-      customNote: "",
-      feeAmount: item.baseAmount,
-      succumbencyFeeAmount: 0,
-    }),
+    (item, index) => {
+      const final =
+        item.baseAmount + item.adjustmentAmount - item.discountAmount;
+      return {
+        key: `${Date.now()}-${index}`,
+        dueDate: item.dueDate,
+        baseAmount: item.baseAmount,
+        adjustmentAmount: item.adjustmentAmount,
+        discountAmount: item.discountAmount,
+        customNote: "",
+        feeAmount: computeFeeFromConfig(final, fee),
+        succumbencyFeeAmount: succumbency.enabled
+          ? computeFeeFromConfig(final, succumbency)
+          : 0,
+      };
+    },
   );
 }
 
@@ -78,6 +116,25 @@ export default function AcordoForm({
   // sempre). Ativar este modo revela honorários/sucumbência editáveis por
   // parcela e o valor destinado ao cliente deixa de ser zero.
   const [hasClientSplit, setHasClientSplit] = useState(false);
+  // Configuração usada só na hora de GERAR as parcelas (pré-preenche
+  // feeAmount/succumbencyFeeAmount de cada linha) — depois de geradas, cada
+  // parcela continua editável individualmente em valor absoluto (R$), como
+  // já era. 100%/desativado reproduz o comportamento padrão de sempre.
+  // 30% honorários contratuais / 10% sucumbenciais já pré-selecionados —
+  // é a divisão mais comum na prática do escritório; continua editável.
+  const [feeConfig, setFeeConfig] = useState<FeeConfig>({
+    mode: "percent",
+    percent: 30,
+    fixed: 0,
+  });
+  const [succumbencyConfig, setSuccumbencyConfig] = useState<SuccumbencyConfig>(
+    {
+      enabled: true,
+      mode: "percent",
+      percent: 10,
+      fixed: 0,
+    },
+  );
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +191,8 @@ export default function AcordoForm({
         planAmount,
         planFirstDueDate,
         planFrequency,
+        feeConfig,
+        succumbencyConfig,
       ),
     );
   }
@@ -150,8 +209,10 @@ export default function AcordoForm({
       adjustmentAmount: 0,
       discountAmount: 0,
       customNote: "",
-      feeAmount: planAmount,
-      succumbencyFeeAmount: 0,
+      feeAmount: computeFeeFromConfig(planAmount, feeConfig),
+      succumbencyFeeAmount: succumbencyConfig.enabled
+        ? computeFeeFromConfig(planAmount, succumbencyConfig)
+        : 0,
     });
   }
 
@@ -165,16 +226,14 @@ export default function AcordoForm({
       (sum, r) => sum + r.succumbencyFeeAmount,
       0,
     );
+    // Sucumbência é valor adicional pago pela parte contrária, não sai do
+    // valor acordado — só o honorário contratual reduz o repasse ao cliente.
     const clientTotal = rows.reduce(
       (sum, r) =>
         sum +
         Math.max(
           0,
-          r.baseAmount +
-            r.adjustmentAmount -
-            r.discountAmount -
-            r.feeAmount -
-            r.succumbencyFeeAmount,
+          r.baseAmount + r.adjustmentAmount - r.discountAmount - r.feeAmount,
         ),
       0,
     );
@@ -203,8 +262,8 @@ export default function AcordoForm({
       for (const row of rows) {
         const final =
           row.baseAmount + row.adjustmentAmount - row.discountAmount;
-        if (row.feeAmount + row.succumbencyFeeAmount > final + 0.005) {
-          return "Honorários + honorários sucumbenciais não podem ultrapassar o valor final de nenhuma parcela";
+        if (row.feeAmount > final + 0.005) {
+          return "Honorários não podem ultrapassar o valor final de nenhuma parcela";
         }
       }
     }
@@ -284,7 +343,7 @@ export default function AcordoForm({
   )?.name;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
+    <div className="space-y-5">
       <div className="flex items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Novo acordo</h1>
@@ -454,6 +513,50 @@ export default function AcordoForm({
                 </Select>
               </label>
             </div>
+
+            {hasClientSplit && (
+              <div className="grid grid-cols-1 gap-4 rounded-lg bg-gray-50 p-4 sm:grid-cols-2">
+                <FeeModeField
+                  label="Honorários contratuais"
+                  config={feeConfig}
+                  onChange={setFeeConfig}
+                />
+                <div className="space-y-2">
+                  <label className="flex items-center gap-2 text-sm text-gray-600">
+                    <input
+                      type="checkbox"
+                      checked={succumbencyConfig.enabled}
+                      onChange={(e) =>
+                        setSuccumbencyConfig((current) => ({
+                          ...current,
+                          enabled: e.target.checked,
+                        }))
+                      }
+                      className="rounded border-gray-300 text-brand-primary focus:ring-brand-primary/30"
+                    />
+                    Este acordo tem honorários sucumbenciais
+                  </label>
+                  {succumbencyConfig.enabled && (
+                    <FeeModeField
+                      label="Honorários sucumbenciais"
+                      config={succumbencyConfig}
+                      onChange={(config) =>
+                        setSuccumbencyConfig({
+                          ...config,
+                          enabled: succumbencyConfig.enabled,
+                        })
+                      }
+                    />
+                  )}
+                </div>
+                <p className="text-xs text-gray-500 sm:col-span-2">
+                  Usado só para pré-preencher as parcelas ao gerar — o
+                  percentual incide sobre o valor final de cada parcela. Cada
+                  parcela continua editável individualmente depois.
+                </p>
+              </div>
+            )}
+
             <Button
               type="button"
               variant="outline"
@@ -572,20 +675,12 @@ export default function AcordoForm({
                               <td
                                 className={cn(
                                   "px-3 py-2 font-semibold",
-                                  row.feeAmount + row.succumbencyFeeAmount >
-                                    final + 0.005
+                                  row.feeAmount > final + 0.005
                                     ? "text-danger"
                                     : "text-emerald-700",
                                 )}
                               >
-                                {formatBRL(
-                                  Math.max(
-                                    0,
-                                    final -
-                                      row.feeAmount -
-                                      row.succumbencyFeeAmount,
-                                  ),
-                                )}
+                                {formatBRL(Math.max(0, final - row.feeAmount))}
                               </td>
                             </>
                           )}
@@ -778,6 +873,77 @@ export default function AcordoForm({
           </div>
         </section>
       )}
+    </div>
+  );
+}
+
+/** Campo "% ou R$" reutilizado para honorários e sucumbência na hora de
+ * gerar as parcelas — alterna entre percentual (incide sobre o valor final
+ * de cada parcela) e valor fixo por parcela. */
+function FeeModeField({
+  label,
+  config,
+  onChange,
+}: {
+  label: string;
+  config: FeeConfig;
+  onChange: (config: FeeConfig) => void;
+}) {
+  return (
+    <div>
+      <span className="mb-1 block text-sm font-medium text-gray-700">
+        {label}
+      </span>
+      <div className="flex gap-2">
+        <div className="flex shrink-0 rounded-lg border border-gray-200 p-0.5">
+          {(
+            [
+              { value: "percent", label: "%" },
+              { value: "fixed", label: "R$" },
+            ] as const
+          ).map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => onChange({ ...config, mode: option.value })}
+              aria-pressed={config.mode === option.value}
+              className={cn(
+                "rounded px-2.5 py-1.5 text-xs font-semibold transition-colors",
+                config.mode === option.value
+                  ? "bg-brand-primary text-white"
+                  : "text-gray-500 hover:bg-gray-50",
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        {config.mode === "percent" ? (
+          <div className="w-24 shrink-0">
+            <Select
+              compact
+              placeholder=""
+              value={String(config.percent)}
+              onChange={(e) =>
+                onChange({ ...config, percent: Number(e.target.value) })
+              }
+            >
+              {PERCENT_OPTIONS.map((value) => (
+                <option key={value} value={value}>
+                  {value}%
+                </option>
+              ))}
+            </Select>
+          </div>
+        ) : (
+          <div className="w-36 shrink-0">
+            <CurrencyInput
+              value={config.fixed}
+              onChange={(value) => onChange({ ...config, fixed: value })}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
