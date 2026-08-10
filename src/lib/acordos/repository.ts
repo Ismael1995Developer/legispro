@@ -80,7 +80,10 @@ function toInstallmentDTO(
     customNote: row.customNote,
     feeAmount,
     succumbencyFeeAmount,
-    clientAmount: Math.max(0, amount - feeAmount - succumbencyFeeAmount),
+    // Sucumbência é valor ADICIONAL pago pela parte contrária (arbitrado
+    // pelo juiz) — não sai do valor acordado com o cliente, então não
+    // entra nesta conta. Só o honorário contratual reduz o repasse.
+    clientAmount: Math.max(0, amount - feeAmount),
     dueDate: entry.dueDate.toISOString(),
     paidAt: entry.paidAt?.toISOString() ?? null,
     paidAmount: decimalToNumberOrNull(entry.paidAmount),
@@ -450,10 +453,9 @@ export async function createAgreement(
         // (acordo é 100% honorário do escritório, nada repassado ao cliente).
         const feeAmount = item.feeAmount ?? finalAmount;
         const succumbencyFeeAmount = item.succumbencyFeeAmount ?? 0;
-        const clientAmount = Math.max(
-          0,
-          finalAmount - feeAmount - succumbencyFeeAmount,
-        );
+        // Sucumbência é valor adicional pago pela parte contrária, não sai
+        // do valor acordado — só o honorário contratual reduz o repasse.
+        const clientAmount = Math.max(0, finalAmount - feeAmount);
         const isCustomized =
           item.adjustmentAmount > 0 ||
           item.discountAmount > 0 ||
@@ -662,17 +664,18 @@ export async function updateAgreementInstallment(
       Boolean(input.customNote ?? row.customNote);
     entryData.amount = finalAmount;
   }
-  // Honorários + honorários sucumbenciais nunca podem ultrapassar o valor
-  // final da parcela — validado sempre que algum dos três muda, usando o
-  // valor final já resolvido (novo ou existente).
+  // Honorário contratual nunca pode ultrapassar o valor final da parcela —
+  // é uma fatia do que foi acordado. Sucumbência NÃO entra nessa conta: é
+  // valor adicional arbitrado pelo juiz contra a parte contrária, pago por
+  // fora do valor acordado (bônus ao advogado, não desconto do cliente).
   if (
     input.feeAmount !== undefined ||
     input.succumbencyFeeAmount !== undefined ||
     changesValueOrDate
   ) {
-    if (nextFeeAmount + nextSuccumbencyFeeAmount > finalAmount + 0.005) {
+    if (nextFeeAmount > finalAmount + 0.005) {
       throw new AgreementError(
-        "Honorários + honorários sucumbenciais não podem ultrapassar o valor final da parcela",
+        "Honorários não podem ultrapassar o valor final da parcela",
       );
     }
     installmentData.feeAmount = nextFeeAmount;
@@ -743,10 +746,9 @@ export async function updateAgreementInstallment(
       agreementInstallmentId: installmentId,
       clientId: row.agreement.clientId,
       processId: row.agreement.processId,
-      clientAmount: Math.max(
-        0,
-        finalAmount - nextFeeAmount - nextSuccumbencyFeeAmount,
-      ),
+      // Sucumbência não sai do valor acordado com o cliente (ver comentário
+      // acima) — só o honorário contratual reduz o repasse.
+      clientAmount: Math.max(0, finalAmount - nextFeeAmount),
       dueDate: resolvedDueDate,
       paidAt: resolvedPaidAt,
       canceledAt: resolvedCanceledAt,

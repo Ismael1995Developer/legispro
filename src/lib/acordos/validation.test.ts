@@ -73,7 +73,7 @@ describe("createAgreementSchema", () => {
     }
   });
 
-  it("aceita honorários + honorários sucumbenciais dentro do valor final da parcela", () => {
+  it("aceita honorários dentro do valor final da parcela", () => {
     const result = createAgreementSchema.safeParse({
       clientId: 1,
       installments: [
@@ -88,7 +88,21 @@ describe("createAgreementSchema", () => {
     expect(result.success).toBe(true);
   });
 
-  it("rejeita honorários + honorários sucumbenciais acima do valor final da parcela (Cenário B/27)", () => {
+  it("rejeita honorário contratual acima do valor final da parcela", () => {
+    const result = createAgreementSchema.safeParse({
+      clientId: 1,
+      installments: [
+        {
+          dueDate: "2026-09-05",
+          baseAmount: "30000,00",
+          feeAmount: "35000,00",
+        },
+      ],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("sucumbência é valor adicional (pago pela parte contrária) — não entra no teto do valor final, mesmo somada ao honorário ultrapassando-o", () => {
     const result = createAgreementSchema.safeParse({
       clientId: 1,
       installments: [
@@ -100,7 +114,7 @@ describe("createAgreementSchema", () => {
         },
       ],
     });
-    expect(result.success).toBe(false);
+    expect(result.success).toBe(true);
   });
 
   it("sem honorários informados, não força nenhum valor (backend assume 100% honorário)", () => {

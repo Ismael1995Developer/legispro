@@ -47,7 +47,10 @@ export default function ProcessoSucumbencia({
   const [error, setError] = useState<string | null>(null);
 
   function applyFee(fee: SuccumbencyFeeDTO | null) {
-    setHasProvision(fee?.hasProvision ?? false);
+    // Sem registro ainda (processo novo): vem pré-selecionado com 10% —
+    // divisão mais comum na prática do escritório, continua editável/
+    // desmarcável. Um registro já salvo sempre respeita o valor gravado.
+    setHasProvision(fee?.hasProvision ?? true);
     setType(fee?.type ?? "percentual");
     setFixedAmount(fee?.fixedAmount ?? 0);
     setPercentage(fee?.percentage != null ? String(fee.percentage) : "10");
