@@ -115,8 +115,6 @@ export default function UserManager({
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-900 mb-6">Usuários</h1>
-
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
         {/* Lista */}
         <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">

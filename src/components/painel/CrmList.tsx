@@ -109,14 +109,7 @@ export default function CrmList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-gray-900">CRM · Leads</h1>
-          <p className="text-sm text-gray-500">
-            Captação automática do site — qualificação por comportamento e
-            assistente.
-          </p>
-        </div>
+      <div className="flex items-center justify-end flex-wrap gap-3">
         {data && (
           <div className="flex items-center gap-2 text-sm">
             <span className="px-3 py-1.5 rounded-lg bg-sky-50 text-sky-700 font-medium">

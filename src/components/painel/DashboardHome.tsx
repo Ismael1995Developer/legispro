@@ -11,10 +11,10 @@ import {
 import Link from "next/link";
 import {
   AlertTriangle,
-  ArrowRight,
   CalendarClock,
   CalendarDays,
   CheckCircle2,
+  ClipboardCheck,
   ClipboardList,
   FileSignature,
   FileText,
@@ -29,10 +29,18 @@ import {
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatBRL } from "@/lib/financeiro/labels";
 import type { DeadlineStatus } from "@/lib/processos/deadline-status";
 import type { DashboardData } from "@/lib/dashboard/types";
-import AtualizacoesProcessuais from "./AtualizacoesProcessuais";
+import type { ExecutiveDashboardData } from "@/lib/dashboard/executive-repository";
+import DashboardPeriodFilter, {
+  periodLabel,
+  type DashboardPeriodValue,
+} from "./dashboard/DashboardPeriodFilter";
+import ExecutiveCards from "./dashboard/ExecutiveCards";
+import RevenueChart from "./dashboard/RevenueChart";
+import CommercialChart from "./dashboard/CommercialChart";
+import QuarterlyEstimateCard from "./dashboard/QuarterlyEstimateCard";
+import PublicacoesAccordion from "./dashboard/PublicacoesAccordion";
 
 type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -63,6 +71,20 @@ function fmtDateTime(iso: string): string {
   });
 }
 
+function initialPeriod(): DashboardPeriodValue {
+  const now = new Date();
+  const spNow = new Date(
+    now.toLocaleString("en-US", { timeZone: "America/Sao_Paulo" }),
+  );
+  const month = spNow.getMonth() + 1;
+  return {
+    kind: "month",
+    year: spNow.getFullYear(),
+    month,
+    quarter: Math.floor((month - 1) / 3) + 1,
+  };
+}
+
 export default function DashboardHome() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [state, setState] = useState<
@@ -76,6 +98,10 @@ export default function DashboardHome() {
   const confirmationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+
+  const [period, setPeriod] = useState<DashboardPeriodValue>(initialPeriod);
+  const [execData, setExecData] = useState<ExecutiveDashboardData | null>(null);
+  const [execLoading, setExecLoading] = useState(true);
 
   const load = useCallback((showConfirmation = false) => {
     if (requestRef.current) return requestRef.current;
@@ -136,6 +162,32 @@ export default function DashboardHome() {
     };
   }, [load]);
 
+  // Camada executiva: recarrega só este bloco quando o período muda — nunca
+  // a página inteira (Épico 02.2).
+  useEffect(() => {
+    let cancelled = false;
+    setExecLoading(true);
+    const params = new URLSearchParams({
+      kind: period.kind,
+      year: String(period.year),
+    });
+    if (period.kind === "month") params.set("month", String(period.month));
+    if (period.kind === "quarter")
+      params.set("quarter", String(period.quarter));
+    fetch(`/api/painel/dashboard/executivo?${params}`, { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((result: ExecutiveDashboardData | null) => {
+        if (!cancelled && result) setExecData(result);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setExecLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [period]);
+
   if (state === "forbidden") {
     return (
       <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
@@ -171,18 +223,13 @@ export default function DashboardHome() {
 
   const kpis = data.kpis;
   const periods = data.meta.periods;
-  const monthQuery = `createdFrom=${periods.monthStart}&createdTo=${periods.monthEnd}`;
   const todayAgenda = `view=lista&from=${periods.today}&to=${periods.today}`;
+  const commercial = execData?.commercial;
+  const selectedPeriodLabel = periodLabel(period);
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Dashboard</h1>
-          <p className="text-sm text-gray-500">
-            Dados reais do escritório, atualizados no fuso de São Paulo.
-          </p>
-        </div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Button
           variant="outline"
           size="sm"
@@ -258,202 +305,158 @@ export default function DashboardHome() {
         />
       </div>
 
+      {/* 1. Filtro global de período */}
+      <DashboardPeriodFilter
+        value={period}
+        onChange={setPeriod}
+        loading={execLoading}
+      />
+
+      {/* 2. Cards operacionais e agenda */}
       <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
-        <SectionCard title="Foco do dia">
+        <SectionCard title="Hoje">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
             <Stat
               href={`/painel/agenda?${todayAgenda}&category=PRAZO`}
+              icon={CalendarClock}
               label="Prazos hoje"
               value={data.foco.prazos}
               title="Prazos não concluídos com vencimento hoje em São Paulo"
             />
             <Stat
               href={`/painel/agenda?${todayAgenda}&category=AUDIENCIA`}
+              icon={Gavel}
               label="Audiências hoje"
               value={data.foco.audiencias}
               title="Audiências agendadas para hoje em São Paulo"
             />
             <Stat
               href={`/painel/atendimentos?from=${periods.today}&to=${periods.today}`}
+              icon={ClipboardList}
               label="Atendimentos hoje"
               value={data.foco.atendimentos}
               title="Atendimentos criados hoje"
             />
             <Stat
               href={`/painel/agenda?${todayAgenda}&category=AGENDAMENTO`}
+              icon={CalendarDays}
               label="Agendamentos hoje"
               value={data.foco.agendamentos}
               title="Agendamentos novos ou confirmados para hoje"
             />
             <Stat
               href={`/painel/acoes?dueFrom=${periods.today}&dueTo=${periods.today}`}
+              icon={KanbanSquare}
               label="Ações hoje"
               value={data.foco.acoes}
               title="Ações não concluídas com prazo hoje"
             />
           </div>
         </SectionCard>
-        <SectionCard title="Resumo do mês">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+        <SectionCard title="Próximos dias">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <Stat
-              href={`/painel/clientes?${monthQuery}`}
-              label="Novos clientes"
-              value={data.mes.novosClientes}
-              title="Clientes cadastrados no mês atual"
+              href={`/painel/agenda?view=lista&category=PRAZO&from=${periods.today}&to=${periods.next7End}`}
+              icon={CalendarClock}
+              label="Prazos (7 dias)"
+              value={kpis.prazos7dias}
+              title="Prazos não concluídos de hoje até os próximos sete dias"
             />
             <Stat
-              href={`/painel/atendimentos?from=${periods.monthStart}&to=${periods.monthEnd}`}
-              label="Atendimentos"
-              value={data.mes.atendimentos}
-              title="Atendimentos criados no mês atual"
+              href="/painel/agenda?view=lista&category=PRAZO&late=true"
+              icon={AlertTriangle}
+              label="Prazos vencidos"
+              value={kpis.prazosVencidos}
+              title="Prazos não concluídos anteriores a hoje"
             />
             <Stat
-              href={`/painel/processos?${monthQuery}`}
-              label="Processos"
-              value={data.mes.processos}
-              title="Processos cadastrados no mês atual"
+              href={`/painel/agenda?view=lista&category=AUDIENCIA&from=${periods.today}&to=${periods.next30End}`}
+              icon={Gavel}
+              label="Audiências (30 dias)"
+              value={kpis.audienciasProximas}
+              title="Audiências agendadas nos próximos 30 dias"
             />
             <Stat
-              href={`/painel/acoes?${monthQuery}`}
-              label="Ações"
-              value={data.mes.acoes}
-              title="Ações cadastradas no mês atual"
+              href="/painel/crm?temperature=hot"
+              icon={Flame}
+              label="Leads quentes"
+              value={kpis.leadsQuentes}
+              title="Leads quentes que não são bots"
             />
             <Stat
-              href={`/painel/acordos?${monthQuery}`}
-              label="Acordos"
-              value={data.mes.acordos}
-              title="Acordos cadastrados no mês atual"
+              href="/painel/agendamentos?status=NOVO"
+              icon={CalendarDays}
+              label="Agendamentos novos"
+              value={kpis.agendamentosNovos}
+              title="Agendamentos com status Novo"
             />
-            <Link
-              href={`/painel/financeiro?type=receita&status=pago&from=${periods.monthStart}&to=${periods.monthEnd}`}
-              className="rounded-lg focus-visible:ring-2 focus-visible:ring-primary"
-              title="Receitas efetivamente pagas no mês atual"
-            >
-              <p className="text-xl font-bold text-emerald-700">
-                {formatBRL(data.mes.recebido)}
-              </p>
-              <p className="text-xs text-gray-500">Recebido no mês</p>
-            </Link>
           </div>
         </SectionCard>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
-        <Kpi
-          href="/painel/clientes?status=active"
-          icon={UserSquare2}
-          color="bg-sky-600"
-          label="Clientes ativos"
-          value={kpis.clientesAtivos}
-          description="Mesma regra de Clientes: isActive igual a true"
-        />
-        <Kpi
-          href="/painel/processos?status=em_andamento"
-          icon={Scale}
-          color="bg-indigo-600"
-          label="Processos ativos"
-          value={kpis.processosAtivos}
-          description="Processos com status Em andamento"
-        />
-        <Kpi
-          href={`/painel/agenda?view=lista&category=PRAZO&from=${periods.today}&to=${periods.next7End}`}
-          icon={CalendarClock}
-          color="bg-amber-600"
-          label="Prazos (7 dias)"
-          value={kpis.prazos7dias}
-          description="Prazos não concluídos de hoje até os próximos sete dias"
-        />
-        <Kpi
-          href="/painel/agenda?view=lista&category=PRAZO&late=true"
-          icon={AlertTriangle}
-          color="bg-red-600"
-          label="Prazos vencidos"
-          value={kpis.prazosVencidos}
-          description="Prazos não concluídos anteriores a hoje"
-        />
-        <Kpi
-          href={`/painel/agenda?view=lista&category=AUDIENCIA&from=${periods.today}&to=${periods.next30End}`}
-          icon={Gavel}
-          color="bg-purple-600"
-          label="Audiências (30 dias)"
-          value={kpis.audienciasProximas}
-          description="Audiências agendadas nos próximos 30 dias"
-        />
-        <Kpi
-          href="/painel/crm?temperature=hot"
-          icon={Flame}
-          color="bg-orange-600"
-          label="Leads quentes"
-          value={kpis.leadsQuentes}
-          description="Mesma regra do CRM: leads quentes que não são bots"
-        />
-        <Kpi
-          href="/painel/agendamentos?status=NOVO"
-          icon={CalendarDays}
-          color="bg-emerald-600"
-          label="Agendamentos novos"
-          value={kpis.agendamentosNovos}
-          description="Agendamentos com status Novo"
-        />
-      </div>
+      {commercial && (
+        <SectionCard title={`Atividade em ${selectedPeriodLabel}`}>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
+            <Stat
+              href="/painel/atendimentos"
+              icon={ClipboardList}
+              label="Atendimentos"
+              value={commercial.atendimentos}
+              title="Atendimentos criados no período selecionado"
+            />
+            <Stat
+              href="/painel/processos"
+              icon={Scale}
+              label="Processos cadastrados"
+              value={commercial.processosCriados}
+              title="Processos cadastrados no período selecionado"
+            />
+            <Stat
+              href="/painel/acoes"
+              icon={ClipboardCheck}
+              label="Ações cadastradas"
+              value={commercial.acoesCriadas}
+              title="Ações cadastradas no período selecionado"
+            />
+          </div>
+        </SectionCard>
+      )}
 
-      <section aria-labelledby="finance-title">
-        <div className="mb-3 flex items-center justify-between">
-          <h2
-            id="finance-title"
-            className="text-sm font-semibold uppercase tracking-wider text-gray-500"
-          >
-            Financeiro
-          </h2>
-          <Link
-            href="/painel/financeiro"
-            className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
-          >
-            Ver tudo <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <Money
-            href="/painel/financeiro?type=receita&status=aberto"
-            label="A receber"
-            period="Carteira aberta"
-            value={data.finance.aReceber}
-            tone="amber"
+      {/* 3. Cards executivos principais */}
+      <section
+        aria-labelledby="executive-title"
+        className={
+          execLoading && execData ? "opacity-60 transition-opacity" : ""
+        }
+      >
+        <h2
+          id="executive-title"
+          className="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-500"
+        >
+          Visão executiva — {selectedPeriodLabel}
+        </h2>
+        {execData ? (
+          <ExecutiveCards
+            finance={execData.finance}
+            commercial={execData.commercial}
           />
-          <Money
-            href={`/painel/financeiro?type=receita&status=pago&from=${periods.monthStart}&to=${periods.monthEnd}`}
-            label="Recebido"
-            period="Mês atual"
-            value={data.finance.recebido}
-            tone="emerald"
-          />
-          <Money
-            href="/painel/financeiro?type=despesa&status=aberto"
-            label="A pagar"
-            period="Carteira aberta"
-            value={data.finance.aPagar}
-            tone="red"
-          />
-          <Money
-            href={`/painel/financeiro?status=pago&from=${periods.monthStart}&to=${periods.monthEnd}`}
-            label="Saldo"
-            period="Mês atual"
-            value={data.finance.saldo}
-            tone={data.finance.saldo >= 0 ? "sky" : "red"}
-          />
-          <Money
-            href="/painel/financeiro?type=receita&status=vencido"
-            label="Valores vencidos"
-            period="Até ontem"
-            value={data.finance.vencido}
-            tone="red"
-          />
-        </div>
+        ) : (
+          <ExecutiveCardsSkeleton />
+        )}
       </section>
 
-      <AtualizacoesProcessuais />
+      {/* 4. Gráficos financeiros/comerciais */}
+      {execData && (
+        <div
+          className={`grid grid-cols-1 gap-4 lg:grid-cols-2 ${execLoading ? "opacity-60 transition-opacity" : ""}`}
+        >
+          <RevenueChart data={execData.revenueSeries} />
+          <CommercialChart data={execData.commercialSeries} />
+        </div>
+      )}
+      {execData && <QuarterlyEstimateCard estimate={execData.estimate} />}
 
+      {/* 5. Resumos complementares */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <ListCard title="Próximos prazos" icon={CalendarClock}>
           {data.proximosPrazos.length === 0 ? (
@@ -569,6 +572,9 @@ export default function DashboardHome() {
         </ListCard>
       </div>
 
+      {/* 6. Publicações/atualizações processuais — final da página, colapsado */}
+      <PublicacoesAccordion />
+
       <p className="text-right text-xs text-gray-400">
         Atualizado em {fmtDateTime(data.meta.generatedAt)} · America/Sao_Paulo
       </p>
@@ -597,6 +603,19 @@ function DashboardSkeleton() {
   );
 }
 
+function ExecutiveCardsSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+      {Array.from({ length: 12 }, (_, index) => (
+        <div
+          key={index}
+          className="h-24 animate-pulse rounded-xl bg-gray-200"
+        />
+      ))}
+    </div>
+  );
+}
+
 function SectionCard({
   title,
   children,
@@ -614,11 +633,13 @@ function SectionCard({
 
 function Stat({
   href,
+  icon: Icon,
   label,
   title,
   value,
 }: {
   href: string;
+  icon: IconType;
   label: string;
   title: string;
   value: number;
@@ -629,8 +650,11 @@ function Stat({
       title={title}
       className="rounded-lg p-1 focus-visible:ring-2 focus-visible:ring-primary"
     >
+      <p className="flex items-center gap-1 text-xs text-gray-500">
+        <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        {label}
+      </p>
       <p className="text-2xl font-bold text-gray-900">{value}</p>
-      <p className="text-xs text-gray-500">{label}</p>
     </Link>
   );
 }
@@ -651,77 +675,6 @@ function QuickAction({
         {label}
       </Link>
     </Button>
-  );
-}
-
-function Kpi({
-  href,
-  icon: Icon,
-  color,
-  label,
-  value,
-  description,
-}: {
-  href: string;
-  icon: IconType;
-  color: string;
-  label: string;
-  value: number;
-  description: string;
-}) {
-  return (
-    <Link
-      href={href}
-      title={description}
-      aria-label={`${label}: ${value}. ${description}`}
-      className="rounded-xl border border-gray-200 bg-white p-4 transition-shadow hover:shadow-md focus-visible:ring-2 focus-visible:ring-primary"
-    >
-      <div className={`mb-2 inline-flex rounded-lg p-2 ${color}`}>
-        <Icon className="h-5 w-5 text-white" />
-      </div>
-      <div className="text-2xl font-bold text-gray-900">{value}</div>
-      <div className="text-xs text-gray-500">{label}</div>
-    </Link>
-  );
-}
-
-const MONEY_TONES: Record<string, { bar: string; value: string }> = {
-  amber: { bar: "border-l-amber-500", value: "text-amber-800" },
-  emerald: { bar: "border-l-emerald-600", value: "text-emerald-700" },
-  red: { bar: "border-l-red-600", value: "text-red-700" },
-  sky: { bar: "border-l-sky-600", value: "text-sky-700" },
-};
-
-function Money({
-  href,
-  label,
-  period,
-  value,
-  tone,
-}: {
-  href: string;
-  label: string;
-  period: string;
-  value: number;
-  tone: string;
-}) {
-  const selectedTone = MONEY_TONES[tone] ?? MONEY_TONES.sky;
-  return (
-    <Link
-      href={href}
-      title={`${label}: ${period}`}
-      className={`rounded-xl border border-l-4 border-gray-200 bg-white p-4 shadow-sm focus-visible:ring-2 focus-visible:ring-primary ${selectedTone.bar}`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-medium text-gray-600">{label}</p>
-        <span className="text-[10px] uppercase tracking-wide text-gray-500">
-          {period}
-        </span>
-      </div>
-      <p className={`text-xl font-bold ${selectedTone.value}`}>
-        {formatBRL(value)}
-      </p>
-    </Link>
   );
 }
 

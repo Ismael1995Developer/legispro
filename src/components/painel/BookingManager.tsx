@@ -179,8 +179,7 @@ export default function BookingManager({
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Agendamentos</h1>
+      <div className="flex items-center justify-end mb-6">
         <span className="text-sm text-gray-500">
           {bookings.length} no total
         </span>

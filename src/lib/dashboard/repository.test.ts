@@ -27,16 +27,17 @@ describe("computeDashboardFinance", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("separa carteira aberta, pagos no mês, saldo e recebíveis vencidos", async () => {
-    financialEntry.aggregate
-      .mockResolvedValueOnce({ _sum: { amount: 1_000 } })
-      .mockResolvedValueOnce({ _sum: { amount: 400 } })
-      .mockResolvedValueOnce({ _sum: { amount: 250 } });
     financialEntry.findMany
+      .mockResolvedValueOnce([{ amount: 1_000, agreementInstallment: null }]) // receitasAbertas (aReceber)
       .mockResolvedValueOnce([
-        { amount: 300, paidAmount: 280 },
-        { amount: 120, paidAmount: null },
-      ])
-      .mockResolvedValueOnce([{ amount: 90, paidAmount: 80 }]);
+        { amount: 300, paidAmount: 280, agreementInstallment: null },
+        { amount: 120, paidAmount: null, agreementInstallment: null },
+      ]) // receitasPagas (recebido)
+      .mockResolvedValueOnce([{ amount: 90, paidAmount: 80 }]) // despesasPagas
+      .mockResolvedValueOnce([{ amount: 250, agreementInstallment: null }]); // vencidas
+    financialEntry.aggregate.mockResolvedValueOnce({
+      _sum: { amount: 400 },
+    }); // aPagar
 
     const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
     await expect(computeDashboardFinance(periods)).resolves.toEqual({
@@ -48,7 +49,7 @@ describe("computeDashboardFinance", () => {
     });
 
     expect(financialEntry.findMany).toHaveBeenNthCalledWith(
-      1,
+      2,
       expect.objectContaining({
         where: expect.objectContaining({
           type: "receita",
@@ -59,8 +60,8 @@ describe("computeDashboardFinance", () => {
         }),
       }),
     );
-    expect(financialEntry.aggregate).toHaveBeenNthCalledWith(
-      3,
+    expect(financialEntry.findMany).toHaveBeenNthCalledWith(
+      4,
       expect.objectContaining({
         where: expect.objectContaining({
           type: "receita",
@@ -68,6 +69,41 @@ describe("computeDashboardFinance", () => {
         }),
       }),
     );
+  });
+
+  it("parcela de acordo com repasse ao cliente conta só honorários+sucumbência como receita, nunca o valor bruto", async () => {
+    financialEntry.findMany
+      .mockResolvedValueOnce([
+        // aReceber: acordo de R$30.000 com R$9.000 de honorários — receita
+        // real é R$9.000, nunca os R$30.000 brutos.
+        {
+          amount: 30_000,
+          agreementInstallment: { feeAmount: 9_000, succumbencyFeeAmount: 0 },
+        },
+      ])
+      .mockResolvedValueOnce([
+        // recebido: mesma regra, agora com sucumbência também.
+        {
+          amount: 30_000,
+          paidAmount: 30_000,
+          agreementInstallment: {
+            feeAmount: 9_000,
+            succumbencyFeeAmount: 1_000,
+          },
+        },
+      ])
+      .mockResolvedValueOnce([]) // despesasPagas
+      .mockResolvedValueOnce([]); // vencidas
+    financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
+
+    const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
+    await expect(computeDashboardFinance(periods)).resolves.toEqual({
+      aReceber: 9_000,
+      recebido: 10_000,
+      aPagar: 0,
+      saldo: 10_000,
+      vencido: 0,
+    });
   });
 });
 

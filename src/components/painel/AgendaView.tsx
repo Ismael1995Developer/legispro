@@ -495,15 +495,8 @@ export default function AgendaView() {
 
   return (
     <div className="space-y-5">
-      {/* Cabeçalho + controles */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Agenda</h1>
-          <p className="text-sm text-gray-500">
-            Prazos, audiências, agendamentos, perícias, reuniões e eventos do
-            Google.
-          </p>
-        </div>
+      {/* Controles */}
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex items-center gap-2">
           <SegmentedControl
             ariaLabel="Visualização da agenda"

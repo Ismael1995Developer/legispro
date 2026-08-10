@@ -193,9 +193,33 @@ export const AGREEMENT_COLUMNS: ColumnDef[] = [
   },
   {
     key: "totalAmount",
-    header: "Valor total",
+    header: "Valor total (bruto)",
     description:
       "Quantidade de parcelas × valor da parcela — informativo, calculado pelo sistema.",
+    valueType: "money",
+    readOnly: true,
+  },
+  {
+    key: "totalFeeAmount",
+    header: "Honorários",
+    description:
+      "Soma dos honorários contratuais de todas as parcelas (parte do escritório).",
+    valueType: "money",
+    readOnly: true,
+  },
+  {
+    key: "totalSuccumbencyFeeAmount",
+    header: "Honorários sucumbenciais",
+    description:
+      "Soma dos honorários sucumbenciais de todas as parcelas (parte do escritório).",
+    valueType: "money",
+    readOnly: true,
+  },
+  {
+    key: "totalClientAmount",
+    header: "Valor líquido do cliente",
+    description:
+      "Valor total menos honorários e honorários sucumbenciais — parte destinada ao cliente (nunca é receita do escritório).",
     valueType: "money",
     readOnly: true,
   },
@@ -243,6 +267,14 @@ export const AGREEMENT_COLUMNS: ColumnDef[] = [
     description:
       'Resumo somente leitura (ex.: "2 pagas, 4 previstas") — parcelas não são editadas em massa por aqui.',
     valueType: "string",
+    readOnly: true,
+  },
+  {
+    key: "lastPaymentDate",
+    header: "Último pagamento",
+    description:
+      "Data do pagamento mais recente entre as parcelas (vazio se nenhuma foi paga ainda).",
+    valueType: "date",
     readOnly: true,
   },
   {
@@ -642,6 +674,24 @@ export const agreementAdapter: EntityAdapter<
 
   toExportRow(record: AgreementDTO): Record<string, unknown> {
     const total = record.installments.reduce((sum, i) => sum + i.amount, 0);
+    const totalFee = record.installments.reduce(
+      (sum, i) => sum + i.feeAmount,
+      0,
+    );
+    const totalSuccumbencyFee = record.installments.reduce(
+      (sum, i) => sum + i.succumbencyFeeAmount,
+      0,
+    );
+    const totalClient = record.installments.reduce(
+      (sum, i) => sum + i.clientAmount,
+      0,
+    );
+    const paidDates = record.installments
+      .map((i) => i.paidAt)
+      .filter((d): d is string => Boolean(d));
+    const lastPaymentDate = paidDates.length
+      ? paidDates.reduce((latest, d) => (d > latest ? d : latest))
+      : null;
     const first = record.installments[0];
     return {
       id: record.id,
@@ -663,11 +713,15 @@ export const agreementAdapter: EntityAdapter<
       installmentCount: record.installments.length,
       installmentAmount: first ? formatBRL(first.amount) : "",
       totalAmount: formatBRL(total),
+      totalFeeAmount: formatBRL(totalFee),
+      totalSuccumbencyFeeAmount: formatBRL(totalSuccumbencyFee),
+      totalClientAmount: formatBRL(totalClient),
       firstDueDate: first ? formatBrDate(first.dueDate) : "",
       frequency: "",
       responsibleId: record.responsibleName ?? "",
       notes: record.notes ?? "",
       status: summarizeStatuses(record.installments),
+      lastPaymentDate: lastPaymentDate ? formatBrDate(lastPaymentDate) : "",
       createdAt: formatBrDate(record.createdAt),
     };
   },

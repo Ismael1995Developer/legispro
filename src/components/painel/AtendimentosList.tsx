@@ -56,14 +56,7 @@ export default function AtendimentosList() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Atendimentos</h1>
-          <p className="text-sm text-gray-500">
-            Registre uma consulta e cadastre cliente, processo e honorários de
-            uma vez.
-          </p>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         <Button asChild>
           <Link href="/painel/atendimentos/novo">
             <Plus className="w-4 h-4" /> Novo atendimento

@@ -246,6 +246,12 @@ model Client {
   externalCode String? @unique
 
   // Identificação
+  // Collation da coluna alterada para "pt-BR-x-icu" via migration
+  // client_name_pt_br_collation (não representável na DSL do Prisma — não
+  // há `@db.Collate` — por isso não aparece aqui). Efeito: todo
+  // `orderBy: { name: ... }` já existente na aplicação passa a ordenar de
+  // forma natural em pt-BR (maiúsculas/minúsculas juntas, acentos no lugar
+  // certo) sem nenhuma mudança de código.
   name String // nome completo (PF) ou razão social (PJ)
   cpf  String? // PF
   cnpj String? // PJ
@@ -322,6 +328,9 @@ model Client {
   @@index([cpf])
   @@index([cnpj])
   @@index([email])
+  // Dashboard executivo: novos clientes / contratos fechados por período
+  // (createdAt em faixa, repetido por mês na série temporal).
+  @@index([createdAt])
 }
 
 /// Processo jurídico do escritório (ERP — Fase D). Single-office, vinculado a
@@ -383,6 +392,8 @@ model Process {
   @@index([status])
   @@index([area])
   @@index([processNumber])
+  // Dashboard executivo: processos cadastrados por período.
+  @@index([createdAt])
 }
 
 /// Prazo de um processo. O status (no_prazo | proximo | urgente | vencido |
@@ -1041,6 +1052,8 @@ model LegalAction {
   @@index([responsibleId])
   @@index([stageId, dueDate])
   @@index([priority])
+  // Dashboard executivo: ações cadastradas por período.
+  @@index([createdAt])
 }
 
 model LegalActionChecklistItem {

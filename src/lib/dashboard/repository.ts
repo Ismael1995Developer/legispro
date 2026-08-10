@@ -4,6 +4,11 @@ import { computeDeadlineStatus } from "@/lib/processos/deadline-status";
 import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
 import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
 import {
+  officeRevenueAmount,
+  officeRevenuePaidAmount,
+  officeRevenueRelation,
+} from "@/lib/financeiro/office-revenue";
+import {
   DASHBOARD_TIME_ZONE,
   dashboardPeriods,
   type DashboardPeriods,
@@ -27,16 +32,24 @@ export async function computeDashboardFinance(
     gte: periods.monthStart,
     lt: periods.nextMonthStart,
   };
-  const [aReceber, receitasPagas, aPagar, despesasPagas, vencido] =
+  // Receita própria do escritório: parcelas de acordo com repasse ao cliente
+  // têm `amount` bruto (o valor do acordo) — só honorários + honorários
+  // sucumbenciais contam como receita (ver officeRevenueAmount). Por isso
+  // aReceber/vencido usam findMany + redução em vez de `sumAmount` (aggregate
+  // não sabe distinguir bruto de receita real).
+  const [receitasAbertas, receitasPagas, aPagar, despesasPagas, vencidas] =
     await Promise.all([
-      sumAmount({ type: "receita", paidAt: null, canceledAt: null }),
+      prisma.financialEntry.findMany({
+        where: { type: "receita", paidAt: null, canceledAt: null },
+        select: { amount: true, ...officeRevenueRelation },
+      }),
       prisma.financialEntry.findMany({
         where: {
           type: "receita",
           paidAt: paidThisMonth,
           canceledAt: null,
         },
-        select: { amount: true, paidAmount: true },
+        select: { amount: true, paidAmount: true, ...officeRevenueRelation },
       }),
       sumAmount({ type: "despesa", paidAt: null, canceledAt: null }),
       prisma.financialEntry.findMany({
@@ -47,21 +60,33 @@ export async function computeDashboardFinance(
         },
         select: { amount: true, paidAmount: true },
       }),
-      sumAmount({
-        type: "receita",
-        paidAt: null,
-        canceledAt: null,
-        dueDate: { lt: periods.todayStart },
+      prisma.financialEntry.findMany({
+        where: {
+          type: "receita",
+          paidAt: null,
+          canceledAt: null,
+          dueDate: { lt: periods.todayStart },
+        },
+        select: { amount: true, ...officeRevenueRelation },
       }),
     ]);
+  const aReceber = receitasAbertas.reduce(
+    (total, entry) => total + officeRevenueAmount(entry),
+    0,
+  );
   const recebido = receitasPagas.reduce(
-    (total, entry) =>
-      total + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
+    (total, entry) => total + officeRevenuePaidAmount(entry),
     0,
   );
   const despesaPaga = despesasPagas.reduce(
     (total, entry) =>
-      total + (decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)),
+      total +
+      (decimalToNumberOrNull(entry.paidAmount) ??
+        decimalToNumber(entry.amount)),
+    0,
+  );
+  const vencido = vencidas.reduce(
+    (total, entry) => total + officeRevenueAmount(entry),
     0,
   );
   return {
