@@ -72,7 +72,9 @@ async function syncPermissions(
     return;
   }
   const permissions = await prisma.permission.findMany({
-    where: { OR: grants.map((g) => ({ resource: g.resource, action: g.action })) },
+    where: {
+      OR: grants.map((g) => ({ resource: g.resource, action: g.action })),
+    },
   });
   const permissionIdByKey = new Map(
     permissions.map((p) => [`${p.resource}:${p.action}`, p.id]),
@@ -87,13 +89,22 @@ async function syncPermissions(
           ? {
               roleId,
               permissionId,
-              scope: (g.scope ?? "ALL") as "SELF" | "ASSIGNED" | "DEPARTMENT" | "ALL",
+              scope: (g.scope ?? "ALL") as
+                | "SELF"
+                | "ASSIGNED"
+                | "DEPARTMENT"
+                | "ALL",
             }
           : null;
       })
       .filter(
-        (r): r is { roleId: number; permissionId: number; scope: "SELF" | "ASSIGNED" | "DEPARTMENT" | "ALL" } =>
-          r !== null,
+        (
+          r,
+        ): r is {
+          roleId: number;
+          permissionId: number;
+          scope: "SELF" | "ASSIGNED" | "DEPARTMENT" | "ALL";
+        } => r !== null,
       );
     if (rows.length > 0) {
       await tx.rolePermission.createMany({ data: rows });
@@ -105,7 +116,9 @@ export async function createRole(
   input: CreateRoleInput,
   actorId: number,
 ): Promise<RoleDTO> {
-  const existing = await prisma.role.findUnique({ where: { name: input.name } });
+  const existing = await prisma.role.findUnique({
+    where: { name: input.name },
+  });
   if (existing) throw new RoleError("Já existe um cargo com este nome.", 409);
 
   const role = await prisma.role.create({
@@ -171,7 +184,10 @@ export async function updateRole(
     entityId: id,
     changes: {
       before: { name: existing.name, isActive: existing.isActive },
-      after: { name: input.name, isActive: input.isActive ?? existing.isActive },
+      after: {
+        name: input.name,
+        isActive: input.isActive ?? existing.isActive,
+      },
       permissionCount: input.permissions.length,
     },
   });
@@ -190,7 +206,10 @@ export async function deleteRole(id: number, actorId: number): Promise<void> {
   });
   if (!role) throw new RoleError("Cargo não encontrado.", 404);
   if (role.isSystem) {
-    throw new RoleError("Cargos padrão do sistema não podem ser excluídos — só desativados.", 400);
+    throw new RoleError(
+      "Cargos padrão do sistema não podem ser excluídos — só desativados.",
+      400,
+    );
   }
   if (role._count.users > 0) {
     throw new RoleError(

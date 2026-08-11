@@ -15,7 +15,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const { id } = await params;
     const role = await getRole(parsePositiveId(id));
     if (!role) {
-      return NextResponse.json({ error: "Cargo não encontrado." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Cargo não encontrado." },
+        { status: 404 },
+      );
     }
     return NextResponse.json({ role });
   } catch (error) {

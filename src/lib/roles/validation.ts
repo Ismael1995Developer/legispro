@@ -1,5 +1,8 @@
 import { z } from "zod";
-import { PERMISSION_ACTIONS, PERMISSION_SCOPES } from "@/lib/permissions/catalog";
+import {
+  PERMISSION_ACTIONS,
+  PERMISSION_SCOPES,
+} from "@/lib/permissions/catalog";
 
 const optStr = (max: number) =>
   z.preprocess(

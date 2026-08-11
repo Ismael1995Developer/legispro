@@ -7,7 +7,10 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
-import type { CreateDepartmentInput, UpdateDepartmentInput } from "./validation";
+import type {
+  CreateDepartmentInput,
+  UpdateDepartmentInput,
+} from "./validation";
 import type { DepartmentDTO } from "./types";
 
 export class DepartmentError extends Error {
@@ -24,7 +27,9 @@ const include = {
   _count: { select: { primaryUsers: true } },
 } satisfies Prisma.DepartmentInclude;
 
-type DepartmentWithRelations = Prisma.DepartmentGetPayload<{ include: typeof include }>;
+type DepartmentWithRelations = Prisma.DepartmentGetPayload<{
+  include: typeof include;
+}>;
 
 function toDTO(row: DepartmentWithRelations): DepartmentDTO {
   return {
@@ -73,7 +78,10 @@ export async function createDepartment(
     where: { OR: [{ name: input.name }, { code: input.code }] },
   });
   if (existing) {
-    throw new DepartmentError("Já existe um departamento com este nome ou código.", 409);
+    throw new DepartmentError(
+      "Já existe um departamento com este nome ou código.",
+      409,
+    );
   }
 
   const row = await prisma.department.create({
@@ -112,7 +120,10 @@ export async function updateDepartment(
     },
   });
   if (conflict) {
-    throw new DepartmentError("Já existe um departamento com este nome ou código.", 409);
+    throw new DepartmentError(
+      "Já existe um departamento com este nome ou código.",
+      409,
+    );
   }
 
   const row = await prisma.department.update({
@@ -132,8 +143,16 @@ export async function updateDepartment(
     entityType: "Department",
     entityId: id,
     changes: {
-      before: { name: existing.name, isActive: existing.isActive, managerId: existing.managerId },
-      after: { name: row.name, isActive: row.isActive, managerId: row.managerId },
+      before: {
+        name: existing.name,
+        isActive: existing.isActive,
+        managerId: existing.managerId,
+      },
+      after: {
+        name: row.name,
+        isActive: row.isActive,
+        managerId: row.managerId,
+      },
     },
   });
   return toDTO(row);

@@ -191,7 +191,7 @@ export const RESOURCE_CATALOG: ResourceDefinition[] = [
     resource: "articles",
     label: "Artigos (blog)",
     group: "Conteúdo",
-    actions: ["VIEW", "CREATE", "EDIT", "PUBLISH"],
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "PUBLISH"],
     scoped: true,
   },
   {

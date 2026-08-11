@@ -44,7 +44,10 @@ export interface UserDetailDTO {
   postCount: number;
   /** resource:action -> {granted, scope, isOverride} — já resolvido (template
    * + overrides), pronto para a matriz de permissões. */
-  permissions: Record<string, { granted: boolean; scope: string; isOverride: boolean }>;
+  permissions: Record<
+    string,
+    { granted: boolean; scope: string; isOverride: boolean }
+  >;
   pendingItems: PendingItemsSummary;
 }
 

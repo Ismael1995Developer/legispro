@@ -43,7 +43,8 @@ const SELF: PermissionScope = "SELF";
 export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
   {
     name: "Administrador",
-    description: "Acesso total ao sistema, inclusive administração e segurança.",
+    description:
+      "Acesso total ao sistema, inclusive administração e segurança.",
     legacyRoleCode: "ADMIN",
     // Concedido via `allPermissionPairs()` no seed (Épico 07: acesso total) —
     // grants aqui ficam vazios de propósito, ver seed-rbac.ts.
@@ -56,14 +57,42 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
     grants: [
       { resource: "dashboard", actions: ["VIEW"] },
       { resource: "clients", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "processes", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
+      {
+        resource: "processes",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
       { resource: "actions", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "agreements", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "contracts", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "documents", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "agenda", actions: ["VIEW", "CREATE", "EDIT"], scope: ASSIGNED },
-      { resource: "deadlines", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "hearings", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
+      {
+        resource: "agreements",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
+      {
+        resource: "contracts",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
+      {
+        resource: "documents",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
+      {
+        resource: "agenda",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: ASSIGNED,
+      },
+      {
+        resource: "deadlines",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
+      {
+        resource: "hearings",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
     ],
   },
   {
@@ -75,8 +104,16 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
       { resource: "clients", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
       { resource: "processes", actions: ["VIEW"], scope: DEPT },
       { resource: "agenda", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "appointments", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "attendances", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
+      {
+        resource: "appointments",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
+      {
+        resource: "attendances",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
       { resource: "documents", actions: ["VIEW"], scope: DEPT },
     ],
   },
@@ -88,7 +125,11 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
       { resource: "dashboard", actions: ["VIEW"] },
       { resource: "clients", actions: ["VIEW"], scope: DEPT },
       { resource: "processes", actions: ["VIEW"], scope: DEPT },
-      { resource: "actions", actions: ["VIEW", "CREATE", "EDIT"], scope: ASSIGNED },
+      {
+        resource: "actions",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: ASSIGNED,
+      },
       { resource: "documents", actions: ["VIEW", "CREATE"], scope: ASSIGNED },
       { resource: "agenda", actions: ["VIEW"], scope: ASSIGNED },
       { resource: "deadlines", actions: ["VIEW"], scope: ASSIGNED },
@@ -96,14 +137,23 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
   },
   {
     name: "Comercial",
-    description: "CRM, leads, atendimentos e contratos — sem financeiro completo.",
+    description:
+      "CRM, leads, atendimentos e contratos — sem financeiro completo.",
     legacyRoleCode: "AUTHOR",
     grants: [
       { resource: "dashboard", actions: ["VIEW"] },
       { resource: "crm", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "attendances", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
+      {
+        resource: "attendances",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
       { resource: "clients", actions: ["VIEW", "CREATE"], scope: DEPT },
-      { resource: "contracts", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
+      {
+        resource: "contracts",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
       { resource: "processes", actions: ["VIEW"], scope: ASSIGNED },
       { resource: "marketing", actions: ["VIEW", "CREATE", "EDIT"] },
     ],
@@ -139,6 +189,14 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
       "Só artigos do blog — equivalente ao antigo perfil AUTHOR (Épico 58/59).",
     legacyRoleCode: "AUTHOR",
     isLegacyAuthorBackfillTarget: true,
-    grants: [{ resource: "articles", actions: ["VIEW", "CREATE", "EDIT"] }],
+    // scope SELF preserva o comportamento antigo (getOwnedPost): autor só
+    // vê/edita/publica/exclui os PRÓPRIOS artigos, não os de todo mundo.
+    grants: [
+      {
+        resource: "articles",
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE", "PUBLISH"],
+        scope: SELF,
+      },
+    ],
   },
 ];

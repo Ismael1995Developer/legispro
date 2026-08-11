@@ -39,11 +39,14 @@ export default function DepartmentManager() {
     <div>
       <div className="mb-4 flex items-center justify-between">
         <p className="text-sm text-gray-500">
-          Organizam usuários e definem o escopo &ldquo;do meu departamento&rdquo; das
-          permissões. Sem exclusão física — departamentos sem uso podem ser
-          desativados.
+          Organizam usuários e definem o escopo &ldquo;do meu
+          departamento&rdquo; das permissões. Sem exclusão física —
+          departamentos sem uso podem ser desativados.
         </p>
-        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setEditing("new")}>
+        <Button
+          leftIcon={<Plus className="h-4 w-4" />}
+          onClick={() => setEditing("new")}
+        >
           Novo departamento
         </Button>
       </div>
@@ -83,7 +86,9 @@ export default function DepartmentManager() {
                       <div>
                         <p className="font-medium text-gray-900">{d.name}</p>
                         {d.description && (
-                          <p className="text-xs text-gray-400">{d.description}</p>
+                          <p className="text-xs text-gray-400">
+                            {d.description}
+                          </p>
                         )}
                       </div>
                       {!d.isActive && (
@@ -94,10 +99,16 @@ export default function DepartmentManager() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-gray-600">
-                    <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs">{d.code}</code>
+                    <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs">
+                      {d.code}
+                    </code>
                   </td>
-                  <td className="px-4 py-3 text-gray-600">{d.managerName ?? "—"}</td>
-                  <td className="px-4 py-3 text-center text-gray-600">{d.userCount}</td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {d.managerName ?? "—"}
+                  </td>
+                  <td className="px-4 py-3 text-center text-gray-600">
+                    {d.userCount}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       <button
@@ -145,7 +156,9 @@ function DepartmentModal({
   const [name, setName] = useState(department?.name ?? "");
   const [code, setCode] = useState(department?.code ?? "");
   const [description, setDescription] = useState(department?.description ?? "");
-  const [managerId, setManagerId] = useState(department?.managerId?.toString() ?? "");
+  const [managerId, setManagerId] = useState(
+    department?.managerId?.toString() ?? "",
+  );
   const [isActive, setIsActive] = useState(department?.isActive ?? true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -155,7 +168,9 @@ function DepartmentModal({
     setError("");
     setSaving(true);
     const res = await fetch(
-      department ? `/api/painel/departamentos/${department.id}` : "/api/painel/departamentos",
+      department
+        ? `/api/painel/departamentos/${department.id}`
+        : "/api/painel/departamentos",
       {
         method: department ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -190,7 +205,13 @@ function DepartmentModal({
           <h2 className="text-lg font-bold text-gray-900">
             {department ? "Editar departamento" : "Novo departamento"}
           </h2>
-          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Fechar">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
             <X className="h-5 w-5" />
           </Button>
         </div>
@@ -203,13 +224,22 @@ function DepartmentModal({
           )}
 
           <div>
-            <label className="mb-1 block text-sm font-medium text-gray-700">Nome</label>
-            <input value={name} onChange={(e) => setName(e.target.value)} required className={inputCls} />
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Nome
+            </label>
+            <input
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+              className={inputCls}
+            />
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">
               Código{" "}
-              <span className="font-normal text-gray-400">(letras maiúsculas, números, _)</span>
+              <span className="font-normal text-gray-400">
+                (letras maiúsculas, números, _)
+              </span>
             </label>
             <input
               value={code}
@@ -222,7 +252,8 @@ function DepartmentModal({
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">
-              Descrição <span className="font-normal text-gray-400">(opcional)</span>
+              Descrição{" "}
+              <span className="font-normal text-gray-400">(opcional)</span>
             </label>
             <input
               value={description}
@@ -232,9 +263,16 @@ function DepartmentModal({
           </div>
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">
-              Gestor <span className="font-normal text-gray-400">(opcional, organizacional)</span>
+              Gestor{" "}
+              <span className="font-normal text-gray-400">
+                (opcional, organizacional)
+              </span>
             </label>
-            <Select value={managerId} onChange={(e) => setManagerId(e.target.value)} placeholder="Nenhum">
+            <Select
+              value={managerId}
+              onChange={(e) => setManagerId(e.target.value)}
+              placeholder="Nenhum"
+            >
               {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.name}
@@ -255,7 +293,12 @@ function DepartmentModal({
           )}
 
           <div className="flex gap-3 pt-2">
-            <Button type="button" variant="secondary" fullWidth onClick={onClose}>
+            <Button
+              type="button"
+              variant="secondary"
+              fullWidth
+              onClick={onClose}
+            >
               Cancelar
             </Button>
             <Button type="submit" loading={saving} fullWidth>

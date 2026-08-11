@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plus, Pencil, ShieldCheck, Lock, X, Trash2 } from "lucide-react";
+import {
+  Loader2,
+  Plus,
+  Pencil,
+  ShieldCheck,
+  Lock,
+  X,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PermissionMatrix, {
   type GrantMap,
@@ -33,7 +41,10 @@ export default function RoleManager() {
           Cargos são templates de permissão. Editar um cargo não altera
           personalizações individuais já salvas em cada usuário.
         </p>
-        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setEditingId("new")}>
+        <Button
+          leftIcon={<Plus className="h-4 w-4" />}
+          onClick={() => setEditingId("new")}
+        >
           Novo cargo
         </Button>
       </div>
@@ -78,7 +89,9 @@ export default function RoleManager() {
                       )}
                     </div>
                   </td>
-                  <td className="px-4 py-3 text-center text-gray-600">{r.userCount}</td>
+                  <td className="px-4 py-3 text-center text-gray-600">
+                    {r.userCount}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       <button
@@ -156,16 +169,19 @@ function RoleDrawer({
     e.preventDefault();
     setError("");
     setSaving(true);
-    const res = await fetch(roleId ? `/api/painel/cargos/${roleId}` : "/api/painel/cargos", {
-      method: roleId ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        description: description || undefined,
-        isActive,
-        permissions: grantMapToRoleGrants(grants),
-      }),
-    });
+    const res = await fetch(
+      roleId ? `/api/painel/cargos/${roleId}` : "/api/painel/cargos",
+      {
+        method: roleId ? "PUT" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name,
+          description: description || undefined,
+          isActive,
+          permissions: grantMapToRoleGrants(grants),
+        }),
+      },
+    );
     setSaving(false);
     if (res.ok) {
       onSaved();
@@ -177,9 +193,16 @@ function RoleDrawer({
 
   const handleDelete = async () => {
     if (!role) return;
-    if (!confirm(`Excluir o cargo "${role.name}"? Esta ação não pode ser desfeita.`)) return;
+    if (
+      !confirm(
+        `Excluir o cargo "${role.name}"? Esta ação não pode ser desfeita.`,
+      )
+    )
+      return;
     setDeleting(true);
-    const res = await fetch(`/api/painel/cargos/${role.id}`, { method: "DELETE" });
+    const res = await fetch(`/api/painel/cargos/${role.id}`, {
+      method: "DELETE",
+    });
     setDeleting(false);
     if (res.ok) {
       onDeleted();
@@ -190,7 +213,10 @@ function RoleDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/40"
+      onClick={onClose}
+    >
       <div
         className="flex h-full w-full max-w-2xl flex-col bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
@@ -199,7 +225,13 @@ function RoleDrawer({
           <h2 className="text-lg font-bold text-gray-900">
             {roleId ? "Editar cargo" : "Novo cargo"}
           </h2>
-          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Fechar">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
             <X className="h-5 w-5" />
           </Button>
         </div>
@@ -209,7 +241,10 @@ function RoleDrawer({
             <Loader2 className="h-6 w-6 animate-spin" />
           </div>
         ) : (
-          <form onSubmit={handleSave} className="flex flex-1 flex-col overflow-hidden">
+          <form
+            onSubmit={handleSave}
+            className="flex flex-1 flex-col overflow-hidden"
+          >
             <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
               {error && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -219,7 +254,9 @@ function RoleDrawer({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">Nome</label>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Nome
+                  </label>
                   <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -230,7 +267,10 @@ function RoleDrawer({
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Descrição <span className="font-normal text-gray-400">(opcional)</span>
+                    Descrição{" "}
+                    <span className="font-normal text-gray-400">
+                      (opcional)
+                    </span>
                   </label>
                   <input
                     value={description}
@@ -242,8 +282,9 @@ function RoleDrawer({
 
               {role && role.userCount > 0 && (
                 <p className="text-xs text-gray-400">
-                  {role.userCount} usuário(s) com este cargo — alterações na matriz abaixo valem
-                  para todos que não tenham personalização individual.
+                  {role.userCount} usuário(s) com este cargo — alterações na
+                  matriz abaixo valem para todos que não tenham personalização
+                  individual.
                 </p>
               )}
 
@@ -260,7 +301,9 @@ function RoleDrawer({
               )}
 
               <div>
-                <h3 className="mb-2 text-sm font-semibold text-gray-900">Permissões</h3>
+                <h3 className="mb-2 text-sm font-semibold text-gray-900">
+                  Permissões
+                </h3>
                 <PermissionMatrix grants={grants} onChange={setGrants} />
               </div>
             </div>

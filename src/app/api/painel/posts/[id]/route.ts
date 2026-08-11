@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { slugify, estimateReadTime } from "@/lib/blog";
 
@@ -9,10 +9,10 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
-async function getOwnedPost(id: number, userId: number, role: string) {
+async function getOwnedPost(id: number, userId: number, scope: string) {
   const post = await prisma.post.findUnique({ where: { id } });
   if (!post) return { error: "Artigo não encontrado.", status: 404 as const };
-  if (role !== "ADMIN" && post.authorId !== userId) {
+  if (scope !== "ALL" && post.authorId !== userId) {
     return {
       error: "Você não tem permissão sobre este artigo.",
       status: 403 as const,
@@ -34,9 +34,9 @@ async function uniqueSlug(base: string, ignoreId: number): Promise<string> {
 
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    const user = await requireAuth();
+    const { user, scope } = await requirePermission("articles", "VIEW");
     const { id } = await params;
-    const result = await getOwnedPost(Number(id), user.id, user.role);
+    const result = await getOwnedPost(Number(id), user.id, scope);
     if ("error" in result) {
       return NextResponse.json(
         { error: result.error },
@@ -51,10 +51,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireAuth();
+    const { user, scope } = await requirePermission("articles", "EDIT");
     const { id } = await params;
     const numId = Number(id);
-    const result = await getOwnedPost(numId, user.id, user.role);
+    const result = await getOwnedPost(numId, user.id, scope);
     if ("error" in result) {
       return NextResponse.json(
         { error: result.error },
@@ -123,10 +123,10 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const user = await requireAuth();
+    const { user, scope } = await requirePermission("articles", "DELETE");
     const { id } = await params;
     const numId = Number(id);
-    const result = await getOwnedPost(numId, user.id, user.role);
+    const result = await getOwnedPost(numId, user.id, scope);
     if ("error" in result) {
       return NextResponse.json(
         { error: result.error },
