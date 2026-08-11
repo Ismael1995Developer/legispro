@@ -87,7 +87,13 @@ describe("countActiveUsersManagers", () => {
     const result = await countActiveUsersManagers(5);
     expect(result).toBe(2);
     const [args] = prismaMock.user.count.mock.calls[0] as [
-      { where: { status: string; roleId: { in: number[] }; id?: { not: number } } },
+      {
+        where: {
+          status: string;
+          roleId: { in: number[] };
+          id?: { not: number };
+        };
+      },
     ];
     expect(args.where.status).toBe("ACTIVE");
     expect(args.where.roleId.in).toEqual([1]);
@@ -121,13 +127,26 @@ describe("getEffectivePermissions", () => {
   it("combina template do cargo com overrides via o motor real (engine.ts) — não é só um passthrough do Prisma", async () => {
     prismaMock.user.findUnique.mockResolvedValue({ roleId: 2 });
     prismaMock.rolePermission.findMany.mockResolvedValue([
-      { scope: "DEPARTMENT", permission: { resource: "clients", action: "VIEW" } },
+      {
+        scope: "DEPARTMENT",
+        permission: { resource: "clients", action: "VIEW" },
+      },
     ]);
     prismaMock.userPermissionOverride.findMany.mockResolvedValue([
-      { effect: "ALLOW", scope: "ALL", permission: { resource: "finance", action: "VIEW" } },
+      {
+        effect: "ALLOW",
+        scope: "ALL",
+        permission: { resource: "finance", action: "VIEW" },
+      },
     ]);
     const result = await getEffectivePermissions(7);
-    expect(result.get("clients:view")).toEqual({ scope: "DEPARTMENT", isOverride: false });
-    expect(result.get("finance:view")).toEqual({ scope: "ALL", isOverride: true });
+    expect(result.get("clients:view")).toEqual({
+      scope: "DEPARTMENT",
+      isOverride: false,
+    });
+    expect(result.get("finance:view")).toEqual({
+      scope: "ALL",
+      isOverride: true,
+    });
   });
 });
