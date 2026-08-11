@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import {
+  processScopeWhere,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import {
   listProcesses,
@@ -14,7 +19,12 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/processos — lista paginada + filtros + estatísticas. */
 export async function GET(req: NextRequest) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("processes", "VIEW");
+    const ctx: ScopeContext = {
+      userId: user.id,
+      departmentPeerIds:
+        scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [],
+    };
 
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() || undefined;
@@ -37,17 +47,20 @@ export async function GET(req: NextRequest) {
       : undefined;
     const createdTo = isDateKey(createdToParam) ? createdToParam : undefined;
 
-    const result = await listProcesses({
-      q,
-      clientId,
-      area,
-      status,
-      excludeArchived,
-      tagIds,
-      createdFrom,
-      createdTo,
-      page,
-    });
+    const result = await listProcesses(
+      {
+        q,
+        clientId,
+        area,
+        status,
+        excludeArchived,
+        tagIds,
+        createdFrom,
+        createdTo,
+        page,
+      },
+      processScopeWhere(scope, ctx),
+    );
     return NextResponse.json(result);
   } catch (error) {
     return handleApiError(error);
@@ -57,7 +70,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/painel/processos — cria um processo. */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("processes", "CREATE");
     const body = await req.json();
 
     const parsed = createProcessSchema.safeParse(body);

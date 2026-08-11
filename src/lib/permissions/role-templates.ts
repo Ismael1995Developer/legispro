@@ -85,12 +85,12 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
       },
       {
         resource: "deadlines",
-        actions: ["VIEW", "CREATE", "EDIT"],
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
         scope: DEPT,
       },
       {
         resource: "hearings",
-        actions: ["VIEW", "CREATE", "EDIT"],
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
         scope: DEPT,
       },
     ],
@@ -115,6 +115,16 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
         scope: DEPT,
       },
       { resource: "documents", actions: ["VIEW"], scope: DEPT },
+      {
+        resource: "deadlines",
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+        scope: DEPT,
+      },
+      {
+        resource: "hearings",
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+        scope: DEPT,
+      },
     ],
   },
   {

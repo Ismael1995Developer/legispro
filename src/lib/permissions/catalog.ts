@@ -124,14 +124,14 @@ export const RESOURCE_CATALOG: ResourceDefinition[] = [
     resource: "deadlines",
     label: "Prazos",
     group: "Gestão",
-    actions: ["VIEW", "CREATE", "EDIT"],
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
     scoped: true,
   },
   {
     resource: "hearings",
     label: "Audiências",
     group: "Gestão",
-    actions: ["VIEW", "CREATE", "EDIT"],
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
     scoped: true,
   },
   {

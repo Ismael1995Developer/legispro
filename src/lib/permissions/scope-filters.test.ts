@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { processScopeWhere, type ScopeContext } from "./scope-filters";
+import {
+  deadlineScopeWhere,
+  hearingScopeWhere,
+  isOwnerInScope,
+  processScopeWhere,
+  type ScopeContext,
+} from "./scope-filters";
 
 const ctx: ScopeContext = { userId: 7, departmentPeerIds: [7, 8, 9] };
 
@@ -31,5 +37,75 @@ describe("processScopeWhere", () => {
     expect(processScopeWhere("DEPARTMENT", solo)).toEqual({
       responsibleLawyerId: { in: [7] },
     });
+  });
+});
+
+describe("deadlineScopeWhere", () => {
+  it("ALL não filtra nada", () => {
+    expect(deadlineScopeWhere("ALL", ctx)).toBeUndefined();
+  });
+
+  it("DEPARTMENT restringe aos pares do departamento", () => {
+    expect(deadlineScopeWhere("DEPARTMENT", ctx)).toEqual({
+      responsibleId: { in: [7, 8, 9] },
+    });
+  });
+
+  it("ASSIGNED restringe ao próprio usuário", () => {
+    expect(deadlineScopeWhere("ASSIGNED", ctx)).toEqual({ responsibleId: 7 });
+  });
+
+  it("SELF restringe ao próprio usuário", () => {
+    expect(deadlineScopeWhere("SELF", ctx)).toEqual({ responsibleId: 7 });
+  });
+});
+
+describe("hearingScopeWhere", () => {
+  it("ALL não filtra nada", () => {
+    expect(hearingScopeWhere("ALL", ctx)).toBeUndefined();
+  });
+
+  it("DEPARTMENT restringe aos pares do departamento", () => {
+    expect(hearingScopeWhere("DEPARTMENT", ctx)).toEqual({
+      responsibleId: { in: [7, 8, 9] },
+    });
+  });
+
+  it("ASSIGNED restringe ao próprio usuário", () => {
+    expect(hearingScopeWhere("ASSIGNED", ctx)).toEqual({ responsibleId: 7 });
+  });
+
+  it("SELF restringe ao próprio usuário", () => {
+    expect(hearingScopeWhere("SELF", ctx)).toEqual({ responsibleId: 7 });
+  });
+});
+
+describe("isOwnerInScope", () => {
+  it("ALL sempre autoriza, mesmo sem dono", () => {
+    expect(isOwnerInScope("ALL", null, ctx)).toBe(true);
+    expect(isOwnerInScope("ALL", 999, ctx)).toBe(true);
+  });
+
+  it("DEPARTMENT autoriza dono que é par do departamento", () => {
+    expect(isOwnerInScope("DEPARTMENT", 8, ctx)).toBe(true);
+  });
+
+  it("DEPARTMENT nega dono fora do departamento", () => {
+    expect(isOwnerInScope("DEPARTMENT", 999, ctx)).toBe(false);
+  });
+
+  it("DEPARTMENT nega quando não há dono (registro não atribuído)", () => {
+    expect(isOwnerInScope("DEPARTMENT", null, ctx)).toBe(false);
+  });
+
+  it("ASSIGNED/SELF autorizam só o próprio usuário", () => {
+    expect(isOwnerInScope("ASSIGNED", 7, ctx)).toBe(true);
+    expect(isOwnerInScope("SELF", 7, ctx)).toBe(true);
+    expect(isOwnerInScope("ASSIGNED", 8, ctx)).toBe(false);
+  });
+
+  it("nega quando não há dono e o escopo não é ALL", () => {
+    expect(isOwnerInScope("SELF", null, ctx)).toBe(false);
+    expect(isOwnerInScope("ASSIGNED", null, ctx)).toBe(false);
   });
 });

@@ -8,7 +8,10 @@ import {
   countActiveUsersManagers,
 } from "@/lib/permissions/repository";
 import { can, hasAnyPermissionExcept } from "@/lib/permissions/engine";
-import type { PermissionAction } from "@/lib/permissions/catalog";
+import type {
+  PermissionAction,
+  PermissionScope,
+} from "@/lib/permissions/catalog";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-here";
 const COOKIE_NAME = "blog_session";
@@ -224,7 +227,7 @@ export async function hasPermission(
 export async function requirePermission(
   resource: string,
   action: PermissionAction,
-): Promise<{ user: CurrentUser; scope: string }> {
+): Promise<{ user: CurrentUser; scope: PermissionScope }> {
   const user = await requireAuth();
   if (user.role === "ADMIN") return { user, scope: "ALL" };
 

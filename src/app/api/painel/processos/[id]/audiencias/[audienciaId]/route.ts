@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import {
+  getHearingOwner,
   updateHearing,
   deleteHearing,
 } from "@/lib/processos/process-repository";
@@ -16,8 +19,30 @@ type Params = { params: Promise<{ id: string; audienciaId: string }> };
 /** PATCH /api/painel/processos/[id]/audiencias/[audienciaId] — edita a audiência. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("hearings", "EDIT");
     const { id, audienciaId } = await params;
+
+    const existing = await getHearingOwner(Number(id), Number(audienciaId));
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Audiência não encontrada." },
+        { status: 404 },
+      );
+    }
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    if (
+      !isOwnerInScope(scope, existing.ownerId, {
+        userId: user.id,
+        departmentPeerIds,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre esta audiência." },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json();
 
     const parsed = updateHearingSchema.safeParse(body);
@@ -57,8 +82,30 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 /** DELETE /api/painel/processos/[id]/audiencias/[audienciaId] — remove a audiência. */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("hearings", "DELETE");
     const { id, audienciaId } = await params;
+
+    const existing = await getHearingOwner(Number(id), Number(audienciaId));
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Audiência não encontrada." },
+        { status: 404 },
+      );
+    }
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    if (
+      !isOwnerInScope(scope, existing.ownerId, {
+        userId: user.id,
+        departmentPeerIds,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre esta audiência." },
+        { status: 403 },
+      );
+    }
+
     try {
       await removeHearingEvent(Number(audienciaId));
     } catch (syncError) {
