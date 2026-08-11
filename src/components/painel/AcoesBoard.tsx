@@ -49,6 +49,7 @@ const stageClass: Record<string, string> = {
   orange: "border-orange-300 bg-orange-50",
   green: "border-emerald-300 bg-emerald-50",
   red: "border-red-300 bg-red-50",
+  rose: "border-rose-300 bg-rose-50",
   gray: "border-gray-300 bg-gray-50",
 };
 
@@ -115,17 +116,24 @@ function ActionCard({ action }: { action: LegalActionDTO }) {
           title={`Prioridade ${action.priority}`}
         />
       </div>
-      {(action.responsibleName || action.processNumber) && (
+      {(action.responsibleName || action.processId) && (
         <div className="mt-2 border-t border-gray-100 pt-2 text-[11px] text-gray-500">
           {action.responsibleName && (
             <span className="flex items-center gap-1 truncate">
               <UserRound className="h-3 w-3" /> {action.responsibleName}
             </span>
           )}
-          {action.processNumber && (
-            <span className="block truncate">
-              Processo {action.processNumber}
-            </span>
+          {action.processId && (
+            <Link
+              href={`/painel/processos/${action.processId}`}
+              className={`mt-0.5 block truncate hover:underline ${
+                action.processNumber ? "text-primary-dark" : "text-rose-600"
+              }`}
+            >
+              {action.processNumber
+                ? `Processo ${action.processNumber}`
+                : "Pré-processo — aguardando protocolo"}
+            </Link>
           )}
         </div>
       )}

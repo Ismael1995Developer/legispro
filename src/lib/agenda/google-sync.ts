@@ -74,7 +74,7 @@ type DeadlineWithProcess = {
   endDate: Date | null;
   allDay: boolean;
   googleEventId: string | null;
-  process: { processNumber: string; client: { name: string } | null };
+  process: { processNumber: string | null; client: { name: string } | null };
 };
 type HearingWithProcess = {
   type: string;
@@ -85,7 +85,7 @@ type HearingWithProcess = {
   endDate: Date | null;
   allDay: boolean;
   googleEventId: string | null;
-  process: { processNumber: string; client: { name: string } | null };
+  process: { processNumber: string | null; client: { name: string } | null };
 };
 type BookingRow = {
   clientName: string;
@@ -101,7 +101,7 @@ type BookingRow = {
 
 function deadlineEvent(d: DeadlineWithProcess): CalendarEventInput {
   return {
-    summary: `[Prazo] ${d.title} — ${d.process.processNumber}`,
+    summary: `[Prazo] ${d.title} — ${d.process.processNumber ?? "aguardando protocolo"}`,
     description: d.description ?? undefined,
     start: d.dueDate,
     end: d.endDate ?? undefined,
@@ -110,7 +110,7 @@ function deadlineEvent(d: DeadlineWithProcess): CalendarEventInput {
 }
 function hearingEvent(h: HearingWithProcess): CalendarEventInput {
   return {
-    summary: `[Audiência] ${h.type} — ${h.process.processNumber}`,
+    summary: `[Audiência] ${h.type} — ${h.process.processNumber ?? "aguardando protocolo"}`,
     description: h.notes ?? undefined,
     location: h.location ?? h.court ?? undefined,
     start: h.date,

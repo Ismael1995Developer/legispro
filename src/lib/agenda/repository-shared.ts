@@ -36,7 +36,7 @@ type AgendaEventRow = {
   location: string | null;
   modality: string | null;
   process: {
-    processNumber: string;
+    processNumber: string | null;
     client: { id: number; name: string } | null;
   } | null;
   client: { name: string } | null;

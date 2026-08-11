@@ -11,11 +11,13 @@ import {
 import Link from "next/link";
 import {
   AlertTriangle,
+  Bell,
   CalendarClock,
   CalendarDays,
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  FileCheck2,
   FileSignature,
   FileText,
   Flame,
@@ -274,6 +276,11 @@ export default function DashboardHome() {
           label="Novo cliente"
         />
         <QuickAction
+          href="/painel/contratos/novo"
+          icon={FileCheck2}
+          label="Contrato assinado"
+        />
+        <QuickAction
           href="/painel/processos/novo"
           icon={Scale}
           label="Novo processo"
@@ -350,6 +357,20 @@ export default function DashboardHome() {
               label="Ações hoje"
               value={data.foco.acoes}
               title="Ações não concluídas com prazo hoje"
+            />
+            <Stat
+              href="/painel/processos?status=pre_protocolo"
+              icon={FileSignature}
+              label="Protocolos pendentes"
+              value={data.foco.protocolosPendentes}
+              title="Pré-processos aguardando número CNJ"
+            />
+            <Stat
+              href="/painel/lembretes"
+              icon={Bell}
+              label="Lembretes vencidos"
+              value={data.foco.lembretesVencidos}
+              title="Lembretes vencidos e não resolvidos de todo o escritório"
             />
           </div>
         </SectionCard>
@@ -473,7 +494,8 @@ export default function DashboardHome() {
                     {deadline.title}
                   </span>
                   <span className="block truncate text-xs text-gray-500">
-                    {deadline.clientName ?? "—"} · {deadline.processNumber}
+                    {deadline.clientName ?? "—"} ·{" "}
+                    {deadline.processNumber ?? "Aguardando protocolo"}
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-2 text-xs">
@@ -505,7 +527,8 @@ export default function DashboardHome() {
                     {hearing.type}
                   </span>
                   <span className="block truncate text-xs text-gray-500">
-                    {hearing.clientName ?? "—"} · {hearing.processNumber}
+                    {hearing.clientName ?? "—"} ·{" "}
+                    {hearing.processNumber ?? "Aguardando protocolo"}
                   </span>
                 </span>
                 <span className="shrink-0 text-xs text-gray-600">

@@ -64,6 +64,15 @@ model User {
   actionStageChanges    LegalActionStageHistory[] @relation("LegalActionStageChangedBy")
   auditLogs             AuditLog[]                @relation("AuditLogActor")
 
+  // ERP — contratos assinados (origem do fluxo Contrato → Ação → Pré-processo)
+  responsibleContracts Contract[] @relation("ContractResponsibleLawyer")
+  createdContracts     Contract[] @relation("ContractCreatedBy")
+
+  // ERP — lembretes genéricos (EntityReminder)
+  assignedReminders EntityReminder[] @relation("EntityReminderAssignee")
+  resolvedReminders EntityReminder[] @relation("EntityReminderResolvedBy")
+  createdReminders  EntityReminder[] @relation("EntityReminderCreatedBy")
+
   // ERP — importação e exportação de dados em massa (Configurações)
   dataImportBatches DataImportBatch[] @relation("DataImportBatchUser")
   dataExportBatches DataExportBatch[] @relation("DataExportBatchUser")
@@ -320,6 +329,9 @@ model Client {
   agreements   Agreement[]
   legalActions LegalAction[]
 
+  // ERP — contratos assinados (origem do fluxo Contrato → Ação → Pré-processo)
+  contracts Contract[]
+
   // ERP — recebimentos do cliente (valor repassado, não é receita do escritório)
   caseReceipts ClientCaseReceipt[]
 
@@ -338,7 +350,11 @@ model Client {
 /// sub-recursos próprios.
 model Process {
   id             Int     @id @default(autoincrement())
-  processNumber  String // número do processo (CNJ) — armazenado em dígitos
+  // NULL quando status = "pre_protocolo" (contrato assinado, ainda sem
+  // número CNJ porque a inicial ainda não foi protocolada). Obrigatório para
+  // qualquer outro status — validado em src/lib/processos/validation.ts, não
+  // aqui (Prisma não expressa "obrigatório condicionalmente ao status").
+  processNumber  String? // número do processo (CNJ) — armazenado em dígitos
   internalNumber String?
 
   // Identificador de importação/exportação em massa (Configurações). Nunca
@@ -353,7 +369,7 @@ model Process {
   state    String? // UF da comarca (ex.: RS, SP) — registros antigos podem não ter
   district String? // comarca
 
-  status   String @default("em_andamento") // em_andamento | suspenso | arquivado | finalizado
+  status   String @default("em_andamento") // pre_protocolo | em_andamento | suspenso | arquivado | finalizado
   priority String @default("normal") // baixa | normal | alta | urgente
 
   claimValue    Decimal? @db.Decimal(14, 2)
@@ -364,6 +380,12 @@ model Process {
 
   description String?
   notes       String?
+
+  // Pré-processo nascido automaticamente de um contrato assinado (ver
+  // model Contract) — null para processos cadastrados manualmente, como
+  // sempre foi.
+  contractId Int?      @unique
+  contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
 
   createdById Int?
   createdBy   User?    @relation("ProcessCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -395,6 +417,45 @@ model Process {
   @@index([processNumber])
   // Dashboard executivo: processos cadastrados por período.
   @@index([createdAt])
+}
+
+/// Contrato assinado com o cliente — origem formal de uma nova demanda.
+/// Dispara automaticamente, de forma transacional e idempotente (ver
+/// signContract em src/lib/contracts/repository.ts): uma LegalAction
+/// "Protocolar inicial", um Process pré-processo (sem CNJ) e um
+/// EntityReminder. Não é um módulo de gestão contratual completo (sem
+/// versionamento/assinatura eletrônica) — só o necessário para alimentar essa
+/// automação com rastreabilidade (Cliente → Contrato → Ação/Processo).
+model Contract {
+  id Int @id @default(autoincrement())
+
+  clientId Int
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  area          String // mesmas áreas de Process (civil | trabalhista | ...)
+  description   String?
+  opposingParty String?
+  claimValue    Decimal? @db.Decimal(14, 2)
+  priority      String   @default("normal") // baixa | normal | alta | urgente
+
+  responsibleLawyerId Int?
+  responsibleLawyer   User? @relation("ContractResponsibleLawyer", fields: [responsibleLawyerId], references: [id], onDelete: SetNull)
+
+  signedAt DateTime
+  notes    String?
+
+  // Automação disparada por este contrato — no máximo 1 de cada (idempotência
+  // garantida por unique constraint, não por checagem de aplicação).
+  legalAction LegalAction?
+  process     Process?
+
+  createdById Int?
+  createdBy   User?    @relation("ContractCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([clientId])
+  @@index([signedAt])
 }
 
 /// Prazo de um processo. O status (no_prazo | proximo | urgente | vencido |
@@ -741,6 +802,47 @@ model Reminder {
   @@index([status, scheduledFor])
 }
 
+/// Lembrete genérico e reutilizável — em nada relacionado ao model `Reminder`
+/// acima (aquele é disparo de e-mail agendado só para os 4 itens de Agenda).
+/// Este é um lembrete PERSISTENTE em memória (não some ao ser visto — só ao
+/// ser resolvido), reaparece diariamente enquanto pendente, e vale para
+/// qualquer entidade via (targetType, targetId) — o mesmo padrão discriminador
+/// já usado em AuditLog.entityType/entityId, sem FK real (Prisma não modela
+/// "pertence a uma de N tabelas"); integridade referencial fica na aplicação.
+model EntityReminder {
+  id Int @id @default(autoincrement())
+
+  targetType String // LEGAL_ACTION | PROCESS | DEADLINE | HEARING | AGENDA_EVENT | BOOKING | ATTENDANCE | CONTRACT
+  targetId   Int
+
+  title       String
+  description String?
+
+  assignedUserId Int?
+  assignedUser   User? @relation("EntityReminderAssignee", fields: [assignedUserId], references: [id], onDelete: SetNull)
+
+  dueAt DateTime // quando o lembrete "vence" (fica atrasado se não resolvido até aqui)
+
+  status       String    @default("PENDING") // PENDING | SNOOZED | RESOLVED
+  snoozedUntil DateTime?
+  // Throttle da central/popup (uma vez por dia por usuário) — ver Épico 17:
+  // "visto" NUNCA implica "resolvido", só evita reabrir o modal no mesmo dia.
+  lastShownAt  DateTime?
+
+  resolvedAt   DateTime?
+  resolvedById Int?
+  resolvedBy   User?     @relation("EntityReminderResolvedBy", fields: [resolvedById], references: [id], onDelete: SetNull)
+
+  createdById Int?
+  createdBy   User?    @relation("EntityReminderCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([targetType, targetId])
+  @@index([assignedUserId, status, dueAt])
+  @@index([status, dueAt])
+}
+
 /// Configurações sensíveis de integrações (chave/valor) — ex.: credenciais e
 /// tokens do Google. Só admin acessa; valores podem ser segredos.
 model Setting {
@@ -1037,6 +1139,13 @@ model LegalAction {
 
   stageId Int
   stage   LegalActionStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+
+  // Ação "Protocolar inicial" nascida automaticamente de um contrato
+  // assinado — null para ações criadas manualmente, como sempre foi. Unique
+  // é a garantia de idempotência: reprocessar o mesmo contrato nunca cria
+  // uma segunda ação (ver signContract em src/lib/contracts/repository.ts).
+  contractId Int?      @unique
+  contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
 
   createdById Int?
   createdBy   User? @relation("LegalActionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)

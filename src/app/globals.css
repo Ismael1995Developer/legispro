@@ -1120,8 +1120,12 @@ img {
 
 /* Menu mobile simplificado - sem animações complexas */
 
-/* Garantir que o header apareça corretamente em todas as páginas */
-header {
+/* Garantir que o header apareça corretamente em todas as páginas
+   (site institucional). O header do painel ERP (PanelShell) tem seu próprio
+   layout flex controlado via Tailwind e fica de fora — `display: block`
+   quebrava o alinhamento à direita (sino/menu do usuário) do cabeçalho do
+   painel. */
+header:not([data-panel-header]) {
   position: sticky !important;
   top: 0 !important;
   z-index: 50 !important;

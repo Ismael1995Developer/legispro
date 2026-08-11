@@ -21,6 +21,7 @@ import type { AgreementStatus } from "@/lib/acordos/status";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { Select } from "@/components/ui/Select";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
+import { Button } from "@/components/ui/button";
 import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchProcessOptions } from "./agenda/pickers";
 import { formatCnj } from "@/lib/processos/cnj";
@@ -302,53 +303,72 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
   const hasClientReceipt = agreement.installments.some(
     (item) => item.clientAmount > 0,
   );
+  const activeInstallments = agreement.installments.filter(
+    (item) => item.status !== "cancelado",
+  );
+  const grossTotal = activeInstallments.reduce((sum, i) => sum + i.amount, 0);
+  const feeTotal = activeInstallments.reduce((sum, i) => sum + i.feeAmount, 0);
+  const succumbencyTotal = activeInstallments.reduce(
+    (sum, i) => sum + i.succumbencyFeeAmount,
+    0,
+  );
+  const officeRevenueTotal = feeTotal + succumbencyTotal;
+  const clientTotal = activeInstallments.reduce(
+    (sum, i) => sum + i.clientAmount,
+    0,
+  );
 
   return (
-    <div className="mx-auto max-w-5xl space-y-5">
+    <div className="mx-auto max-w-7xl space-y-6">
       <Link
         href="/painel/acordos"
         className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800"
       >
         <ArrowLeft className="h-4 w-4" /> Acordos
       </Link>
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">
+          <h1 className="text-2xl font-bold tracking-tight text-gray-900">
             Acordo {agreement.agreementNumber || `#${agreement.id}`}
           </h1>
-          <p className="text-sm text-gray-500">
+          <p className="mt-1 text-sm text-gray-500">
+            {agreement.type === "receita" ? "A receber de" : "A pagar para"}{" "}
             <Link
               href={`/painel/clientes/${agreement.clientId}?tab=acordos`}
-              className="hover:text-primary hover:underline"
+              className="font-medium text-gray-700 hover:text-primary hover:underline"
             >
               {agreement.clientName}
             </Link>
             {agreement.company ? ` · ${agreement.company}` : ""}
           </p>
         </div>
-        <div className="flex gap-2">
-          <button
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
             onClick={() => setEditing((value) => !value)}
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            leftIcon={<Pencil className="h-4 w-4" />}
           >
-            <Pencil className="h-4 w-4" /> Editar
-          </button>
-          <button
+            Editar
+          </Button>
+          <Button
+            variant="outline"
             disabled={busy}
             onClick={cancelAgreementAction}
             title="Cancela as parcelas ainda não recebidas; preserva as já pagas"
-            className="inline-flex items-center gap-1 rounded-lg border border-amber-200 px-3 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 disabled:opacity-50"
+            leftIcon={<Ban className="h-4 w-4" />}
+            className="border-amber-300 text-amber-700 hover:bg-amber-50 hover:text-amber-800"
           >
-            <Ban className="h-4 w-4" /> Cancelar acordo
-          </button>
-          <button
+            Cancelar acordo
+          </Button>
+          <Button
+            variant="danger"
             disabled={busy}
             onClick={remove}
             title="Só é possível quando nenhuma parcela foi recebida"
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+            leftIcon={<Trash2 className="h-4 w-4" />}
           >
-            <Trash2 className="h-4 w-4" /> Excluir
-          </button>
+            Excluir
+          </Button>
         </div>
       </div>
       {error && (
@@ -401,6 +421,48 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
           </div>
         </section>
       )}
+      <section className="rounded-xl border border-gray-200 bg-white p-5">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">
+          Resumo financeiro
+        </h2>
+        <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="rounded-lg bg-gray-50 p-3">
+            <p className="text-xs text-gray-500">Valor bruto do acordo</p>
+            <p className="mt-1 text-lg font-bold text-gray-900">
+              {formatBRL(grossTotal)}
+            </p>
+          </div>
+          <div className="rounded-lg bg-blue-50 p-3">
+            <p className="text-xs text-blue-700">Honorários contratuais</p>
+            <p className="mt-1 text-lg font-bold text-blue-900">
+              {formatBRL(feeTotal)}
+            </p>
+          </div>
+          <div className="rounded-lg bg-violet-50 p-3">
+            <p className="text-xs text-violet-700">Honorários sucumbenciais</p>
+            <p className="mt-1 text-lg font-bold text-violet-900">
+              {formatBRL(succumbencyTotal)}
+            </p>
+            <p className="mt-0.5 text-[11px] text-violet-500">
+              Bônus — não desconta do cliente
+            </p>
+          </div>
+          <div className="rounded-lg bg-brand-primary/10 p-3">
+            <p className="text-xs text-brand-primary-active">
+              Receita do escritório
+            </p>
+            <p className="mt-1 text-lg font-bold text-brand-primary-active">
+              {formatBRL(officeRevenueTotal)}
+            </p>
+          </div>
+          <div className="rounded-lg bg-emerald-50 p-3">
+            <p className="text-xs text-emerald-700">Valor do cliente</p>
+            <p className="mt-1 text-lg font-bold text-emerald-800">
+              {formatBRL(clientTotal)}
+            </p>
+          </div>
+        </div>
+      </section>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="rounded-xl border border-gray-200 bg-white p-4">
           <p className="text-xs uppercase tracking-wide text-gray-400">Tipo</p>
@@ -447,15 +509,14 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
           <h2 className="font-semibold text-gray-900">Parcelas</h2>
         </div>
         <div className="overflow-x-auto">
-          <table className="min-w-[900px] w-full text-sm">
+          <table className="min-w-[980px] w-full text-sm">
             <thead className="bg-gray-50 text-left text-xs uppercase text-gray-500">
               <tr>
                 {[
                   "Parcela",
-                  "Valor previsto",
-                  "Composição",
+                  "Valor do acordo",
                   ...(hasClientReceipt
-                    ? ["Honorários", "Valor do cliente"]
+                    ? ["Honorários", "Sucumbência", "Valor do cliente"]
                     : []),
                   "Vencimento",
                   "Pagamento",
@@ -479,10 +540,10 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                   <td className="px-4 py-3 font-medium">
                     {item.installmentNumber}/{item.installmentTotal}
                   </td>
-                  <td className="px-4 py-3">{formatBRL(item.amount)}</td>
-                  <td className="px-4 py-3 text-xs text-gray-500">
-                    {item.isCustomized ? (
-                      <>
+                  <td className="px-4 py-3">
+                    {formatBRL(item.amount)}
+                    {item.isCustomized && (
+                      <span className="mt-1 block max-w-[14rem] text-xs text-gray-500">
                         <span className="mr-1 rounded-full bg-brand-primary/10 px-1.5 py-0.5 font-semibold text-brand-primary-active">
                           personalizada
                         </span>
@@ -493,24 +554,18 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                         {item.customNote && (
                           <span className="block">{item.customNote}</span>
                         )}
-                      </>
-                    ) : (
-                      "—"
+                      </span>
                     )}
                   </td>
                   {hasClientReceipt && (
                     <>
-                      <td className="px-4 py-3 text-xs text-gray-600">
-                        {item.feeAmount > 0 &&
-                          `Contratual: ${formatBRL(item.feeAmount)}`}
-                        {item.succumbencyFeeAmount > 0 && (
-                          <span className="block">
-                            Sucumbencial: {formatBRL(item.succumbencyFeeAmount)}
-                          </span>
-                        )}
-                        {item.feeAmount === 0 &&
-                          item.succumbencyFeeAmount === 0 &&
-                          "—"}
+                      <td className="px-4 py-3 text-blue-700">
+                        {item.feeAmount > 0 ? formatBRL(item.feeAmount) : "—"}
+                      </td>
+                      <td className="px-4 py-3 text-violet-700">
+                        {item.succumbencyFeeAmount > 0
+                          ? formatBRL(item.succumbencyFeeAmount)
+                          : "—"}
                       </td>
                       <td className="px-4 py-3 font-medium text-emerald-700">
                         {item.clientAmount > 0
@@ -690,11 +745,15 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                     value={modalSuccumbencyFee}
                     onChange={setModalSuccumbencyFee}
                   />
+                  <p className="text-xs text-gray-400">
+                    Sucumbência é um bônus pago pela parte contrária — nunca é
+                    descontada do valor do cliente.
+                  </p>
                   <p className="text-sm text-gray-500">
                     Valor do cliente:{" "}
                     <strong
                       className={
-                        modalFee + modalSuccumbencyFee >
+                        modalFee >
                         modalBase + modalAdjustment - modalDiscount + 0.005
                           ? "text-danger"
                           : "text-emerald-700"
@@ -706,8 +765,7 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
                           modalBase +
                             modalAdjustment -
                             modalDiscount -
-                            modalFee -
-                            modalSuccumbencyFee,
+                            modalFee,
                         ),
                       )}
                     </strong>

@@ -39,7 +39,7 @@ const relInclude = {
 
 type EntryWithRels = FinancialEntry & {
   client?: { name: string } | null;
-  process?: { processNumber: string } | null;
+  process?: { processNumber: string | null } | null;
 };
 
 function toEntryDTO(e: EntryWithRels, now = new Date()): EntryDTO {

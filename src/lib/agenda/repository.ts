@@ -26,7 +26,7 @@ export interface ProcessAgendaItem {
   title: string;
   status: string;
   processId: number;
-  processNumber: string;
+  processNumber: string | null;
   clientId: number;
   clientName: string | null;
   location: string | null;

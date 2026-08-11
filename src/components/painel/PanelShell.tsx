@@ -6,6 +6,8 @@ import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import PanelNav from "./PanelNav";
 import UserMenu from "./UserMenu";
+import ReminderBell from "./reminders/ReminderBell";
+import ReminderPopup from "./reminders/ReminderPopup";
 
 const SIDEBAR_STORAGE_KEY = "karine-panel-sidebar-collapsed";
 
@@ -143,7 +145,10 @@ export default function PanelShell({
           collapsed ? "lg:pl-20" : "lg:pl-64"
         }`}
       >
-        <header className="sticky top-0 z-30 flex h-16 items-center border-b border-gray-200 bg-white px-4 sm:px-6 lg:px-8">
+        <header
+          data-panel-header
+          className="sticky top-0 z-30 flex h-16 items-center border-b border-gray-200 bg-white px-4 sm:px-6 lg:px-8"
+        >
           <Button
             type="button"
             variant="ghost"
@@ -159,7 +164,8 @@ export default function PanelShell({
           <div className="min-w-0 lg:hidden">
             <Brand collapsed={false} />
           </div>
-          <div className="ml-auto">
+          <div className="ml-auto flex items-center gap-1.5">
+            <ReminderBell />
             <UserMenu
               name={user.name}
               email={user.email}
@@ -171,6 +177,8 @@ export default function PanelShell({
 
         <main className="min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
+
+      <ReminderPopup />
     </div>
   );
 }

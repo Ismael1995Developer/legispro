@@ -137,6 +137,8 @@ export async function getDashboard(now = new Date()): Promise<DashboardData> {
     atendimentosHoje,
     agendamentosHoje,
     acoesHoje,
+    protocolosPendentes,
+    lembretesVencidos,
     mesClientes,
     mesAtendimentos,
     mesProcessos,
@@ -200,6 +202,18 @@ export async function getDashboard(now = new Date()): Promise<DashboardData> {
     }),
     prisma.legalAction.count({
       where: { ...activeAction, dueDate: todayRange },
+    }),
+    prisma.process.count({ where: { status: "pre_protocolo" } }),
+    // Mesma definição de "vencido" de src/lib/reminders/repository.ts
+    // (buildWhere com `overdue`): não resolvido e dueAt/snoozedUntil <= agora.
+    prisma.entityReminder.count({
+      where: {
+        status: { in: ["PENDING", "SNOOZED"] },
+        OR: [
+          { status: "PENDING", dueAt: { lte: now } },
+          { status: "SNOOZED", snoozedUntil: { lte: now } },
+        ],
+      },
     }),
     prisma.client.count({ where: { createdAt: monthRange } }),
     prisma.attendance.count({ where: { createdAt: monthRange } }),
@@ -273,6 +287,8 @@ export async function getDashboard(now = new Date()): Promise<DashboardData> {
       atendimentos: atendimentosHoje,
       agendamentos: agendamentosHoje,
       acoes: acoesHoje,
+      protocolosPendentes,
+      lembretesVencidos,
     },
     mes: {
       novosClientes: mesClientes,

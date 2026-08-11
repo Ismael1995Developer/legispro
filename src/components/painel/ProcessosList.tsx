@@ -233,9 +233,15 @@ export default function ProcessosList() {
                     <td className="px-4 py-3">
                       <Link
                         href={`/painel/processos/${p.id}`}
-                        className="font-medium text-primary-dark hover:underline"
+                        className={
+                          p.processNumber
+                            ? "font-medium text-primary-dark hover:underline"
+                            : "font-medium text-rose-600 hover:underline"
+                        }
                       >
-                        {formatCnj(p.processNumber)}
+                        {p.processNumber
+                          ? formatCnj(p.processNumber)
+                          : "Aguardando protocolo"}
                       </Link>
                     </td>
                     <td className="px-4 py-3 text-gray-600">

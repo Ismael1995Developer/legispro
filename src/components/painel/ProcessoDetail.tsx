@@ -11,7 +11,7 @@ import {
   Loader2,
   Scale,
 } from "lucide-react";
-import { formatCnj } from "@/lib/processos/cnj";
+import { formatCnj, maskCnj } from "@/lib/processos/cnj";
 import {
   AREA_LABELS,
   PROCESS_STATUS_LABELS,
@@ -41,6 +41,10 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notFound, setNotFound] = useState(false);
+  const [protocolFormOpen, setProtocolFormOpen] = useState(false);
+  const [protocolNumber, setProtocolNumber] = useState("");
+  const [protocolBusy, setProtocolBusy] = useState(false);
+  const [protocolError, setProtocolError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -81,11 +85,36 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
     }
   };
 
+  const submitProtocol = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProtocolError(null);
+    setProtocolBusy(true);
+    try {
+      const res = await fetch(`/api/painel/processos/${processId}/protocolar`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ processNumber: protocolNumber }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setProtocolError(
+          data.error || "Não foi possível protocolar o processo.",
+        );
+        return;
+      }
+      setP(data.process);
+      setProtocolFormOpen(false);
+      setProtocolNumber("");
+    } finally {
+      setProtocolBusy(false);
+    }
+  };
+
   const remove = async () => {
     if (!p) return;
     if (
       !confirm(
-        `Excluir o processo ${formatCnj(p.processNumber)} e todos os seus prazos e audiências? Esta ação não pode ser desfeita.`,
+        `Excluir o processo ${p.processNumber ? formatCnj(p.processNumber) : "(aguardando protocolo)"} e todos os seus prazos e audiências? Esta ação não pode ser desfeita.`,
       )
     ) {
       return;
@@ -143,8 +172,16 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
         <div>
           <div className="flex items-center gap-2">
             <Scale className="w-5 h-5 text-primary" />
-            <h1 className="text-xl font-bold text-gray-900">
-              {formatCnj(p.processNumber)}
+            <h1
+              className={
+                p.processNumber
+                  ? "text-xl font-bold text-gray-900"
+                  : "text-xl font-bold text-rose-600"
+              }
+            >
+              {p.processNumber
+                ? formatCnj(p.processNumber)
+                : "Aguardando protocolo"}
             </h1>
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-medium ${PROCESS_STATUS_CLASS[p.status] || "bg-gray-100 text-gray-600"}`}
@@ -195,6 +232,63 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
           </button>
         </div>
       </div>
+
+      {p.status === "pre_protocolo" && (
+        <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
+          {!protocolFormOpen ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-rose-800">
+                Pré-processo aguardando protocolo — sem número CNJ ainda.
+              </p>
+              <button
+                type="button"
+                onClick={() => setProtocolFormOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700"
+              >
+                Informar número CNJ
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={submitProtocol}
+              className="flex flex-wrap items-end gap-3"
+            >
+              <label className="min-w-[240px] flex-1">
+                <span className="mb-1 block text-sm font-medium text-rose-800">
+                  Número do processo (CNJ)
+                </span>
+                <input
+                  autoFocus
+                  value={protocolNumber}
+                  onChange={(e) => setProtocolNumber(maskCnj(e.target.value))}
+                  placeholder="0000000-00.0000.0.00.0000"
+                  className="w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-200"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={protocolBusy}
+                className="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
+              >
+                {protocolBusy ? "Salvando…" : "Confirmar protocolo"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setProtocolFormOpen(false);
+                  setProtocolError(null);
+                }}
+                className="rounded-lg border border-rose-300 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100"
+              >
+                Cancelar
+              </button>
+              {protocolError && (
+                <p className="w-full text-sm text-danger">{protocolError}</p>
+              )}
+            </form>
+          )}
+        </div>
+      )}
 
       {/* Ficha */}
       <div className="bg-white rounded-xl border border-gray-200 p-4">
