@@ -10,7 +10,25 @@ import { prisma } from "@/lib/prisma";
 import { computeScore } from "./scoring";
 import { inferAreaFromVisits } from "./area-inference";
 import { classifyLeadSource } from "./source-classification";
-import type { TrackClickEvent, TrackRequest, TrackVisit } from "./types";
+import { sendCapiEvent } from "@/lib/integracoes/meta-capi";
+import type {
+  TrackClickEvent,
+  TrackRequest,
+  TrackTouch,
+  TrackVisit,
+} from "./types";
+
+/** Dispara em segundo plano, sem bloquear quem chamou — a Conversions API
+ * NUNCA pode atrasar/derrubar a ingestão do lead ou a confirmação de um
+ * agendamento. Seguro no modelo de deploy deste projeto (servidor Node
+ * persistente via Docker, não uma function serverless que mata o processo
+ * assim que a resposta HTTP sai). */
+function fireCapiEvent(...args: Parameters<typeof sendCapiEvent>): void {
+  sendCapiEvent(...args).catch(() => {
+    // sendCapiEvent já loga a falha internamente; aqui só evita um
+    // unhandled promise rejection.
+  });
+}
 
 export interface IngestResult {
   leadId: number;
@@ -42,6 +60,7 @@ function buildClickEvents(
   list: TrackClickEvent[] | undefined,
   type: string,
   since?: number,
+  attribution?: Record<string, unknown>,
 ): LeadEventInput[] {
   if (!Array.isArray(list)) return [];
   return list
@@ -59,9 +78,22 @@ function buildClickEvents(
         origin: e.origin,
         label: e.label ?? null,
         elementType: e.elementType ?? null,
+        ...(attribution ? { attribution } : {}),
       }),
       occurredAt: new Date(e.timestamp),
     }));
+}
+
+/** Classifica o toque atual (se houver) para o mesmo vocabulário de canal do
+ * first-touch — reaproveita `classifyLeadSource`, só muda o input (toque
+ * mais recente em vez do primeiro). */
+function classifyCurrentTouch(touch: TrackTouch | undefined) {
+  if (!touch || (!touch.referrer && !touch.utm)) return null;
+  return classifyLeadSource({
+    firstReferrer: touch.referrer,
+    utm: touch.utm,
+    landingPage: touch.landingPage,
+  });
 }
 
 /** Persiste um lead a partir de um snapshot de comportamento (+ dados declarados). */
@@ -69,8 +101,13 @@ export async function ingestLead(input: {
   request: TrackRequest;
   isBot: boolean;
   botScore: number;
+  /** IP/user-agent da requisição HTTP (não fazem parte do TrackRequest —
+   * são observados pelo servidor, não reportados pelo cliente). Só usados
+   * para melhorar o match dos eventos da Conversions API. */
+  ip?: string;
+  userAgent?: string;
 }): Promise<IngestResult> {
-  const { request, isBot, botScore } = input;
+  const { request, isBot, botScore, ip, userAgent } = input;
   const { trackingCode, snapshot, declared, source } = request;
   const { visits, interactions, providedData } = snapshot;
 
@@ -141,6 +178,9 @@ export async function ingestLead(input: {
         botScore,
         consent,
         consentAt: consent ? now : null,
+        marketingConsent: Boolean(request.marketingConsent),
+        fbc: request.fbc ?? null,
+        fbp: request.fbp ?? null,
         status: "NOVO",
         firstSeenAt: new Date(snapshot.firstVisit || Date.now()),
         lastSeenAt,
@@ -148,6 +188,26 @@ export async function ingestLead(input: {
       select: { id: true },
     });
     leadId = created.id;
+
+    // Conversions API — "Lead": só em lead novo (não em todo pageview), não
+    // bot, com consentimento de marketing. Fire-and-forget: nunca atrasa a
+    // resposta de /api/crm/track.
+    if (!isBot && request.marketingConsent) {
+      fireCapiEvent({
+        eventName: "Lead",
+        eventId: `lead-${leadId}`,
+        eventSourceUrl: request.landingPage ?? undefined,
+        user: {
+          email,
+          phone,
+          name,
+          ip,
+          userAgent,
+          fbc: request.fbc,
+          fbp: request.fbp,
+        },
+      });
+    }
   } else {
     // Em updates, nunca apagamos PII/área já capturada: só sobrescrevemos quando há valor novo.
     await prisma.lead.update({
@@ -175,6 +235,13 @@ export async function ingestLead(input: {
         ...(consent
           ? { consent: true, consentAt: existing.consentAt ?? now }
           : {}),
+        // Reflete o estado ATUAL do consentimento de marketing e os cookies
+        // mais recentes — ao contrário de firstReferrer/utm, não é "primeiro
+        // valor vence": se o visitante revogar depois, isto tem que virar
+        // false de novo (nunca mandar evento pra Meta sem permissão vigente).
+        marketingConsent: Boolean(request.marketingConsent),
+        ...(request.fbc ? { fbc: request.fbc } : {}),
+        ...(request.fbp ? { fbp: request.fbp } : {}),
       },
     });
     leadId = existing.id;
@@ -182,13 +249,30 @@ export async function ingestLead(input: {
 
   // Linha do tempo: eventos de valor (idempotentes via @@unique[leadId,type,occurredAt]).
   const since = request.newEventsSince;
+  const currentChannel = classifyCurrentTouch(request.currentTouch);
+  const attribution = currentChannel
+    ? {
+        channel: currentChannel,
+        referrer: request.currentTouch?.referrer ?? null,
+        utm: request.currentTouch?.utm ?? null,
+        capturedAt: request.currentTouch?.capturedAt ?? null,
+      }
+    : undefined;
+
   const events: LeadEventInput[] = [
-    ...buildClickEvents(leadId, interactions.whatsappEvents, "whatsapp", since),
+    ...buildClickEvents(
+      leadId,
+      interactions.whatsappEvents,
+      "whatsapp",
+      since,
+      attribution,
+    ),
     ...buildClickEvents(
       leadId,
       interactions.schedulingEvents,
       "appointment",
       since,
+      attribution,
     ),
   ];
 
@@ -197,8 +281,25 @@ export async function ingestLead(input: {
       leadId,
       type: "assistant",
       page: null,
-      payload: JSON.stringify(declared ?? {}),
+      payload: JSON.stringify({
+        ...declared,
+        ...(attribution ? { attribution } : {}),
+      }),
       occurredAt: lastSeenAt,
+    });
+  }
+
+  // Last-touch real (Épico 30): só em evento QUALIFICADO (não em pageview
+  // passivo) — nunca mexe em firstSource/firstReferrer/utm, que ficam
+  // congelados desde a criação do Lead.
+  const isQualifiedTouch = source !== "passive" || events.length > 0;
+  if (isQualifiedTouch && currentChannel) {
+    await prisma.lead.update({
+      where: { id: leadId },
+      data: {
+        lastSource: currentChannel,
+        lastSourceAt: new Date(request.currentTouch?.capturedAt || Date.now()),
+      },
     });
   }
 
@@ -232,22 +333,35 @@ export async function linkLeadConversion(input: {
   trackingCode?: string | null;
   email?: string | null;
   bookingId: number;
+  ip?: string;
+  userAgent?: string;
 }): Promise<void> {
   const trackingCode = input.trackingCode?.trim() || null;
   const email = input.email?.trim().toLowerCase() || null;
+
+  const leadSelect = {
+    id: true,
+    name: true,
+    email: true,
+    phone: true,
+    isBot: true,
+    marketingConsent: true,
+    fbc: true,
+    fbp: true,
+  } as const;
 
   const lead =
     (trackingCode
       ? await prisma.lead.findUnique({
           where: { trackingCode },
-          select: { id: true },
+          select: leadSelect,
         })
       : null) ??
     (email
       ? await prisma.lead.findFirst({
           where: { email },
           orderBy: { lastSeenAt: "desc" },
-          select: { id: true },
+          select: leadSelect,
         })
       : null);
 
@@ -260,6 +374,24 @@ export async function linkLeadConversion(input: {
       status: "GANHO",
     },
   });
+
+  // Conversions API — "Schedule": lead virou agendamento confirmado. Mesmo
+  // gate de sempre (não bot, consentimento de marketing vigente no lead).
+  if (!lead.isBot && lead.marketingConsent) {
+    fireCapiEvent({
+      eventName: "Schedule",
+      eventId: `lead-converted-${lead.id}`,
+      user: {
+        email: lead.email,
+        phone: lead.phone,
+        name: lead.name,
+        ip: input.ip,
+        userAgent: input.userAgent,
+        fbc: lead.fbc,
+        fbp: lead.fbp,
+      },
+    });
+  }
 
   await prisma.leadEvent.upsert({
     where: {

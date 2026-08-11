@@ -187,3 +187,47 @@ export interface DataQualityDTO {
   receitasSemCliente: number;
   processosSemCliente: number;
 }
+
+/**
+ * Performance por campanha Meta (Épico 26). `investimento`/`impressoes`/
+ * `alcance`/`cliques`/`leadsMeta`/`cpl` vêm direto do insight sincronizado —
+ * sempre confiáveis. `leadsCrm`/`clientes`/`contratos`/`receita`/`cac`/`roas`
+ * dependem de atribuição por UTM (`utm_campaign` batendo com o id/nome da
+ * campanha) — quando NENHUM lead do período bate com NENHUMA campanha,
+ * `atribuicaoDisponivel` é `false` e esses campos vêm `null` (não zero: "sem
+ * dado", não "zero clientes" — Épico 62, não prometer o que não temos).
+ */
+export interface MetaCampaignPerformanceRow {
+  campaignId: number;
+  externalCampaignId: string;
+  name: string;
+  status: string | null;
+  effectiveStatus: string | null;
+  investimento: number;
+  impressoes: number;
+  alcance: number;
+  cliques: number;
+  leadsMeta: number;
+  cpl: number | null;
+  leadsCrm: number | null;
+  clientes: number | null;
+  contratos: number | null;
+  receita: number | null;
+  cac: number | null;
+  roas: number | null;
+  atribuicaoDisponivel: boolean;
+}
+
+/** Drill-down ad set/ad de uma campanha (Épico 27) — buscado ao vivo na
+ * Meta, sob demanda; não persistido historicamente. */
+export interface MetaCampaignDrillDownRow {
+  level: "adset" | "ad";
+  externalId: string;
+  name: string;
+  status: string | null;
+  effectiveStatus: string | null;
+  spend: number;
+  impressions: number;
+  clicks: number;
+  leadsMeta: number;
+}

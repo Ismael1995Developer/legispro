@@ -79,6 +79,7 @@ model User {
 
   // ERP — Rentabilidade / Marketing
   createdMarketingInvestments MarketingInvestment[] @relation("MarketingInvestmentCreatedBy")
+  triggeredMarketingSyncs     MarketingSyncLog[]    @relation("MarketingSyncTriggeredBy")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -190,12 +191,22 @@ model Lead {
   /// sobrescrito depois (mesmo princípio de imutabilidade de firstReferrer):
   /// SITE | GOOGLE_BUSINESS | GOOGLE_ADS | FACEBOOK | INSTAGRAM | META_ADS |
   /// WHATSAPP | INDICACAO | ORGANICO | MANUAL | OUTRO
-  source     String?
-  /// Reservado para atribuição de último toque (Épico 21) — a captura atual
-  /// (src/lib/crm/types.ts TrackRequest) só envia o referrer/UTM da PRIMEIRA
-  /// visita, então este campo fica preparado no schema mas não é populado
-  /// ainda; não inventar dado aqui.
-  lastSource String?
+  source       String?
+  /// Último toque conhecido — atualizado a cada evento QUALIFICADO (ver
+  /// LeadEvent/lead-repository.ts: whatsapp/appointment/form/assistant),
+  /// nunca em pageview passivo. firstSource acima NUNCA é sobrescrito;
+  /// lastSource sim, sempre que houver atribuição nova no momento do evento.
+  lastSource   String?
+  lastSourceAt DateTime?
+
+  /// Cookies de matching da Meta (`_fbc`/`_fbp`, lidos direto do navegador
+  /// quando o Pixel está ativo) — melhoram a qualidade do match nos eventos
+  /// da Conversions API. Sempre o valor mais recente visto (não congelado
+  /// como firstReferrer): são identificadores de sessão/navegador, não
+  /// atribuição. Podem ficar vazios se o Pixel nunca carregou (sem
+  /// consentimento de marketing).
+  fbc String?
+  fbp String?
 
   // Agregados de comportamento
   totalVisits  Int     @default(0)
@@ -208,6 +219,14 @@ model Lead {
   botScore  Int       @default(0)
   consent   Boolean   @default(false)
   consentAt DateTime?
+
+  /// Consentimento de cookies de MARKETING (categoria própria do banner de
+  /// cookies, separada do consentimento de processamento de dados acima e
+  /// da categoria "analytics" que libera o rastreamento do CRM) — reflete
+  /// sempre o estado ATUAL (se o visitante revogar depois, vira false de
+  /// novo no próximo sync). É o gate específico para a Conversions API da
+  /// Meta: sem isso, nenhum evento é enviado, mesmo com fbc/fbp presentes.
+  marketingConsent Boolean @default(false)
 
   // Gestão CRM
   status             String @default("NOVO") // NOVO | EM_CONTATO | QUALIFICADO | GANHO | PERDIDO
@@ -895,6 +914,168 @@ model MarketingInvestment {
 
   @@index([channel, startDate])
   @@index([startDate, endDate])
+}
+
+/// Conta de anúncios conectada (Meta hoje; `platform` genérico para permitir
+/// Google Ads futuramente sem mudar o formato). Credenciais NÃO ficam aqui
+/// (vão em variável de ambiente, nunca no banco) — só metadados públicos da
+/// conta e status da última sincronização.
+model MarketingAdAccount {
+  id                Int     @id @default(autoincrement())
+  platform          String // META (GOOGLE futuramente)
+  externalAccountId String // "act_123..." (Meta), sem prefixo interno
+  name              String?
+  currency          String?
+  timezone          String?
+  status            String? // normalizado do account_status da Meta
+
+  lastSyncedAt  DateTime?
+  lastSyncError String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  campaigns MarketingCampaign[]
+
+  @@unique([platform, externalAccountId])
+}
+
+/// Campanha sincronizada da plataforma de anúncios. Catálogo (não histórico —
+/// o histórico de performance fica em MarketingCampaignInsight).
+model MarketingCampaign {
+  id                 Int    @id @default(autoincrement())
+  platform           String
+  externalCampaignId String
+
+  adAccountId Int
+  adAccount   MarketingAdAccount @relation(fields: [adAccountId], references: [id], onDelete: Cascade)
+
+  name            String
+  objective       String?
+  status          String?
+  effectiveStatus String?
+  createdTime     DateTime?
+  startTime       DateTime?
+  stopTime        DateTime?
+
+  lastSyncedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  adSets   MarketingAdSet[]
+  ads      MarketingAd[]
+  insights MarketingCampaignInsight[]
+
+  @@unique([platform, externalCampaignId])
+  @@index([adAccountId])
+}
+
+/// Conjunto de anúncios (catálogo). Métricas de performance no nível de ad
+/// set são buscadas ao vivo no drill-down (Épico 27) — não persistidas
+/// historicamente, para não multiplicar a granularidade do histórico
+/// sincronizado sem necessidade real hoje.
+model MarketingAdSet {
+  id              Int    @id @default(autoincrement())
+  platform        String
+  externalAdSetId String
+
+  campaignId Int
+  campaign   MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  name             String
+  status           String?
+  effectiveStatus  String?
+  optimizationGoal String?
+  dailyBudget      Decimal?  @db.Decimal(14, 2)
+  lifetimeBudget   Decimal?  @db.Decimal(14, 2)
+  startTime        DateTime?
+  endTime          DateTime?
+
+  lastSyncedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  ads MarketingAd[]
+
+  @@unique([platform, externalAdSetId])
+  @@index([campaignId])
+}
+
+/// Anúncio (catálogo). `campaignId` denormalizado para listar/filtrar ads de
+/// uma campanha sem precisar passar por ad set.
+model MarketingAd {
+  id           Int    @id @default(autoincrement())
+  platform     String
+  externalAdId String
+
+  adSetId Int
+  adSet   MarketingAdSet @relation(fields: [adSetId], references: [id], onDelete: Cascade)
+
+  campaignId Int
+  campaign   MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  name            String
+  status          String?
+  effectiveStatus String?
+  createdTime     DateTime?
+
+  lastSyncedAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([platform, externalAdId])
+  @@index([adSetId])
+  @@index([campaignId])
+}
+
+/// Performance diária por campanha — fonte de verdade do gasto sincronizado
+/// (Épico 21: a Rentabilidade soma ESTA tabela para o canal META_ADS; nunca
+/// duplica em MarketingInvestment, que continua sendo só lançamento manual).
+/// Métricas derivadas (CTR/CPC/CPM) são calculadas na leitura, não guardadas.
+model MarketingCampaignInsight {
+  id       Int    @id @default(autoincrement())
+  platform String
+
+  campaignId Int
+  campaign   MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  date        DateTime // meia-noite America/Sao_Paulo do dia do insight
+  spend       Decimal  @db.Decimal(14, 2)
+  currency    String
+  impressions Int      @default(0)
+  reach       Int      @default(0)
+  clicks      Int      @default(0)
+  leads       Int      @default(0)
+  conversions Int      @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([platform, campaignId, date])
+  @@index([campaignId, date])
+}
+
+/// Histórico de execuções de sincronização (Épico 42/43) — nunca guarda
+/// token/segredo, só metadados da execução.
+model MarketingSyncLog {
+  id       Int    @id @default(autoincrement())
+  provider String // META (GOOGLE futuramente)
+
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  status     String // RUNNING | SUCCESS | PARTIAL | FAILED | RATE_LIMITED | AUTH_ERROR
+
+  recordsRead    Int @default(0)
+  recordsCreated Int @default(0)
+  recordsUpdated Int @default(0)
+
+  errorCode    String?
+  errorMessage String? // sempre sanitizada — nunca token/segredo
+
+  triggeredById Int?
+  triggeredBy   User? @relation("MarketingSyncTriggeredBy", fields: [triggeredById], references: [id], onDelete: SetNull)
+
+  @@index([provider, startedAt])
 }
 
 /// Configurações sensíveis de integrações (chave/valor) — ex.: credenciais e

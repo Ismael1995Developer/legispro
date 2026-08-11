@@ -16,6 +16,7 @@ import {
   formatMultiplierOrNA,
   formatPercentOrNA,
 } from "./format";
+import MetaCampaignsPanel from "./MetaCampaignsPanel";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -134,8 +135,12 @@ export default function MarketingTab({ query }: { query: string }) {
     }
   }
 
+  const metaChannel = channels.find((c) => c.channel === "META_ADS") ?? null;
+
   return (
     <div className="space-y-5">
+      <MetaCampaignsPanel query={query} metaChannel={metaChannel} />
+
       <section className="rounded-xl border border-gray-200 bg-white p-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-gray-900">

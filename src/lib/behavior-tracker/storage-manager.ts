@@ -58,6 +58,16 @@ export interface ProvidedData {
   consentTimestamp?: number;
 }
 
+/** Um "toque" de atribuição: de onde a visita veio, capturado quando há
+ * sinal reconhecível (UTM, gclid/fbclid ou referrer externo) — visitas sem
+ * nenhum desses (navegação interna, acesso direto) não geram um toque novo. */
+export interface AttributionTouch {
+  referrer?: string;
+  utm?: Record<string, string>;
+  landingPage?: string;
+  capturedAt: number;
+}
+
 export interface UserBehaviorData {
   userId: string;
   firstVisit: number;
@@ -69,6 +79,10 @@ export interface UserBehaviorData {
   classification: "cold" | "warm" | "hot";
   alertSent: boolean;
   timestamp: number;
+  /** Primeiro toque com sinal — congelado após definido (nunca sobrescrito). */
+  firstTouch?: AttributionTouch;
+  /** Toque mais recente com sinal — sempre atualizado (base do last-touch). */
+  currentTouch?: AttributionTouch;
 }
 
 /**
@@ -194,6 +208,8 @@ export function saveBehaviorData(data: Partial<UserBehaviorData>): void {
       classification: data.classification ?? existing?.classification ?? "cold",
       alertSent: data.alertSent ?? existing?.alertSent ?? false,
       timestamp: now,
+      firstTouch: existing?.firstTouch ?? data.firstTouch,
+      currentTouch: data.currentTouch ?? existing?.currentTouch,
     };
 
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
@@ -279,5 +295,26 @@ export function updateProvidedData(updates: Partial<ProvidedData>): void {
       email: normalizedEmail,
       phone: normalizedPhone,
     },
+  });
+}
+
+/**
+ * Registra um toque de atribuição quando há sinal reconhecível (UTM,
+ * gclid/fbclid ou referrer). `firstTouch` é congelado na primeira vez (nunca
+ * sobrescrito depois); `currentTouch` é sempre atualizado — é isso que
+ * alimenta o last-touch real no servidor (ver crm-sync.ts/lead-repository.ts).
+ * Sem nenhum sinal (navegação interna, acesso direto), não faz nada.
+ */
+export function captureAttributionTouch(
+  touch: Omit<AttributionTouch, "capturedAt">,
+): void {
+  const hasUtm = Boolean(touch.utm && Object.keys(touch.utm).length > 0);
+  if (!hasUtm && !touch.referrer) return;
+
+  const captured: AttributionTouch = { ...touch, capturedAt: Date.now() };
+  const existing = loadBehaviorData();
+  saveBehaviorData({
+    firstTouch: existing?.firstTouch ?? captured,
+    currentTouch: captured,
   });
 }

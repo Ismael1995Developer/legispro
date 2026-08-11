@@ -78,6 +78,15 @@ export interface TrackDeclared {
 
 export type TrackSource = "passive" | "assistant" | "newsletter" | "form";
 
+/** Toque de atribuição — mesmo shape para o primeiro (campos soltos, abaixo)
+ * e o mais recente (`currentTouch`, usado para last-touch real). */
+export interface TrackTouch {
+  referrer?: string;
+  utm?: Record<string, string>;
+  landingPage?: string;
+  capturedAt?: number;
+}
+
 /** Corpo aceito por POST /api/crm/track. */
 export interface TrackRequest {
   trackingCode: string;
@@ -88,8 +97,18 @@ export interface TrackRequest {
   /** Cursor: o cliente envia apenas eventos com timestamp > este valor. */
   newEventsSince?: number;
   turnstileToken?: string;
-  /** Origem da sessão (1º referrer / landing), opcionais. */
+  /** Origem da PRIMEIRA visita com sinal (imutável depois de definida). */
   firstReferrer?: string;
   landingPage?: string;
   utm?: Record<string, string>;
+  /** Toque mais recente com sinal — alimenta o last-touch (Épico 30). */
+  currentTouch?: TrackTouch;
+  /** Consentimento de cookies de MARKETING (categoria própria do banner,
+   * distinta de `consent` acima) — gate específico da Conversions API da
+   * Meta. Reflete o estado atual, não "já consentiu alguma vez". */
+  marketingConsent?: boolean;
+  /** Cookies `_fbc`/`_fbp` do navegador (lidos direto, só existem quando o
+   * Pixel da Meta já carregou) — melhoram o match dos eventos da CAPI. */
+  fbc?: string;
+  fbp?: string;
 }
