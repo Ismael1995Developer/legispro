@@ -94,16 +94,16 @@ Deve devolver `{"status":"CONNECTED","account":{...}}`. Qualquer outro
 
 Estados possíveis (nunca devolve o token):
 
-| Status | Significado |
-|---|---|
-| `CONNECTED` | Token válido, conta acessível. |
-| `INVALID_TOKEN` | Token ausente/malformado/revogado. |
-| `TOKEN_EXPIRED` | Token existia mas expirou. |
-| `MISSING_PERMISSION` | Token válido, sem `ads_read` na conta. |
-| `ACCOUNT_NOT_FOUND` | `META_AD_ACCOUNT_ID` não existe ou não é acessível por este token. |
-| `RATE_LIMITED` | Meta limitou as requisições — tente novamente mais tarde. |
-| `CONFIGURATION_ERROR` | Variáveis de ambiente ausentes. |
-| `UNKNOWN_ERROR` | Erro não classificado — ver `message` para detalhe. |
+| Status                | Significado                                                        |
+| --------------------- | ------------------------------------------------------------------ |
+| `CONNECTED`           | Token válido, conta acessível.                                     |
+| `INVALID_TOKEN`       | Token ausente/malformado/revogado.                                 |
+| `TOKEN_EXPIRED`       | Token existia mas expirou.                                         |
+| `MISSING_PERMISSION`  | Token válido, sem `ads_read` na conta.                             |
+| `ACCOUNT_NOT_FOUND`   | `META_AD_ACCOUNT_ID` não existe ou não é acessível por este token. |
+| `RATE_LIMITED`        | Meta limitou as requisições — tente novamente mais tarde.          |
+| `CONFIGURATION_ERROR` | Variáveis de ambiente ausentes.                                    |
+| `UNKNOWN_ERROR`       | Erro não classificado — ver `message` para detalhe.                |
 
 Também aparece como card em **Configurações → Integrações → Meta Ads**.
 
@@ -128,15 +128,15 @@ real no futuro.
 
 ## 10. Troubleshooting
 
-| Sintoma | Causa provável |
-|---|---|
-| `CONFIGURATION_ERROR` | `.env` sem `META_ACCESS_TOKEN`/`META_AD_ACCOUNT_ID`, ou servidor não reiniciado após editar `.env`. |
-| `INVALID_TOKEN` | Token digitado errado, ou revogado no Business Manager. |
-| `TOKEN_EXPIRED` | Token de usuário pessoal expirou — troque por um token de usuário do sistema (não expira por sessão). |
-| `MISSING_PERMISSION` | Usuário do sistema sem `ads_read` atribuído à conta — revise em Business Settings → System Users. |
-| `ACCOUNT_NOT_FOUND` | `META_AD_ACCOUNT_ID` errado, ou a conta não está associada ao usuário do sistema do token. |
+| Sintoma                                                                                         | Causa provável                                                                                                                                                                            |
+| ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CONFIGURATION_ERROR`                                                                           | `.env` sem `META_ACCESS_TOKEN`/`META_AD_ACCOUNT_ID`, ou servidor não reiniciado após editar `.env`.                                                                                       |
+| `INVALID_TOKEN`                                                                                 | Token digitado errado, ou revogado no Business Manager.                                                                                                                                   |
+| `TOKEN_EXPIRED`                                                                                 | Token de usuário pessoal expirou — troque por um token de usuário do sistema (não expira por sessão).                                                                                     |
+| `MISSING_PERMISSION`                                                                            | Usuário do sistema sem `ads_read` atribuído à conta — revise em Business Settings → System Users.                                                                                         |
+| `ACCOUNT_NOT_FOUND`                                                                             | `META_AD_ACCOUNT_ID` errado, ou a conta não está associada ao usuário do sistema do token.                                                                                                |
 | Campanhas sincronizam mas Clientes/Receita ficam "Sem dados suficientes" na tabela de campanhas | Atribuição por UTM não configurada — ver seção "Lead Attribution" no relatório de implementação; adicione `utm_campaign` igual ao ID ou nome da campanha nos links de destino do anúncio. |
-| Números não batem exatamente com o Meta Ads Manager | Esperado — ver seção 62 do relatório de implementação ("não prometer paridade absoluta"): atribuição e janelas de conversão diferem entre a Meta e o CRM. |
+| Números não batem exatamente com o Meta Ads Manager                                             | Esperado — ver seção 62 do relatório de implementação ("não prometer paridade absoluta"): atribuição e janelas de conversão diferem entre a Meta e o CRM.                                 |
 
 ## 11. Rate limit
 
