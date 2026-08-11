@@ -19,15 +19,56 @@ model User {
   name         String
   email        String   @unique
   passwordHash String
-  role         String   @default("AUTHOR") // ADMIN | AUTHOR | LAWYER
+  /// LEGADO — mantido em sincronia automática com `jobRole`/`status` sempre
+  /// que estes mudam (nunca editado direto fora dessa sincronia). Existe
+  /// porque dezenas de rotas (`requireAdmin`/`requireStaff`) e componentes
+  /// ainda leem este campo; removê-lo exigiria reescrever cada um deles.
+  /// ADMIN | AUTHOR | LAWYER
+  role         String   @default("AUTHOR")
   bio          String?
   avatar       String?
+  /// LEGADO — mantido em sincronia com `status` (true quando ACTIVE, false
+  /// quando INACTIVE/SUSPENDED). Mesma razão do `role` acima.
   active       Boolean  @default(true)
-  // Se aparece na seleção de advogados do agendamento. LAWYER é sempre true;
-  // ADMIN só quando habilitado; AUTHOR (editor do blog) nunca.
+  // Se aparece na seleção de advogados do agendamento. Atributo manual e
+  // independente do cargo (Épico 57) — o cargo só sugere um padrão inicial.
   bookable     Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  // ---------------- RBAC / organização (novo) ----------------
+  phone      String?
+  /// ACTIVE | INACTIVE | SUSPENDED | INVITED — fonte de verdade; `active`
+  /// (legado) é derivado deste campo.
+  status     String  @default("ACTIVE")
+  adminNotes String? // observações administrativas (não visível ao próprio usuário)
+
+  roleId  Int?
+  /// Cargo/função no sentido novo (template de permissões) — nome diferente
+  /// de `role` (legado) de propósito, para nunca colidir/confundir os dois.
+  jobRole Role? @relation("UserJobRole", fields: [roleId], references: [id], onDelete: SetNull)
+
+  primaryDepartmentId Int?
+  primaryDepartment   Department? @relation("UserPrimaryDepartment", fields: [primaryDepartmentId], references: [id], onDelete: SetNull)
+
+  managerId     Int?
+  manager       User?  @relation("UserManager", fields: [managerId], references: [id], onDelete: SetNull)
+  directReports User[] @relation("UserManager")
+
+  /// Senha definida pelo admin ou convite pendente — força troca no próximo
+  /// login (Épico 36).
+  mustChangePassword    Boolean   @default(false)
+  /// "Revogar sessões" (Épico 32): qualquer token emitido ANTES deste
+  /// instante para de valer, mesmo sem expirar naturalmente.
+  sessionsInvalidatedAt DateTime?
+  lastLoginAt           DateTime?
+
+  permissionOverrides   UserPermissionOverride[] @relation("UserPermissionOverrideUser")
+  grantedOverrides      UserPermissionOverride[] @relation("OverrideGrantedBy")
+  additionalDepartments UserDepartment[]
+  managedDepartments    Department[]             @relation("DepartmentManager")
+  createdRoles          Role[]                   @relation("RoleCreatedBy")
+  createdDepartments    Department[]             @relation("DepartmentCreatedBy")
 
   posts Post[]
 
@@ -80,6 +121,119 @@ model User {
   // ERP — Rentabilidade / Marketing
   createdMarketingInvestments MarketingInvestment[] @relation("MarketingInvestmentCreatedBy")
   triggeredMarketingSyncs     MarketingSyncLog[]    @relation("MarketingSyncTriggeredBy")
+
+  @@index([status])
+  @@index([roleId])
+  @@index([primaryDepartmentId])
+  @@index([managerId])
+}
+
+/// Cargo/função — TEMPLATE de permissões (Épico 06), não permissão imutável:
+/// o cargo pré-carrega RolePermission ao criar o usuário, mas
+/// UserPermissionOverride pode alterar individualmente depois sem tocar no
+/// template. `isSystem` marca os presets semeados (Administrador, Advogado,
+/// Secretaria, Assistente, Comercial, Estagiário, Cliente) — protegidos
+/// contra exclusão (Épico 53), mas continuam editáveis/desativáveis.
+model Role {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  description String?
+  isSystem    Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById Int?
+  createdBy   User?    @relation("RoleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  permissions RolePermission[]
+  users       User[]           @relation("UserJobRole")
+
+  @@index([isActive])
+}
+
+/// Catálogo de permissões — RESOURCE:ACTION (Épico 21/22), ex.: clients:view.
+/// Vocabulário fixo; não é criado por usuário nenhum, só semeado.
+model Permission {
+  id          Int     @id @default(autoincrement())
+  resource    String
+  action      String
+  description String?
+
+  roles     RolePermission[]
+  overrides UserPermissionOverride[]
+
+  @@unique([resource, action])
+  @@index([resource])
+}
+
+/// Permissão concedida por um CARGO — o template (Épico 20). `scope`
+/// determina o recorte de dados (Épico 23): SELF | ASSIGNED | DEPARTMENT |
+/// ALL.
+model RolePermission {
+  id           Int        @id @default(autoincrement())
+  roleId       Int
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permissionId Int
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  scope        String     @default("ALL")
+
+  @@unique([roleId, permissionId])
+}
+
+/// Personalização INDIVIDUAL de permissão (Épico 25) — nunca altera o
+/// template do cargo, só este usuário. `effect=DENY` sempre vence sobre o
+/// template, mesmo que o cargo conceda (Épico 26). `scope` nulo com
+/// effect=ALLOW equivale a ALL (a forma mais simples de "conceder acesso
+/// completo a isto", como no exemplo do Épico 25).
+model UserPermissionOverride {
+  id           Int        @id @default(autoincrement())
+  userId       Int
+  user         User       @relation("UserPermissionOverrideUser", fields: [userId], references: [id], onDelete: Cascade)
+  permissionId Int
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  effect       String // ALLOW | DENY
+  scope        String?
+  reason       String?
+  createdAt    DateTime   @default(now())
+  grantedById  Int?
+  grantedBy    User?      @relation("OverrideGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, permissionId])
+  @@index([userId])
+}
+
+/// Departamento (Épico 14/15) — não hardcodado em componentes; CRUD próprio.
+model Department {
+  id          Int      @id @default(autoincrement())
+  name        String   @unique
+  code        String   @unique
+  description String?
+  managerId   Int?
+  manager     User?    @relation("DepartmentManager", fields: [managerId], references: [id], onDelete: SetNull)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  createdById Int?
+  createdBy   User?    @relation("DepartmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  primaryUsers User[]           @relation("UserPrimaryDepartment")
+  memberships  UserDepartment[]
+
+  @@index([isActive])
+}
+
+/// Departamentos ADICIONAIS de um usuário (Épico 16) — o principal já mora em
+/// `User.primaryDepartmentId`; esta tabela só guarda os extras.
+model UserDepartment {
+  id           Int        @id @default(autoincrement())
+  userId       Int
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  departmentId Int
+  department   Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+
+  @@unique([userId, departmentId])
+  @@index([departmentId])
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).

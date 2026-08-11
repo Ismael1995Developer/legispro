@@ -3,6 +3,12 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {
+  getEffectivePermissions,
+  countActiveUsersManagers,
+} from "@/lib/permissions/repository";
+import { can, hasAnyPermissionExcept } from "@/lib/permissions/engine";
+import type { PermissionAction } from "@/lib/permissions/catalog";
 
 const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-here";
 const COOKIE_NAME = "blog_session";
@@ -12,6 +18,11 @@ export interface JWTPayload {
   userId: number;
   email: string;
   role: string;
+  /** Claims padrão do JWT — presentes no token decodificado mesmo sem
+   * declarados aqui; nomeados explicitamente só para o check de "revogar
+   * sessões" (sessionsInvalidatedAt vs. iat) em getCurrentUser. */
+  iat?: number;
+  exp?: number;
 }
 
 /* ---------- Senhas ---------- */
@@ -69,9 +80,35 @@ export async function getSession(): Promise<JWTPayload | null> {
 
 /* ---------- Usuário atual + guards (server) ---------- */
 
-export async function getCurrentUser() {
+export interface CurrentUser {
+  id: number;
+  name: string;
+  email: string;
+  /** LEGADO (ADMIN|AUTHOR|LAWYER) — ver comentário no schema/User. */
+  role: string;
+  bio: string | null;
+  avatar: string | null;
+  /** LEGADO — espelha `status === "ACTIVE"`. */
+  active: boolean;
+  status: string;
+  roleId: number | null;
+  jobRoleName: string | null;
+  primaryDepartmentId: number | null;
+  primaryDepartmentName: string | null;
+  managerId: number | null;
+  mustChangePassword: boolean;
+}
+
+/**
+ * Usuário autenticado + status. Bloqueia INACTIVE/SUSPENDED (Épico 04) e
+ * sessões revogadas (`sessionsInvalidatedAt` > `iat` do token — Épico 32).
+ * INVITED passa (precisa poder logar para trocar a senha inicial — Épico 36).
+ * Sempre busca fresco no banco — nenhum cache (Épico 62/63).
+ */
+export async function getCurrentUser(): Promise<CurrentUser | null> {
   const session = await getSession();
   if (!session) return null;
+
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
     select: {
@@ -82,10 +119,42 @@ export async function getCurrentUser() {
       bio: true,
       avatar: true,
       active: true,
+      status: true,
+      roleId: true,
+      managerId: true,
+      primaryDepartmentId: true,
+      mustChangePassword: true,
+      sessionsInvalidatedAt: true,
+      jobRole: { select: { name: true } },
+      primaryDepartment: { select: { name: true } },
     },
   });
-  if (!user || !user.active) return null;
-  return user;
+  if (!user) return null;
+  if (user.status === "INACTIVE" || user.status === "SUSPENDED") return null;
+  if (
+    user.sessionsInvalidatedAt &&
+    session.iat &&
+    user.sessionsInvalidatedAt.getTime() > session.iat * 1000
+  ) {
+    return null;
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    bio: user.bio,
+    avatar: user.avatar,
+    active: user.status === "ACTIVE",
+    status: user.status,
+    roleId: user.roleId,
+    jobRoleName: user.jobRole?.name ?? null,
+    primaryDepartmentId: user.primaryDepartmentId,
+    primaryDepartmentName: user.primaryDepartment?.name ?? null,
+    managerId: user.managerId,
+    mustChangePassword: user.mustChangePassword,
+  };
 }
 
 /** Lança se não autenticado. Use em route handlers. */
@@ -106,36 +175,132 @@ export async function requireAdmin() {
   return user;
 }
 
-/** Restringe módulos operacionais/financeiros a ADMIN e LAWYER. */
+/** Cargos cujo template não representa equipe operacional interna — não
+ * passam em `requireStaff()` mesmo com um cargo atribuído. */
+const NON_STAFF_JOB_ROLES = new Set(["Cliente", "Editor do Blog"]);
+
+/**
+ * Restringe módulos operacionais/financeiros à equipe interna. Historicamente
+ * só ADMIN/LAWYER passavam — ampliado (Épico 09-12) para qualquer cargo
+ * novo que não seja explicitamente externo (Cliente) ou só-blog (Editor do
+ * Blog), sem precisar editar cada uma das dezenas de rotas que já chamam
+ * esta função: Secretaria/Assistente/Comercial/Estagiário agora passam aqui
+ * também. A granularidade real (o que cada um pode EDITAR dentro do módulo)
+ * continua vindo de `requirePermission`/`hasPermission` nas rotas que já
+ * foram migradas para o sistema novo.
+ */
 export async function requireStaff() {
   const user = await requireAuth();
-  if (!["ADMIN", "LAWYER"].includes(user.role)) {
-    throw new AuthError("Acesso restrito à equipe jurídica", 403);
+  const legacyStaff = user.role === "ADMIN" || user.role === "LAWYER";
+  const newSystemStaff =
+    Boolean(user.jobRoleName) && !NON_STAFF_JOB_ROLES.has(user.jobRoleName!);
+  if (!legacyStaff && !newSystemStaff) {
+    throw new AuthError("Acesso restrito à equipe interna", 403);
   }
   return user;
 }
 
+/* ---------- Sistema de permissões granulares (RBAC) ---------- */
+
+/** Checagem não-lançante — útil para decidir filtro de escopo em vez de
+ * bloquear a rota inteira. */
+export async function hasPermission(
+  userId: number,
+  resource: string,
+  action: PermissionAction,
+): Promise<{ allowed: boolean; scope: string | null }> {
+  const permissions = await getEffectivePermissions(userId);
+  const grant = can(permissions, resource, action);
+  return { allowed: Boolean(grant), scope: grant?.scope ?? null };
+}
+
+/**
+ * Guard granular (Épico 40) — equivalente ao `@RequirePermission(...)` do
+ * NestJS que o prompt sugere, adaptado a Route Handlers: chamar no topo do
+ * handler, igual a `requireAdmin()`/`requireStaff()`. Retorna também o
+ * escopo efetivo, para quem chamou aplicar o filtro de dados certo (Épico
+ * 41 — nunca busca tudo pra esconder depois no frontend).
+ */
+export async function requirePermission(
+  resource: string,
+  action: PermissionAction,
+): Promise<{ user: CurrentUser; scope: string }> {
+  const user = await requireAuth();
+  if (user.role === "ADMIN") return { user, scope: "ALL" };
+
+  const permissions = await getEffectivePermissions(user.id);
+  const grant = can(permissions, resource, action);
+  if (!grant) {
+    throw new AuthError(
+      `Acesso negado: sem permissão para ${resource}:${action.toLowerCase()}`,
+      403,
+    );
+  }
+  return { user, scope: grant.scope };
+}
+
+/**
+ * Segurança contra escalada de privilégio (Épico 50): um usuário só pode
+ * conceder a outro uma permissão que ELE MESMO possui (ou ser ADMIN). Usar
+ * antes de salvar overrides/atribuir cargo na tela de edição de usuário.
+ */
+export async function assertCanGrant(
+  granterId: number,
+  granterRole: string,
+  resource: string,
+  action: PermissionAction,
+): Promise<void> {
+  if (granterRole === "ADMIN") return;
+  const { allowed } = await hasPermission(granterId, resource, action);
+  if (!allowed) {
+    throw new AuthError(
+      `Você não pode conceder ${resource}:${action.toLowerCase()} sem possuir essa permissão.`,
+      403,
+    );
+  }
+}
+
+/** Impede o sistema de ficar sem ninguém que gerencie usuários/permissões
+ * (Épico 07/51 — generalizado de "último ADMIN" para "último com
+ * users:manage", correto também com cargos customizados). */
+export async function assertNotLastUsersManager(
+  targetUserId: number,
+): Promise<void> {
+  const remaining = await countActiveUsersManagers(targetUserId);
+  if (remaining < 1) {
+    throw new AuthError(
+      "Não é possível remover o último usuário com permissão de gerenciar usuários.",
+      400,
+    );
+  }
+}
+
+export { hasAnyPermissionExcept };
+
 /**
  * Importação em massa (Configurações — Importação e exportação de dados):
- * restrita a ADMIN, como o resto da página de Configurações. Não existe
- * tabela de permissões granulares no sistema — isolado numa função nomeada
- * para poder afrouxar para `requireStaff` no futuro com uma linha só.
+ * restrita a ADMIN, como o resto da página de Configurações. Isolada numa
+ * função nomeada (em vez de `requirePermission("data_import_export",
+ * "IMPORT")` direto nas rotas) para manter o mesmo padrão de
+ * `requireProfitabilityAccess` — trocar a regra aqui afeta todo mundo de uma
+ * vez, sem editar rota por rota.
  */
 export async function requireImportAccess() {
   return requireAdmin();
 }
 
-/** Exportação: ADMIN e LAWYER — mesmo grupo que já acessa Clientes/Processos/Acordos. */
+/** Exportação: mesmo grupo que já acessa Clientes/Processos/Acordos
+ * (equipe interna via `requireStaff`, ampliado — ver acima). */
 export async function requireExportAccess() {
   return requireStaff();
 }
 
 /**
  * Rentabilidade (lucro, margem, CAC, LTV, investimento em marketing): mais
- * sensível que o operacional de Financeiro (que já é ADMIN+LAWYER via
- * `requireStaff`) — restrita a ADMIN. Mesmo padrão de `requireImportAccess`:
- * não existe tabela de permissões granulares, então isolada numa função
- * nomeada para poder afrouxar para `requireStaff` no futuro com uma linha só.
+ * sensível que o operacional de Financeiro (que já é equipe interna via
+ * `requireStaff`) — restrita a ADMIN. Isolada numa função nomeada para poder
+ * afrouxar para `requirePermission("profitability", "VIEW")` no futuro com
+ * uma linha só, sem editar cada rota que a chama.
  */
 export async function requireProfitabilityAccess() {
   return requireAdmin();
