@@ -15,6 +15,7 @@ const dashboardModels = vi.hoisted(() => ({
   attendance: { count: vi.fn() },
   legalAction: { count: vi.fn() },
   agreement: { count: vi.fn() },
+  entityReminder: { count: vi.fn() },
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -124,7 +125,9 @@ describe("getDashboard", () => {
       .mockResolvedValueOnce(4);
     dashboardModels.process.count
       .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(18)
       .mockResolvedValueOnce(5);
+    dashboardModels.entityReminder.count.mockResolvedValueOnce(19);
     dashboardModels.deadline.count
       .mockResolvedValueOnce(7)
       .mockResolvedValueOnce(1)
@@ -163,6 +166,8 @@ describe("getDashboard", () => {
       atendimentos: 13,
       agendamentos: 12,
       acoes: 15,
+      protocolosPendentes: 18,
+      lembretesVencidos: 19,
     });
     expect(result.mes).toMatchObject({
       novosClientes: 4,

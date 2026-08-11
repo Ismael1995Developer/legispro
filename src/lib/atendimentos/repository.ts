@@ -24,7 +24,7 @@ const relInclude = {
 
 type AttendanceWithRels = Attendance & {
   client?: { name: string } | null;
-  process?: { processNumber: string } | null;
+  process?: { processNumber: string | null } | null;
 };
 
 function toAttendanceDTO(a: AttendanceWithRels): AttendanceDTO {

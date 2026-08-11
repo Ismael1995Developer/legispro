@@ -71,14 +71,22 @@ const optDate = z.preprocess(
 
 /* ----------------------------- Processo ----------------------------- */
 
+/** Vazio ("") ou 20 dígitos — nunca um CNJ incompleto/malformado. A
+ * obrigatoriedade condicional ("vazio só vale para pré-processo") é regra de
+ * negócio verificada no repositório (depende do `status` efetivo, inclusive
+ * em updates parciais que não re-enviam os dois campos juntos). */
+const processNumberField = z.preprocess(
+  (v) => (v == null ? "" : String(v).replace(/\D/g, "")),
+  z
+    .string()
+    .refine(
+      (d) => d.length === 0 || d.length === 20,
+      "Número CNJ deve ter 20 dígitos",
+    ),
+);
+
 const processBase = z.object({
-  processNumber: z.preprocess(
-    (v) => (v == null ? "" : String(v).replace(/\D/g, "")),
-    z
-      .string()
-      .min(1, "Informe o número do processo (CNJ)")
-      .refine((d) => d.length === 20, "Número CNJ deve ter 20 dígitos"),
-  ),
+  processNumber: processNumberField,
   internalNumber: optStr(60),
   clientId: z.coerce.number().int().positive("Selecione o cliente"),
   area: z.string().trim().min(1, "Selecione a área"),

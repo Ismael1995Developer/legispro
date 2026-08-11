@@ -29,7 +29,7 @@ const relInclude = {
 
 type DocWithRels = GeneratedDocument & {
   client?: { name: string } | null;
-  process?: { processNumber: string } | null;
+  process?: { processNumber: string | null } | null;
 };
 
 function toDocDTO(d: DocWithRels): GeneratedDocDTO {

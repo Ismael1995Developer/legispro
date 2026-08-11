@@ -15,6 +15,8 @@ import type {
   PrismaClient,
   Process,
 } from "@prisma/client";
+import { isValidCnjFormat, onlyDigits } from "./cnj";
+import { resolveRemindersByTarget } from "@/lib/reminders/repository";
 import { computeDeadlineStatus } from "./deadline-status";
 import type {
   DeadlineDTO,
@@ -48,6 +50,32 @@ export class NotFoundError extends Error {
 /** Vínculo existente impede a exclusão — mesmo espírito de `ClientConflictError`. */
 export class ProcessConflictError extends Error {
   status = 409;
+}
+
+/** Violação de regra de negócio na validação de processNumber/status. */
+export class ProcessValidationError extends Error {
+  status = 400;
+}
+
+/** CNJ é opcional só quando status = "pre_protocolo" (contrato assinado,
+ * inicial ainda não protocolada) — qualquer outro status exige um CNJ válido
+ * (20 dígitos). Verificado aqui, não no Zod: um PATCH parcial pode mudar só
+ * um dos dois campos — só o repositório sabe a combinação efetiva (novo
+ * valor ou o que já está salvo). */
+function assertProcessNumberRule(
+  status: string,
+  processNumber: string | null | undefined,
+) {
+  if (status === "pre_protocolo") return;
+  const digits = (processNumber ?? "").replace(/\D/g, "");
+  if (digits.length === 0) {
+    throw new ProcessValidationError(
+      "Informe o número do processo (CNJ) — só pré-processos (aguardando protocolo) podem ficar sem número.",
+    );
+  }
+  if (digits.length !== 20) {
+    throw new ProcessValidationError("Número CNJ deve ter 20 dígitos");
+  }
 }
 
 export interface AdversePartyRef {
@@ -240,6 +268,7 @@ export async function createProcess(
   userId?: number,
   db: ProcessDb = prisma,
 ): Promise<ProcessDTO> {
+  assertProcessNumberRule(input.status ?? "em_andamento", input.processNumber);
   const { adversePartyIds, tagIds, ...data } = input;
   const p = await db.process.create({
     data: {
@@ -269,6 +298,21 @@ export async function updateProcess(
 ): Promise<ProcessDTO> {
   const { adversePartyIds, tagIds, ...data } = input as ProcessUpdateInput &
     Prisma.ProcessUncheckedUpdateInput;
+
+  if (data.status !== undefined || data.processNumber !== undefined) {
+    const existing = await db.process.findUnique({
+      where: { id },
+      select: { status: true, processNumber: true },
+    });
+    if (!existing) throw new NotFoundError("Processo não encontrado");
+    assertProcessNumberRule(
+      (data.status as string | undefined) ?? existing.status,
+      data.processNumber !== undefined
+        ? (data.processNumber as string | null)
+        : existing.processNumber,
+    );
+  }
+
   const p = await db.process.update({
     where: { id },
     data: {
@@ -292,6 +336,105 @@ export async function updateProcess(
     },
   });
   return toProcessDTO(p);
+}
+
+/**
+ * Transição Pré-processo → Protocolado (Épico 10): informa o CNJ, muda o
+ * status e — quando o pré-processo nasceu de um contrato assinado — move a
+ * Ação "Protocolar inicial" para a etapa "Protocolada" e resolve o lembrete
+ * relacionado. Tudo numa transação: ou a transição inteira acontece, ou nada.
+ * Processos sem contrato de origem (criados manualmente) só têm o próprio
+ * status/CNJ atualizados — não há Ação/Lembrete pra tocar.
+ */
+export async function protocolProcess(
+  id: number,
+  processNumber: string,
+  actorId: number,
+): Promise<ProcessDetailDTO> {
+  const digits = onlyDigits(processNumber);
+  if (!isValidCnjFormat(digits)) {
+    throw new ProcessValidationError("Número CNJ deve ter 20 dígitos");
+  }
+
+  const existing = await prisma.process.findUnique({
+    where: { id },
+    select: { id: true, status: true, contractId: true },
+  });
+  if (!existing) throw new NotFoundError("Processo não encontrado");
+  if (existing.status !== "pre_protocolo") {
+    throw new ProcessValidationError(
+      "Este processo não está aguardando protocolo.",
+    );
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await tx.process.update({
+      where: { id },
+      data: { processNumber: digits, status: "em_andamento" },
+    });
+    await recordAudit(
+      {
+        actorId,
+        action: "PROCESS_PROTOCOL_NUMBER_ADDED",
+        entityType: "Process",
+        entityId: id,
+        changes: { processNumber: digits },
+      },
+      tx,
+    );
+    await recordAudit(
+      {
+        actorId,
+        action: "PROCESS_PROTOCOLLED",
+        entityType: "Process",
+        entityId: id,
+        changes: {},
+      },
+      tx,
+    );
+
+    if (!existing.contractId) return;
+    const legalAction = await tx.legalAction.findUnique({
+      where: { contractId: existing.contractId },
+      select: { id: true, stageId: true },
+    });
+    if (!legalAction) return;
+
+    const stage = await tx.legalActionStage.findUnique({
+      where: { key: "PROTOCOLADA" },
+      select: { id: true },
+    });
+    if (!stage) return;
+
+    await tx.legalAction.update({
+      where: { id: legalAction.id },
+      data: { stageId: stage.id },
+    });
+    await tx.legalActionStageHistory.create({
+      data: {
+        actionId: legalAction.id,
+        fromStageId: legalAction.stageId,
+        toStageId: stage.id,
+        changedById: actorId,
+      },
+    });
+    await recordAudit(
+      {
+        actorId,
+        action: "INITIAL_ACTION_COMPLETED",
+        entityType: "LegalAction",
+        entityId: legalAction.id,
+        changes: { processId: id },
+      },
+      tx,
+    );
+
+    await resolveRemindersByTarget("LEGAL_ACTION", legalAction.id, actorId, tx);
+  });
+
+  const result = await getProcessDetail(id);
+  if (!result) throw new NotFoundError("Processo não encontrado");
+  return result;
 }
 
 /** Exclusão bloqueada se houver qualquer vínculo — mesmo padrão de `deleteClient`.

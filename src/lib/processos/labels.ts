@@ -17,6 +17,7 @@ export const AREA_LABELS: Record<string, string> = {
 };
 
 export const PROCESS_STATUS_LABELS: Record<string, string> = {
+  pre_protocolo: "Pré-processo",
   em_andamento: "Em andamento",
   suspenso: "Suspenso",
   arquivado: "Arquivado",
@@ -24,6 +25,7 @@ export const PROCESS_STATUS_LABELS: Record<string, string> = {
 };
 
 export const PROCESS_STATUS_CLASS: Record<string, string> = {
+  pre_protocolo: "bg-rose-100 text-rose-700",
   em_andamento: "bg-blue-100 text-blue-700",
   suspenso: "bg-amber-100 text-amber-700",
   arquivado: "bg-gray-100 text-gray-600",

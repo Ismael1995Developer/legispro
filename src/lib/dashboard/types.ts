@@ -24,7 +24,7 @@ export interface DashboardDeadlineItem {
   dueDate: string;
   status: DeadlineStatus;
   processId: number;
-  processNumber: string;
+  processNumber: string | null;
   clientName: string | null;
 }
 
@@ -33,7 +33,7 @@ export interface DashboardHearingItem {
   date: string;
   type: string;
   processId: number;
-  processNumber: string;
+  processNumber: string | null;
   clientName: string | null;
 }
 
@@ -61,6 +61,10 @@ export interface DashboardFoco {
   atendimentos: number;
   agendamentos: number;
   acoes: number;
+  /** Processos em pré-processo (aguardando protocolo/CNJ). */
+  protocolosPendentes: number;
+  /** Lembretes (EntityReminder) vencidos e não resolvidos, de todo o escritório. */
+  lembretesVencidos: number;
 }
 
 export interface DashboardMes {

@@ -21,6 +21,7 @@ export const PROCESS_AREAS = [
 export type ProcessArea = (typeof PROCESS_AREAS)[number];
 
 export const PROCESS_STATUSES = [
+  "pre_protocolo",
   "em_andamento",
   "suspenso",
   "arquivado",
@@ -117,7 +118,9 @@ export interface ProcessListFilters {
 
 export interface ProcessListRow {
   id: number;
-  processNumber: string;
+  /** Null enquanto status = "pre_protocolo" (contrato assinado, inicial
+   * ainda não protocolada) — ver Épico Pré-processo. */
+  processNumber: string | null;
   clientId: number;
   clientName: string | null;
   area: string;
