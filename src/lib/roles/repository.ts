@@ -139,6 +139,17 @@ export async function updateRole(
   const existing = await prisma.role.findUnique({ where: { id } });
   if (!existing) throw new RoleError("Cargo não encontrado.", 404);
 
+  // `deriveLegacyRole()` (users/repository.ts) mapeia ADMIN/LAWYER pelo NOME
+  // exato do cargo — renomear um cargo de sistema rebaixaria silenciosamente
+  // todo mundo que o possui para o nível legado menos privilegiado (AUTHOR)
+  // nas rotas ainda não migradas para o RBAC novo.
+  if (existing.isSystem && input.name !== existing.name) {
+    throw new RoleError(
+      "Cargos padrão do sistema não podem ser renomeados (o nome é usado para mapear o nível de acesso legado).",
+      400,
+    );
+  }
+
   const conflict = await prisma.role.findFirst({
     where: { id: { not: id }, name: input.name },
   });

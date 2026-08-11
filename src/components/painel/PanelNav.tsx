@@ -20,6 +20,8 @@ import {
   Settings,
   Handshake,
   KanbanSquare,
+  ShieldCheck,
+  Building2,
 } from "lucide-react";
 
 // Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
@@ -119,6 +121,18 @@ const sections: NavSection[] = [
         name: "Usuários",
         href: "/painel/usuarios",
         icon: Users,
+        adminOnly: true,
+      },
+      {
+        name: "Cargos",
+        href: "/painel/cargos",
+        icon: ShieldCheck,
+        adminOnly: true,
+      },
+      {
+        name: "Departamentos",
+        href: "/painel/departamentos",
+        icon: Building2,
         adminOnly: true,
       },
       {
