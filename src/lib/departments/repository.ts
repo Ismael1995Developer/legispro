@@ -1,0 +1,140 @@
+/**
+ * CRUD de Departamentos (Épico 14/15). Sem exclusão física — só
+ * ativar/desativar (mesmo princípio de não apagar histórico usado em
+ * Usuários): um departamento desativado continua referenciado por usuários
+ * antigos sem quebrar nada.
+ */
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
+import type { CreateDepartmentInput, UpdateDepartmentInput } from "./validation";
+import type { DepartmentDTO } from "./types";
+
+export class DepartmentError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+const include = {
+  manager: { select: { name: true } },
+  _count: { select: { primaryUsers: true } },
+} satisfies Prisma.DepartmentInclude;
+
+type DepartmentWithRelations = Prisma.DepartmentGetPayload<{ include: typeof include }>;
+
+function toDTO(row: DepartmentWithRelations): DepartmentDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    code: row.code,
+    description: row.description,
+    managerId: row.managerId,
+    managerName: row.manager?.name ?? null,
+    isActive: row.isActive,
+    userCount: row._count.primaryUsers,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listDepartments(): Promise<DepartmentDTO[]> {
+  const rows = await prisma.department.findMany({
+    include,
+    orderBy: { name: "asc" },
+  });
+  return rows.map(toDTO);
+}
+
+/** Só departamentos ativos — para selects de formulário. */
+export async function listActiveDepartmentOptions(): Promise<
+  { id: number; name: string }[]
+> {
+  return prisma.department.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
+}
+
+export async function getDepartment(id: number): Promise<DepartmentDTO | null> {
+  const row = await prisma.department.findUnique({ where: { id }, include });
+  return row ? toDTO(row) : null;
+}
+
+export async function createDepartment(
+  input: CreateDepartmentInput,
+  actorId: number,
+): Promise<DepartmentDTO> {
+  const existing = await prisma.department.findFirst({
+    where: { OR: [{ name: input.name }, { code: input.code }] },
+  });
+  if (existing) {
+    throw new DepartmentError("Já existe um departamento com este nome ou código.", 409);
+  }
+
+  const row = await prisma.department.create({
+    data: {
+      name: input.name,
+      code: input.code,
+      description: input.description ?? null,
+      managerId: input.managerId ?? null,
+      isActive: input.isActive ?? true,
+      createdById: actorId,
+    },
+    include,
+  });
+  await recordAudit({
+    actorId,
+    action: "DEPARTMENT_CREATED",
+    entityType: "Department",
+    entityId: row.id,
+    changes: { name: row.name, code: row.code },
+  });
+  return toDTO(row);
+}
+
+export async function updateDepartment(
+  id: number,
+  input: UpdateDepartmentInput,
+  actorId: number,
+): Promise<DepartmentDTO> {
+  const existing = await prisma.department.findUnique({ where: { id } });
+  if (!existing) throw new DepartmentError("Departamento não encontrado.", 404);
+
+  const conflict = await prisma.department.findFirst({
+    where: {
+      id: { not: id },
+      OR: [{ name: input.name }, { code: input.code }],
+    },
+  });
+  if (conflict) {
+    throw new DepartmentError("Já existe um departamento com este nome ou código.", 409);
+  }
+
+  const row = await prisma.department.update({
+    where: { id },
+    data: {
+      name: input.name,
+      code: input.code,
+      description: input.description ?? null,
+      managerId: input.managerId ?? null,
+      isActive: input.isActive ?? existing.isActive,
+    },
+    include,
+  });
+  await recordAudit({
+    actorId,
+    action: "DEPARTMENT_CHANGED",
+    entityType: "Department",
+    entityId: id,
+    changes: {
+      before: { name: existing.name, isActive: existing.isActive, managerId: existing.managerId },
+      after: { name: row.name, isActive: row.isActive, managerId: row.managerId },
+    },
+  });
+  return toDTO(row);
+}

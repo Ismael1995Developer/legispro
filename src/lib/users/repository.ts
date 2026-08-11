@@ -1,0 +1,531 @@
+/**
+ * CRUD de Usuários — Épicos 02-05/33-38. Nunca exclui fisicamente um usuário
+ * com histórico (Épico 05): desativar é sempre preferível, e o hard-delete
+ * (se algum dia existir de novo) teria que checar TODAS as relações, não só
+ * posts como a versão antiga fazia.
+ */
+import type { Prisma } from "@prisma/client";
+import crypto from "node:crypto";
+import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
+import { hashPassword } from "@/lib/auth";
+import { getEffectivePermissions } from "@/lib/permissions/repository";
+import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
+import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
+import type {
+  CreateUserInput,
+  UpdateUserInput,
+} from "./validation";
+import type {
+  PendingItemsSummary,
+  UserDetailDTO,
+  UserListItemDTO,
+} from "./types";
+
+export class UserRepositoryError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+/** Deriva o `role` legado a partir do NOME do cargo novo — cargos
+ * customizados (fora dos 8 semeados) caem no nível menos privilegiado
+ * (AUTHOR); `requireStaff()` já foi ampliado para não depender só disso. */
+function deriveLegacyRole(jobRoleName: string | null): "ADMIN" | "LAWYER" | "AUTHOR" {
+  if (jobRoleName === "Administrador") return "ADMIN";
+  if (jobRoleName === "Advogado") return "LAWYER";
+  return "AUTHOR";
+}
+
+function generateTempPassword(): string {
+  return crypto.randomBytes(9).toString("base64url"); // 12 chars, url-safe
+}
+
+const listSelect = {
+  id: true,
+  name: true,
+  email: true,
+  status: true,
+  bookable: true,
+  lastLoginAt: true,
+  createdAt: true,
+  jobRole: { select: { id: true, name: true } },
+  primaryDepartment: { select: { name: true } },
+  manager: { select: { name: true } },
+  _count: { select: { permissionOverrides: true } },
+} satisfies Prisma.UserSelect;
+
+type ListRow = Prisma.UserGetPayload<{ select: typeof listSelect }>;
+
+function toListDTO(row: ListRow): UserListItemDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    jobRoleId: row.jobRole?.id ?? null,
+    jobRoleName: row.jobRole?.name ?? null,
+    primaryDepartmentName: row.primaryDepartment?.name ?? null,
+    managerName: row.manager?.name ?? null,
+    status: row.status,
+    bookable: row.bookable,
+    hasCustomPermissions: row._count.permissionOverrides > 0,
+    lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
+
+export async function listUsers(): Promise<UserListItemDTO[]> {
+  const rows = await prisma.user.findMany({
+    select: listSelect,
+    orderBy: { createdAt: "asc" },
+  });
+  return rows.map(toListDTO);
+}
+
+export async function getPendingItemsSummary(
+  userId: number,
+): Promise<PendingItemsSummary> {
+  const [actions, processes, deadlines, hearings, agreements, attendances] =
+    await Promise.all([
+      prisma.legalAction.count({
+        where: {
+          responsibleId: userId,
+          stage: { key: { notIn: [...TERMINAL_ACTION_STAGE_KEYS] } },
+        },
+      }),
+      prisma.process.count({ where: { responsibleLawyerId: userId } }),
+      prisma.deadline.count({ where: { responsibleId: userId, completedAt: null } }),
+      prisma.hearing.count({ where: { responsibleId: userId, status: "agendada" } }),
+      prisma.agreement.count({
+        where: {
+          responsibleId: userId,
+          installments: { some: { financialEntry: { canceledAt: null } } },
+        },
+      }),
+      prisma.attendance.count({ where: { createdById: userId } }),
+    ]);
+  return { actions, processes, deadlines, hearings, agreements, attendances };
+}
+
+export async function getUserDetail(id: number): Promise<UserDetailDTO | null> {
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      phone: true,
+      status: true,
+      bookable: true,
+      adminNotes: true,
+      managerId: true,
+      manager: { select: { name: true } },
+      primaryDepartmentId: true,
+      primaryDepartment: { select: { name: true } },
+      additionalDepartments: { select: { departmentId: true } },
+      jobRole: { select: { id: true, name: true } },
+      mustChangePassword: true,
+      lastLoginAt: true,
+      createdAt: true,
+      updatedAt: true,
+      _count: { select: { posts: true } },
+    },
+  });
+  if (!user) return null;
+
+  const [effective, pendingItems] = await Promise.all([
+    getEffectivePermissions(id),
+    getPendingItemsSummary(id),
+  ]);
+
+  const permissions: UserDetailDTO["permissions"] = {};
+  for (const resourceDef of RESOURCE_CATALOG) {
+    for (const action of resourceDef.actions) {
+      const key = permissionKey(resourceDef.resource, action);
+      const grant = effective.get(key);
+      permissions[key] = {
+        granted: Boolean(grant),
+        scope: grant?.scope ?? "ALL",
+        isOverride: grant?.isOverride ?? false,
+      };
+    }
+  }
+
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    phone: user.phone,
+    status: user.status,
+    bookable: user.bookable,
+    adminNotes: user.adminNotes,
+    jobRoleId: user.jobRole?.id ?? null,
+    jobRoleName: user.jobRole?.name ?? null,
+    primaryDepartmentId: user.primaryDepartmentId,
+    primaryDepartmentName: user.primaryDepartment?.name ?? null,
+    additionalDepartmentIds: user.additionalDepartments.map((d) => d.departmentId),
+    managerId: user.managerId,
+    managerName: user.manager?.name ?? null,
+    mustChangePassword: user.mustChangePassword,
+    lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
+    createdAt: user.createdAt.toISOString(),
+    updatedAt: user.updatedAt.toISOString(),
+    postCount: user._count.posts,
+    permissions,
+    pendingItems,
+  };
+}
+
+/** Sincroniza `UserPermissionOverride` a partir do estado DESEJADO completo
+ * (Épico 25/27): só cria override onde o desejado diverge do template do
+ * cargo — nunca grava "ruído" idêntico ao template (isso é o que faz
+ * `hasCustomizations` funcionar como indicador confiável, Épico 29). */
+async function syncUserPermissionOverrides(
+  userId: number,
+  jobRoleId: number | null,
+  desired: CreateUserInput["permissions"],
+  actorId: number,
+  tx: Prisma.TransactionClient,
+): Promise<void> {
+  if (desired.length === 0) return;
+
+  const [templateGrants, allPermissions] = await Promise.all([
+    jobRoleId
+      ? tx.rolePermission.findMany({
+          where: { roleId: jobRoleId },
+          select: { scope: true, permission: { select: { resource: true, action: true } } },
+        })
+      : Promise.resolve([]),
+    tx.permission.findMany(),
+  ]);
+  const templateByKey = new Map(
+    templateGrants.map((g) => [
+      permissionKey(g.permission.resource, g.permission.action),
+      g.scope,
+    ]),
+  );
+  const permissionIdByKey = new Map(
+    allPermissions.map((p) => [permissionKey(p.resource, p.action), p.id]),
+  );
+
+  await tx.userPermissionOverride.deleteMany({ where: { userId } });
+
+  const rows: Prisma.UserPermissionOverrideCreateManyInput[] = [];
+  for (const item of desired) {
+    const key = permissionKey(item.resource, item.action);
+    const permissionId = permissionIdByKey.get(key);
+    if (!permissionId) continue;
+
+    const templateScope = templateByKey.get(key);
+    const templateGrants2 = templateScope !== undefined;
+
+    if (item.granted && !templateGrants2) {
+      rows.push({
+        userId,
+        permissionId,
+        effect: "ALLOW",
+        scope: item.scope,
+        grantedById: actorId,
+      });
+    } else if (item.granted && templateGrants2 && templateScope !== item.scope) {
+      // Mesma permissão, escopo diferente do template — ainda é uma
+      // personalização (ex.: cargo dá DEPARTMENT, admin restringe a SELF).
+      rows.push({
+        userId,
+        permissionId,
+        effect: "ALLOW",
+        scope: item.scope,
+        grantedById: actorId,
+      });
+    } else if (!item.granted && templateGrants2) {
+      rows.push({
+        userId,
+        permissionId,
+        effect: "DENY",
+        scope: null,
+        grantedById: actorId,
+      });
+    }
+    // !item.granted && !templateGrants2 → já é negado por padrão, sem override.
+  }
+
+  if (rows.length > 0) {
+    await tx.userPermissionOverride.createMany({ data: rows });
+  }
+}
+
+export async function createUser(
+  input: CreateUserInput,
+  actorId: number,
+): Promise<{ userId: number; tempPassword: string | null }> {
+  const exists = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });
+  if (exists) throw new UserRepositoryError("Já existe um usuário com este e-mail.", 409);
+
+  const jobRole = input.jobRoleId
+    ? await prisma.role.findUnique({ where: { id: input.jobRoleId } })
+    : null;
+  const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
+
+  const usesTempPassword = !input.password;
+  const rawPassword = input.password || generateTempPassword();
+  if (rawPassword.length < 8) {
+    throw new UserRepositoryError("A senha deve ter ao menos 8 caracteres.", 400);
+  }
+  const passwordHash = await hashPassword(rawPassword);
+
+  const bookable =
+    input.bookable !== undefined ? input.bookable : jobRole?.name === "Advogado";
+
+  const userId = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: {
+        name: input.name,
+        email: input.email.toLowerCase(),
+        phone: input.phone ?? null,
+        passwordHash,
+        role: legacyRole,
+        active: input.status === "ACTIVE",
+        status: input.status,
+        roleId: input.jobRoleId ?? null,
+        primaryDepartmentId: input.primaryDepartmentId ?? null,
+        managerId: input.managerId ?? null,
+        bookable,
+        adminNotes: input.adminNotes ?? null,
+        mustChangePassword: usesTempPassword || input.status === "INVITED",
+      },
+      select: { id: true },
+    });
+
+    if (input.additionalDepartmentIds.length > 0) {
+      await tx.userDepartment.createMany({
+        data: input.additionalDepartmentIds.map((departmentId) => ({
+          userId: user.id,
+          departmentId,
+        })),
+      });
+    }
+
+    await syncUserPermissionOverrides(user.id, input.jobRoleId ?? null, input.permissions, actorId, tx);
+    return user.id;
+  });
+
+  await recordAudit({
+    actorId,
+    action: "USER_CREATED",
+    entityType: "User",
+    entityId: userId,
+    changes: { name: input.name, email: input.email, jobRoleId: input.jobRoleId ?? null },
+  });
+
+  return { userId, tempPassword: usesTempPassword ? rawPassword : null };
+}
+
+export async function updateUser(
+  id: number,
+  input: UpdateUserInput,
+  actorId: number,
+  actorRole: string,
+): Promise<void> {
+  const existing = await prisma.user.findUnique({ where: { id } });
+  if (!existing) throw new UserRepositoryError("Usuário não encontrado.", 404);
+
+  if (input.email.toLowerCase() !== existing.email) {
+    const conflict = await prisma.user.findUnique({
+      where: { email: input.email.toLowerCase() },
+    });
+    if (conflict) throw new UserRepositoryError("Já existe um usuário com este e-mail.", 409);
+  }
+
+  const isSelf = actorId === id;
+  if (isSelf && input.status !== "ACTIVE") {
+    throw new UserRepositoryError("Você não pode desativar/suspender a si mesmo.", 400);
+  }
+
+  const jobRole = input.jobRoleId
+    ? await prisma.role.findUnique({ where: { id: input.jobRoleId } })
+    : null;
+  if (isSelf && jobRole?.name !== "Administrador" && actorRole === "ADMIN") {
+    throw new UserRepositoryError("Você não pode rebaixar o seu próprio cargo.", 400);
+  }
+  const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
+
+  const wasActiveManager =
+    existing.status === "ACTIVE" &&
+    (await prisma.role.findFirst({
+      where: {
+        id: existing.roleId ?? -1,
+        permissions: { some: { permission: { resource: "users", action: "MANAGE" } } },
+      },
+    })) !== null;
+  const willBeActiveManager =
+    input.status === "ACTIVE" &&
+    Boolean(
+      jobRole &&
+        (await prisma.rolePermission.findFirst({
+          where: {
+            roleId: jobRole.id,
+            permission: { resource: "users", action: "MANAGE" },
+          },
+        })),
+    );
+  if (wasActiveManager && !willBeActiveManager) {
+    const { countActiveUsersManagers } = await import("@/lib/permissions/repository");
+    const remaining = await countActiveUsersManagers(id);
+    if (remaining < 1) {
+      throw new UserRepositoryError(
+        "Não é possível remover o último usuário com permissão de gerenciar usuários.",
+        400,
+      );
+    }
+  }
+
+  const passwordChanged = Boolean(input.password && input.password.length > 0);
+  if (passwordChanged && input.password!.length < 8) {
+    throw new UserRepositoryError("A nova senha deve ter ao menos 8 caracteres.", 400);
+  }
+
+  const statusChanged = existing.status !== input.status;
+
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id },
+      data: {
+        name: input.name,
+        email: input.email.toLowerCase(),
+        phone: input.phone ?? null,
+        role: legacyRole,
+        active: input.status === "ACTIVE",
+        status: input.status,
+        roleId: input.jobRoleId ?? null,
+        primaryDepartmentId: input.primaryDepartmentId ?? null,
+        managerId: input.managerId ?? null,
+        bookable: input.bookable ?? existing.bookable,
+        adminNotes: input.adminNotes ?? null,
+        ...(passwordChanged ? { passwordHash: await hashPassword(input.password!) } : {}),
+        // Suspender/desativar revoga sessões abertas imediatamente (Épico 04).
+        ...(statusChanged && input.status !== "ACTIVE"
+          ? { sessionsInvalidatedAt: new Date() }
+          : {}),
+      },
+    });
+
+    await tx.userDepartment.deleteMany({ where: { userId: id } });
+    if (input.additionalDepartmentIds.length > 0) {
+      await tx.userDepartment.createMany({
+        data: input.additionalDepartmentIds.map((departmentId) => ({
+          userId: id,
+          departmentId,
+        })),
+      });
+    }
+
+    await syncUserPermissionOverrides(id, input.jobRoleId ?? null, input.permissions, actorId, tx);
+  });
+
+  await recordAudit({
+    actorId,
+    action: statusChanged ? "USER_STATUS_CHANGED" : "USER_UPDATED",
+    entityType: "User",
+    entityId: id,
+    changes: {
+      before: { role: existing.role, status: existing.status, roleId: existing.roleId },
+      after: { role: legacyRole, status: input.status, roleId: input.jobRoleId ?? null },
+    },
+  });
+}
+
+export async function resetUserPassword(
+  id: number,
+  actorId: number,
+): Promise<string> {
+  const tempPassword = generateTempPassword();
+  const passwordHash = await hashPassword(tempPassword);
+  await prisma.user.update({
+    where: { id },
+    data: {
+      passwordHash,
+      mustChangePassword: true,
+      sessionsInvalidatedAt: new Date(),
+    },
+  });
+  await recordAudit({
+    actorId,
+    action: "PASSWORD_RESET",
+    entityType: "User",
+    entityId: id,
+  });
+  return tempPassword;
+}
+
+export async function revokeUserSessions(id: number, actorId: number): Promise<void> {
+  await prisma.user.update({
+    where: { id },
+    data: { sessionsInvalidatedAt: new Date() },
+  });
+  await recordAudit({
+    actorId,
+    action: "SESSIONS_REVOKED",
+    entityType: "User",
+    entityId: id,
+  });
+}
+
+const TRANSFERABLE: Record<
+  "actions" | "processes" | "deadlines" | "hearings" | "agreements" | "attendances",
+  { model: "legalAction" | "process" | "deadline" | "hearing" | "agreement" | "attendance"; field: string }
+> = {
+  actions: { model: "legalAction", field: "responsibleId" },
+  processes: { model: "process", field: "responsibleLawyerId" },
+  deadlines: { model: "deadline", field: "responsibleId" },
+  hearings: { model: "hearing", field: "responsibleId" },
+  agreements: { model: "agreement", field: "responsibleId" },
+  attendances: { model: "attendance", field: "createdById" },
+};
+
+/** Transferência de responsabilidade (Épico 37/38) — transacional. */
+export async function transferResponsibilities(
+  fromUserId: number,
+  toUserId: number,
+  items: Array<keyof typeof TRANSFERABLE>,
+  actorId: number,
+): Promise<Record<string, number>> {
+  if (fromUserId === toUserId) {
+    throw new UserRepositoryError("Escolha um usuário diferente para transferir.", 400);
+  }
+  const target = await prisma.user.findUnique({ where: { id: toUserId } });
+  if (!target || target.status !== "ACTIVE") {
+    throw new UserRepositoryError("O usuário de destino precisa estar ativo.", 400);
+  }
+
+  const result: Record<string, number> = {};
+  await prisma.$transaction(async (tx) => {
+    for (const item of items) {
+      const { model, field } = TRANSFERABLE[item];
+      const updateResult = await (
+        tx[model] as unknown as {
+          updateMany: (args: {
+            where: Record<string, unknown>;
+            data: Record<string, unknown>;
+          }) => Promise<{ count: number }>;
+        }
+      ).updateMany({
+        where: { [field]: fromUserId },
+        data: { [field]: toUserId },
+      });
+      result[item] = updateResult.count;
+    }
+  });
+
+  await recordAudit({
+    actorId,
+    action: "RESPONSIBILITIES_TRANSFERRED",
+    entityType: "User",
+    entityId: fromUserId,
+    changes: { toUserId, items, result },
+  });
+
+  return result;
+}

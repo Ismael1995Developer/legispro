@@ -1,0 +1,199 @@
+/**
+ * CRUD de Cargos (Épico 52-54) — cargos são TEMPLATES de permissão (regra
+ * arquitetural principal do prompt), não a permissão em si. Editar o
+ * template não toca em `UserPermissionOverride` de ninguém (Épico 28: nunca
+ * sobrescreve personalização individual).
+ */
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
+import type { CreateRoleInput, UpdateRoleInput } from "./validation";
+import type { RoleDTO, RoleSummaryDTO } from "./types";
+
+export class RoleError extends Error {
+  constructor(
+    message: string,
+    public status = 400,
+  ) {
+    super(message);
+  }
+}
+
+const include = {
+  permissions: { include: { permission: true } },
+  _count: { select: { users: true } },
+} satisfies Prisma.RoleInclude;
+
+type RoleWithRelations = Prisma.RoleGetPayload<{ include: typeof include }>;
+
+function toDTO(row: RoleWithRelations): RoleDTO {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    isSystem: row.isSystem,
+    isActive: row.isActive,
+    userCount: row._count.users,
+    permissions: row.permissions.map((p) => ({
+      resource: p.permission.resource,
+      action: p.permission.action,
+      scope: p.scope,
+    })),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export async function listRoles(): Promise<RoleSummaryDTO[]> {
+  const rows = await prisma.role.findMany({
+    include: { _count: { select: { users: true } } },
+    orderBy: [{ isSystem: "desc" }, { name: "asc" }],
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    isActive: r.isActive,
+    isSystem: r.isSystem,
+    userCount: r._count.users,
+  }));
+}
+
+export async function getRole(id: number): Promise<RoleDTO | null> {
+  const row = await prisma.role.findUnique({ where: { id }, include });
+  return row ? toDTO(row) : null;
+}
+
+async function syncPermissions(
+  roleId: number,
+  grants: CreateRoleInput["permissions"],
+): Promise<void> {
+  if (grants.length === 0) {
+    await prisma.rolePermission.deleteMany({ where: { roleId } });
+    return;
+  }
+  const permissions = await prisma.permission.findMany({
+    where: { OR: grants.map((g) => ({ resource: g.resource, action: g.action })) },
+  });
+  const permissionIdByKey = new Map(
+    permissions.map((p) => [`${p.resource}:${p.action}`, p.id]),
+  );
+
+  await prisma.$transaction(async (tx) => {
+    await tx.rolePermission.deleteMany({ where: { roleId } });
+    const rows = grants
+      .map((g) => {
+        const permissionId = permissionIdByKey.get(`${g.resource}:${g.action}`);
+        return permissionId
+          ? {
+              roleId,
+              permissionId,
+              scope: (g.scope ?? "ALL") as "SELF" | "ASSIGNED" | "DEPARTMENT" | "ALL",
+            }
+          : null;
+      })
+      .filter(
+        (r): r is { roleId: number; permissionId: number; scope: "SELF" | "ASSIGNED" | "DEPARTMENT" | "ALL" } =>
+          r !== null,
+      );
+    if (rows.length > 0) {
+      await tx.rolePermission.createMany({ data: rows });
+    }
+  });
+}
+
+export async function createRole(
+  input: CreateRoleInput,
+  actorId: number,
+): Promise<RoleDTO> {
+  const existing = await prisma.role.findUnique({ where: { name: input.name } });
+  if (existing) throw new RoleError("Já existe um cargo com este nome.", 409);
+
+  const role = await prisma.role.create({
+    data: {
+      name: input.name,
+      description: input.description ?? null,
+      isActive: input.isActive ?? true,
+      isSystem: false,
+      createdById: actorId,
+    },
+  });
+  await syncPermissions(role.id, input.permissions);
+  await recordAudit({
+    actorId,
+    action: "ROLE_CREATED",
+    entityType: "Role",
+    entityId: role.id,
+    changes: { name: role.name, permissionCount: input.permissions.length },
+  });
+
+  const full = await getRole(role.id);
+  if (!full) throw new RoleError("Falha ao criar cargo.", 500);
+  return full;
+}
+
+export async function updateRole(
+  id: number,
+  input: UpdateRoleInput,
+  actorId: number,
+): Promise<RoleDTO> {
+  const existing = await prisma.role.findUnique({ where: { id } });
+  if (!existing) throw new RoleError("Cargo não encontrado.", 404);
+
+  const conflict = await prisma.role.findFirst({
+    where: { id: { not: id }, name: input.name },
+  });
+  if (conflict) throw new RoleError("Já existe um cargo com este nome.", 409);
+
+  await prisma.role.update({
+    where: { id },
+    data: {
+      name: input.name,
+      description: input.description ?? null,
+      isActive: input.isActive ?? existing.isActive,
+    },
+  });
+  await syncPermissions(id, input.permissions);
+  await recordAudit({
+    actorId,
+    action: "ROLE_CHANGED",
+    entityType: "Role",
+    entityId: id,
+    changes: {
+      before: { name: existing.name, isActive: existing.isActive },
+      after: { name: input.name, isActive: input.isActive ?? existing.isActive },
+      permissionCount: input.permissions.length,
+    },
+  });
+
+  const full = await getRole(id);
+  if (!full) throw new RoleError("Falha ao atualizar cargo.", 500);
+  return full;
+}
+
+/** Só cargos customizados (não-sistema) e sem usuário nenhum podem ser
+ * excluídos de verdade (Épico 53) — o resto só desativa. */
+export async function deleteRole(id: number, actorId: number): Promise<void> {
+  const role = await prisma.role.findUnique({
+    where: { id },
+    include: { _count: { select: { users: true } } },
+  });
+  if (!role) throw new RoleError("Cargo não encontrado.", 404);
+  if (role.isSystem) {
+    throw new RoleError("Cargos padrão do sistema não podem ser excluídos — só desativados.", 400);
+  }
+  if (role._count.users > 0) {
+    throw new RoleError(
+      `Este cargo tem ${role._count.users} usuário(s). Reatribua-os a outro cargo antes de excluir.`,
+      409,
+    );
+  }
+
+  await prisma.role.delete({ where: { id } });
+  await recordAudit({
+    actorId,
+    action: "ROLE_DELETED",
+    entityType: "Role",
+    entityId: id,
+    changes: { name: role.name },
+  });
+}
