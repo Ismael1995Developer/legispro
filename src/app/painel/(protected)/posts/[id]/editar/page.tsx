@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import PostEditor, {
   type PostEditorData,
@@ -27,9 +27,16 @@ export default async function EditarArtigoPage({
   const user = await getCurrentUser();
   if (!user) return null;
 
+  let scope: string;
+  try {
+    ({ scope } = await requirePermission("articles", "EDIT"));
+  } catch {
+    redirect("/painel");
+  }
+
   const post = await prisma.post.findUnique({ where: { id: Number(id) } });
   if (!post) notFound();
-  if (user.role !== "ADMIN" && post.authorId !== user.id) {
+  if (scope !== "ALL" && post.authorId !== user.id) {
     redirect("/painel");
   }
 

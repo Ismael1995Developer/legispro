@@ -139,6 +139,14 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
       "Só artigos do blog — equivalente ao antigo perfil AUTHOR (Épico 58/59).",
     legacyRoleCode: "AUTHOR",
     isLegacyAuthorBackfillTarget: true,
-    grants: [{ resource: "articles", actions: ["VIEW", "CREATE", "EDIT"] }],
+    // scope SELF preserva o comportamento antigo (getOwnedPost): autor só
+    // vê/edita/publica/exclui os PRÓPRIOS artigos, não os de todo mundo.
+    grants: [
+      {
+        resource: "articles",
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE", "PUBLISH"],
+        scope: SELF,
+      },
+    ],
   },
 ];

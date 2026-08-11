@@ -1,18 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { slugify, estimateReadTime } from "@/lib/blog";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Lista posts. ADMIN vê todos; AUTHOR vê apenas os seus. */
+/** Lista posts. Escopo ALL vê todos; senão, apenas os próprios. */
 export async function GET() {
   try {
-    const user = await requireAuth();
+    const { user, scope } = await requirePermission("articles", "VIEW");
     const posts = await prisma.post.findMany({
-      where: user.role === "ADMIN" ? {} : { authorId: user.id },
+      where: scope === "ALL" ? {} : { authorId: user.id },
       orderBy: { updatedAt: "desc" },
       include: { author: { select: { name: true } } },
     });
@@ -37,7 +37,7 @@ async function uniqueSlug(base: string, ignoreId?: number): Promise<string> {
 /** Cria um novo post. */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("articles", "CREATE");
     const body = await req.json();
 
     const title = String(body.title || "").trim();

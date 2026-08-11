@@ -1,4 +1,5 @@
-import { getCurrentUser } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { getCurrentUser, requirePermission } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import PostList, { type PanelPost } from "@/components/painel/PostList";
 
@@ -8,8 +9,15 @@ export default async function PainelHomePage() {
   const user = await getCurrentUser();
   if (!user) return null; // o layout já redireciona
 
+  let scope: string;
+  try {
+    ({ scope } = await requirePermission("articles", "VIEW"));
+  } catch {
+    redirect("/painel/dashboard");
+  }
+
   const posts = await prisma.post.findMany({
-    where: user.role === "ADMIN" ? {} : { authorId: user.id },
+    where: scope === "ALL" ? {} : { authorId: user.id },
     orderBy: { updatedAt: "desc" },
     include: { author: { select: { name: true } } },
   });
