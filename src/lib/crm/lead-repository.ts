@@ -9,6 +9,7 @@
 import { prisma } from "@/lib/prisma";
 import { computeScore } from "./scoring";
 import { inferAreaFromVisits } from "./area-inference";
+import { classifyLeadSource } from "./source-classification";
 import type { TrackClickEvent, TrackRequest, TrackVisit } from "./types";
 
 export interface IngestResult {
@@ -106,6 +107,13 @@ export async function ingestLead(input: {
   let leadId: number;
 
   if (!existing) {
+    // Classificado só aqui, na criação — nunca recalculado num update
+    // (mesma imutabilidade de firstReferrer/utm/landingPage, Épico 21).
+    const source = classifyLeadSource({
+      firstReferrer: request.firstReferrer,
+      utm: request.utm,
+      landingPage: request.landingPage,
+    });
     const created = await prisma.lead.create({
       data: {
         trackingCode,
@@ -124,6 +132,7 @@ export async function ingestLead(input: {
         firstReferrer: request.firstReferrer ?? null,
         landingPage: request.landingPage ?? null,
         utm: request.utm ? JSON.stringify(request.utm) : null,
+        source,
         totalVisits: visits.length,
         totalTimeSec,
         topPages,

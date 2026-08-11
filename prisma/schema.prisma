@@ -76,6 +76,9 @@ model User {
   // ERP — importação e exportação de dados em massa (Configurações)
   dataImportBatches DataImportBatch[] @relation("DataImportBatchUser")
   dataExportBatches DataExportBatch[] @relation("DataExportBatchUser")
+
+  // ERP — Rentabilidade / Marketing
+  createdMarketingInvestments MarketingInvestment[] @relation("MarketingInvestmentCreatedBy")
 }
 
 /// Artigos do blog. `content` é Markdown; `tags` é JSON string (array).
@@ -179,8 +182,20 @@ model Lead {
 
   // Origem
   firstReferrer String?
-  utm           String? // JSON
+  utm           String? // JSON (utm_source/medium/campaign/content/term, gclid, fbclid quando presentes)
   landingPage   String?
+
+  /// Canal classificado a partir de firstReferrer/utm no momento da CRIAÇÃO do
+  /// lead (ver src/lib/crm/source-classification.ts) — nunca recalculado nem
+  /// sobrescrito depois (mesmo princípio de imutabilidade de firstReferrer):
+  /// SITE | GOOGLE_BUSINESS | GOOGLE_ADS | FACEBOOK | INSTAGRAM | META_ADS |
+  /// WHATSAPP | INDICACAO | ORGANICO | MANUAL | OUTRO
+  source     String?
+  /// Reservado para atribuição de último toque (Épico 21) — a captura atual
+  /// (src/lib/crm/types.ts TrackRequest) só envia o referrer/UTM da PRIMEIRA
+  /// visita, então este campo fica preparado no schema mas não é populado
+  /// ainda; não inventar dado aqui.
+  lastSource String?
 
   // Agregados de comportamento
   totalVisits  Int     @default(0)
@@ -301,8 +316,16 @@ model Client {
   notes    String?
 
   // Origem / conversão (semente já existente no CRM/Agendamentos)
-  convertedFromBookingId Int? @unique
+  convertedFromBookingId Int?    @unique
   convertedFromLeadId    Int?
+  /// Só usado quando o cliente é cadastrado manualmente (sem
+  /// convertedFromLeadId) — "Como esse cliente conheceu o escritório?".
+  /// Mesmo vocabulário de canal do Lead.source (ver
+  /// src/lib/marketing/channels.ts). Nulo quando vem de um Lead — nesse caso
+  /// a origem real é a do Lead (não duplicar aqui).
+  acquisitionChannel     String?
+  /// Preenchido só quando acquisitionChannel = INDICACAO.
+  referredBy             String?
 
   // Auditoria
   createdById Int?
@@ -841,6 +864,37 @@ model EntityReminder {
   @@index([targetType, targetId])
   @@index([assignedUserId, status, dueAt])
   @@index([status, dueAt])
+}
+
+/// Investimento em marketing por canal/campanha (lançamento manual —
+/// Rentabilidade). Mesmo vocabulário de canal do Lead.source/
+/// Client.acquisitionChannel (src/lib/marketing/channels.ts), para que CPL/
+/// CAC/ROAS por canal cruzem os dados sem ambiguidade.
+/// platform/externalCampaignId/externalAccountId ficam prontos para uma
+/// futura integração com Google Ads/Meta Ads — não há integração real ainda,
+/// só os campos para não precisar migrar de novo quando ela existir.
+model MarketingInvestment {
+  id Int @id @default(autoincrement())
+
+  channel  String
+  campaign String?
+  platform String? // google_ads | meta_ads | outro — só quando fizer sentido distinguir da plataforma nativa do canal
+
+  startDate DateTime
+  endDate   DateTime
+  amount    Decimal  @db.Decimal(14, 2)
+  notes     String?
+
+  externalCampaignId String?
+  externalAccountId  String?
+
+  createdById Int?
+  createdBy   User?    @relation("MarketingInvestmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([channel, startDate])
+  @@index([startDate, endDate])
 }
 
 /// Configurações sensíveis de integrações (chave/valor) — ex.: credenciais e

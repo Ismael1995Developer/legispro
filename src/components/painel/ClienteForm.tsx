@@ -26,6 +26,11 @@ import { MARITAL_STATUSES, type ClientDTO } from "@/lib/clientes/types";
 import { fetchAddressByCep, cepDigits } from "@/lib/cep";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
+import {
+  MARKETING_CHANNELS,
+  MARKETING_CHANNEL_LABELS,
+  type MarketingChannel,
+} from "@/lib/marketing/channels";
 
 interface FormValues {
   type: "PF" | "PJ";
@@ -57,6 +62,8 @@ interface FormValues {
   dependents: string;
   isActive: boolean;
   notes: string;
+  acquisitionChannel: "" | MarketingChannel;
+  referredBy: string;
 }
 
 const EMPTY: FormValues = {
@@ -89,6 +96,8 @@ const EMPTY: FormValues = {
   dependents: "",
   isActive: true,
   notes: "",
+  acquisitionChannel: "",
+  referredBy: "",
 };
 
 const MARITAL_LABELS: Record<(typeof MARITAL_STATUSES)[number], string> = {
@@ -131,6 +140,9 @@ function dtoToForm(c: ClientDTO): FormValues {
     dependents: String(c.dependents ?? 0),
     isActive: c.isActive,
     notes: s(c.notes),
+    acquisitionChannel:
+      (c.acquisitionChannel as FormValues["acquisitionChannel"]) ?? "",
+    referredBy: s(c.referredBy),
   };
 }
 
@@ -176,6 +188,7 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const tipo = watch("type");
+  const acquisitionChannel = watch("acquisitionChannel");
 
   useEffect(() => {
     if (!isEdit) return;
@@ -489,6 +502,37 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
             placeholder="0"
           />
         </Field>
+      </Section>
+
+      {/* Origem */}
+      <Section title="Origem" icon={FileText} defaultOpen={false}>
+        <Field label="Como esse cliente conheceu o escritório?">
+          <Select
+            {...register("acquisitionChannel")}
+            placeholder="Não informado"
+          >
+            {MARKETING_CHANNELS.filter(
+              (c) => c !== "MANUAL" && c !== "ORGANICO",
+            ).map((c) => (
+              <option key={c} value={c}>
+                {MARKETING_CHANNEL_LABELS[c]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        {acquisitionChannel === "INDICACAO" && (
+          <Field label="Indicado por">
+            <input
+              {...register("referredBy")}
+              className={inputClass}
+              maxLength={180}
+            />
+          </Field>
+        )}
+        <p className="sm:col-span-2 text-xs text-gray-400">
+          Preencha só quando o cadastro for manual — clientes convertidos de um
+          Lead do CRM já têm a origem rastreada automaticamente.
+        </p>
       </Section>
 
       {/* Observações */}

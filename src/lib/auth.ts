@@ -130,6 +130,17 @@ export async function requireExportAccess() {
   return requireStaff();
 }
 
+/**
+ * Rentabilidade (lucro, margem, CAC, LTV, investimento em marketing): mais
+ * sensível que o operacional de Financeiro (que já é ADMIN+LAWYER via
+ * `requireStaff`) — restrita a ADMIN. Mesmo padrão de `requireImportAccess`:
+ * não existe tabela de permissões granulares, então isolada numa função
+ * nomeada para poder afrouxar para `requireStaff` no futuro com uma linha só.
+ */
+export async function requireProfitabilityAccess() {
+  return requireAdmin();
+}
+
 export class AuthError extends Error {
   status: number;
   constructor(message: string, status = 401) {
