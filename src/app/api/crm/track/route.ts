@@ -16,6 +16,7 @@ import type {
   TrackClickEvent,
   TrackRequest,
   TrackSnapshot,
+  TrackTouch,
 } from "@/lib/crm/types";
 
 export const runtime = "nodejs";
@@ -49,6 +50,48 @@ function clamp(value: unknown, min: number, max: number): number {
   const n = Number(value);
   if (!Number.isFinite(n)) return min;
   return Math.min(max, Math.max(min, n));
+}
+
+const UTM_ALLOWED_KEYS = [
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+  "gclid",
+  "fbclid",
+];
+const MAX_FIELD_LEN = 500;
+
+function truncate(value: string): string {
+  return value.slice(0, MAX_FIELD_LEN);
+}
+
+/** Endpoint público — nunca confia em UTM/referrer crus do cliente:
+ * allowlist de chaves conhecidas + limite de tamanho por valor. */
+function sanitizeUtm(raw: unknown): Record<string, string> | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const out: Record<string, string> = {};
+  for (const key of UTM_ALLOWED_KEYS) {
+    const value = (raw as Record<string, unknown>)[key];
+    if (typeof value === "string" && value.trim()) {
+      out[key] = truncate(value.trim());
+    }
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+function sanitizeTouch(raw: unknown): TrackTouch | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const r = raw as Record<string, unknown>;
+  const touch: TrackTouch = {
+    referrer: typeof r.referrer === "string" ? truncate(r.referrer) : undefined,
+    utm: sanitizeUtm(r.utm),
+    landingPage:
+      typeof r.landingPage === "string" ? truncate(r.landingPage) : undefined,
+    capturedAt: Number(r.capturedAt) || undefined,
+  };
+  return touch.referrer || touch.utm || touch.landingPage ? touch : undefined;
 }
 
 /** Coage/limita o snapshot recebido para um shape seguro antes de persistir. */
@@ -162,9 +205,28 @@ export async function POST(request: NextRequest) {
     }
 
     const result = await ingestLead({
-      request: { ...raw, trackingCode, snapshot },
+      request: {
+        ...raw,
+        trackingCode,
+        snapshot,
+        firstReferrer:
+          typeof raw.firstReferrer === "string"
+            ? truncate(raw.firstReferrer)
+            : undefined,
+        utm: sanitizeUtm(raw.utm),
+        landingPage:
+          typeof raw.landingPage === "string"
+            ? truncate(raw.landingPage)
+            : undefined,
+        currentTouch: sanitizeTouch(raw.currentTouch),
+        marketingConsent: Boolean(raw.marketingConsent),
+        fbc: typeof raw.fbc === "string" ? truncate(raw.fbc) : undefined,
+        fbp: typeof raw.fbp === "string" ? truncate(raw.fbp) : undefined,
+      },
       isBot: assessment.isBot,
       botScore: assessment.botScore,
+      ip: getClientIp(request),
+      userAgent: request.headers.get("user-agent") ?? undefined,
     });
 
     return NextResponse.json({

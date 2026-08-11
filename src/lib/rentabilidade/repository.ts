@@ -26,7 +26,7 @@ import {
 } from "./period";
 import { dateKeyInSaoPaulo } from "@/lib/dashboard/date";
 import type { MarketingChannel } from "@/lib/marketing/channels";
-import { MARKETING_CHANNELS } from "@/lib/marketing/channels";
+import { MARKETING_CHANNELS, isPaidChannel } from "@/lib/marketing/channels";
 import {
   calculateAverageLTV,
   calculateAverageTicket,
@@ -44,6 +44,7 @@ import type {
   ClientProfitabilityRow,
   DataQualityDTO,
   LeadSourceRow,
+  MetaCampaignPerformanceRow,
   ProcessProfitabilityDetail,
   ProcessProfitabilityRow,
   ProfitabilitySummaryDTO,
@@ -232,6 +233,19 @@ async function fetchPeriodEntries(
   return { receita, despesa };
 }
 
+/** Gasto real sincronizado da Meta no período — única fonte para o canal
+ * META_ADS (Épico 21: nunca somado a partir de MarketingInvestment, que a
+ * Meta nunca escreve). */
+async function getMetaSpendInPeriod(
+  range: RentabilidadePeriodRange,
+): Promise<number> {
+  const agg = await prisma.marketingCampaignInsight.aggregate({
+    _sum: { spend: true },
+    where: { platform: "META", date: { gte: range.start, lt: range.end } },
+  });
+  return decimalToNumber(agg._sum.spend);
+}
+
 /* --------------------------------- resumo -------------------------------- */
 
 export async function getProfitabilitySummary(
@@ -248,6 +262,7 @@ export async function getProfitabilitySummary(
     allAgreementInstallments,
     investimentoMarketing,
     lifetimeRevenueByClient,
+    metaSpend,
   ] = await Promise.all([
     fetchPeriodEntries(range, filters),
     fetchPeriodEntries(
@@ -284,6 +299,7 @@ export async function getProfitabilitySummary(
       where: { startDate: { lt: range.end }, endDate: { gte: range.start } },
     }),
     getLifetimeRevenueByClient(),
+    getMetaSpendInPeriod(range),
   ]);
 
   const revenueSplit = sumSplits(receita.map(splitOfficeRevenue));
@@ -305,7 +321,11 @@ export async function getProfitabilitySummary(
     .filter((i) => i.financialEntry.paidAt !== null)
     .reduce((s, i) => s + decimalToNumber(i.succumbencyFeeAmount), 0);
 
-  const investimento = decimalToNumber(investimentoMarketing._sum.amount);
+  // Investimento total = lançamentos manuais + gasto real sincronizado da
+  // Meta (Épico 21: soma direto de MarketingCampaignInsight, nunca duplica —
+  // a Meta nunca escreve em MarketingInvestment).
+  const investimento =
+    decimalToNumber(investimentoMarketing._sum.amount) + metaSpend;
 
   return {
     period: range,
@@ -871,39 +891,45 @@ export async function getProcessProfitabilityDetail(
 export async function getChannelPerformance(
   range: RentabilidadePeriodRange,
 ): Promise<ChannelPerformanceRow[]> {
-  const [investments, leadsByChannel, clientsByChannel, receitaRows] =
-    await Promise.all([
-      prisma.marketingInvestment.groupBy({
-        by: ["channel"],
-        _sum: { amount: true },
-        where: { startDate: { lt: range.end }, endDate: { gte: range.start } },
-      }),
-      prisma.lead.groupBy({
-        by: ["source"],
-        _count: { _all: true },
-        where: {
-          isBot: false,
-          firstSeenAt: { gte: range.start, lt: range.end },
-        },
-      }),
-      prisma.client.findMany({
-        where: { createdAt: { gte: range.start, lt: range.end } },
-        select: {
-          id: true,
-          acquisitionChannel: true,
-          convertedFromLeadId: true,
-        },
-      }),
-      prisma.financialEntry.findMany({
-        where: {
-          type: "receita",
-          canceledAt: null,
-          paidAt: { gte: range.start, lt: range.end },
-          clientId: { not: null },
-        },
-        select: revenueSelect,
-      }),
-    ]);
+  const [
+    investments,
+    leadsByChannel,
+    clientsByChannel,
+    receitaRows,
+    metaSpend,
+  ] = await Promise.all([
+    prisma.marketingInvestment.groupBy({
+      by: ["channel"],
+      _sum: { amount: true },
+      where: { startDate: { lt: range.end }, endDate: { gte: range.start } },
+    }),
+    prisma.lead.groupBy({
+      by: ["source"],
+      _count: { _all: true },
+      where: {
+        isBot: false,
+        firstSeenAt: { gte: range.start, lt: range.end },
+      },
+    }),
+    prisma.client.findMany({
+      where: { createdAt: { gte: range.start, lt: range.end } },
+      select: {
+        id: true,
+        acquisitionChannel: true,
+        convertedFromLeadId: true,
+      },
+    }),
+    prisma.financialEntry.findMany({
+      where: {
+        type: "receita",
+        canceledAt: null,
+        paidAt: { gte: range.start, lt: range.end },
+        clientId: { not: null },
+      },
+      select: revenueSelect,
+    }),
+    getMetaSpendInPeriod(range),
+  ]);
 
   const leadIds = clientsByChannel
     .map((c) => c.convertedFromLeadId)
@@ -933,6 +959,12 @@ export async function getChannelPerformance(
 
   const investmentByChannel = new Map(
     investments.map((i) => [i.channel, decimalToNumber(i._sum.amount)]),
+  );
+  // Gasto real da Meta soma no canal META_ADS — nunca duplicado com
+  // MarketingInvestment (Épico 21: a Meta nunca escreve lá).
+  investmentByChannel.set(
+    "META_ADS",
+    (investmentByChannel.get("META_ADS") ?? 0) + metaSpend,
   );
   const leadCountByChannel = new Map(
     leadsByChannel.map((l) => [l.source ?? "OUTRO", l._count._all]),
@@ -964,20 +996,26 @@ export async function getChannelPerformance(
     const contratos = clientIds.filter((id) =>
       contractsByClientId.has(id),
     ).length;
+    // CPL/CAC/ROAS só existem para canal pago (Épico 22) — um investimento
+    // lançado por engano contra um canal orgânico/indicação não inventa uma
+    // métrica que não faz sentido para ele.
+    const paid = isPaidChannel(channel);
     return {
       channel,
       investimento,
       leads,
-      cpl: calculateCPL(investimento, leads),
+      cpl: paid ? calculateCPL(investimento, leads) : null,
       clientes: clientIds.length,
       // Só faz sentido "custo de aquisição" quando há investimento
       // lançado para o canal — 0 clientes de graça, e sim "não rastreado".
       cac:
-        investimento > 0 ? calculateCAC(investimento, clientIds.length) : null,
+        paid && investimento > 0
+          ? calculateCAC(investimento, clientIds.length)
+          : null,
       contratos,
       conversao: leads > 0 ? (clientIds.length / leads) * 100 : null,
       receita,
-      roas: calculateROAS(receita, investimento),
+      roas: paid ? calculateROAS(receita, investimento) : null,
       // Lifetime (Épico 09), não recortado pelo período — mesmo clientIds
       // (quem virou cliente por este canal neste período), mas o valor
       // somado é a vida inteira desses clientes, não só o período.
@@ -992,6 +1030,168 @@ export async function listMarketingChannelOptions(): Promise<
   MarketingChannel[]
 > {
   return [...MARKETING_CHANNELS];
+}
+
+/* -------------------------- campanhas Meta (Épico 26) ----------------------- */
+
+/**
+ * Tenta casar `Lead.utm.utm_campaign` com `externalCampaignId` (ou, em
+ * fallback, o nome da campanha, case-insensitive) — só funciona se a conta
+ * de anúncios/URLs de destino usarem UTM de campanha consistente com a
+ * Meta. Não inventa atribuição por coincidência de datas (Épico 28).
+ */
+export async function getMetaCampaignPerformance(
+  range: RentabilidadePeriodRange,
+): Promise<MetaCampaignPerformanceRow[]> {
+  const campaigns = await prisma.marketingCampaign.findMany({
+    where: { platform: "META" },
+    select: {
+      id: true,
+      externalCampaignId: true,
+      name: true,
+      status: true,
+      effectiveStatus: true,
+    },
+  });
+  if (!campaigns.length) return [];
+  const campaignIds = campaigns.map((c) => c.id);
+
+  const insights = await prisma.marketingCampaignInsight.groupBy({
+    by: ["campaignId"],
+    _sum: {
+      spend: true,
+      impressions: true,
+      reach: true,
+      clicks: true,
+      leads: true,
+    },
+    where: {
+      platform: "META",
+      campaignId: { in: campaignIds },
+      date: { gte: range.start, lt: range.end },
+    },
+  });
+  const insightByCampaignId = new Map(insights.map((i) => [i.campaignId, i]));
+
+  const leadsWithUtm = await prisma.lead.findMany({
+    where: {
+      isBot: false,
+      firstSeenAt: { gte: range.start, lt: range.end },
+      utm: { not: null },
+    },
+    select: { id: true, utm: true },
+  });
+
+  const leadIdsByCampaignId = new Map<number, number[]>();
+  let anyMatch = false;
+  for (const lead of leadsWithUtm) {
+    let utmCampaign = "";
+    try {
+      const parsed = JSON.parse(lead.utm ?? "{}") as Record<string, string>;
+      utmCampaign = (parsed.utm_campaign ?? "").trim().toLowerCase();
+    } catch {
+      continue;
+    }
+    if (!utmCampaign) continue;
+    const match = campaigns.find(
+      (c) =>
+        c.externalCampaignId.toLowerCase() === utmCampaign ||
+        c.name.trim().toLowerCase() === utmCampaign,
+    );
+    if (!match) continue;
+    anyMatch = true;
+    const list = leadIdsByCampaignId.get(match.id) ?? [];
+    list.push(lead.id);
+    leadIdsByCampaignId.set(match.id, list);
+  }
+
+  const allLeadIds = Array.from(leadIdsByCampaignId.values()).flat();
+  const clients = allLeadIds.length
+    ? await prisma.client.findMany({
+        where: { convertedFromLeadId: { in: allLeadIds } },
+        select: { id: true, convertedFromLeadId: true },
+      })
+    : [];
+  const clientIdByLeadId = new Map(
+    clients.map((c) => [c.convertedFromLeadId as number, c.id]),
+  );
+  const clientIds = clients.map((c) => c.id);
+
+  const [contracts, receitaRows] = await Promise.all([
+    clientIds.length
+      ? prisma.contract.findMany({
+          where: {
+            clientId: { in: clientIds },
+            signedAt: { gte: range.start, lt: range.end },
+          },
+          select: { clientId: true },
+        })
+      : Promise.resolve([]),
+    clientIds.length
+      ? prisma.financialEntry.findMany({
+          where: {
+            type: "receita",
+            canceledAt: null,
+            paidAt: { gte: range.start, lt: range.end },
+            clientId: { in: clientIds },
+          },
+          select: revenueSelect,
+        })
+      : Promise.resolve([]),
+  ]);
+  const contractedClientIds = new Set(contracts.map((c) => c.clientId));
+  const revenueByClient = new Map<number, number>();
+  for (const entry of receitaRows) {
+    if (entry.clientId == null) continue;
+    revenueByClient.set(
+      entry.clientId,
+      (revenueByClient.get(entry.clientId) ?? 0) +
+        splitOfficeRevenue(entry).total,
+    );
+  }
+
+  return campaigns
+    .map((c): MetaCampaignPerformanceRow => {
+      const agg = insightByCampaignId.get(c.id);
+      const investimento = decimalToNumber(agg?._sum.spend ?? null);
+      const leadIds = leadIdsByCampaignId.get(c.id) ?? [];
+      const clientIdsForCampaign = leadIds
+        .map((id) => clientIdByLeadId.get(id))
+        .filter((id): id is number => id != null);
+      const receita = clientIdsForCampaign.reduce(
+        (s, id) => s + (revenueByClient.get(id) ?? 0),
+        0,
+      );
+      const contratos = clientIdsForCampaign.filter((id) =>
+        contractedClientIds.has(id),
+      ).length;
+      return {
+        campaignId: c.id,
+        externalCampaignId: c.externalCampaignId,
+        name: c.name,
+        status: c.status,
+        effectiveStatus: c.effectiveStatus,
+        investimento,
+        impressoes: agg?._sum.impressions ?? 0,
+        alcance: agg?._sum.reach ?? 0,
+        cliques: agg?._sum.clicks ?? 0,
+        leadsMeta: agg?._sum.leads ?? 0,
+        // CPL usa o lead count da própria Meta — não depende de casar UTM.
+        cpl: calculateCPL(investimento, agg?._sum.leads ?? 0),
+        leadsCrm: anyMatch ? leadIds.length : null,
+        clientes: anyMatch ? clientIdsForCampaign.length : null,
+        contratos: anyMatch ? contratos : null,
+        receita: anyMatch ? receita : null,
+        cac:
+          anyMatch && investimento > 0
+            ? calculateCAC(investimento, clientIdsForCampaign.length)
+            : null,
+        roas: anyMatch ? calculateROAS(receita, investimento) : null,
+        atribuicaoDisponivel: anyMatch,
+      };
+    })
+    .filter((row) => row.investimento > 0 || row.leadsMeta > 0)
+    .sort((a, b) => b.investimento - a.investimento);
 }
 
 /* ------------------------------ origem dos leads ---------------------------- */

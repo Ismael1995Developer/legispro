@@ -58,3 +58,16 @@ export function marketingChannelLabel(channel: string): string {
 export function isMarketingChannel(value: string): value is MarketingChannel {
   return (MARKETING_CHANNELS as readonly string[]).includes(value);
 }
+
+/** Só canais pagos entram em CPL/CAC/ROAS — mesmo que um lançamento manual
+ * tenha sido registrado (por engano) contra um canal orgânico/indicação,
+ * essas métricas continuam null para ele (Épico 22). */
+export function isPaidChannel(channel: string): boolean {
+  return (PAID_CHANNELS as string[]).includes(channel);
+}
+
+/** Canais só-manuais nunca exigem externalCampaignId/externalAccountId e
+ * nunca tentam um cruzamento com campanha sincronizada (Épico 23). */
+export function isManualOnlyChannel(channel: string): boolean {
+  return (MANUAL_ONLY_CHANNELS as string[]).includes(channel);
+}

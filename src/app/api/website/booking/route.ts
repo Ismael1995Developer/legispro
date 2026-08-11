@@ -169,6 +169,8 @@ export async function POST(request: NextRequest) {
         trackingCode: body.trackingCode,
         email,
         bookingId: booking.id,
+        ip: getClientIp(request),
+        userAgent: request.headers.get("user-agent") ?? undefined,
       });
     } catch (linkError) {
       console.error("Agendamento salvo, mas falha ao ligar lead:", linkError);

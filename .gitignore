@@ -210,6 +210,10 @@ docs/*
 # Documentação de infra/CI-CD (deploy pull-based, watchtower) — versionada
 !docs/infra/
 !docs/infra/*
+# Documentação de integrações externas (setup/troubleshooting/renovação de
+# token) — operacional, não uma nota de trabalho — versionada
+!docs/integrations/
+!docs/integrations/*
 
 #scripts
 scripts/*

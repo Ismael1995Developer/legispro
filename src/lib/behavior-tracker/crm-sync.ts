@@ -12,6 +12,7 @@
 import { loadBehaviorData } from "./storage-manager";
 import { getOrCreateUserId } from "./uuid-manager";
 import { shouldIgnoreTrackingSession } from "./client-bot-guard";
+import { COOKIE_CONSENT_STORAGE_KEY } from "@/hooks/useCookieConsent";
 import type { TrackDeclared, TrackRequest, TrackSource } from "@/lib/crm/types";
 
 const ENDPOINT = "/api/crm/track";
@@ -42,6 +43,27 @@ function setCursor(ts: number): void {
   }
 }
 
+/** Lê a categoria "marketing" do banner de cookies direto do localStorage —
+ * mesma chave que `useCookieConsent` usa, sem precisar de um hook React
+ * (este módulo não é um componente). Reflete sempre o estado ATUAL. */
+function readMarketingConsent(): boolean {
+  try {
+    const raw = localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { marketing?: boolean };
+    return Boolean(parsed.marketing);
+  } catch {
+    return false;
+  }
+}
+
+/** Cookies `_fbc`/`_fbp` só existem quando o Pixel da Meta já carregou
+ * (consentimento de marketing concedido) — ausência é normal, não erro. */
+function readCookie(name: string): string | undefined {
+  const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : undefined;
+}
+
 function buildRequest(extras?: SyncExtras): TrackRequest | null {
   const data = loadBehaviorData();
   if (!data) return null;
@@ -59,7 +81,20 @@ function buildRequest(extras?: SyncExtras): TrackRequest | null {
     },
     declared: extras?.declared,
     newEventsSince: getCursor(),
-    landingPage: data.visits[0]?.page,
+    firstReferrer: data.firstTouch?.referrer,
+    utm: data.firstTouch?.utm,
+    landingPage: data.firstTouch?.landingPage ?? data.visits[0]?.page,
+    currentTouch: data.currentTouch
+      ? {
+          referrer: data.currentTouch.referrer,
+          utm: data.currentTouch.utm,
+          landingPage: data.currentTouch.landingPage,
+          capturedAt: data.currentTouch.capturedAt,
+        }
+      : undefined,
+    marketingConsent: readMarketingConsent(),
+    fbc: readCookie("_fbc"),
+    fbp: readCookie("_fbp"),
   };
 }
 

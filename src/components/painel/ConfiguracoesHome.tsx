@@ -9,7 +9,9 @@ import {
   Eye,
   EyeOff,
   CheckCircle2,
+  AlertTriangle,
   CalendarClock,
+  Megaphone,
   Scale,
   FileSpreadsheet,
   ChevronRight,
@@ -328,8 +330,144 @@ function Integracoes() {
       <div className="space-y-3">
         <DjenCard />
         <GoogleCard />
+        <MetaAdsCard />
       </div>
     </section>
+  );
+}
+
+const META_STATUS_LABELS: Record<string, string> = {
+  CONNECTED: "Conectado",
+  INVALID_TOKEN: "Token inválido",
+  TOKEN_EXPIRED: "Token expirado",
+  MISSING_PERMISSION: "Permissão insuficiente",
+  ACCOUNT_NOT_FOUND: "Conta não encontrada",
+  RATE_LIMITED: "Limite de requisições da Meta atingido",
+  CONFIGURATION_ERROR: "Não configurado",
+  UNKNOWN_ERROR: "Erro desconhecido",
+};
+
+interface MetaHealth {
+  status: string;
+  message?: string;
+  account?: { id: string; name: string; currency: string; timezone: string };
+}
+
+interface MetaSyncLogEntry {
+  account: {
+    name: string | null;
+    lastSyncedAt: string | null;
+    lastSyncError: string | null;
+  } | null;
+}
+
+function MetaAdsCard() {
+  const [health, setHealth] = useState<MetaHealth | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    setLoading(true);
+    Promise.all([
+      fetch("/api/painel/integracoes/meta/health").then((r) =>
+        r.ok ? (r.json() as Promise<MetaHealth>) : null,
+      ),
+      fetch("/api/painel/integracoes/meta/sync-log?limit=1").then((r) =>
+        r.ok ? (r.json() as Promise<MetaSyncLogEntry>) : null,
+      ),
+    ])
+      .then(([h, log]) => {
+        setHealth(h);
+        setLastSyncedAt(log?.account?.lastSyncedAt ?? null);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function sync() {
+    setSyncing(true);
+    setMsg(null);
+    try {
+      const res = await fetch("/api/painel/integracoes/meta/sync", {
+        method: "POST",
+      });
+      const d = await res.json();
+      setMsg(
+        res.ok
+          ? `${d.recordsCreated} novo(s), ${d.recordsUpdated} atualizado(s).`
+          : (d.error ?? "Falha ao sincronizar."),
+      );
+      load();
+    } finally {
+      setSyncing(false);
+    }
+  }
+
+  const connected = health?.status === "CONNECTED";
+
+  return (
+    <div className="bg-white border border-gray-200 rounded-xl p-4">
+      <div className="flex items-start gap-3">
+        <span className="p-2 rounded-lg bg-indigo-100 text-indigo-700 shrink-0">
+          <Megaphone className="w-4 h-4" />
+        </span>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-medium text-gray-900 flex items-center gap-1.5">
+            Meta Ads
+            {!loading && health && (
+              <span
+                className={`inline-flex items-center gap-1 text-xs ${
+                  connected ? "text-emerald-700" : "text-amber-700"
+                }`}
+              >
+                {connected ? (
+                  <CheckCircle2 className="w-4 h-4" />
+                ) : (
+                  <AlertTriangle className="w-4 h-4" />
+                )}
+                {META_STATUS_LABELS[health.status] ?? health.status}
+              </span>
+            )}
+          </p>
+          <p className="text-xs text-gray-500">
+            Sincroniza campanhas, ad sets, ads e investimento real do Meta Ads.
+            Credenciais configuradas via variável de ambiente (só leitura —
+            ads_read).
+          </p>
+          {connected && health?.account && (
+            <p className="text-xs text-gray-500 mt-0.5">
+              Conta: {health.account.name} ({health.account.currency})
+            </p>
+          )}
+          {!loading && (
+            <p className="text-xs text-gray-400 mt-0.5">
+              Última sincronização:{" "}
+              {lastSyncedAt
+                ? new Date(lastSyncedAt).toLocaleString("pt-BR")
+                : "nunca"}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={sync}
+          disabled={syncing || !connected}
+          className="px-3 py-1.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+        >
+          {syncing ? "Sincronizando…" : "Sincronizar agora"}
+        </button>
+        {msg && <p className="text-xs text-gray-500">{msg}</p>}
+      </div>
+    </div>
   );
 }
 
