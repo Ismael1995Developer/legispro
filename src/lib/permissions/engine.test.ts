@@ -110,7 +110,10 @@ describe("can", () => {
       [{ resource: "clients", action: "VIEW", scope: "ALL" }],
       [],
     );
-    expect(can(set, "clients", "VIEW")).toEqual({ scope: "ALL", isOverride: false });
+    expect(can(set, "clients", "VIEW")).toEqual({
+      scope: "ALL",
+      isOverride: false,
+    });
   });
 
   it("retorna null quando a permissão não existe — ausência nunca é 'true' implícito", () => {
@@ -123,7 +126,10 @@ describe("can", () => {
       [{ resource: "clients", action: "VIEW", scope: "ALL" }],
       [],
     );
-    expect(can(set, "clients", "view")).toEqual({ scope: "ALL", isOverride: false });
+    expect(can(set, "clients", "view")).toEqual({
+      scope: "ALL",
+      isOverride: false,
+    });
   });
 });
 
@@ -145,7 +151,9 @@ describe("hasAnyPermissionExcept", () => {
   });
 
   it("false para conjunto vazio", () => {
-    expect(hasAnyPermissionExcept(computeEffectivePermissions([], []), [])).toBe(false);
+    expect(
+      hasAnyPermissionExcept(computeEffectivePermissions([], []), []),
+    ).toBe(false);
   });
 });
 
