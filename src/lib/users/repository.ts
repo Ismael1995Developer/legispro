@@ -12,10 +12,7 @@ import { hashPassword } from "@/lib/auth";
 import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
 import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
-import type {
-  CreateUserInput,
-  UpdateUserInput,
-} from "./validation";
+import type { CreateUserInput, UpdateUserInput } from "./validation";
 import type {
   PendingItemsSummary,
   UserDetailDTO,
@@ -34,7 +31,9 @@ export class UserRepositoryError extends Error {
 /** Deriva o `role` legado a partir do NOME do cargo novo — cargos
  * customizados (fora dos 8 semeados) caem no nível menos privilegiado
  * (AUTHOR); `requireStaff()` já foi ampliado para não depender só disso. */
-function deriveLegacyRole(jobRoleName: string | null): "ADMIN" | "LAWYER" | "AUTHOR" {
+function deriveLegacyRole(
+  jobRoleName: string | null,
+): "ADMIN" | "LAWYER" | "AUTHOR" {
   if (jobRoleName === "Administrador") return "ADMIN";
   if (jobRoleName === "Advogado") return "LAWYER";
   return "AUTHOR";
@@ -97,8 +96,12 @@ export async function getPendingItemsSummary(
         },
       }),
       prisma.process.count({ where: { responsibleLawyerId: userId } }),
-      prisma.deadline.count({ where: { responsibleId: userId, completedAt: null } }),
-      prisma.hearing.count({ where: { responsibleId: userId, status: "agendada" } }),
+      prisma.deadline.count({
+        where: { responsibleId: userId, completedAt: null },
+      }),
+      prisma.hearing.count({
+        where: { responsibleId: userId, status: "agendada" },
+      }),
       prisma.agreement.count({
         where: {
           responsibleId: userId,
@@ -166,7 +169,9 @@ export async function getUserDetail(id: number): Promise<UserDetailDTO | null> {
     jobRoleName: user.jobRole?.name ?? null,
     primaryDepartmentId: user.primaryDepartmentId,
     primaryDepartmentName: user.primaryDepartment?.name ?? null,
-    additionalDepartmentIds: user.additionalDepartments.map((d) => d.departmentId),
+    additionalDepartmentIds: user.additionalDepartments.map(
+      (d) => d.departmentId,
+    ),
     managerId: user.managerId,
     managerName: user.manager?.name ?? null,
     mustChangePassword: user.mustChangePassword,
@@ -196,7 +201,10 @@ async function syncUserPermissionOverrides(
     jobRoleId
       ? tx.rolePermission.findMany({
           where: { roleId: jobRoleId },
-          select: { scope: true, permission: { select: { resource: true, action: true } } },
+          select: {
+            scope: true,
+            permission: { select: { resource: true, action: true } },
+          },
         })
       : Promise.resolve([]),
     tx.permission.findMany(),
@@ -230,7 +238,11 @@ async function syncUserPermissionOverrides(
         scope: item.scope,
         grantedById: actorId,
       });
-    } else if (item.granted && templateGrants2 && templateScope !== item.scope) {
+    } else if (
+      item.granted &&
+      templateGrants2 &&
+      templateScope !== item.scope
+    ) {
       // Mesma permissão, escopo diferente do template — ainda é uma
       // personalização (ex.: cargo dá DEPARTMENT, admin restringe a SELF).
       rows.push({
@@ -261,8 +273,11 @@ export async function createUser(
   input: CreateUserInput,
   actorId: number,
 ): Promise<{ userId: number; tempPassword: string | null }> {
-  const exists = await prisma.user.findUnique({ where: { email: input.email.toLowerCase() } });
-  if (exists) throw new UserRepositoryError("Já existe um usuário com este e-mail.", 409);
+  const exists = await prisma.user.findUnique({
+    where: { email: input.email.toLowerCase() },
+  });
+  if (exists)
+    throw new UserRepositoryError("Já existe um usuário com este e-mail.", 409);
 
   const jobRole = input.jobRoleId
     ? await prisma.role.findUnique({ where: { id: input.jobRoleId } })
@@ -272,12 +287,17 @@ export async function createUser(
   const usesTempPassword = !input.password;
   const rawPassword = input.password || generateTempPassword();
   if (rawPassword.length < 8) {
-    throw new UserRepositoryError("A senha deve ter ao menos 8 caracteres.", 400);
+    throw new UserRepositoryError(
+      "A senha deve ter ao menos 8 caracteres.",
+      400,
+    );
   }
   const passwordHash = await hashPassword(rawPassword);
 
   const bookable =
-    input.bookable !== undefined ? input.bookable : jobRole?.name === "Advogado";
+    input.bookable !== undefined
+      ? input.bookable
+      : jobRole?.name === "Advogado";
 
   const userId = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
@@ -308,7 +328,13 @@ export async function createUser(
       });
     }
 
-    await syncUserPermissionOverrides(user.id, input.jobRoleId ?? null, input.permissions, actorId, tx);
+    await syncUserPermissionOverrides(
+      user.id,
+      input.jobRoleId ?? null,
+      input.permissions,
+      actorId,
+      tx,
+    );
     return user.id;
   });
 
@@ -317,7 +343,11 @@ export async function createUser(
     action: "USER_CREATED",
     entityType: "User",
     entityId: userId,
-    changes: { name: input.name, email: input.email, jobRoleId: input.jobRoleId ?? null },
+    changes: {
+      name: input.name,
+      email: input.email,
+      jobRoleId: input.jobRoleId ?? null,
+    },
   });
 
   return { userId, tempPassword: usesTempPassword ? rawPassword : null };
@@ -336,19 +366,29 @@ export async function updateUser(
     const conflict = await prisma.user.findUnique({
       where: { email: input.email.toLowerCase() },
     });
-    if (conflict) throw new UserRepositoryError("Já existe um usuário com este e-mail.", 409);
+    if (conflict)
+      throw new UserRepositoryError(
+        "Já existe um usuário com este e-mail.",
+        409,
+      );
   }
 
   const isSelf = actorId === id;
   if (isSelf && input.status !== "ACTIVE") {
-    throw new UserRepositoryError("Você não pode desativar/suspender a si mesmo.", 400);
+    throw new UserRepositoryError(
+      "Você não pode desativar/suspender a si mesmo.",
+      400,
+    );
   }
 
   const jobRole = input.jobRoleId
     ? await prisma.role.findUnique({ where: { id: input.jobRoleId } })
     : null;
   if (isSelf && jobRole?.name !== "Administrador" && actorRole === "ADMIN") {
-    throw new UserRepositoryError("Você não pode rebaixar o seu próprio cargo.", 400);
+    throw new UserRepositoryError(
+      "Você não pode rebaixar o seu próprio cargo.",
+      400,
+    );
   }
   const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
 
@@ -357,7 +397,9 @@ export async function updateUser(
     (await prisma.role.findFirst({
       where: {
         id: existing.roleId ?? -1,
-        permissions: { some: { permission: { resource: "users", action: "MANAGE" } } },
+        permissions: {
+          some: { permission: { resource: "users", action: "MANAGE" } },
+        },
       },
     })) !== null;
   const willBeActiveManager =
@@ -372,7 +414,9 @@ export async function updateUser(
         })),
     );
   if (wasActiveManager && !willBeActiveManager) {
-    const { countActiveUsersManagers } = await import("@/lib/permissions/repository");
+    const { countActiveUsersManagers } = await import(
+      "@/lib/permissions/repository"
+    );
     const remaining = await countActiveUsersManagers(id);
     if (remaining < 1) {
       throw new UserRepositoryError(
@@ -384,7 +428,10 @@ export async function updateUser(
 
   const passwordChanged = Boolean(input.password && input.password.length > 0);
   if (passwordChanged && input.password!.length < 8) {
-    throw new UserRepositoryError("A nova senha deve ter ao menos 8 caracteres.", 400);
+    throw new UserRepositoryError(
+      "A nova senha deve ter ao menos 8 caracteres.",
+      400,
+    );
   }
 
   const statusChanged = existing.status !== input.status;
@@ -404,7 +451,9 @@ export async function updateUser(
         managerId: input.managerId ?? null,
         bookable: input.bookable ?? existing.bookable,
         adminNotes: input.adminNotes ?? null,
-        ...(passwordChanged ? { passwordHash: await hashPassword(input.password!) } : {}),
+        ...(passwordChanged
+          ? { passwordHash: await hashPassword(input.password!) }
+          : {}),
         // Suspender/desativar revoga sessões abertas imediatamente (Épico 04).
         ...(statusChanged && input.status !== "ACTIVE"
           ? { sessionsInvalidatedAt: new Date() }
@@ -422,7 +471,13 @@ export async function updateUser(
       });
     }
 
-    await syncUserPermissionOverrides(id, input.jobRoleId ?? null, input.permissions, actorId, tx);
+    await syncUserPermissionOverrides(
+      id,
+      input.jobRoleId ?? null,
+      input.permissions,
+      actorId,
+      tx,
+    );
   });
 
   await recordAudit({
@@ -431,8 +486,16 @@ export async function updateUser(
     entityType: "User",
     entityId: id,
     changes: {
-      before: { role: existing.role, status: existing.status, roleId: existing.roleId },
-      after: { role: legacyRole, status: input.status, roleId: input.jobRoleId ?? null },
+      before: {
+        role: existing.role,
+        status: existing.status,
+        roleId: existing.roleId,
+      },
+      after: {
+        role: legacyRole,
+        status: input.status,
+        roleId: input.jobRoleId ?? null,
+      },
     },
   });
 }
@@ -460,7 +523,10 @@ export async function resetUserPassword(
   return tempPassword;
 }
 
-export async function revokeUserSessions(id: number, actorId: number): Promise<void> {
+export async function revokeUserSessions(
+  id: number,
+  actorId: number,
+): Promise<void> {
   await prisma.user.update({
     where: { id },
     data: { sessionsInvalidatedAt: new Date() },
@@ -474,8 +540,22 @@ export async function revokeUserSessions(id: number, actorId: number): Promise<v
 }
 
 const TRANSFERABLE: Record<
-  "actions" | "processes" | "deadlines" | "hearings" | "agreements" | "attendances",
-  { model: "legalAction" | "process" | "deadline" | "hearing" | "agreement" | "attendance"; field: string }
+  | "actions"
+  | "processes"
+  | "deadlines"
+  | "hearings"
+  | "agreements"
+  | "attendances",
+  {
+    model:
+      | "legalAction"
+      | "process"
+      | "deadline"
+      | "hearing"
+      | "agreement"
+      | "attendance";
+    field: string;
+  }
 > = {
   actions: { model: "legalAction", field: "responsibleId" },
   processes: { model: "process", field: "responsibleLawyerId" },
@@ -493,11 +573,17 @@ export async function transferResponsibilities(
   actorId: number,
 ): Promise<Record<string, number>> {
   if (fromUserId === toUserId) {
-    throw new UserRepositoryError("Escolha um usuário diferente para transferir.", 400);
+    throw new UserRepositoryError(
+      "Escolha um usuário diferente para transferir.",
+      400,
+    );
   }
   const target = await prisma.user.findUnique({ where: { id: toUserId } });
   if (!target || target.status !== "ACTIVE") {
-    throw new UserRepositoryError("O usuário de destino precisa estar ativo.", 400);
+    throw new UserRepositoryError(
+      "O usuário de destino precisa estar ativo.",
+      400,
+    );
   }
 
   const result: Record<string, number> = {};

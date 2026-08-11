@@ -91,7 +91,9 @@ export function hasAnyPermissionExcept(
 
 /** true se o usuário possui QUALQUER override individual — alimenta o
  * indicador "+ permissões personalizadas" (Épico 29). */
-export function hasCustomizations(permissions: EffectivePermissionSet): boolean {
+export function hasCustomizations(
+  permissions: EffectivePermissionSet,
+): boolean {
   for (const grant of permissions.values()) {
     if (grant.isOverride) return true;
   }

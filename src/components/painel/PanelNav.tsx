@@ -23,7 +23,10 @@ import {
   ShieldCheck,
   Building2,
 } from "lucide-react";
-import { permissionKey, type PermissionAction } from "@/lib/permissions/catalog";
+import {
+  permissionKey,
+  type PermissionAction,
+} from "@/lib/permissions/catalog";
 
 // Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
 // quebra com o optimizePackageImports do Next (ele tenta resolver como ícone).
@@ -203,7 +206,9 @@ export default function PanelNav({
   const isVisible = (item: NavItem) =>
     !item.permission ||
     isAdmin ||
-    permissionSet.has(permissionKey(item.permission.resource, item.permission.action));
+    permissionSet.has(
+      permissionKey(item.permission.resource, item.permission.action),
+    );
 
   const isActive = (href: string, exact = false) =>
     exact ? pathname === href : (pathname?.startsWith(href) ?? false);

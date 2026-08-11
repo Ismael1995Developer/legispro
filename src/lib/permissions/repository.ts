@@ -23,7 +23,10 @@ export async function getEffectivePermissions(
     user?.roleId
       ? prisma.rolePermission.findMany({
           where: { roleId: user.roleId, role: { isActive: true } },
-          select: { scope: true, permission: { select: { resource: true, action: true } } },
+          select: {
+            scope: true,
+            permission: { select: { resource: true, action: true } },
+          },
         })
       : Promise.resolve([]),
     prisma.userPermissionOverride.findMany({
@@ -71,7 +74,11 @@ export async function getDepartmentPeerIds(userId: number): Promise<number[]> {
     where: {
       OR: [
         { primaryDepartmentId: { in: departmentIds } },
-        { additionalDepartments: { some: { departmentId: { in: departmentIds } } } },
+        {
+          additionalDepartments: {
+            some: { departmentId: { in: departmentIds } },
+          },
+        },
       ],
     },
     select: { id: true },

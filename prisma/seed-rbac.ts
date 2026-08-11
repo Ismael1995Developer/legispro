@@ -69,12 +69,18 @@ async function seedRoles() {
 
     for (const grant of grants) {
       for (const action of grant.actions) {
-        const permissionId = permissionIdByKey.get(`${grant.resource}:${action}`);
+        const permissionId = permissionIdByKey.get(
+          `${grant.resource}:${action}`,
+        );
         if (!permissionId) continue;
         await prisma.rolePermission.upsert({
           where: { roleId_permissionId: { roleId: role.id, permissionId } },
           update: { scope: grant.scope ?? "ALL" },
-          create: { roleId: role.id, permissionId, scope: grant.scope ?? "ALL" },
+          create: {
+            roleId: role.id,
+            permissionId,
+            scope: grant.scope ?? "ALL",
+          },
         });
       }
     }
@@ -90,7 +96,9 @@ async function seedDepartments() {
       create: dept,
     });
   }
-  console.log(`✅ Departamentos: ${INITIAL_DEPARTMENTS.length} semeados/confirmados.`);
+  console.log(
+    `✅ Departamentos: ${INITIAL_DEPARTMENTS.length} semeados/confirmados.`,
+  );
 }
 
 /** Preenche roleId/status dos usuários existentes a partir do role/active
@@ -130,7 +138,9 @@ async function backfillExistingUsers() {
     });
     updated++;
   }
-  console.log(`✅ Backfill: ${updated} usuário(s) existente(s) associados a um cargo.`);
+  console.log(
+    `✅ Backfill: ${updated} usuário(s) existente(s) associados a um cargo.`,
+  );
 }
 
 async function main() {

@@ -25,7 +25,9 @@ export default async function PanelLayout({
   const cookieStore = await cookies();
   const initialSidebarCollapsed =
     cookieStore.get("panel_sidebar_collapsed")?.value === "true";
-  const permissions = Array.from((await getEffectivePermissions(user.id)).keys());
+  const permissions = Array.from(
+    (await getEffectivePermissions(user.id)).keys(),
+  );
 
   return (
     <PanelShell

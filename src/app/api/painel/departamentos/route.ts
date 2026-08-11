@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { createDepartmentSchema } from "@/lib/departments/validation";
-import { createDepartment, listDepartments } from "@/lib/departments/repository";
+import {
+  createDepartment,
+  listDepartments,
+} from "@/lib/departments/repository";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

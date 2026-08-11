@@ -16,7 +16,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const { id } = await params;
     const detail = await getUserDetail(parsePositiveId(id));
     if (!detail) {
-      return NextResponse.json({ error: "Usuário não encontrado." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Usuário não encontrado." },
+        { status: 404 },
+      );
     }
     return NextResponse.json({ user: detail });
   } catch (error) {

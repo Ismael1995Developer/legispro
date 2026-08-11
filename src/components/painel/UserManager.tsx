@@ -23,7 +23,11 @@ import PermissionMatrix, {
   grantMapToDesiredUserGrants,
   roleGrantsToMap,
 } from "@/components/painel/usuarios/PermissionMatrix";
-import type { PendingItemsSummary, UserDetailDTO, UserListItemDTO } from "@/lib/users/types";
+import type {
+  PendingItemsSummary,
+  UserDetailDTO,
+  UserListItemDTO,
+} from "@/lib/users/types";
 import type { RoleDTO, RoleSummaryDTO } from "@/lib/roles/types";
 import type { DepartmentDTO } from "@/lib/departments/types";
 
@@ -56,14 +60,15 @@ const STATUS_LABEL: Record<string, string> = {
   INVITED: "Convidado",
 };
 
-const TRANSFER_ITEMS: Array<{ key: keyof PendingItemsSummary; label: string }> = [
-  { key: "actions", label: "Ações" },
-  { key: "processes", label: "Processos" },
-  { key: "deadlines", label: "Prazos" },
-  { key: "hearings", label: "Audiências" },
-  { key: "agreements", label: "Acordos" },
-  { key: "attendances", label: "Atendimentos" },
-];
+const TRANSFER_ITEMS: Array<{ key: keyof PendingItemsSummary; label: string }> =
+  [
+    { key: "actions", label: "Ações" },
+    { key: "processes", label: "Processos" },
+    { key: "deadlines", label: "Prazos" },
+    { key: "hearings", label: "Audiências" },
+    { key: "agreements", label: "Acordos" },
+    { key: "attendances", label: "Atendimentos" },
+  ];
 
 interface UserManagerProps {
   currentUserId: number;
@@ -123,7 +128,10 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
             className={`${inputCls} pl-9`}
           />
         </div>
-        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setEditingId("new")}>
+        <Button
+          leftIcon={<Plus className="h-4 w-4" />}
+          onClick={() => setEditingId("new")}
+        >
           Novo usuário
         </Button>
       </div>
@@ -191,8 +199,12 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                       "—"
                     )}
                   </td>
-                  <td className="px-4 py-3 text-gray-600">{u.primaryDepartmentName ?? "—"}</td>
-                  <td className="px-4 py-3 text-gray-600">{u.managerName ?? "—"}</td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {u.primaryDepartmentName ?? "—"}
+                  </td>
+                  <td className="px-4 py-3 text-gray-600">
+                    {u.managerName ?? "—"}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       <button
@@ -237,8 +249,8 @@ function TempPasswordPanel({ password }: { password: string }) {
         <AlertTriangle className="h-4 w-4" /> Senha temporária gerada
       </p>
       <p className="mt-0.5 text-xs text-amber-700">
-        Entregue com segurança à pessoa — não será exibida novamente. Ela precisará trocá-la no
-        primeiro acesso.
+        Entregue com segurança à pessoa — não será exibida novamente. Ela
+        precisará trocá-la no primeiro acesso.
       </p>
       <div className="mt-2 flex items-center gap-2">
         <code className="flex-1 select-all rounded border border-amber-200 bg-white px-2 py-1.5 font-mono text-sm text-gray-800">
@@ -254,7 +266,11 @@ function TempPasswordPanel({ password }: { password: string }) {
             setTimeout(() => setCopied(false), 1500);
           }}
         >
-          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+          {copied ? (
+            <Check className="h-4 w-4" />
+          ) : (
+            <Copy className="h-4 w-4" />
+          )}
         </Button>
       </div>
     </div>
@@ -288,7 +304,9 @@ function UserDrawer({
   const [phone, setPhone] = useState("");
   const [jobRoleId, setJobRoleId] = useState("");
   const [primaryDepartmentId, setPrimaryDepartmentId] = useState("");
-  const [additionalDepartmentIds, setAdditionalDepartmentIds] = useState<number[]>([]);
+  const [additionalDepartmentIds, setAdditionalDepartmentIds] = useState<
+    number[]
+  >([]);
   const [managerId, setManagerId] = useState("");
   const [status, setStatus] = useState("INVITED");
   const [bookable, setBookable] = useState(false);
@@ -298,11 +316,15 @@ function UserDrawer({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [createdTempPassword, setCreatedTempPassword] = useState<string | null>(null);
+  const [createdTempPassword, setCreatedTempPassword] = useState<string | null>(
+    null,
+  );
 
   const [resetting, setResetting] = useState(false);
   const [revoking, setRevoking] = useState(false);
-  const [resetPasswordReveal, setResetPasswordReveal] = useState<string | null>(null);
+  const [resetPasswordReveal, setResetPasswordReveal] = useState<string | null>(
+    null,
+  );
   const [showTransfer, setShowTransfer] = useState(false);
 
   useEffect(() => {
@@ -364,7 +386,9 @@ function UserDrawer({
       email,
       phone: phone || undefined,
       jobRoleId: jobRoleId ? Number(jobRoleId) : undefined,
-      primaryDepartmentId: primaryDepartmentId ? Number(primaryDepartmentId) : undefined,
+      primaryDepartmentId: primaryDepartmentId
+        ? Number(primaryDepartmentId)
+        : undefined,
       additionalDepartmentIds,
       managerId: managerId ? Number(managerId) : undefined,
       bookable,
@@ -373,11 +397,14 @@ function UserDrawer({
       password: password || undefined,
       permissions: grantMapToDesiredUserGrants(grants),
     };
-    const res = await fetch(isNew ? "/api/painel/usuarios" : `/api/painel/usuarios/${userId}`, {
-      method: isNew ? "POST" : "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+    const res = await fetch(
+      isNew ? "/api/painel/usuarios" : `/api/painel/usuarios/${userId}`,
+      {
+        method: isNew ? "POST" : "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      },
+    );
     setSaving(false);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -393,10 +420,16 @@ function UserDrawer({
 
   async function handleResetPassword() {
     if (!userId) return;
-    if (!confirm(`Gerar uma nova senha temporária para ${name}? A senha atual deixará de funcionar.`))
+    if (
+      !confirm(
+        `Gerar uma nova senha temporária para ${name}? A senha atual deixará de funcionar.`,
+      )
+    )
       return;
     setResetting(true);
-    const res = await fetch(`/api/painel/usuarios/${userId}/resetar-senha`, { method: "POST" });
+    const res = await fetch(`/api/painel/usuarios/${userId}/resetar-senha`, {
+      method: "POST",
+    });
     setResetting(false);
     const data = await res.json().catch(() => ({}));
     if (res.ok) setResetPasswordReveal(data.tempPassword);
@@ -405,10 +438,16 @@ function UserDrawer({
 
   async function handleRevokeSessions() {
     if (!userId) return;
-    if (!confirm(`Revogar todas as sessões ativas de ${name}? A pessoa precisará entrar novamente.`))
+    if (
+      !confirm(
+        `Revogar todas as sessões ativas de ${name}? A pessoa precisará entrar novamente.`,
+      )
+    )
       return;
     setRevoking(true);
-    const res = await fetch(`/api/painel/usuarios/${userId}/revogar-sessoes`, { method: "POST" });
+    const res = await fetch(`/api/painel/usuarios/${userId}/revogar-sessoes`, {
+      method: "POST",
+    });
     setRevoking(false);
     if (res.ok) {
       alert("Sessões revogadas.");
@@ -423,7 +462,10 @@ function UserDrawer({
     : 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/40"
+      onClick={onClose}
+    >
       <div
         className="flex h-full w-full max-w-2xl flex-col bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
@@ -438,11 +480,18 @@ function UserDrawer({
                 {detail.lastLoginAt
                   ? `Último acesso: ${new Date(detail.lastLoginAt).toLocaleString("pt-BR")}`
                   : "Nunca acessou"}
-                {detail.mustChangePassword && " · precisa trocar a senha no próximo login"}
+                {detail.mustChangePassword &&
+                  " · precisa trocar a senha no próximo login"}
               </p>
             )}
           </div>
-          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Fechar">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onClose}
+            aria-label="Fechar"
+          >
             <X className="h-5 w-5" />
           </Button>
         </div>
@@ -462,7 +511,10 @@ function UserDrawer({
             </Button>
           </div>
         ) : (
-          <form onSubmit={handleSave} className="flex flex-1 flex-col overflow-hidden">
+          <form
+            onSubmit={handleSave}
+            className="flex flex-1 flex-col overflow-hidden"
+          >
             <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
               {error && (
                 <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -472,11 +524,20 @@ function UserDrawer({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">Nome</label>
-                  <input value={name} onChange={(e) => setName(e.target.value)} required className={inputCls} />
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Nome
+                  </label>
+                  <input
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    required
+                    className={inputCls}
+                  />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">E-mail</label>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    E-mail
+                  </label>
                   <input
                     type="email"
                     value={email}
@@ -487,12 +548,21 @@ function UserDrawer({
                 </div>
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Telefone <span className="font-normal text-gray-400">(opcional)</span>
+                    Telefone{" "}
+                    <span className="font-normal text-gray-400">
+                      (opcional)
+                    </span>
                   </label>
-                  <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} />
+                  <input
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    className={inputCls}
+                  />
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">Cargo</label>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Cargo
+                  </label>
                   <Select
                     value={jobRoleId}
                     onChange={(e) => handleJobRoleChange(e.target.value)}
@@ -507,7 +577,9 @@ function UserDrawer({
                     ))}
                   </Select>
                   {isSelf && (
-                    <p className="mt-1 text-xs text-gray-400">Você não pode alterar o próprio cargo.</p>
+                    <p className="mt-1 text-xs text-gray-400">
+                      Você não pode alterar o próprio cargo.
+                    </p>
                   )}
                 </div>
                 <div>
@@ -528,7 +600,9 @@ function UserDrawer({
                   </Select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">Superior</label>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Superior
+                  </label>
                   <Select
                     value={managerId}
                     onChange={(e) => setManagerId(e.target.value)}
@@ -548,13 +622,19 @@ function UserDrawer({
               {departments.length > 0 && (
                 <div>
                   <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Departamentos adicionais <span className="font-normal text-gray-400">(opcional)</span>
+                    Departamentos adicionais{" "}
+                    <span className="font-normal text-gray-400">
+                      (opcional)
+                    </span>
                   </label>
                   <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
                     {departments
                       .filter((d) => d.id.toString() !== primaryDepartmentId)
                       .map((d) => (
-                        <label key={d.id} className="flex items-center gap-2 text-sm text-gray-700">
+                        <label
+                          key={d.id}
+                          className="flex items-center gap-2 text-sm text-gray-700"
+                        >
                           <input
                             type="checkbox"
                             checked={additionalDepartmentIds.includes(d.id)}
@@ -570,7 +650,9 @@ function UserDrawer({
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Status
+                  </label>
                   <Select
                     value={status}
                     onChange={(e) => setStatus(e.target.value)}
@@ -584,7 +666,9 @@ function UserDrawer({
                     ))}
                   </Select>
                   {isSelf && (
-                    <p className="mt-1 text-xs text-gray-400">Você não pode desativar/suspender a si mesmo.</p>
+                    <p className="mt-1 text-xs text-gray-400">
+                      Você não pode desativar/suspender a si mesmo.
+                    </p>
                   )}
                 </div>
                 <div className="flex items-end pb-2">
@@ -610,14 +694,21 @@ function UserDrawer({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   minLength={8}
-                  placeholder={isNew ? "Deixe em branco para gerar uma temporária" : "Deixe em branco para manter a atual"}
+                  placeholder={
+                    isNew
+                      ? "Deixe em branco para gerar uma temporária"
+                      : "Deixe em branco para manter a atual"
+                  }
                   className={inputCls}
                 />
               </div>
 
               <div>
                 <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Observações administrativas <span className="font-normal text-gray-400">(opcional, não visível ao usuário)</span>
+                  Observações administrativas{" "}
+                  <span className="font-normal text-gray-400">
+                    (opcional, não visível ao usuário)
+                  </span>
                 </label>
                 <textarea
                   value={adminNotes}
@@ -629,7 +720,9 @@ function UserDrawer({
 
               <div>
                 <div className="mb-2 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-gray-900">Permissões</h3>
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Permissões
+                  </h3>
                   {!isNew && (
                     <button
                       type="button"
@@ -646,8 +739,12 @@ function UserDrawer({
 
               {!isNew && detail && (
                 <div className="space-y-3 border-t border-gray-100 pt-4">
-                  <h3 className="text-sm font-semibold text-gray-900">Segurança e pendências</h3>
-                  {resetPasswordReveal && <TempPasswordPanel password={resetPasswordReveal} />}
+                  <h3 className="text-sm font-semibold text-gray-900">
+                    Segurança e pendências
+                  </h3>
+                  {resetPasswordReveal && (
+                    <TempPasswordPanel password={resetPasswordReveal} />
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
@@ -684,8 +781,9 @@ function UserDrawer({
                   {pendingTotal > 0 && status !== "ACTIVE" && (
                     <p className="flex items-center gap-1.5 text-xs text-amber-700">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      Este usuário ainda tem {pendingTotal} item(ns) sob responsabilidade. Considere
-                      transferir antes de salvar a desativação.
+                      Este usuário ainda tem {pendingTotal} item(ns) sob
+                      responsabilidade. Considere transferir antes de salvar a
+                      desativação.
                     </p>
                   )}
                 </div>
@@ -717,7 +815,9 @@ function UserDrawer({
             setShowTransfer(false);
             fetch(`/api/painel/usuarios/${userId}`)
               .then((r) => (r.ok ? r.json() : null))
-              .then((d: { user: UserDetailDTO } | null) => d && setDetail(d.user));
+              .then(
+                (d: { user: UserDetailDTO } | null) => d && setDetail(d.user),
+              );
           }}
         />
       )}
@@ -767,13 +867,23 @@ function TransferModal({
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="mb-1 font-bold text-gray-900">Transferir responsabilidades</h3>
-        <p className="mb-1 text-sm text-gray-500">De {userName} para outro usuário ativo.</p>
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h3 className="mb-1 font-bold text-gray-900">
+          Transferir responsabilidades
+        </h3>
+        <p className="mb-1 text-sm text-gray-500">
+          De {userName} para outro usuário ativo.
+        </p>
         <p className="mb-4 text-xs text-gray-400">
-          Move TODOS os itens de cada tipo marcado, inclusive os já concluídos — não só os em
-          aberto mostrados entre parênteses.
+          Move TODOS os itens de cada tipo marcado, inclusive os já concluídos —
+          não só os em aberto mostrados entre parênteses.
         </p>
         {error && (
           <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -781,7 +891,11 @@ function TransferModal({
           </div>
         )}
         <form onSubmit={handleSubmit} className="space-y-3">
-          <Select value={toUserId} onChange={(e) => setToUserId(e.target.value)} placeholder="Selecione o destino">
+          <Select
+            value={toUserId}
+            onChange={(e) => setToUserId(e.target.value)}
+            placeholder="Selecione o destino"
+          >
             {basicUsers
               .filter((u) => u.id !== userId)
               .map((u) => (
@@ -792,26 +906,44 @@ function TransferModal({
           </Select>
           <div className="space-y-1.5">
             {TRANSFER_ITEMS.filter((i) => pendingItems[i.key] > 0).map((i) => (
-              <label key={i.key} className="flex items-center gap-2 text-sm text-gray-700">
+              <label
+                key={i.key}
+                className="flex items-center gap-2 text-sm text-gray-700"
+              >
                 <input
                   type="checkbox"
                   checked={items.includes(i.key)}
                   onChange={() =>
                     setItems((prev) =>
-                      prev.includes(i.key) ? prev.filter((x) => x !== i.key) : [...prev, i.key],
+                      prev.includes(i.key)
+                        ? prev.filter((x) => x !== i.key)
+                        : [...prev, i.key],
                     )
                   }
                   className="rounded"
                 />
-                {i.label} <span className="text-gray-400">({pendingItems[i.key]} em aberto)</span>
+                {i.label}{" "}
+                <span className="text-gray-400">
+                  ({pendingItems[i.key]} em aberto)
+                </span>
               </label>
             ))}
           </div>
           <div className="flex gap-3 pt-2">
-            <Button type="button" variant="secondary" fullWidth onClick={onClose}>
+            <Button
+              type="button"
+              variant="secondary"
+              fullWidth
+              onClick={onClose}
+            >
               Cancelar
             </Button>
-            <Button type="submit" fullWidth loading={saving} disabled={!toUserId || items.length === 0}>
+            <Button
+              type="submit"
+              fullWidth
+              loading={saving}
+              disabled={!toUserId || items.length === 0}
+            >
               Transferir
             </Button>
           </div>

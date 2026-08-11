@@ -15,7 +15,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const { id } = await params;
     const department = await getDepartment(parsePositiveId(id));
     if (!department) {
-      return NextResponse.json({ error: "Departamento não encontrado." }, { status: 404 });
+      return NextResponse.json(
+        { error: "Departamento não encontrado." },
+        { status: 404 },
+      );
     }
     return NextResponse.json({ department });
   } catch (error) {

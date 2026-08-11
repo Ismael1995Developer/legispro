@@ -53,7 +53,9 @@ export function withToggledResource(
   grants: GrantMap,
   def: ResourceDefinition,
 ): GrantMap {
-  const allGranted = def.actions.every((a) => grants[matrixKey(def.resource, a)]);
+  const allGranted = def.actions.every(
+    (a) => grants[matrixKey(def.resource, a)],
+  );
   const scope = def.scoped ? currentResourceScope(grants, def) : "ALL";
   const next = { ...grants };
   for (const action of def.actions) {
@@ -78,9 +80,11 @@ export function withResourceScope(
 }
 
 /** Converte para o contrato de `permissions[]` de Cargos (só os concedidos). */
-export function grantMapToRoleGrants(
-  grants: GrantMap,
-): Array<{ resource: string; action: PermissionAction; scope: PermissionScope }> {
+export function grantMapToRoleGrants(grants: GrantMap): Array<{
+  resource: string;
+  action: PermissionAction;
+  scope: PermissionScope;
+}> {
   return Object.entries(grants).map(([key, scope]) => {
     const [resource, action] = key.split("|");
     return { resource, action: action as PermissionAction, scope };
@@ -106,7 +110,12 @@ export function grantMapToDesiredUserGrants(grants: GrantMap): Array<{
   for (const def of RESOURCE_CATALOG) {
     for (const action of def.actions) {
       const scope = grants[matrixKey(def.resource, action)];
-      out.push({ resource: def.resource, action, granted: Boolean(scope), scope: scope ?? "ALL" });
+      out.push({
+        resource: def.resource,
+        action,
+        granted: Boolean(scope),
+        scope: scope ?? "ALL",
+      });
     }
   }
   return out;
@@ -126,7 +135,10 @@ export function roleGrantsToMap(
 /** Carrega a matriz a partir das permissões efetivas de um usuário
  * (`UserDetailDTO.permissions`, já resolvidas: template + overrides). */
 export function effectivePermissionsToMap(
-  permissions: Record<string, { granted: boolean; scope: string; isOverride: boolean }>,
+  permissions: Record<
+    string,
+    { granted: boolean; scope: string; isOverride: boolean }
+  >,
 ): GrantMap {
   const map: GrantMap = {};
   for (const def of RESOURCE_CATALOG) {
@@ -190,7 +202,9 @@ export default function PermissionMatrix({
                         if (el) el.indeterminate = someGranted;
                       }}
                       disabled={disabled}
-                      onChange={() => onChange(withToggledResource(grants, def))}
+                      onChange={() =>
+                        onChange(withToggledResource(grants, def))
+                      }
                       className="rounded"
                     />
                     {def.label}
@@ -203,9 +217,13 @@ export default function PermissionMatrix({
                       >
                         <input
                           type="checkbox"
-                          checked={Boolean(grants[matrixKey(def.resource, action)])}
+                          checked={Boolean(
+                            grants[matrixKey(def.resource, action)],
+                          )}
                           disabled={disabled}
-                          onChange={() => onChange(withToggledAction(grants, def, action))}
+                          onChange={() =>
+                            onChange(withToggledAction(grants, def, action))
+                          }
                           className="rounded"
                         />
                         {ACTION_LABELS[action]}
@@ -217,7 +235,13 @@ export default function PermissionMatrix({
                       value={scope}
                       disabled={disabled}
                       onChange={(e) =>
-                        onChange(withResourceScope(grants, def, e.target.value as PermissionScope))
+                        onChange(
+                          withResourceScope(
+                            grants,
+                            def,
+                            e.target.value as PermissionScope,
+                          ),
+                        )
                       }
                       className="ml-auto shrink-0 rounded border border-gray-200 px-2 py-1 text-xs text-gray-700"
                       aria-label={`Escopo de ${def.label}`}
