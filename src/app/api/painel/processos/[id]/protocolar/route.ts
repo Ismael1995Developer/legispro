@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
-import { protocolProcess } from "@/lib/processos/process-repository";
+import {
+  getProcessDetail,
+  protocolProcess,
+} from "@/lib/processos/process-repository";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,8 +17,30 @@ type Params = { params: Promise<{ id: string }> };
  * para o que acontece junto (Ação movida, lembrete resolvido, audit log). */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user, scope } = await requirePermission("processes", "EDIT");
     const id = parsePositiveId((await params).id, "Processo");
+
+    const existing = await getProcessDetail(id);
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Processo não encontrado." },
+        { status: 404 },
+      );
+    }
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    if (
+      !isOwnerInScope(scope, existing.responsibleLawyerId, {
+        userId: user.id,
+        departmentPeerIds,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este processo." },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
     const processNumber = String(body?.processNumber ?? "");
     const process = await protocolProcess(id, processNumber, user.id);

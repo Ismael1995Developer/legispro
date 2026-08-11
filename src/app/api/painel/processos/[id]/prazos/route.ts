@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
-import { addDeadline } from "@/lib/processos/process-repository";
+import {
+  addDeadline,
+  getProcessOwner,
+} from "@/lib/processos/process-repository";
 import { createDeadlineSchema } from "@/lib/processos/validation";
 import { pushAndNotifyDeadline } from "@/lib/agenda/google-sync";
 
@@ -13,8 +18,31 @@ type Params = { params: Promise<{ id: string }> };
 /** POST /api/painel/processos/[id]/prazos — cria um prazo no processo. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    await requirePermission("deadlines", "CREATE");
+    const { user, scope } = await requirePermission("processes", "VIEW");
     const { id } = await params;
+
+    const process = await getProcessOwner(Number(id));
+    if (!process) {
+      return NextResponse.json(
+        { error: "Processo não encontrado." },
+        { status: 404 },
+      );
+    }
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    if (
+      !isOwnerInScope(scope, process.responsibleLawyerId, {
+        userId: user.id,
+        departmentPeerIds,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este processo." },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json();
 
     const parsed = createDeadlineSchema.safeParse(body);

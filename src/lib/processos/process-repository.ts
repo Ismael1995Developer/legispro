@@ -154,10 +154,23 @@ async function ensureProcess(processId: number): Promise<void> {
   if (!exists) throw new NotFoundError("Processo não encontrado");
 }
 
+/** Dono do processo (`responsibleLawyerId`) — usado pela checagem de escopo
+ * (RBAC) antes de criar prazo/audiência num processo existente, sem precisar
+ * carregar a ficha completa (`getProcessDetail`). */
+export async function getProcessOwner(
+  processId: number,
+): Promise<{ responsibleLawyerId: number | null } | null> {
+  return prisma.process.findUnique({
+    where: { id: processId },
+    select: { responsibleLawyerId: true },
+  });
+}
+
 /* ------------------------------ Processo ----------------------------- */
 
 export async function listProcesses(
   filters: ProcessListFilters,
+  scopeWhere?: Prisma.ProcessWhereInput,
 ): Promise<ProcessListResult> {
   const page = Math.max(1, filters.page ?? 1);
 
@@ -182,12 +195,17 @@ export async function listProcesses(
   if (filters.tagIds && filters.tagIds.length > 0) {
     where.tags = { some: { id: { in: filters.tagIds } } };
   }
+  // Escopo (RBAC) combinado por AND — nunca deixar o OR da busca por texto
+  // "engolir" o filtro de escopo (Épico 41: sempre filtrar na query).
+  const scopedWhere: Prisma.ProcessWhereInput = scopeWhere
+    ? { AND: [where, scopeWhere] }
+    : where;
 
   const [total, rows, statsTotal, emAndamento, arquivado, finalizado] =
     await Promise.all([
-      prisma.process.count({ where }),
+      prisma.process.count({ where: scopedWhere }),
       prisma.process.findMany({
-        where,
+        where: scopedWhere,
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * PAGE_SIZE,
         take: PAGE_SIZE,
@@ -206,10 +224,22 @@ export async function listProcesses(
           },
         },
       }),
-      prisma.process.count(),
-      prisma.process.count({ where: { status: "em_andamento" } }),
-      prisma.process.count({ where: { status: "arquivado" } }),
-      prisma.process.count({ where: { status: "finalizado" } }),
+      prisma.process.count({ where: scopeWhere }),
+      prisma.process.count({
+        where: scopeWhere
+          ? { AND: [{ status: "em_andamento" }, scopeWhere] }
+          : { status: "em_andamento" },
+      }),
+      prisma.process.count({
+        where: scopeWhere
+          ? { AND: [{ status: "arquivado" }, scopeWhere] }
+          : { status: "arquivado" },
+      }),
+      prisma.process.count({
+        where: scopeWhere
+          ? { AND: [{ status: "finalizado" }, scopeWhere] }
+          : { status: "finalizado" },
+      }),
     ]);
 
   return {
@@ -555,6 +585,31 @@ export async function updateDeadline(
   return toDeadlineDTO(d);
 }
 
+/** Dono efetivo do prazo, pra checagem de escopo antes de editar/excluir:
+ * `responsibleId` do prazo quando setado (alguém específico cuida dele);
+ * senão cai pro `responsibleLawyerId` do processo — a maioria dos prazos
+ * não tem responsável próprio (campo opcional, pensado pra delegar a
+ * alguém diferente do advogado do processo), e sem esse fallback um prazo
+ * "de ninguém" fica intocável até por quem já responde pelo processo
+ * inteiro (achado real ao validar a Rodada 6a: Secretaria do mesmo
+ * departamento não conseguia editar prazo sem responsável). */
+export async function getDeadlineOwner(
+  processId: number,
+  deadlineId: number,
+): Promise<{ ownerId: number | null } | null> {
+  const deadline = await prisma.deadline.findFirst({
+    where: { id: deadlineId, processId },
+    select: {
+      responsibleId: true,
+      process: { select: { responsibleLawyerId: true } },
+    },
+  });
+  if (!deadline) return null;
+  return {
+    ownerId: deadline.responsibleId ?? deadline.process.responsibleLawyerId,
+  };
+}
+
 export async function deleteDeadline(
   processId: number,
   deadlineId: number,
@@ -590,6 +645,26 @@ export async function addHearing(
     include: { responsible: { select: { name: true } } },
   });
   return toHearingDTO(h);
+}
+
+/** Dono efetivo da audiência — mesmo fallback de `getDeadlineOwner` (ver
+ * comentário lá): `responsibleId` da audiência quando setado, senão o
+ * `responsibleLawyerId` do processo. */
+export async function getHearingOwner(
+  processId: number,
+  hearingId: number,
+): Promise<{ ownerId: number | null } | null> {
+  const hearing = await prisma.hearing.findFirst({
+    where: { id: hearingId, processId },
+    select: {
+      responsibleId: true,
+      process: { select: { responsibleLawyerId: true } },
+    },
+  });
+  if (!hearing) return null;
+  return {
+    ownerId: hearing.responsibleId ?? hearing.process.responsibleLawyerId,
+  };
 }
 
 export async function updateHearing(

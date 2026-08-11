@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import {
+  getDeadlineOwner,
   updateDeadline,
   deleteDeadline,
 } from "@/lib/processos/process-repository";
@@ -16,8 +19,30 @@ type Params = { params: Promise<{ id: string; prazoId: string }> };
 /** PATCH /api/painel/processos/[id]/prazos/[prazoId] — edita ou conclui/reabre. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireAuth();
+    const { user, scope } = await requirePermission("deadlines", "EDIT");
     const { id, prazoId } = await params;
+
+    const existing = await getDeadlineOwner(Number(id), Number(prazoId));
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Prazo não encontrado." },
+        { status: 404 },
+      );
+    }
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    if (
+      !isOwnerInScope(scope, existing.ownerId, {
+        userId: user.id,
+        departmentPeerIds,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este prazo." },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json();
 
     const parsed = updateDeadlineSchema.safeParse(body);
@@ -55,8 +80,30 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 /** DELETE /api/painel/processos/[id]/prazos/[prazoId] — remove o prazo. */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("deadlines", "DELETE");
     const { id, prazoId } = await params;
+
+    const existing = await getDeadlineOwner(Number(id), Number(prazoId));
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Prazo não encontrado." },
+        { status: 404 },
+      );
+    }
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    if (
+      !isOwnerInScope(scope, existing.ownerId, {
+        userId: user.id,
+        departmentPeerIds,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este prazo." },
+        { status: 403 },
+      );
+    }
+
     // Remove o evento do Google antes de apagar (usa o googleEventId da linha).
     try {
       await removeDeadlineEvent(Number(prazoId));
