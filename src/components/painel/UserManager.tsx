@@ -1,321 +1,227 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState } from "react";
 import {
   Loader2,
-  UserPlus,
-  ShieldCheck,
-  User,
-  Scale,
-  CalendarCheck,
+  Plus,
   Pencil,
-  Trash2,
   X,
+  ShieldCheck,
+  KeyRound,
+  ShieldOff,
+  ArrowRightLeft,
+  Copy,
+  Check,
+  AlertTriangle,
+  Search,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
+import PermissionMatrix, {
+  type GrantMap,
+  effectivePermissionsToMap,
+  grantMapToDesiredUserGrants,
+  roleGrantsToMap,
+} from "@/components/painel/usuarios/PermissionMatrix";
+import type { PendingItemsSummary, UserDetailDTO, UserListItemDTO } from "@/lib/users/types";
+import type { RoleDTO, RoleSummaryDTO } from "@/lib/roles/types";
+import type { DepartmentDTO } from "@/lib/departments/types";
 
-export interface PanelUser {
+const inputCls =
+  "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent";
+
+interface BasicUser {
   id: number;
   name: string;
   email: string;
-  role: string;
-  active: boolean;
-  bookable: boolean;
-  postCount: number;
 }
 
+const STATUS_OPTIONS = [
+  { value: "ACTIVE", label: "Ativo" },
+  { value: "INVITED", label: "Convidado (ainda não acessou)" },
+  { value: "SUSPENDED", label: "Suspenso" },
+  { value: "INACTIVE", label: "Inativo" },
+];
+
+const STATUS_PILL: Record<string, string> = {
+  INACTIVE: "bg-gray-200 text-gray-600",
+  SUSPENDED: "bg-red-100 text-red-700",
+  INVITED: "bg-blue-100 text-blue-700",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  ACTIVE: "Ativo",
+  INACTIVE: "Inativo",
+  SUSPENDED: "Suspenso",
+  INVITED: "Convidado",
+};
+
+const TRANSFER_ITEMS: Array<{ key: keyof PendingItemsSummary; label: string }> = [
+  { key: "actions", label: "Ações" },
+  { key: "processes", label: "Processos" },
+  { key: "deadlines", label: "Prazos" },
+  { key: "hearings", label: "Audiências" },
+  { key: "agreements", label: "Acordos" },
+  { key: "attendances", label: "Atendimentos" },
+];
+
 interface UserManagerProps {
-  users: PanelUser[];
   currentUserId: number;
 }
 
-const inputCls =
-  "w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent";
+export default function UserManager({ currentUserId }: UserManagerProps) {
+  const [users, setUsers] = useState<UserListItemDTO[] | null>(null);
+  const [roles, setRoles] = useState<RoleSummaryDTO[]>([]);
+  const [departments, setDepartments] = useState<DepartmentDTO[]>([]);
+  const [basicUsers, setBasicUsers] = useState<BasicUser[]>([]);
+  const [query, setQuery] = useState("");
+  const [editingId, setEditingId] = useState<number | "new" | null>(null);
 
-// Os 3 perfis disponíveis.
-const ROLE_OPTIONS = [
-  { value: "AUTHOR", label: "Editor do blog (cria e edita artigos)" },
-  { value: "LAWYER", label: "Advogado (recebe agendamentos)" },
-  { value: "ADMIN", label: "Administrador (gerencia tudo)" },
-];
+  const loadUsers = useCallback(() => {
+    fetch("/api/painel/usuarios")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setUsers(d?.users ?? []))
+      .catch(() => setUsers([]));
+  }, []);
 
-function roleLabel(role: string) {
-  if (role === "ADMIN") return "Administrador";
-  if (role === "LAWYER") return "Advogado";
-  return "Editor do blog";
-}
+  useEffect(() => {
+    loadUsers();
+    fetch("/api/painel/cargos")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setRoles(d?.roles ?? []))
+      .catch(() => {});
+    fetch("/api/painel/departamentos")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setDepartments(d?.departments ?? []))
+      .catch(() => {});
+    fetch("/api/painel/usuarios/basico")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setBasicUsers(d?.users ?? []))
+      .catch(() => {});
+  }, [loadUsers]);
 
-export default function UserManager({
-  users,
-  currentUserId,
-}: UserManagerProps) {
-  const router = useRouter();
-
-  // criação
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState("AUTHOR");
-  const [bookable, setBookable] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-
-  // edição / exclusão
-  const [editing, setEditing] = useState<PanelUser | null>(null);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
-
-  const handleCreate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setSuccess("");
-    setSaving(true);
-    const res = await fetch("/api/painel/usuarios", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, email, password, role, bookable }),
-    });
-    setSaving(false);
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      setSuccess(`Usuário ${data.user.name} criado com sucesso.`);
-      setName("");
-      setEmail("");
-      setPassword("");
-      setRole("AUTHOR");
-      setBookable(false);
-      router.refresh();
-    } else {
-      setError(data.error || "Não foi possível criar o usuário.");
-    }
-  };
-
-  const handleDelete = async (u: PanelUser) => {
-    if (
-      !confirm(
-        `Excluir o usuário "${u.name}"? Esta ação não pode ser desfeita.`,
-      )
-    ) {
-      return;
-    }
-    setDeletingId(u.id);
-    const res = await fetch(`/api/painel/usuarios/${u.id}`, {
-      method: "DELETE",
-    });
-    setDeletingId(null);
-    if (res.ok) {
-      router.refresh();
-    } else {
-      const data = await res.json().catch(() => ({}));
-      alert(data.error || "Não foi possível excluir o usuário.");
-    }
-  };
+  const q = query.trim().toLowerCase();
+  const filtered = (users ?? []).filter((u) => {
+    if (!q) return true;
+    return (
+      u.name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      (u.jobRoleName ?? "").toLowerCase().includes(q) ||
+      (u.primaryDepartmentName ?? "").toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div>
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-6">
-        {/* Lista */}
-        <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-gray-500 text-left">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="relative w-full max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Buscar por nome, e-mail, cargo…"
+            className={`${inputCls} pl-9`}
+          />
+        </div>
+        <Button leftIcon={<Plus className="h-4 w-4" />} onClick={() => setEditingId("new")}>
+          Novo usuário
+        </Button>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 text-left text-gray-500">
+            <tr>
+              <th className="px-4 py-3 font-medium">Nome</th>
+              <th className="px-4 py-3 font-medium">Cargo</th>
+              <th className="px-4 py-3 font-medium">Departamento</th>
+              <th className="px-4 py-3 font-medium">Superior</th>
+              <th className="px-4 py-3 text-right font-medium">Ações</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {users === null ? (
               <tr>
-                <th className="px-4 py-3 font-medium">Nome</th>
-                <th className="px-4 py-3 font-medium">Perfil</th>
-                <th className="px-4 py-3 font-medium text-center">Artigos</th>
-                <th className="px-4 py-3 font-medium text-right">Ações</th>
+                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                  <Loader2 className="mx-auto h-5 w-5 animate-spin" />
+                </td>
               </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {users.map((u) => (
+            ) : filtered.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                  Nenhum usuário encontrado.
+                </td>
+              </tr>
+            ) : (
+              filtered.map((u) => (
                 <tr key={u.id} className="hover:bg-gray-50">
                   <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <p className="font-medium text-gray-900">{u.name}</p>
                       {u.id === currentUserId && (
-                        <span className="text-[10px] bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded-full">
+                        <span className="rounded-full bg-blue-100 px-1.5 py-0.5 text-[10px] text-blue-700">
                           você
                         </span>
                       )}
-                      {!u.active && (
-                        <span className="text-[10px] bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded-full">
-                          inativo
+                      {u.status !== "ACTIVE" && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] ${STATUS_PILL[u.status] ?? "bg-gray-200 text-gray-600"}`}
+                        >
+                          {STATUS_LABEL[u.status] ?? u.status}
+                        </span>
+                      )}
+                      {u.hasCustomPermissions && (
+                        <span
+                          title="Tem permissões personalizadas além do cargo"
+                          className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"
+                        >
+                          personalizado
                         </span>
                       )}
                     </div>
                     <p className="text-xs text-gray-400">{u.email}</p>
                   </td>
-                  <td className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                          u.role === "ADMIN"
-                            ? "bg-primary/10 text-primary"
-                            : u.role === "LAWYER"
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-gray-100 text-gray-700"
-                        }`}
-                      >
-                        {u.role === "ADMIN" ? (
-                          <ShieldCheck className="w-3 h-3" />
-                        ) : u.role === "LAWYER" ? (
-                          <Scale className="w-3 h-3" />
-                        ) : (
-                          <User className="w-3 h-3" />
-                        )}
-                        {roleLabel(u.role)}
+                  <td className="px-4 py-3 text-gray-600">
+                    {u.jobRoleName ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700">
+                        <ShieldCheck className="h-3 w-3" />
+                        {u.jobRoleName}
                       </span>
-                      {u.bookable && (
-                        <span
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] bg-amber-100 text-amber-700"
-                          title="Aparece na seleção de advogados do agendamento"
-                        >
-                          <CalendarCheck className="w-3 h-3" />
-                          agendável
-                        </span>
-                      )}
-                    </div>
+                    ) : (
+                      "—"
+                    )}
                   </td>
-                  <td className="px-4 py-3 text-center text-gray-600">
-                    {u.postCount}
-                  </td>
+                  <td className="px-4 py-3 text-gray-600">{u.primaryDepartmentName ?? "—"}</td>
+                  <td className="px-4 py-3 text-gray-600">{u.managerName ?? "—"}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       <button
-                        onClick={() => setEditing(u)}
+                        onClick={() => setEditingId(u.id)}
                         title="Editar"
-                        className="p-2 text-gray-400 hover:text-primary rounded-lg hover:bg-gray-100"
+                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-primary"
                       >
-                        <Pencil className="w-4 h-4" />
-                      </button>
-                      <button
-                        onClick={() => handleDelete(u)}
-                        disabled={deletingId === u.id || u.id === currentUserId}
-                        title={
-                          u.id === currentUserId
-                            ? "Você não pode excluir a si mesmo"
-                            : "Excluir"
-                        }
-                        className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100 disabled:opacity-30 disabled:hover:text-gray-400 disabled:hover:bg-transparent"
-                      >
-                        {deletingId === u.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Trash2 className="w-4 h-4" />
-                        )}
+                        <Pencil className="h-4 w-4" />
                       </button>
                     </div>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Formulário de criação */}
-        <div className="bg-white rounded-xl border border-gray-200 p-5 h-fit">
-          <h2 className="font-semibold text-gray-900 flex items-center gap-2 mb-4">
-            <UserPlus className="w-5 h-5 text-primary" />
-            Cadastrar usuário
-          </h2>
-
-          {error && (
-            <div className="mb-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2">
-              {error}
-            </div>
-          )}
-          {success && (
-            <div className="mb-3 rounded-lg bg-green-50 border border-green-200 text-green-700 text-sm px-3 py-2">
-              {success}
-            </div>
-          )}
-
-          <form onSubmit={handleCreate} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Nome
-              </label>
-              <input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                E-mail
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Senha (mín. 8 caracteres)
-              </label>
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={8}
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Perfil
-              </label>
-              <Select
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                placeholder=""
-              >
-                {ROLE_OPTIONS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            {role === "ADMIN" && (
-              <label className="flex items-start gap-2 text-sm text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={bookable}
-                  onChange={(e) => setBookable(e.target.checked)}
-                  className="mt-0.5 rounded"
-                />
-                Disponível para agendamento (aparece na seleção de advogados)
-              </label>
+              ))
             )}
-            {role === "LAWYER" && (
-              <p className="text-xs text-gray-400">
-                Advogados sempre aparecem na seleção de agendamento.
-              </p>
-            )}
-            <Button type="submit" loading={saving} fullWidth>
-              Cadastrar
-            </Button>
-          </form>
-        </div>
+          </tbody>
+        </table>
       </div>
 
-      {/* Modal de edição */}
-      {editing && (
-        <EditUserModal
-          user={editing}
-          isSelf={editing.id === currentUserId}
-          onClose={() => setEditing(null)}
+      {editingId !== null && (
+        <UserDrawer
+          userId={editingId === "new" ? null : editingId}
+          currentUserId={currentUserId}
+          roles={roles}
+          departments={departments}
+          basicUsers={basicUsers}
+          onClose={() => setEditingId(null)}
           onSaved={() => {
-            setEditing(null);
-            router.refresh();
+            setEditingId(null);
+            loadUsers();
           }}
         />
       )}
@@ -323,182 +229,590 @@ export default function UserManager({
   );
 }
 
-/* ---------------- Modal de edição ---------------- */
+function TempPasswordPanel({ password }: { password: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+      <p className="flex items-center gap-1.5 text-sm font-medium text-amber-900">
+        <AlertTriangle className="h-4 w-4" /> Senha temporária gerada
+      </p>
+      <p className="mt-0.5 text-xs text-amber-700">
+        Entregue com segurança à pessoa — não será exibida novamente. Ela precisará trocá-la no
+        primeiro acesso.
+      </p>
+      <div className="mt-2 flex items-center gap-2">
+        <code className="flex-1 select-all rounded border border-amber-200 bg-white px-2 py-1.5 font-mono text-sm text-gray-800">
+          {password}
+        </code>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          onClick={() => {
+            navigator.clipboard.writeText(password).catch(() => {});
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          }}
+        >
+          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
-function EditUserModal({
-  user,
-  isSelf,
+function UserDrawer({
+  userId,
+  currentUserId,
+  roles,
+  departments,
+  basicUsers,
   onClose,
   onSaved,
 }: {
-  user: PanelUser;
-  isSelf: boolean;
+  userId: number | null;
+  currentUserId: number;
+  roles: RoleSummaryDTO[];
+  departments: DepartmentDTO[];
+  basicUsers: BasicUser[];
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [name, setName] = useState(user.name);
-  const [email, setEmail] = useState(user.email);
-  const [role, setRole] = useState(user.role);
-  const [active, setActive] = useState(user.active);
-  const [bookable, setBookable] = useState(user.bookable);
+  const isNew = userId === null;
+  const isSelf = userId === currentUserId;
+  const [loading, setLoading] = useState(!isNew);
+  const [detail, setDetail] = useState<UserDetailDTO | null>(null);
+
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [jobRoleId, setJobRoleId] = useState("");
+  const [primaryDepartmentId, setPrimaryDepartmentId] = useState("");
+  const [additionalDepartmentIds, setAdditionalDepartmentIds] = useState<number[]>([]);
+  const [managerId, setManagerId] = useState("");
+  const [status, setStatus] = useState("INVITED");
+  const [bookable, setBookable] = useState(false);
+  const [adminNotes, setAdminNotes] = useState("");
   const [password, setPassword] = useState("");
+  const [grants, setGrants] = useState<GrantMap>({});
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [createdTempPassword, setCreatedTempPassword] = useState<string | null>(null);
 
-  const handleSave = async (e: React.FormEvent) => {
+  const [resetting, setResetting] = useState(false);
+  const [revoking, setRevoking] = useState(false);
+  const [resetPasswordReveal, setResetPasswordReveal] = useState<string | null>(null);
+  const [showTransfer, setShowTransfer] = useState(false);
+
+  useEffect(() => {
+    if (isNew) return;
+    setLoading(true);
+    fetch(`/api/painel/usuarios/${userId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { user: UserDetailDTO } | null) => {
+        if (!d) return;
+        const u = d.user;
+        setDetail(u);
+        setName(u.name);
+        setEmail(u.email);
+        setPhone(u.phone ?? "");
+        setJobRoleId(u.jobRoleId?.toString() ?? "");
+        setPrimaryDepartmentId(u.primaryDepartmentId?.toString() ?? "");
+        setAdditionalDepartmentIds(u.additionalDepartmentIds);
+        setManagerId(u.managerId?.toString() ?? "");
+        setStatus(u.status);
+        setBookable(u.bookable);
+        setAdminNotes(u.adminNotes ?? "");
+        setGrants(effectivePermissionsToMap(u.permissions));
+      })
+      .finally(() => setLoading(false));
+  }, [userId, isNew]);
+
+  async function loadRoleTemplate(id: string) {
+    if (!id) {
+      setGrants({});
+      return;
+    }
+    const res = await fetch(`/api/painel/cargos/${id}`);
+    if (!res.ok) return;
+    const d: { role: RoleDTO } = await res.json();
+    setGrants(roleGrantsToMap(d.role.permissions));
+  }
+
+  function handleJobRoleChange(value: string) {
+    setJobRoleId(value);
+    if (isNew) {
+      const role = roles.find((r) => r.id.toString() === value);
+      setBookable(role?.name === "Advogado");
+      loadRoleTemplate(value);
+    }
+  }
+
+  function toggleAdditionalDept(id: number) {
+    setAdditionalDepartmentIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    );
+  }
+
+  async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     setSaving(true);
-    const res = await fetch(`/api/painel/usuarios/${user.id}`, {
-      method: "PUT",
+    const payload = {
+      name,
+      email,
+      phone: phone || undefined,
+      jobRoleId: jobRoleId ? Number(jobRoleId) : undefined,
+      primaryDepartmentId: primaryDepartmentId ? Number(primaryDepartmentId) : undefined,
+      additionalDepartmentIds,
+      managerId: managerId ? Number(managerId) : undefined,
+      bookable,
+      adminNotes: adminNotes || undefined,
+      status,
+      password: password || undefined,
+      permissions: grantMapToDesiredUserGrants(grants),
+    };
+    const res = await fetch(isNew ? "/api/painel/usuarios" : `/api/painel/usuarios/${userId}`, {
+      method: isNew ? "POST" : "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        email,
-        role,
-        active,
-        bookable,
-        ...(password ? { password } : {}),
-      }),
+      body: JSON.stringify(payload),
     });
     setSaving(false);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || "Não foi possível salvar o usuário.");
+      return;
+    }
+    if (isNew && data.tempPassword) {
+      setCreatedTempPassword(data.tempPassword);
+      return;
+    }
+    onSaved();
+  }
+
+  async function handleResetPassword() {
+    if (!userId) return;
+    if (!confirm(`Gerar uma nova senha temporária para ${name}? A senha atual deixará de funcionar.`))
+      return;
+    setResetting(true);
+    const res = await fetch(`/api/painel/usuarios/${userId}/resetar-senha`, { method: "POST" });
+    setResetting(false);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) setResetPasswordReveal(data.tempPassword);
+    else alert(data.error || "Não foi possível redefinir a senha.");
+  }
+
+  async function handleRevokeSessions() {
+    if (!userId) return;
+    if (!confirm(`Revogar todas as sessões ativas de ${name}? A pessoa precisará entrar novamente.`))
+      return;
+    setRevoking(true);
+    const res = await fetch(`/api/painel/usuarios/${userId}/revogar-sessoes`, { method: "POST" });
+    setRevoking(false);
     if (res.ok) {
-      onSaved();
+      alert("Sessões revogadas.");
     } else {
       const data = await res.json().catch(() => ({}));
-      setError(data.error || "Não foi possível salvar as alterações.");
+      alert(data.error || "Não foi possível revogar as sessões.");
     }
-  };
+  }
+
+  const pendingTotal = detail
+    ? TRANSFER_ITEMS.reduce((sum, i) => sum + detail.pendingItems[i.key], 0)
+    : 0;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
       <div
-        className="bg-white rounded-2xl shadow-xl w-full max-w-md"
+        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
-          <h2 className="text-lg font-bold text-gray-900">Editar usuário</h2>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            aria-label="Fechar"
-          >
-            <X className="w-5 h-5" />
-          </Button>
-        </div>
-
-        <form onSubmit={handleSave} className="p-6 space-y-4">
-          {error && (
-            <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-3 py-2">
-              {error}
-            </div>
-          )}
-
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Nome
-            </label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              required
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              E-mail
-            </label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Perfil
-            </label>
-            <Select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              disabled={isSelf}
-              placeholder=""
-            >
-              {ROLE_OPTIONS.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </Select>
-            {isSelf && (
-              <p className="text-xs text-gray-400 mt-1">
-                Você não pode alterar o próprio perfil.
+            <h2 className="text-lg font-bold text-gray-900">
+              {isNew ? "Novo usuário" : "Editar usuário"}
+            </h2>
+            {detail && (
+              <p className="text-xs text-gray-400">
+                {detail.lastLoginAt
+                  ? `Último acesso: ${new Date(detail.lastLoginAt).toLocaleString("pt-BR")}`
+                  : "Nunca acessou"}
+                {detail.mustChangePassword && " · precisa trocar a senha no próximo login"}
               </p>
             )}
           </div>
-          {role === "ADMIN" && (
-            <label className="flex items-start gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                checked={bookable}
-                onChange={(e) => setBookable(e.target.checked)}
-                className="mt-0.5 rounded"
-              />
-              Disponível para agendamento (aparece na seleção de advogados)
-            </label>
-          )}
-          {role === "LAWYER" && (
-            <p className="text-xs text-gray-400">
-              Advogados sempre aparecem na seleção de agendamento.
-            </p>
-          )}
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Nova senha (opcional)
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              minLength={8}
-              placeholder="Deixe em branco para manter a atual"
-              className={inputCls}
-            />
-          </div>
-          <label
-            className={`flex items-center gap-2 text-sm ${
-              isSelf ? "text-gray-400" : "text-gray-700"
-            }`}
-          >
-            <input
-              type="checkbox"
-              checked={active}
-              disabled={isSelf}
-              onChange={(e) => setActive(e.target.checked)}
-              className="rounded"
-            />
-            Usuário ativo (pode acessar o painel)
-          </label>
+          <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Fechar">
+            <X className="h-5 w-5" />
+          </Button>
+        </div>
 
+        {loading ? (
+          <div className="flex flex-1 items-center justify-center text-gray-400">
+            <Loader2 className="h-6 w-6 animate-spin" />
+          </div>
+        ) : createdTempPassword ? (
+          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <p className="text-sm text-gray-700">
+              Usuário <strong>{name}</strong> criado com sucesso.
+            </p>
+            <TempPasswordPanel password={createdTempPassword} />
+            <Button fullWidth onClick={onSaved}>
+              Concluir
+            </Button>
+          </div>
+        ) : (
+          <form onSubmit={handleSave} className="flex flex-1 flex-col overflow-hidden">
+            <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+              {error && (
+                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                  {error}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Nome</label>
+                  <input value={name} onChange={(e) => setName(e.target.value)} required className={inputCls} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">E-mail</label>
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    className={inputCls}
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Telefone <span className="font-normal text-gray-400">(opcional)</span>
+                  </label>
+                  <input value={phone} onChange={(e) => setPhone(e.target.value)} className={inputCls} />
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Cargo</label>
+                  <Select
+                    value={jobRoleId}
+                    onChange={(e) => handleJobRoleChange(e.target.value)}
+                    disabled={isSelf}
+                    placeholder="Nenhum (sem permissões)"
+                  >
+                    {roles.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.name}
+                        {!r.isActive ? " (inativo)" : ""}
+                      </option>
+                    ))}
+                  </Select>
+                  {isSelf && (
+                    <p className="mt-1 text-xs text-gray-400">Você não pode alterar o próprio cargo.</p>
+                  )}
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Departamento principal
+                  </label>
+                  <Select
+                    value={primaryDepartmentId}
+                    onChange={(e) => setPrimaryDepartmentId(e.target.value)}
+                    placeholder="Nenhum"
+                  >
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                        {!d.isActive ? " (inativo)" : ""}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Superior</label>
+                  <Select
+                    value={managerId}
+                    onChange={(e) => setManagerId(e.target.value)}
+                    placeholder="Nenhum"
+                  >
+                    {basicUsers
+                      .filter((u) => u.id !== userId)
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.name}
+                        </option>
+                      ))}
+                  </Select>
+                </div>
+              </div>
+
+              {departments.length > 0 && (
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">
+                    Departamentos adicionais <span className="font-normal text-gray-400">(opcional)</span>
+                  </label>
+                  <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
+                    {departments
+                      .filter((d) => d.id.toString() !== primaryDepartmentId)
+                      .map((d) => (
+                        <label key={d.id} className="flex items-center gap-2 text-sm text-gray-700">
+                          <input
+                            type="checkbox"
+                            checked={additionalDepartmentIds.includes(d.id)}
+                            onChange={() => toggleAdditionalDept(d.id)}
+                            className="rounded"
+                          />
+                          {d.name}
+                        </label>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-gray-700">Status</label>
+                  <Select
+                    value={status}
+                    onChange={(e) => setStatus(e.target.value)}
+                    disabled={isSelf}
+                    placeholder=""
+                  >
+                    {STATUS_OPTIONS.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.label}
+                      </option>
+                    ))}
+                  </Select>
+                  {isSelf && (
+                    <p className="mt-1 text-xs text-gray-400">Você não pode desativar/suspender a si mesmo.</p>
+                  )}
+                </div>
+                <div className="flex items-end pb-2">
+                  <label className="flex items-start gap-2 text-sm text-gray-700">
+                    <input
+                      type="checkbox"
+                      checked={bookable}
+                      onChange={(e) => setBookable(e.target.checked)}
+                      className="mt-0.5 rounded"
+                    />
+                    Disponível para agendamento (seleção de advogados)
+                  </label>
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  {isNew ? "Senha" : "Nova senha"}{" "}
+                  <span className="font-normal text-gray-400">(opcional)</span>
+                </label>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  minLength={8}
+                  placeholder={isNew ? "Deixe em branco para gerar uma temporária" : "Deixe em branco para manter a atual"}
+                  className={inputCls}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Observações administrativas <span className="font-normal text-gray-400">(opcional, não visível ao usuário)</span>
+                </label>
+                <textarea
+                  value={adminNotes}
+                  onChange={(e) => setAdminNotes(e.target.value)}
+                  rows={2}
+                  className={inputCls}
+                />
+              </div>
+
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-gray-900">Permissões</h3>
+                  {!isNew && (
+                    <button
+                      type="button"
+                      disabled={!jobRoleId}
+                      onClick={() => loadRoleTemplate(jobRoleId)}
+                      className="text-xs text-primary hover:underline disabled:cursor-not-allowed disabled:text-gray-300 disabled:no-underline"
+                    >
+                      Carregar padrão do cargo selecionado
+                    </button>
+                  )}
+                </div>
+                <PermissionMatrix grants={grants} onChange={setGrants} />
+              </div>
+
+              {!isNew && detail && (
+                <div className="space-y-3 border-t border-gray-100 pt-4">
+                  <h3 className="text-sm font-semibold text-gray-900">Segurança e pendências</h3>
+                  {resetPasswordReveal && <TempPasswordPanel password={resetPasswordReveal} />}
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<KeyRound className="h-4 w-4" />}
+                      loading={resetting}
+                      onClick={handleResetPassword}
+                    >
+                      Redefinir senha
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<ShieldOff className="h-4 w-4" />}
+                      loading={revoking}
+                      onClick={handleRevokeSessions}
+                    >
+                      Revogar sessões
+                    </Button>
+                    {pendingTotal > 0 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<ArrowRightLeft className="h-4 w-4" />}
+                        onClick={() => setShowTransfer(true)}
+                      >
+                        Transferir responsabilidades ({pendingTotal})
+                      </Button>
+                    )}
+                  </div>
+                  {pendingTotal > 0 && status !== "ACTIVE" && (
+                    <p className="flex items-center gap-1.5 text-xs text-amber-700">
+                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                      Este usuário ainda tem {pendingTotal} item(ns) sob responsabilidade. Considere
+                      transferir antes de salvar a desativação.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3 border-t border-gray-100 px-6 py-4">
+              <div className="ml-auto flex gap-3">
+                <Button type="button" variant="secondary" onClick={onClose}>
+                  Cancelar
+                </Button>
+                <Button type="submit" loading={saving}>
+                  Salvar
+                </Button>
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {showTransfer && detail && userId && (
+        <TransferModal
+          userId={userId}
+          userName={detail.name}
+          pendingItems={detail.pendingItems}
+          basicUsers={basicUsers}
+          onClose={() => setShowTransfer(false)}
+          onDone={() => {
+            setShowTransfer(false);
+            fetch(`/api/painel/usuarios/${userId}`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((d: { user: UserDetailDTO } | null) => d && setDetail(d.user));
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function TransferModal({
+  userId,
+  userName,
+  pendingItems,
+  basicUsers,
+  onClose,
+  onDone,
+}: {
+  userId: number;
+  userName: string;
+  pendingItems: PendingItemsSummary;
+  basicUsers: BasicUser[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [toUserId, setToUserId] = useState("");
+  const [items, setItems] = useState<string[]>(
+    TRANSFER_ITEMS.filter((i) => pendingItems[i.key] > 0).map((i) => i.key),
+  );
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!toUserId || items.length === 0) return;
+    setSaving(true);
+    setError("");
+    const res = await fetch(`/api/painel/usuarios/${userId}/transferir`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ toUserId: Number(toUserId), items }),
+    });
+    setSaving(false);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setError(data.error || "Não foi possível transferir.");
+      return;
+    }
+    onDone();
+  }
+
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl" onClick={(e) => e.stopPropagation()}>
+        <h3 className="mb-1 font-bold text-gray-900">Transferir responsabilidades</h3>
+        <p className="mb-1 text-sm text-gray-500">De {userName} para outro usuário ativo.</p>
+        <p className="mb-4 text-xs text-gray-400">
+          Move TODOS os itens de cada tipo marcado, inclusive os já concluídos — não só os em
+          aberto mostrados entre parênteses.
+        </p>
+        {error && (
+          <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+        <form onSubmit={handleSubmit} className="space-y-3">
+          <Select value={toUserId} onChange={(e) => setToUserId(e.target.value)} placeholder="Selecione o destino">
+            {basicUsers
+              .filter((u) => u.id !== userId)
+              .map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.name}
+                </option>
+              ))}
+          </Select>
+          <div className="space-y-1.5">
+            {TRANSFER_ITEMS.filter((i) => pendingItems[i.key] > 0).map((i) => (
+              <label key={i.key} className="flex items-center gap-2 text-sm text-gray-700">
+                <input
+                  type="checkbox"
+                  checked={items.includes(i.key)}
+                  onChange={() =>
+                    setItems((prev) =>
+                      prev.includes(i.key) ? prev.filter((x) => x !== i.key) : [...prev, i.key],
+                    )
+                  }
+                  className="rounded"
+                />
+                {i.label} <span className="text-gray-400">({pendingItems[i.key]} em aberto)</span>
+              </label>
+            ))}
+          </div>
           <div className="flex gap-3 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              fullWidth
-              onClick={onClose}
-            >
+            <Button type="button" variant="secondary" fullWidth onClick={onClose}>
               Cancelar
             </Button>
-            <Button type="submit" loading={saving} fullWidth>
-              Salvar
+            <Button type="submit" fullWidth loading={saving} disabled={!toUserId || items.length === 0}>
+              Transferir
             </Button>
           </div>
         </form>

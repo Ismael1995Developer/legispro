@@ -24,6 +24,20 @@ export const PERMISSION_ACTIONS = [
 
 export type PermissionAction = (typeof PERMISSION_ACTIONS)[number];
 
+export const ACTION_LABELS: Record<PermissionAction, string> = {
+  VIEW: "Ver",
+  CREATE: "Criar",
+  EDIT: "Editar",
+  DELETE: "Excluir",
+  EXPORT: "Exportar",
+  ASSIGN: "Atribuir",
+  APPROVE: "Aprovar",
+  MANAGE: "Gerenciar",
+  PUBLISH: "Publicar",
+  IMPORT: "Importar",
+  DISABLE: "Desativar",
+};
+
 export const PERMISSION_SCOPES = [
   "SELF",
   "ASSIGNED",

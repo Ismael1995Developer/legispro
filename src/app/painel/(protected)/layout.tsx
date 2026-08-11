@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { cookies } from "next/headers";
 import PanelShell from "@/components/painel/PanelShell";
 
@@ -14,9 +15,17 @@ export default async function PanelLayout({
   if (!user) {
     redirect("/painel/login");
   }
+  // Cargo "Cliente" é papel externo (Épico 13) — sem portal ainda, não deve
+  // enxergar o painel administrativo. Antes da UI de Cargos (Rodada 3) não
+  // havia como atribuir esse cargo a um usuário real; agora há, então este
+  // guard passa a ser alcançável de verdade.
+  if (user.jobRoleName === "Cliente") {
+    redirect("/");
+  }
   const cookieStore = await cookies();
   const initialSidebarCollapsed =
     cookieStore.get("panel_sidebar_collapsed")?.value === "true";
+  const permissions = Array.from((await getEffectivePermissions(user.id)).keys());
 
   return (
     <PanelShell
@@ -26,6 +35,7 @@ export default async function PanelLayout({
         role: user.role,
         avatar: user.avatar ?? null,
       }}
+      permissions={permissions}
       initialSidebarCollapsed={initialSidebarCollapsed}
     >
       {children}

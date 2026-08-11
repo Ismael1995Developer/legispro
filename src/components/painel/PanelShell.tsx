@@ -13,6 +13,9 @@ const SIDEBAR_STORAGE_KEY = "karine-panel-sidebar-collapsed";
 
 interface PanelShellProps {
   user: { name: string; email: string; role: string; avatar?: string | null };
+  /** Chaves `resource:action` concedidas ao usuário (template do cargo +
+   * overrides), usadas por `PanelNav` para decidir o que mostrar. */
+  permissions: string[];
   initialSidebarCollapsed?: boolean;
   children: React.ReactNode;
 }
@@ -41,6 +44,7 @@ function Brand({ collapsed }: { collapsed: boolean }) {
 
 export default function PanelShell({
   user,
+  permissions,
   initialSidebarCollapsed = false,
   children,
 }: PanelShellProps) {
@@ -125,6 +129,7 @@ export default function PanelShell({
         <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
           <PanelNav
             role={user.role}
+            permissions={permissions}
             collapsed={collapsed}
             onNavigate={() => setMobileOpen(false)}
           />
