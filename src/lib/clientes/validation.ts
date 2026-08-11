@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { isValidCpf, isValidCnpj } from "./cpf-cnpj";
 import { parseMoneyInput } from "@/lib/money";
+import { MARKETING_CHANNELS } from "@/lib/marketing/channels";
 
 /** "" / null / undefined → undefined; caso contrário mantém o valor. */
 const emptyToUndef = (v: unknown): unknown =>
@@ -81,6 +82,14 @@ const clientObject = z.object({
   dependents: optInt,
   isActive: z.boolean().optional(),
   notes: optStr(5000),
+  // "Como esse cliente conheceu o escritório?" (Épico 22) — só relevante
+  // para cadastro manual; quando o cliente vem de um Lead, a origem real é
+  // a do Lead (Client.convertedFromLeadId), este campo fica vazio.
+  acquisitionChannel: z.preprocess(
+    emptyToUndef,
+    z.enum(MARKETING_CHANNELS).optional(),
+  ),
+  referredBy: optStr(180),
 });
 
 interface DocumentFields {
@@ -213,6 +222,11 @@ const clientObjectNullable = z.object({
   dependents: nullableInt,
   isActive: z.boolean().optional(),
   notes: nullableStr(5000),
+  acquisitionChannel: z.preprocess(
+    emptyToNull,
+    z.enum(MARKETING_CHANNELS).nullable().optional(),
+  ),
+  referredBy: nullableStr(180),
 });
 
 export const updateClientNullableSchema = clientObjectNullable

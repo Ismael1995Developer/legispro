@@ -16,6 +16,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import { Select } from "@/components/ui/Select";
+import { marketingChannelLabel } from "@/lib/marketing/channels";
 
 interface LeadEvent {
   id: number;
@@ -50,6 +51,8 @@ export interface LeadDetailData {
   firstReferrer: string | null;
   landingPage: string | null;
   utm: string | null;
+  source: string | null;
+  lastSource: string | null;
   totalVisits: number;
   totalTimeSec: number;
   topPages: string | null;
@@ -492,6 +495,31 @@ export default function CrmLeadDetail({
             {saving && <p className="text-xs text-gray-400">Salvando…</p>}
 
             <div className="pt-3 border-t border-gray-100 text-xs text-gray-500 space-y-1">
+              <p className="font-medium text-gray-600">Origem</p>
+              <p>
+                Canal:{" "}
+                <span className="font-medium text-gray-700">
+                  {lead.source
+                    ? marketingChannelLabel(lead.source)
+                    : "Não classificado"}
+                </span>
+              </p>
+              {(() => {
+                if (!lead.utm) return null;
+                try {
+                  const utm = JSON.parse(lead.utm) as Record<string, string>;
+                  return utm.utm_campaign ? (
+                    <p>Campanha: {utm.utm_campaign}</p>
+                  ) : null;
+                } catch {
+                  return null;
+                }
+              })()}
+              {lead.firstReferrer && <p>Referrer: {lead.firstReferrer}</p>}
+              {lead.landingPage && <p>Entrada: {lead.landingPage}</p>}
+            </div>
+
+            <div className="pt-3 border-t border-gray-100 text-xs text-gray-500 space-y-1">
               <p>Primeiro acesso: {formatDate(lead.firstSeenAt)}</p>
               <p>Última visita: {formatDate(lead.lastSeenAt)}</p>
               <p>
@@ -502,7 +530,6 @@ export default function CrmLeadDetail({
                     : "sim"
                   : "não"}
               </p>
-              {lead.landingPage && <p>Entrada: {lead.landingPage}</p>}
             </div>
           </div>
         </aside>

@@ -1,0 +1,1195 @@
+/**
+ * Agregações da Rentabilidade — todas as consultas financeiras passam por
+ * `splitOfficeRevenue`/`officeRevenueAmount` (nunca o `amount` bruto de uma
+ * parcela de acordo). Segue o mesmo padrão já usado em
+ * `src/lib/dashboard/executive-repository.ts`: busca as linhas do período
+ * numa consulta e reduz em memória (Prisma não sabe fazer SUM condicional
+ * por honorários/sucumbência vs. bruto) — aceitável no volume de dados de
+ * um escritório deste porte; ver Épico 40 no relatório final sobre quando
+ * isso deixaria de valer.
+ *
+ * "Contratos fechados" aqui usa `Contract.signedAt` (evento real de
+ * assinatura) — diferente do proxy mais antigo em `executive-repository.ts`
+ * (`Client.convertedFromLeadId != null`), que existia porque o model
+ * Contract ainda não existia. Os dois números podem legitimamente divergir:
+ * o do Dashboard mede "clientes novos com origem rastreada no CRM", o daqui
+ * mede "contratos efetivamente assinados".
+ */
+
+import type { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
+import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import { officeRevenueRelation } from "@/lib/financeiro/office-revenue";
+import {
+  monthsInRentabilidadePeriod,
+  type RentabilidadePeriodRange,
+} from "./period";
+import { dateKeyInSaoPaulo } from "@/lib/dashboard/date";
+import type { MarketingChannel } from "@/lib/marketing/channels";
+import { MARKETING_CHANNELS } from "@/lib/marketing/channels";
+import {
+  calculateAverageLTV,
+  calculateAverageTicket,
+  calculateCAC,
+  calculateCPL,
+  calculateMargin,
+  calculatePercentReceived,
+  calculateResult,
+  calculateROAS,
+} from "./calculations";
+import type {
+  AcquisitionFunnelStep,
+  ChannelPerformanceRow,
+  ClientProfitabilityDetail,
+  ClientProfitabilityRow,
+  DataQualityDTO,
+  LeadSourceRow,
+  ProcessProfitabilityDetail,
+  ProcessProfitabilityRow,
+  ProfitabilitySummaryDTO,
+  RentabilidadeFilters,
+  RevenueSeriesPoint,
+  RevenueSplit,
+} from "./types";
+
+/* ------------------------------ core helpers ----------------------------- */
+
+interface RevenueEntryForSplit {
+  amount: Prisma.Decimal;
+  paidAmount: Prisma.Decimal | null;
+  category: string | null;
+  agreementInstallment: {
+    feeAmount: Prisma.Decimal;
+    succumbencyFeeAmount: Prisma.Decimal;
+  } | null;
+}
+
+const HONORARIOS_CATEGORIES = new Set([
+  "honorarios_contratuais",
+  "honorarios_exito",
+]);
+const SUCUMBENCIA_CATEGORIES = new Set(["honorarios_sucumbenciais"]);
+
+/** Receita real de UM lançamento, já separada em honorários/sucumbência/
+ * outras. Nunca usa o `amount` bruto de uma parcela de acordo com repasse —
+ * a mesma regra de `officeRevenuePaidAmount`, só que itemizada. */
+function splitOfficeRevenue(entry: RevenueEntryForSplit): RevenueSplit {
+  if (entry.agreementInstallment) {
+    const honorarios = decimalToNumber(entry.agreementInstallment.feeAmount);
+    const sucumbencia = decimalToNumber(
+      entry.agreementInstallment.succumbencyFeeAmount,
+    );
+    return {
+      honorarios,
+      sucumbencia,
+      outras: 0,
+      total: honorarios + sucumbencia,
+    };
+  }
+  const amount =
+    decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount);
+  if (entry.category && HONORARIOS_CATEGORIES.has(entry.category)) {
+    return { honorarios: amount, sucumbencia: 0, outras: 0, total: amount };
+  }
+  if (entry.category && SUCUMBENCIA_CATEGORIES.has(entry.category)) {
+    return { honorarios: 0, sucumbencia: amount, outras: 0, total: amount };
+  }
+  return { honorarios: 0, sucumbencia: 0, outras: amount, total: amount };
+}
+
+function sumSplits(splits: RevenueSplit[]): RevenueSplit {
+  return splits.reduce(
+    (acc, s) => ({
+      honorarios: acc.honorarios + s.honorarios,
+      sucumbencia: acc.sucumbencia + s.sucumbencia,
+      outras: acc.outras + s.outras,
+      total: acc.total + s.total,
+    }),
+    { honorarios: 0, sucumbencia: 0, outras: 0, total: 0 },
+  );
+}
+
+function sumExpenseAmount(entry: {
+  amount: Prisma.Decimal;
+  paidAmount: Prisma.Decimal | null;
+}): number {
+  return (
+    decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount)
+  );
+}
+
+const revenueSelect = {
+  amount: true,
+  paidAmount: true,
+  paidAt: true,
+  category: true,
+  clientId: true,
+  processId: true,
+  ...officeRevenueRelation,
+} satisfies Prisma.FinancialEntrySelect;
+
+const expenseSelect = {
+  amount: true,
+  paidAmount: true,
+  paidAt: true,
+  category: true,
+  clientId: true,
+  processId: true,
+} satisfies Prisma.FinancialEntrySelect;
+
+/** Filtro de processo (área/responsável/cliente/processo) — aplicado tanto
+ * em queries de FinancialEntry (via `process: {...}`) quanto em queries
+ * diretas de Process. `undefined` quando não há nenhum filtro de processo
+ * (evita um `AND {}` inofensivo mas ilegível). */
+function processFilter(
+  filters: RentabilidadeFilters,
+): Prisma.ProcessWhereInput | undefined {
+  const where: Prisma.ProcessWhereInput = {};
+  if (filters.area) where.area = filters.area;
+  if (filters.responsibleId) where.responsibleLawyerId = filters.responsibleId;
+  if (filters.processId) where.id = filters.processId;
+  if (filters.clientId) where.clientId = filters.clientId;
+  return Object.keys(where).length > 0 ? where : undefined;
+}
+
+/** LTV real (lifetime) de clientes — TODA a receita já paga, sem recorte de
+ * período (Épico 09: "valor acumulado... durante todo o relacionamento").
+ * Deliberadamente separado de `fetchPeriodEntries`: o filtro de período
+ * global da tela vale para as métricas "no período", mas LTV/LTVA não
+ * existe "de agosto" — é sempre a vida inteira do cliente. `clientIds`
+ * omitido = carteira inteira (usado no LTV médio da Visão Geral). */
+async function getLifetimeRevenueByClient(
+  clientIds?: number[],
+): Promise<Map<number, number>> {
+  if (clientIds && clientIds.length === 0) return new Map();
+  const rows = await prisma.financialEntry.findMany({
+    where: {
+      type: "receita",
+      canceledAt: null,
+      paidAt: { not: null },
+      clientId: clientIds ? { in: clientIds } : { not: null },
+    },
+    select: revenueSelect,
+  });
+  const map = new Map<number, number>();
+  for (const row of rows) {
+    if (row.clientId == null) continue;
+    map.set(
+      row.clientId,
+      (map.get(row.clientId) ?? 0) + splitOfficeRevenue(row).total,
+    );
+  }
+  return map;
+}
+
+async function fetchPeriodEntries(
+  range: RentabilidadePeriodRange,
+  filters: RentabilidadeFilters,
+): Promise<{
+  receita: (RevenueEntryForSplit & {
+    clientId: number | null;
+    processId: number | null;
+    paidAt: Date | null;
+  })[];
+  despesa: {
+    amount: Prisma.Decimal;
+    paidAmount: Prisma.Decimal | null;
+    paidAt: Date | null;
+    clientId: number | null;
+    processId: number | null;
+    category: string | null;
+  }[];
+}> {
+  const paidAt = { gte: range.start, lt: range.end };
+  const process = processFilter(filters);
+  const clientWhere: Prisma.FinancialEntryWhereInput = filters.clientId
+    ? { clientId: filters.clientId }
+    : {};
+
+  const [receita, despesa] = await Promise.all([
+    prisma.financialEntry.findMany({
+      where: {
+        type: "receita",
+        canceledAt: null,
+        paidAt,
+        ...clientWhere,
+        ...(process ? { process } : {}),
+      },
+      select: revenueSelect,
+    }),
+    prisma.financialEntry.findMany({
+      where: {
+        type: "despesa",
+        canceledAt: null,
+        paidAt,
+        ...clientWhere,
+        ...(process ? { process } : {}),
+      },
+      select: expenseSelect,
+    }),
+  ]);
+
+  return { receita, despesa };
+}
+
+/* --------------------------------- resumo -------------------------------- */
+
+export async function getProfitabilitySummary(
+  range: RentabilidadePeriodRange,
+  filters: RentabilidadeFilters,
+): Promise<ProfitabilitySummaryDTO> {
+  const [
+    { receita, despesa },
+    previousReceita,
+    contratosFechados,
+    contratosAnterior,
+    novosClientes,
+    novosClientesAnterior,
+    allAgreementInstallments,
+    investimentoMarketing,
+    lifetimeRevenueByClient,
+  ] = await Promise.all([
+    fetchPeriodEntries(range, filters),
+    fetchPeriodEntries(
+      { ...range, start: range.previousStart, end: range.previousEnd },
+      filters,
+    ).then((r) => sumSplits(r.receita.map(splitOfficeRevenue)).total),
+    prisma.contract.count({
+      where: { signedAt: { gte: range.start, lt: range.end } },
+    }),
+    prisma.contract.count({
+      where: { signedAt: { gte: range.previousStart, lt: range.previousEnd } },
+    }),
+    prisma.client.count({
+      where: { createdAt: { gte: range.start, lt: range.end } },
+    }),
+    prisma.client.count({
+      where: { createdAt: { gte: range.previousStart, lt: range.previousEnd } },
+    }),
+    prisma.agreementInstallment.findMany({
+      where: {
+        financialEntry: {
+          canceledAt: null,
+          dueDate: { gte: range.start, lt: range.end },
+        },
+      },
+      select: {
+        feeAmount: true,
+        succumbencyFeeAmount: true,
+        financialEntry: { select: { paidAt: true } },
+      },
+    }),
+    prisma.marketingInvestment.aggregate({
+      _sum: { amount: true },
+      where: { startDate: { lt: range.end }, endDate: { gte: range.start } },
+    }),
+    getLifetimeRevenueByClient(),
+  ]);
+
+  const revenueSplit = sumSplits(receita.map(splitOfficeRevenue));
+  const despesasTotal = despesa.reduce((s, e) => s + sumExpenseAmount(e), 0);
+  const resultado = calculateResult(revenueSplit.total, despesasTotal);
+
+  const honorariosPrevisto = allAgreementInstallments.reduce(
+    (s, i) => s + decimalToNumber(i.feeAmount),
+    0,
+  );
+  const honorariosRecebidoPrevisto = allAgreementInstallments
+    .filter((i) => i.financialEntry.paidAt !== null)
+    .reduce((s, i) => s + decimalToNumber(i.feeAmount), 0);
+  const sucumbenciaPrevisto = allAgreementInstallments.reduce(
+    (s, i) => s + decimalToNumber(i.succumbencyFeeAmount),
+    0,
+  );
+  const sucumbenciaRecebidoPrevisto = allAgreementInstallments
+    .filter((i) => i.financialEntry.paidAt !== null)
+    .reduce((s, i) => s + decimalToNumber(i.succumbencyFeeAmount), 0);
+
+  const investimento = decimalToNumber(investimentoMarketing._sum.amount);
+
+  return {
+    period: range,
+    receita: revenueSplit.total,
+    receitaAnterior: previousReceita,
+    despesas: despesasTotal,
+    resultado,
+    margem: calculateMargin(revenueSplit.total, resultado),
+    honorariosRecebidos: revenueSplit.honorarios,
+    sucumbenciaRecebida: revenueSplit.sucumbencia,
+    ticketMedioContrato: calculateAverageTicket(
+      revenueSplit.total,
+      contratosFechados,
+    ),
+    // LTV médio da CARTEIRA INTEIRA (lifetime, não recortado pelo período —
+    // Épico 09), não dos clientes ativos só neste período.
+    ltvMedio: calculateAverageLTV(Array.from(lifetimeRevenueByClient.values())),
+    novosClientes,
+    novosClientesAnterior,
+    contratosFechados,
+    contratosFechadosAnterior: contratosAnterior,
+    cac: investimento > 0 ? calculateCAC(investimento, novosClientes) : null,
+    cpl: null, // calculado na aba Marketing (precisa de leads por canal); aqui ficaria ambíguo sem canal
+    investimentoMarketing: investimento,
+    roas: calculateROAS(revenueSplit.total, investimento),
+    honorarios: {
+      previsto: honorariosPrevisto,
+      recebido: honorariosRecebidoPrevisto,
+      percentual: calculatePercentReceived(
+        honorariosRecebidoPrevisto,
+        honorariosPrevisto,
+      ),
+    },
+    sucumbencia: {
+      previsto: sucumbenciaPrevisto,
+      recebido: sucumbenciaRecebidoPrevisto,
+      percentual: calculatePercentReceived(
+        sucumbenciaRecebidoPrevisto,
+        sucumbenciaPrevisto,
+      ),
+    },
+  };
+}
+
+/* ------------------------------ série mensal ------------------------------ */
+
+/** Receita/despesas/resultado por mês cobrindo o período (Épico 14: gráfico
+ * "Receita ao longo do tempo"). Genérico o bastante para período
+ * personalizado (ver `monthsInRentabilidadePeriod`), ao contrário da série
+ * do Dashboard executivo, que só cobre mês/trimestre/ano. */
+export async function getRevenueSeries(
+  range: RentabilidadePeriodRange,
+  filters: RentabilidadeFilters,
+): Promise<RevenueSeriesPoint[]> {
+  const months = monthsInRentabilidadePeriod(range);
+  if (months.length === 0) return [];
+  const first = months[0];
+  const last = months[months.length - 1];
+  const nextMonth = last.month === 12 ? 1 : last.month + 1;
+  const nextYear = last.month === 12 ? last.year + 1 : last.year;
+  const seriesRange: RentabilidadePeriodRange = {
+    ...range,
+    start: new Date(
+      `${first.year}-${String(first.month).padStart(2, "0")}-01T00:00:00-03:00`,
+    ),
+    end: new Date(
+      `${nextYear}-${String(nextMonth).padStart(2, "0")}-01T00:00:00-03:00`,
+    ),
+  };
+
+  const { receita, despesa } = await fetchPeriodEntries(seriesRange, filters);
+
+  const monthKey = (year: number, month: number) =>
+    `${year}-${String(month).padStart(2, "0")}`;
+
+  const receitaByMonth = new Map<string, RevenueSplit>();
+  for (const entry of receita) {
+    if (entry.paidAt == null) continue;
+    const key = dateKeyInSaoPaulo(entry.paidAt).slice(0, 7);
+    const split = splitOfficeRevenue(entry);
+    const current = receitaByMonth.get(key) ?? {
+      honorarios: 0,
+      sucumbencia: 0,
+      outras: 0,
+      total: 0,
+    };
+    receitaByMonth.set(key, {
+      honorarios: current.honorarios + split.honorarios,
+      sucumbencia: current.sucumbencia + split.sucumbencia,
+      outras: current.outras + split.outras,
+      total: current.total + split.total,
+    });
+  }
+  const despesaByMonth = new Map<string, number>();
+  for (const entry of despesa) {
+    if (entry.paidAt == null) continue;
+    const key = dateKeyInSaoPaulo(entry.paidAt).slice(0, 7);
+    despesaByMonth.set(
+      key,
+      (despesaByMonth.get(key) ?? 0) + sumExpenseAmount(entry),
+    );
+  }
+
+  return months.map(({ year, month }) => {
+    const key = monthKey(year, month);
+    const split = receitaByMonth.get(key) ?? {
+      honorarios: 0,
+      sucumbencia: 0,
+      outras: 0,
+      total: 0,
+    };
+    const despesas = despesaByMonth.get(key) ?? 0;
+    return {
+      year,
+      month,
+      honorarios: split.honorarios,
+      sucumbencia: split.sucumbencia,
+      receita: split.total,
+      despesas,
+      resultado: calculateResult(split.total, despesas),
+    };
+  });
+}
+
+/* -------------------------------- clientes -------------------------------- */
+
+export async function getClientProfitability(
+  range: RentabilidadePeriodRange,
+  filters: RentabilidadeFilters,
+): Promise<ClientProfitabilityRow[]> {
+  const { receita, despesa } = await fetchPeriodEntries(range, filters);
+
+  const clientIds = new Set<number>();
+  for (const e of receita) if (e.clientId != null) clientIds.add(e.clientId);
+  for (const e of despesa) if (e.clientId != null) clientIds.add(e.clientId);
+  if (clientIds.size === 0) return [];
+
+  const clients = await prisma.client.findMany({
+    where: { id: { in: Array.from(clientIds) } },
+    select: {
+      id: true,
+      name: true,
+      acquisitionChannel: true,
+      convertedFromLeadId: true,
+      _count: { select: { contracts: true, processes: true } },
+    },
+  });
+  const leadSources = await prisma.lead.findMany({
+    where: {
+      id: {
+        in: clients
+          .map((c) => c.convertedFromLeadId)
+          .filter((id): id is number => id != null),
+      },
+    },
+    select: { id: true, source: true },
+  });
+  const leadSourceById = new Map(leadSources.map((l) => [l.id, l.source]));
+  const lifetimeRevenueByClient = await getLifetimeRevenueByClient(
+    Array.from(clientIds),
+  );
+
+  const rows: ClientProfitabilityRow[] = [];
+  for (const client of clients) {
+    const clientReceita = receita.filter((e) => e.clientId === client.id);
+    const clientDespesa = despesa.filter((e) => e.clientId === client.id);
+    const split = sumSplits(clientReceita.map(splitOfficeRevenue));
+    const despesasTotal = clientDespesa.reduce(
+      (s, e) => s + sumExpenseAmount(e),
+      0,
+    );
+    const lastReceita = clientReceita
+      .map((e) => e.paidAt)
+      .filter((d): d is Date => d != null)
+      .sort((a, b) => b.getTime() - a.getTime())[0];
+    const origem =
+      client.convertedFromLeadId != null
+        ? ((leadSourceById.get(
+            client.convertedFromLeadId,
+          ) as MarketingChannel | null) ?? null)
+        : ((client.acquisitionChannel as MarketingChannel | null) ?? null);
+
+    rows.push({
+      clientId: client.id,
+      clientName: client.name,
+      contracts: client._count.contracts,
+      processes: client._count.processes,
+      receita: split.total,
+      honorarios: split.honorarios,
+      sucumbencia: split.sucumbencia,
+      despesas: despesasTotal,
+      resultado: calculateResult(split.total, despesasTotal),
+      ticketMedio: calculateAverageTicket(
+        split.total,
+        Math.max(client._count.contracts, 1),
+      ),
+      ltva: lifetimeRevenueByClient.get(client.id) ?? 0,
+      origem,
+      ultimaReceitaEm: lastReceita ? lastReceita.toISOString() : null,
+    });
+  }
+
+  const filtered = filters.channel
+    ? rows.filter((row) => row.origem === filters.channel)
+    : rows;
+  return filtered.sort((a, b) => b.receita - a.receita);
+}
+
+export async function getClientProfitabilityDetail(
+  clientId: number,
+  range: RentabilidadePeriodRange,
+): Promise<ClientProfitabilityDetail | null> {
+  const client = await prisma.client.findUnique({
+    where: { id: clientId },
+    select: {
+      id: true,
+      name: true,
+      acquisitionChannel: true,
+      referredBy: true,
+      convertedFromLeadId: true,
+      createdAt: true,
+      _count: { select: { contracts: true, processes: true } },
+    },
+  });
+  if (!client) return null;
+
+  const lead = client.convertedFromLeadId
+    ? await prisma.lead.findUnique({
+        where: { id: client.convertedFromLeadId },
+        select: { source: true, utm: true, firstSeenAt: true },
+      })
+    : null;
+  let campaign: string | null = null;
+  if (lead?.utm) {
+    try {
+      campaign =
+        (JSON.parse(lead.utm) as Record<string, string>).utm_campaign ?? null;
+    } catch {
+      campaign = null;
+    }
+  }
+
+  const [receitaRows, despesaRows, processes, agreements] = await Promise.all([
+    prisma.financialEntry.findMany({
+      where: {
+        clientId,
+        type: "receita",
+        canceledAt: null,
+        paidAt: { gte: range.start, lt: range.end },
+      },
+      select: { ...revenueSelect, description: true },
+    }),
+    prisma.financialEntry.findMany({
+      where: {
+        clientId,
+        type: "despesa",
+        canceledAt: null,
+        paidAt: { gte: range.start, lt: range.end },
+      },
+      select: { ...expenseSelect, description: true },
+    }),
+    prisma.process.findMany({
+      where: { clientId },
+      select: { id: true, processNumber: true },
+    }),
+    prisma.agreement.findMany({
+      where: { clientId },
+      select: {
+        id: true,
+        agreementNumber: true,
+        installments: {
+          select: {
+            feeAmount: true,
+            succumbencyFeeAmount: true,
+            baseAmount: true,
+            adjustmentAmount: true,
+            discountAmount: true,
+          },
+        },
+      },
+    }),
+  ]);
+
+  const receitaTotal = sumSplits(receitaRows.map(splitOfficeRevenue));
+  const despesasTotal = despesaRows.reduce(
+    (s, e) => s + sumExpenseAmount(e),
+    0,
+  );
+
+  const despesasCustas = despesaRows
+    .filter((e) => e.category === "custas_processuais")
+    .reduce((s, e) => s + sumExpenseAmount(e), 0);
+  const despesasAdmin = despesaRows
+    .filter(
+      (e) =>
+        e.category && ["salarios", "aluguel", "impostos"].includes(e.category),
+    )
+    .reduce((s, e) => s + sumExpenseAmount(e), 0);
+  const despesasOutras = despesasTotal - despesasCustas - despesasAdmin;
+
+  const processRows = await Promise.all(
+    processes.map(async (p) => {
+      const [pr, pd] = await Promise.all([
+        prisma.financialEntry.findMany({
+          where: {
+            processId: p.id,
+            type: "receita",
+            canceledAt: null,
+            paidAt: { gte: range.start, lt: range.end },
+          },
+          select: revenueSelect,
+        }),
+        prisma.financialEntry.findMany({
+          where: {
+            processId: p.id,
+            type: "despesa",
+            canceledAt: null,
+            paidAt: { gte: range.start, lt: range.end },
+          },
+          select: expenseSelect,
+        }),
+      ]);
+      const split = sumSplits(pr.map(splitOfficeRevenue));
+      const despesa = pd.reduce((s, e) => s + sumExpenseAmount(e), 0);
+      return {
+        processId: p.id,
+        processNumber: p.processNumber,
+        receita: split.total,
+        despesa,
+        resultado: calculateResult(split.total, despesa),
+      };
+    }),
+  );
+
+  const historico = [
+    ...receitaRows.map((e) => ({
+      date: e.paidAt,
+      type: "receita" as const,
+      description: e.description,
+      amount: splitOfficeRevenue(e).total,
+    })),
+    ...despesaRows.map((e) => ({
+      date: e.paidAt,
+      type: "despesa" as const,
+      description: e.description,
+      amount: sumExpenseAmount(e),
+    })),
+  ]
+    .filter((e): e is typeof e & { date: Date } => e.date != null)
+    .map((e) => ({ ...e, date: e.date.toISOString() }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  return {
+    clientId: client.id,
+    clientName: client.name,
+    resumo: {
+      receitaTotal: receitaTotal.total,
+      resultado: calculateResult(receitaTotal.total, despesasTotal),
+      ltva: (await getLifetimeRevenueByClient([clientId])).get(clientId) ?? 0,
+      ticketMedio: calculateAverageTicket(
+        receitaTotal.total,
+        Math.max(client._count.contracts, 1),
+      ),
+      contratos: client._count.contracts,
+      processos: client._count.processes,
+    },
+    origem: {
+      channel:
+        (lead?.source as MarketingChannel | null) ??
+        (client.acquisitionChannel as MarketingChannel | null) ??
+        null,
+      campaign,
+      leadId: client.convertedFromLeadId,
+      acquiredAt:
+        lead?.firstSeenAt?.toISOString() ?? client.createdAt.toISOString(),
+    },
+    receitas: receitaTotal,
+    despesas: {
+      custas: despesasCustas,
+      administrativas: despesasAdmin,
+      outras: despesasOutras,
+      total: despesasTotal,
+    },
+    processos: processRows,
+    acordos: agreements.map((a) => {
+      const totals = a.installments.reduce(
+        (acc, i) => {
+          const gross =
+            decimalToNumber(i.baseAmount) +
+            decimalToNumber(i.adjustmentAmount) -
+            decimalToNumber(i.discountAmount);
+          const fee = decimalToNumber(i.feeAmount);
+          const succ = decimalToNumber(i.succumbencyFeeAmount);
+          return {
+            honorarios: acc.honorarios + fee,
+            sucumbencia: acc.sucumbencia + succ,
+            valorCliente: acc.valorCliente + Math.max(0, gross - fee),
+          };
+        },
+        { honorarios: 0, sucumbencia: 0, valorCliente: 0 },
+      );
+      return {
+        agreementId: a.id,
+        agreementNumber: a.agreementNumber,
+        ...totals,
+      };
+    }),
+    historico,
+  };
+}
+
+/* -------------------------------- processos -------------------------------- */
+
+export async function getProcessProfitability(
+  range: RentabilidadePeriodRange,
+  filters: RentabilidadeFilters,
+): Promise<ProcessProfitabilityRow[]> {
+  const { receita, despesa } = await fetchPeriodEntries(range, filters);
+  const processIds = new Set<number>();
+  for (const e of receita) if (e.processId != null) processIds.add(e.processId);
+  for (const e of despesa) if (e.processId != null) processIds.add(e.processId);
+  if (processIds.size === 0) return [];
+
+  const processes = await prisma.process.findMany({
+    where: { id: { in: Array.from(processIds) } },
+    select: {
+      id: true,
+      processNumber: true,
+      area: true,
+      status: true,
+      clientId: true,
+      client: { select: { name: true } },
+      responsibleLawyer: { select: { name: true } },
+    },
+  });
+
+  return processes
+    .map((p) => {
+      const pr = receita.filter((e) => e.processId === p.id);
+      const pd = despesa.filter((e) => e.processId === p.id);
+      const split = sumSplits(pr.map(splitOfficeRevenue));
+      const despesaTotal = pd.reduce((s, e) => s + sumExpenseAmount(e), 0);
+      const resultado = calculateResult(split.total, despesaTotal);
+      return {
+        processId: p.id,
+        processNumber: p.processNumber,
+        clientId: p.clientId,
+        clientName: p.client.name,
+        area: p.area,
+        responsibleName: p.responsibleLawyer?.name ?? null,
+        receita: split.total,
+        honorarios: split.honorarios,
+        sucumbencia: split.sucumbencia,
+        despesas: despesaTotal,
+        resultado,
+        margem: calculateMargin(split.total, resultado),
+        status: p.status,
+      };
+    })
+    .sort((a, b) => b.resultado - a.resultado);
+}
+
+export async function getProcessProfitabilityDetail(
+  processId: number,
+  range: RentabilidadePeriodRange,
+): Promise<ProcessProfitabilityDetail | null> {
+  const process = await prisma.process.findUnique({
+    where: { id: processId },
+    select: {
+      id: true,
+      processNumber: true,
+      area: true,
+      status: true,
+      claimValue: true,
+      clientId: true,
+      client: { select: { name: true } },
+      responsibleLawyer: { select: { name: true } },
+    },
+  });
+  if (!process) return null;
+
+  const [receita, despesa, installments, receipts] = await Promise.all([
+    prisma.financialEntry.findMany({
+      where: {
+        processId,
+        type: "receita",
+        canceledAt: null,
+        paidAt: { gte: range.start, lt: range.end },
+      },
+      select: revenueSelect,
+    }),
+    prisma.financialEntry.findMany({
+      where: {
+        processId,
+        type: "despesa",
+        canceledAt: null,
+        paidAt: { gte: range.start, lt: range.end },
+      },
+      select: expenseSelect,
+    }),
+    prisma.agreementInstallment.findMany({
+      where: { agreement: { processId }, financialEntry: { canceledAt: null } },
+      select: {
+        feeAmount: true,
+        succumbencyFeeAmount: true,
+        baseAmount: true,
+        adjustmentAmount: true,
+        discountAmount: true,
+      },
+    }),
+    prisma.clientCaseReceipt.findMany({
+      where: { processId, canceledAt: null, paidAt: { not: null } },
+      select: { amount: true },
+    }),
+  ]);
+
+  const split = sumSplits(receita.map(splitOfficeRevenue));
+  const despesaTotal = despesa.reduce((s, e) => s + sumExpenseAmount(e), 0);
+  const resultado = calculateResult(split.total, despesaTotal);
+  const agreementsValue = installments.reduce(
+    (s, i) =>
+      s +
+      decimalToNumber(i.baseAmount) +
+      decimalToNumber(i.adjustmentAmount) -
+      decimalToNumber(i.discountAmount),
+    0,
+  );
+  const clientReceived = receipts.reduce(
+    (s, r) => s + decimalToNumber(r.amount),
+    0,
+  );
+
+  return {
+    processId: process.id,
+    processNumber: process.processNumber,
+    clientId: process.clientId,
+    clientName: process.client.name,
+    area: process.area,
+    responsibleName: process.responsibleLawyer?.name ?? null,
+    receita: split.total,
+    honorarios: split.honorarios,
+    sucumbencia: split.sucumbencia,
+    despesas: despesaTotal,
+    resultado,
+    margem: calculateMargin(split.total, resultado),
+    status: process.status,
+    claimValue: process.claimValue ? decimalToNumber(process.claimValue) : null,
+    agreementsValue,
+    honorariosPrevisto: installments.reduce(
+      (s, i) => s + decimalToNumber(i.feeAmount),
+      0,
+    ),
+    sucumbenciaPrevisto: installments.reduce(
+      (s, i) => s + decimalToNumber(i.succumbencyFeeAmount),
+      0,
+    ),
+    clientReceived,
+  };
+}
+
+/* -------------------------------- marketing -------------------------------- */
+
+export async function getChannelPerformance(
+  range: RentabilidadePeriodRange,
+): Promise<ChannelPerformanceRow[]> {
+  const [investments, leadsByChannel, clientsByChannel, receitaRows] =
+    await Promise.all([
+      prisma.marketingInvestment.groupBy({
+        by: ["channel"],
+        _sum: { amount: true },
+        where: { startDate: { lt: range.end }, endDate: { gte: range.start } },
+      }),
+      prisma.lead.groupBy({
+        by: ["source"],
+        _count: { _all: true },
+        where: {
+          isBot: false,
+          firstSeenAt: { gte: range.start, lt: range.end },
+        },
+      }),
+      prisma.client.findMany({
+        where: { createdAt: { gte: range.start, lt: range.end } },
+        select: {
+          id: true,
+          acquisitionChannel: true,
+          convertedFromLeadId: true,
+        },
+      }),
+      prisma.financialEntry.findMany({
+        where: {
+          type: "receita",
+          canceledAt: null,
+          paidAt: { gte: range.start, lt: range.end },
+          clientId: { not: null },
+        },
+        select: revenueSelect,
+      }),
+    ]);
+
+  const leadIds = clientsByChannel
+    .map((c) => c.convertedFromLeadId)
+    .filter((id): id is number => id != null);
+  const leadSources = leadIds.length
+    ? await prisma.lead.findMany({
+        where: { id: { in: leadIds } },
+        select: { id: true, source: true },
+      })
+    : [];
+  const leadSourceById = new Map(leadSources.map((l) => [l.id, l.source]));
+
+  const contractsByClient = await prisma.contract.findMany({
+    where: { signedAt: { gte: range.start, lt: range.end } },
+    select: { clientId: true },
+  });
+
+  const revenueByClient = new Map<number, number>();
+  for (const entry of receitaRows) {
+    if (entry.clientId == null) continue;
+    const split = splitOfficeRevenue(entry);
+    revenueByClient.set(
+      entry.clientId,
+      (revenueByClient.get(entry.clientId) ?? 0) + split.total,
+    );
+  }
+
+  const investmentByChannel = new Map(
+    investments.map((i) => [i.channel, decimalToNumber(i._sum.amount)]),
+  );
+  const leadCountByChannel = new Map(
+    leadsByChannel.map((l) => [l.source ?? "OUTRO", l._count._all]),
+  );
+
+  const channelClients = new Map<string, number[]>();
+  for (const client of clientsByChannel) {
+    const channel =
+      client.convertedFromLeadId != null
+        ? (leadSourceById.get(client.convertedFromLeadId) ?? "OUTRO")
+        : (client.acquisitionChannel ?? "MANUAL");
+    const list = channelClients.get(channel) ?? [];
+    list.push(client.id);
+    channelClients.set(channel, list);
+  }
+  const contractsByClientId = new Set(contractsByClient.map((c) => c.clientId));
+  const lifetimeRevenueByClient = await getLifetimeRevenueByClient(
+    clientsByChannel.map((c) => c.id),
+  );
+
+  return MARKETING_CHANNELS.map((channel) => {
+    const investimento = investmentByChannel.get(channel) ?? 0;
+    const leads = leadCountByChannel.get(channel) ?? 0;
+    const clientIds = channelClients.get(channel) ?? [];
+    const receita = clientIds.reduce(
+      (s, id) => s + (revenueByClient.get(id) ?? 0),
+      0,
+    );
+    const contratos = clientIds.filter((id) =>
+      contractsByClientId.has(id),
+    ).length;
+    return {
+      channel,
+      investimento,
+      leads,
+      cpl: calculateCPL(investimento, leads),
+      clientes: clientIds.length,
+      // Só faz sentido "custo de aquisição" quando há investimento
+      // lançado para o canal — 0 clientes de graça, e sim "não rastreado".
+      cac:
+        investimento > 0 ? calculateCAC(investimento, clientIds.length) : null,
+      contratos,
+      conversao: leads > 0 ? (clientIds.length / leads) * 100 : null,
+      receita,
+      roas: calculateROAS(receita, investimento),
+      // Lifetime (Épico 09), não recortado pelo período — mesmo clientIds
+      // (quem virou cliente por este canal neste período), mas o valor
+      // somado é a vida inteira desses clientes, não só o período.
+      ltvMedio: calculateAverageLTV(
+        clientIds.map((id) => lifetimeRevenueByClient.get(id) ?? 0),
+      ),
+    };
+  }).filter((row) => row.investimento > 0 || row.leads > 0 || row.clientes > 0);
+}
+
+export async function listMarketingChannelOptions(): Promise<
+  MarketingChannel[]
+> {
+  return [...MARKETING_CHANNELS];
+}
+
+/* ------------------------------ origem dos leads ---------------------------- */
+
+export async function getLeadSourcePerformance(
+  range: RentabilidadePeriodRange,
+): Promise<LeadSourceRow[]> {
+  const leads = await prisma.lead.findMany({
+    where: { isBot: false, firstSeenAt: { gte: range.start, lt: range.end } },
+    select: { id: true, source: true, temperature: true },
+  });
+
+  const clients = await prisma.client.findMany({
+    where: { createdAt: { gte: range.start, lt: range.end } },
+    select: { id: true, acquisitionChannel: true, convertedFromLeadId: true },
+  });
+  const leadIds = clients
+    .map((c) => c.convertedFromLeadId)
+    .filter((id): id is number => id != null);
+  const convertedLeadSources = leadIds.length
+    ? await prisma.lead.findMany({
+        where: { id: { in: leadIds } },
+        select: { id: true, source: true },
+      })
+    : [];
+  const leadSourceById = new Map(
+    convertedLeadSources.map((l) => [l.id, l.source]),
+  );
+
+  const contracts = await prisma.contract.findMany({
+    where: { signedAt: { gte: range.start, lt: range.end } },
+    select: { clientId: true },
+  });
+  const contractedClientIds = new Set(contracts.map((c) => c.clientId));
+
+  const receitaRows = await prisma.financialEntry.findMany({
+    where: {
+      type: "receita",
+      canceledAt: null,
+      paidAt: { gte: range.start, lt: range.end },
+      clientId: { not: null },
+    },
+    select: revenueSelect,
+  });
+  const revenueByClient = new Map<number, number>();
+  for (const entry of receitaRows) {
+    if (entry.clientId == null) continue;
+    revenueByClient.set(
+      entry.clientId,
+      (revenueByClient.get(entry.clientId) ?? 0) +
+        splitOfficeRevenue(entry).total,
+    );
+  }
+  const lifetimeRevenueByClient = await getLifetimeRevenueByClient(
+    clients.map((c) => c.id),
+  );
+
+  return MARKETING_CHANNELS.map((channel) => {
+    const channelLeads = leads.filter((l) => (l.source ?? "OUTRO") === channel);
+    const channelClients = clients.filter((c) => {
+      const source =
+        c.convertedFromLeadId != null
+          ? (leadSourceById.get(c.convertedFromLeadId) ?? "OUTRO")
+          : (c.acquisitionChannel ?? "MANUAL");
+      return source === channel;
+    });
+    const receita = channelClients.reduce(
+      (s, c) => s + (revenueByClient.get(c.id) ?? 0),
+      0,
+    );
+    return {
+      channel,
+      leads: channelLeads.length,
+      quentes: channelLeads.filter((l) => l.temperature === "hot").length,
+      mornos: channelLeads.filter((l) => l.temperature === "warm").length,
+      frios: channelLeads.filter((l) => l.temperature === "cold").length,
+      clientes: channelClients.length,
+      contratos: channelClients.filter((c) => contractedClientIds.has(c.id))
+        .length,
+      conversao:
+        channelLeads.length > 0
+          ? (channelClients.length / channelLeads.length) * 100
+          : null,
+      receita,
+      // Lifetime (Épico 09) — não recortado pelo período.
+      ltv: calculateAverageLTV(
+        channelClients.map((c) => lifetimeRevenueByClient.get(c.id) ?? 0),
+      ),
+    };
+  }).filter((row) => row.leads > 0 || row.clientes > 0);
+}
+
+/* ---------------------------------- funil ----------------------------------- */
+
+export async function getAcquisitionFunnel(
+  range: RentabilidadePeriodRange,
+): Promise<AcquisitionFunnelStep[]> {
+  const [leadsTotal, leadsQualified, clientsFromLeads] = await Promise.all([
+    prisma.lead.count({
+      where: { isBot: false, firstSeenAt: { gte: range.start, lt: range.end } },
+    }),
+    prisma.lead.count({
+      where: {
+        isBot: false,
+        firstSeenAt: { gte: range.start, lt: range.end },
+        status: { in: ["QUALIFICADO", "GANHO"] },
+      },
+    }),
+    prisma.client.findMany({
+      where: {
+        createdAt: { gte: range.start, lt: range.end },
+        convertedFromLeadId: { not: null },
+      },
+      select: { id: true, isActive: true },
+    }),
+  ]);
+
+  // Cada etapa daqui em diante é um SUBCONJUNTO da anterior (mesma coorte de
+  // clientes vindos de Lead neste período) — nunca uma contagem independente,
+  // senão "conversão" vira um número sem sentido (ex.: >100%) comparando
+  // coortes diferentes. "Contratos assinados"/"Clientes ativos" no
+  // resumo/canais medem outra coisa (todo mundo, não só quem veio de Lead);
+  // aqui o funil é estritamente CRM → cliente.
+  const clientIds = clientsFromLeads.map((c) => c.id);
+  const contractsSigned = clientIds.length
+    ? await prisma.contract.count({
+        where: {
+          signedAt: { gte: range.start, lt: range.end },
+          clientId: { in: clientIds },
+        },
+      })
+    : 0;
+  const activeClients = clientsFromLeads.filter((c) => c.isActive).length;
+
+  const step = (
+    label: string,
+    count: number,
+    previous: number | null,
+  ): AcquisitionFunnelStep => ({
+    label,
+    count,
+    conversionFromPrevious:
+      previous && previous > 0 ? (count / previous) * 100 : null,
+  });
+
+  return [
+    step("Leads identificados", leadsTotal, null),
+    step("Leads qualificados", leadsQualified, leadsTotal),
+    step("Clientes", clientIds.length, leadsQualified),
+    step("Contratos assinados", contractsSigned, clientIds.length),
+    // % de clientes (não de contratos): "ativo" não exige ter contrato.
+    step("Clientes ativos", activeClients, clientIds.length),
+  ];
+}
+
+/* ------------------------------ qualidade dos dados -------------------------- */
+
+export async function getDataQuality(): Promise<DataQualityDTO> {
+  const [
+    leadsTotal,
+    leadsSemOrigem,
+    clientesTotal,
+    clientesSemOrigem,
+    contratosSemLead,
+    receitasSemCliente,
+  ] = await Promise.all([
+    prisma.lead.count({ where: { isBot: false } }),
+    prisma.lead.count({ where: { isBot: false, source: null } }),
+    prisma.client.count(),
+    prisma.client.count({
+      where: { convertedFromLeadId: null, acquisitionChannel: null },
+    }),
+    // "Sem lead relacionado" = o cliente do contrato não tem origem
+    // rastreável (nem veio de um Lead, nem teve origem manual registrada).
+    prisma.contract.count({
+      where: {
+        client: { convertedFromLeadId: null, acquisitionChannel: null },
+      },
+    }),
+    prisma.financialEntry.count({ where: { type: "receita", clientId: null } }),
+  ]);
+
+  // Process.clientId é obrigatório no schema (nunca fica sem cliente) — o
+  // indicador existe para bater com o pedido da tarefa, mas é sempre 0 por
+  // construção; não vale a pena gastar uma query para confirmar isso.
+  const processosSemCliente = 0;
+
+  const totalChecks = leadsTotal + clientesTotal;
+  const totalIssues = leadsSemOrigem + clientesSemOrigem;
+  const score =
+    totalChecks > 0 ? 100 - (totalIssues / totalChecks) * 100 : null;
+
+  return {
+    score,
+    leadsSemOrigem,
+    clientesSemOrigem,
+    contratosSemLead,
+    receitasSemCliente,
+    processosSemCliente,
+  };
+}

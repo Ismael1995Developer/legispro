@@ -11,6 +11,7 @@ import {
   CircleDashed,
   Eye,
   Trash2,
+  BarChart3,
 } from "lucide-react";
 import { ENTRY_STATUS_META, formatBRL } from "@/lib/financeiro/labels";
 import type { EntryDTO, EntryListResult } from "@/lib/financeiro/types";
@@ -117,6 +118,11 @@ export default function FinanceiroList() {
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-end flex-wrap gap-3">
+        <Button asChild variant="outline">
+          <Link href="/painel/financeiro/rentabilidade">
+            <BarChart3 className="w-4 h-4" /> Rentabilidade
+          </Link>
+        </Button>
         <Button asChild>
           <Link href="/painel/financeiro/novo">
             <Plus className="w-4 h-4" /> Novo lançamento

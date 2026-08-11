@@ -52,6 +52,8 @@ function makeLead(overrides: Partial<Lead> = {}): Lead {
     firstReferrer: null,
     utm: null,
     landingPage: null,
+    source: null,
+    lastSource: null,
     totalVisits: 3,
     totalTimeSec: 120,
     topPages: null,
