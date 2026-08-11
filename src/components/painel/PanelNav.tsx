@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComponentType, SVGProps } from "react";
+import { useMemo, type ComponentType, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -23,14 +23,20 @@ import {
   ShieldCheck,
   Building2,
 } from "lucide-react";
+import { permissionKey, type PermissionAction } from "@/lib/permissions/catalog";
 
 // Tipo local do ícone — evita importar `LucideIcon` (um tipo) do pacote, o que
 // quebra com o optimizePackageImports do Next (ele tenta resolver como ícone).
 type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 
 interface PanelNavProps {
-  /** Cargo do usuário: ADMIN | LAWYER | AUTHOR. Define o que aparece. */
+  /** Legado (ADMIN | LAWYER | AUTHOR) — só usado para o atalho "ADMIN vê
+   * tudo", espelhando o mesmo bypass que `requirePermission()` já faz no
+   * backend (auth.ts). A visibilidade real vem de `permissions`. */
   role: string;
+  /** Chaves `resource:action` concedidas ao usuário (template do cargo +
+   * overrides) — decide o que aparece no menu, item a item. */
+  permissions: string[];
   /** Chamado ao clicar em um link — usado para fechar o menu no mobile. */
   onNavigate?: () => void;
   /** Recolhe rótulos apenas no desktop; o drawer mobile permanece completo. */
@@ -42,104 +48,140 @@ interface NavItem {
   href: string;
   icon: IconType;
   exact?: boolean;
-  adminOnly?: boolean;
   external?: boolean;
   soon?: boolean;
+  /** Permissão necessária pra ver o item. Ausente = visível a qualquer
+   * usuário autenticado (ex.: nada hoje — mesmo "Artigos" já exige
+   * articles:VIEW, já que nem todo cargo novo inclui o blog no template). */
+  permission?: { resource: string; action: PermissionAction };
 }
 
 interface NavSection {
   label: string;
-  /** Cargos que enxergam a seção. Ausente = todos. */
-  roles?: string[];
   items: NavItem[];
 }
 
 const sections: NavSection[] = [
   {
     label: "Gestão",
-    roles: ["ADMIN", "LAWYER"],
     items: [
       {
         name: "Dashboard",
         href: "/painel/dashboard",
         icon: LayoutDashboard,
+        permission: { resource: "dashboard", action: "VIEW" },
       },
       {
         name: "Atendimentos",
         href: "/painel/atendimentos",
         icon: ClipboardList,
+        permission: { resource: "attendances", action: "VIEW" },
       },
       {
         name: "Clientes",
         href: "/painel/clientes",
         icon: UserSquare2,
+        permission: { resource: "clients", action: "VIEW" },
       },
-      { name: "Processos", href: "/painel/processos", icon: Scale },
-      { name: "Ações", href: "/painel/acoes", icon: KanbanSquare },
-      { name: "Acordos", href: "/painel/acordos", icon: Handshake },
+      {
+        name: "Processos",
+        href: "/painel/processos",
+        icon: Scale,
+        permission: { resource: "processes", action: "VIEW" },
+      },
+      {
+        name: "Ações",
+        href: "/painel/acoes",
+        icon: KanbanSquare,
+        permission: { resource: "actions", action: "VIEW" },
+      },
+      {
+        name: "Acordos",
+        href: "/painel/acordos",
+        icon: Handshake,
+        permission: { resource: "agreements", action: "VIEW" },
+      },
       {
         name: "Financeiro",
         href: "/painel/financeiro",
         icon: Wallet,
+        permission: { resource: "finance", action: "VIEW" },
       },
       {
         name: "Documentos",
         href: "/painel/documentos",
         icon: FileSignature,
+        permission: { resource: "documents", action: "VIEW" },
       },
       {
         name: "Agenda",
         href: "/painel/agenda",
         icon: CalendarClock,
+        permission: { resource: "agenda", action: "VIEW" },
       },
     ],
   },
   {
     label: "Relacionamento",
-    roles: ["ADMIN", "LAWYER"],
     items: [
-      { name: "CRM · Leads", href: "/painel/crm", icon: Flame },
+      {
+        name: "CRM · Leads",
+        href: "/painel/crm",
+        icon: Flame,
+        permission: { resource: "crm", action: "VIEW" },
+      },
       {
         name: "Agendamentos",
         href: "/painel/agendamentos",
         icon: CalendarDays,
+        permission: { resource: "appointments", action: "VIEW" },
       },
     ],
   },
   {
     label: "Conteúdo",
     items: [
-      { name: "Artigos", href: "/painel", icon: FileText, exact: true },
-      { name: "Novo artigo", href: "/painel/posts/novo", icon: PlusCircle },
+      {
+        name: "Artigos",
+        href: "/painel",
+        icon: FileText,
+        exact: true,
+        permission: { resource: "articles", action: "VIEW" },
+      },
+      {
+        name: "Novo artigo",
+        href: "/painel/posts/novo",
+        icon: PlusCircle,
+        permission: { resource: "articles", action: "CREATE" },
+      },
     ],
   },
   {
     label: "Administração",
-    roles: ["ADMIN"],
     items: [
       {
         name: "Usuários",
         href: "/painel/usuarios",
         icon: Users,
-        adminOnly: true,
+        permission: { resource: "users", action: "VIEW" },
       },
       {
         name: "Cargos",
         href: "/painel/cargos",
         icon: ShieldCheck,
-        adminOnly: true,
+        permission: { resource: "roles", action: "VIEW" },
       },
       {
         name: "Departamentos",
         href: "/painel/departamentos",
         icon: Building2,
-        adminOnly: true,
+        permission: { resource: "departments", action: "VIEW" },
       },
       {
         name: "Configurações",
         href: "/painel/configuracoes",
         icon: Settings,
-        adminOnly: true,
+        permission: { resource: "settings", action: "VIEW" },
       },
     ],
   },
@@ -150,11 +192,18 @@ const linkBase =
 
 export default function PanelNav({
   role,
+  permissions,
   onNavigate,
   collapsed = false,
 }: PanelNavProps) {
   const pathname = usePathname();
   const isAdmin = role === "ADMIN";
+  const permissionSet = useMemo(() => new Set(permissions), [permissions]);
+
+  const isVisible = (item: NavItem) =>
+    !item.permission ||
+    isAdmin ||
+    permissionSet.has(permissionKey(item.permission.resource, item.permission.action));
 
   const isActive = (href: string, exact = false) =>
     exact ? pathname === href : (pathname?.startsWith(href) ?? false);
@@ -162,9 +211,7 @@ export default function PanelNav({
   return (
     <nav className="space-y-6" aria-label="Módulos do sistema">
       {sections.map((section) => {
-        // Seção restrita por cargo
-        if (section.roles && !section.roles.includes(role)) return null;
-        const items = section.items.filter((i) => !i.adminOnly || isAdmin);
+        const items = section.items.filter(isVisible);
         if (items.length === 0) return null;
 
         return (
