@@ -8,6 +8,7 @@ import {
 } from "@/lib/dashboard/date";
 import { recordAudit } from "@/lib/audit";
 import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import { officeRevenueAmount } from "@/lib/financeiro/office-revenue";
 import {
   CLIENT_CASE_RECEIPT_SOURCE,
   syncClientCaseReceipt,
@@ -30,6 +31,7 @@ import type {
   AgreementInstallmentDTO,
   AgreementListResult,
   AgreementSummaryRow,
+  AgreementTotals,
 } from "./types";
 
 const PAGE_SIZE = 20;
@@ -59,6 +61,13 @@ type InstallmentWithRelations = Prisma.AgreementInstallmentGetPayload<{
   include: typeof installmentInclude;
 }>;
 
+/** Parte da parcela que NÃO é honorário contratual — repassada ao cliente.
+ * Sucumbência é valor ADICIONAL pago pela parte contrária (arbitrado pelo
+ * juiz), então não sai do valor acordado com o cliente e não entra aqui. */
+function installmentClientAmount(amount: number, feeAmount: number): number {
+  return Math.max(0, amount - feeAmount);
+}
+
 function toInstallmentDTO(
   row: InstallmentWithRelations,
 ): AgreementInstallmentDTO {
@@ -80,10 +89,7 @@ function toInstallmentDTO(
     customNote: row.customNote,
     feeAmount,
     succumbencyFeeAmount,
-    // Sucumbência é valor ADICIONAL pago pela parte contrária (arbitrado
-    // pelo juiz) — não sai do valor acordado com o cliente, então não
-    // entra nesta conta. Só o honorário contratual reduz o repasse.
-    clientAmount: Math.max(0, amount - feeAmount),
+    clientAmount: installmentClientAmount(amount, feeAmount),
     dueDate: entry.dueDate.toISOString(),
     paidAt: entry.paidAt?.toISOString() ?? null,
     paidAmount: decimalToNumberOrNull(entry.paidAmount),
@@ -329,7 +335,11 @@ export async function listAgreements(
     }),
     prisma.agreementInstallment.findMany({
       where: totalsWhere,
-      select: { financialEntry: true },
+      select: {
+        financialEntry: true,
+        feeAmount: true,
+        succumbencyFeeAmount: true,
+      },
     }),
   ]);
 
@@ -347,25 +357,55 @@ export async function listAgreements(
     filters.page * PAGE_SIZE,
   );
 
-  const totals = { previsto: 0, pago: 0, pendente: 0, atrasado: 0 };
-  for (const { financialEntry: entry } of values) {
+  // Indicadores SEMPRE separados por natureza financeira — nunca um total
+  // bruto misturando o repasse ao cliente com a receita real do escritório
+  // (mesma regra de office-revenue.ts, aplicada aqui parcela a parcela).
+  const emptyTotals = (): AgreementTotals => ({
+    previsto: 0,
+    pago: 0,
+    pendente: 0,
+    atrasado: 0,
+  });
+  const office = emptyTotals();
+  const client = emptyTotals();
+  for (const {
+    financialEntry: entry,
+    feeAmount,
+    succumbencyFeeAmount,
+  } of values) {
     const status = computeAgreementStatus(
       entry.dueDate,
       entry.paidAt,
       entry.canceledAt,
     );
-    const amount = decimalToNumber(entry.amount);
-    const paidAmount = decimalToNumberOrNull(entry.paidAmount) ?? amount;
-    if (status !== "cancelado") totals.previsto += amount;
-    if (status === "pago") totals.pago += paidAmount;
-    if (status === "previsto" || status === "pendente")
-      totals.pendente += amount;
-    if (status === "atrasado") totals.atrasado += amount;
+    if (status === "cancelado") continue;
+
+    const officeAmount = officeRevenueAmount({
+      amount: entry.amount,
+      agreementInstallment: { feeAmount, succumbencyFeeAmount },
+    });
+    const clientAmount = installmentClientAmount(
+      decimalToNumber(entry.amount),
+      decimalToNumber(feeAmount),
+    );
+
+    office.previsto += officeAmount;
+    client.previsto += clientAmount;
+    if (status === "pago") {
+      office.pago += officeAmount;
+      client.pago += clientAmount;
+    } else if (status === "previsto" || status === "pendente") {
+      office.pendente += officeAmount;
+      client.pendente += clientAmount;
+    } else if (status === "atrasado") {
+      office.atrasado += officeAmount;
+      client.atrasado += clientAmount;
+    }
   }
 
   return {
     rows,
-    totals,
+    totals: { office, client },
     total,
     page: filters.page,
     pageSize: PAGE_SIZE,

@@ -83,6 +83,15 @@ export interface AgreementTotals {
   atrasado: number;
 }
 
+/** Indicadores da listagem de Acordos, sempre separados por natureza
+ * financeira (nunca um total bruto misturando os dois) — ver
+ * `office-revenue.ts`. `office` = honorários contratuais + sucumbenciais
+ * (receita real do escritório); `client` = restante, repassado ao cliente. */
+export interface AgreementSplitTotals {
+  office: AgreementTotals;
+  client: AgreementTotals;
+}
+
 export interface AgreementPeriod {
   /** 1-12, ou null quando o período é o ano inteiro. */
   month: number | null;
@@ -91,7 +100,7 @@ export interface AgreementPeriod {
 
 export interface AgreementListResult {
   rows: AgreementSummaryRow[];
-  totals: AgreementTotals;
+  totals: AgreementSplitTotals;
   total: number;
   page: number;
   pageSize: number;
