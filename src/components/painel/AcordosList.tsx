@@ -20,7 +20,11 @@ import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchClientOptions } from "./agenda/pickers";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/button";
-import type { AgreementDTO, AgreementListResult } from "@/lib/acordos/types";
+import type {
+  AgreementDTO,
+  AgreementListResult,
+  AgreementTotals,
+} from "@/lib/acordos/types";
 import type {
   AgreementAggregateStatus,
   AgreementStatus,
@@ -170,6 +174,107 @@ function formatDate(iso: string | null) {
 function currentSaoPauloParts(): { month: number; year: number } {
   const [year, month] = dateKeyInSaoPaulo().split("-").map(Number);
   return { month, year };
+}
+
+interface IndicatorCard {
+  label: string;
+  value: number;
+  icon: typeof HandCoins;
+  tone: string;
+}
+
+/** Uma linha de 4 cards (Previsto/Pago/Pendente/Atrasado) — reaproveitada
+ * para a linha "Escritório" e a linha "Cliente", nunca somadas entre si. */
+function IndicatorCards({
+  items,
+  loading,
+  hasData,
+}: {
+  items: IndicatorCard[];
+  loading: boolean;
+  hasData: boolean;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {items.map((card) => (
+        <div
+          key={card.label}
+          className={cn(
+            "rounded-xl border border-gray-200 bg-white p-4 transition-opacity",
+            loading && !hasData && "animate-pulse",
+            loading && hasData && "opacity-60",
+          )}
+        >
+          <div
+            className={`mb-2 flex items-center gap-2 text-xs font-medium ${card.tone}`}
+          >
+            <card.icon className="h-4 w-4" /> {card.label}
+          </div>
+          <p className="text-lg font-bold text-gray-900">
+            {hasData ? formatBRL(card.value) : "—"}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function officeIndicatorItems(totals: AgreementTotals | undefined) {
+  return [
+    {
+      label: "Previsto (lucro esperado)",
+      value: totals?.previsto ?? 0,
+      icon: HandCoins,
+      tone: "text-blue-700",
+    },
+    {
+      label: "Pago (lucro realizado)",
+      value: totals?.pago ?? 0,
+      icon: CheckCircle2,
+      tone: "text-emerald-700",
+    },
+    {
+      label: "Pendente",
+      value: totals?.pendente ?? 0,
+      icon: Clock3,
+      tone: "text-amber-700",
+    },
+    {
+      label: "Atrasado",
+      value: totals?.atrasado ?? 0,
+      icon: AlertTriangle,
+      tone: "text-red-700",
+    },
+  ];
+}
+
+function clientIndicatorItems(totals: AgreementTotals | undefined) {
+  return [
+    {
+      label: "Previsto",
+      value: totals?.previsto ?? 0,
+      icon: HandCoins,
+      tone: "text-blue-700",
+    },
+    {
+      label: "Pago",
+      value: totals?.pago ?? 0,
+      icon: CheckCircle2,
+      tone: "text-emerald-700",
+    },
+    {
+      label: "Pendente",
+      value: totals?.pendente ?? 0,
+      icon: Clock3,
+      tone: "text-amber-700",
+    },
+    {
+      label: "Atrasado",
+      value: totals?.atrasado ?? 0,
+      icon: AlertTriangle,
+      tone: "text-red-700",
+    },
+  ];
 }
 
 /** Conteúdo da linha expandida: parcelas do acordo, buscadas sob demanda
@@ -553,53 +658,27 @@ export default function AcordosList({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {(
-            [
-              {
-                label: "Valores previstos",
-                value: data?.totals.previsto ?? 0,
-                icon: HandCoins,
-                tone: "text-blue-700",
-              },
-              {
-                label: "Pagos",
-                value: data?.totals.pago ?? 0,
-                icon: CheckCircle2,
-                tone: "text-emerald-700",
-              },
-              {
-                label: "Pendentes",
-                value: data?.totals.pendente ?? 0,
-                icon: Clock3,
-                tone: "text-amber-700",
-              },
-              {
-                label: "Atrasados",
-                value: data?.totals.atrasado ?? 0,
-                icon: AlertTriangle,
-                tone: "text-red-700",
-              },
-            ] as const
-          ).map((card) => (
-            <div
-              key={card.label}
-              className={cn(
-                "rounded-xl border border-gray-200 bg-white p-4 transition-opacity",
-                loading && !data && "animate-pulse",
-                loading && data && "opacity-60",
-              )}
-            >
-              <div
-                className={`mb-2 flex items-center gap-2 text-xs font-medium ${card.tone}`}
-              >
-                <card.icon className="h-4 w-4" /> {card.label}
-              </div>
-              <p className="text-lg font-bold text-gray-900">
-                {data ? formatBRL(card.value) : "—"}
-              </p>
-            </div>
-          ))}
+        <div className="space-y-4">
+          <div>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+              Escritório
+            </h3>
+            <IndicatorCards
+              items={officeIndicatorItems(data?.totals.office)}
+              loading={loading}
+              hasData={Boolean(data)}
+            />
+          </div>
+          <div>
+            <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+              Cliente
+            </h3>
+            <IndicatorCards
+              items={clientIndicatorItems(data?.totals.client)}
+              loading={loading}
+              hasData={Boolean(data)}
+            />
+          </div>
         </div>
       </div>
 
@@ -770,7 +849,6 @@ export default function AcordosList({
                       </th>
                       {[
                         "Cliente",
-                        "Acordo",
                         "Parcelas",
                         "Valor total",
                         "Próximo vencimento",
@@ -822,9 +900,6 @@ export default function AcordosList({
                                 {row.company || row.processNumber || "—"}
                               </div>
                             </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-gray-500">
-                              {row.agreementNumber}
-                            </td>
                             <td className="whitespace-nowrap px-4 py-3">
                               {row.paidCount} de {row.installmentCount} pagas
                             </td>
@@ -860,7 +935,7 @@ export default function AcordosList({
                           {isExpanded && (
                             <tr id={panelId}>
                               <td
-                                colSpan={hasDespesaLegado ? 9 : 8}
+                                colSpan={hasDespesaLegado ? 8 : 7}
                                 className="bg-gray-50/70 px-4 py-2"
                               >
                                 <ExpandedInstallments

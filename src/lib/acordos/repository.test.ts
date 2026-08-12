@@ -120,6 +120,91 @@ describe("listAgreements — período global dos indicadores", () => {
   });
 });
 
+describe("listAgreements — indicadores separados por natureza (escritório x cliente)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    agreement.findMany.mockResolvedValue([]);
+  });
+
+  it("separa o pago em receita do escritório (honorários+sucumbência) e valor do cliente — nunca o bruto", async () => {
+    agreementInstallment.findMany.mockResolvedValue([
+      {
+        feeAmount: 300,
+        succumbencyFeeAmount: 100,
+        financialEntry: {
+          amount: 1000,
+          dueDate: new Date("2026-08-05T12:00:00-03:00"),
+          paidAt: new Date("2026-08-05T12:00:00-03:00"),
+          paidAmount: 1000,
+          canceledAt: null,
+        },
+      },
+    ]);
+
+    const result = await listAgreements(filters());
+
+    expect(result.totals.office.pago).toBe(400);
+    expect(result.totals.client.pago).toBe(700);
+    expect(result.totals.office.previsto).toBe(400);
+    expect(result.totals.client.previsto).toBe(700);
+  });
+
+  it("classifica pendente/atrasado usando a mesma separação", async () => {
+    agreementInstallment.findMany.mockResolvedValue([
+      {
+        // Vencida (sem pagamento) — cai em "atrasado".
+        feeAmount: 200,
+        succumbencyFeeAmount: 0,
+        financialEntry: {
+          amount: 500,
+          dueDate: new Date("2020-01-01T12:00:00-03:00"),
+          paidAt: null,
+          paidAmount: null,
+          canceledAt: null,
+        },
+      },
+    ]);
+
+    const result = await listAgreements(filters());
+
+    expect(result.totals.office.atrasado).toBe(200);
+    expect(result.totals.client.atrasado).toBe(300);
+    expect(result.totals.office.pago).toBe(0);
+    expect(result.totals.client.pago).toBe(0);
+  });
+
+  it("parcela cancelada não entra em nenhum dos dois totais", async () => {
+    agreementInstallment.findMany.mockResolvedValue([
+      {
+        feeAmount: 300,
+        succumbencyFeeAmount: 0,
+        financialEntry: {
+          amount: 1000,
+          dueDate: new Date("2026-08-05T12:00:00-03:00"),
+          paidAt: null,
+          paidAmount: null,
+          canceledAt: new Date("2026-08-01T12:00:00-03:00"),
+        },
+      },
+    ]);
+
+    const result = await listAgreements(filters());
+
+    expect(result.totals.office).toEqual({
+      previsto: 0,
+      pago: 0,
+      pendente: 0,
+      atrasado: 0,
+    });
+    expect(result.totals.client).toEqual({
+      previsto: 0,
+      pago: 0,
+      pendente: 0,
+      atrasado: 0,
+    });
+  });
+});
+
 describe("listAgreements — agrupamento por acordo (uma linha por acordo)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
