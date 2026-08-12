@@ -14,6 +14,7 @@ import {
   Megaphone,
   Scale,
   FileSpreadsheet,
+  Handshake,
   ChevronRight,
 } from "lucide-react";
 import {
@@ -28,6 +29,8 @@ export default function ConfiguracoesHome() {
   return (
     <div className="space-y-8 max-w-3xl">
       <ImportacaoExportacaoCard />
+
+      <ParceirosCard />
 
       <Integracoes />
 
@@ -312,6 +315,29 @@ function ImportacaoExportacaoCard() {
         <p className="text-xs text-gray-500">
           Importe, atualize e exporte clientes, processos e acordos em massa
           utilizando arquivos Excel.
+        </p>
+      </div>
+      <ChevronRight className="h-5 w-5 shrink-0 text-gray-400" />
+    </Link>
+  );
+}
+
+/* --------------------------- Gestão de parceiros --------------------------- */
+
+function ParceirosCard() {
+  return (
+    <Link
+      href="/painel/configuracoes/parceiros"
+      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 transition-colors hover:border-primary hover:bg-primary/5"
+    >
+      <span className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
+        <Handshake className="h-5 w-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-gray-900">Gestão de parceiros</p>
+        <p className="text-xs text-gray-500">
+          Cadastre advogados parceiros externos para vincular aos processos
+          (participação em honorários e sucumbência).
         </p>
       </div>
       <ChevronRight className="h-5 w-5 shrink-0 text-gray-400" />
