@@ -1008,7 +1008,11 @@ img {
       [class*="bg-[#1f242e]"],
       [class*="bg-[#141414]"],
       [class*="bg-[#000]"],
-      [class*="bg-black"],
+      /* [class~=] (não [class*=]): "bg-black" tem que ser um token exato da
+         classe — evita casar com "bg-black/40" etc. (overlay semitransparente
+         de fundo de modal), que fazia todo o conteúdo claro dentro do modal
+         (ex.: cards brancos) herdar texto quase branco por engano. */
+      [class~="bg-black"],
       [style*="background-color: rgb(13, 18, 30"],
       [style*="background-color: rgb(13, 19, 30"],
       [style*="background-color: rgb(31, 36, 46"],
@@ -1034,7 +1038,11 @@ img {
       [class*="bg-[#1f242e]"],
       [class*="bg-[#141414]"],
       [class*="bg-[#000]"],
-      [class*="bg-black"],
+      /* [class~=] (não [class*=]): "bg-black" tem que ser um token exato da
+         classe — evita casar com "bg-black/40" etc. (overlay semitransparente
+         de fundo de modal), que fazia todo o conteúdo claro dentro do modal
+         (ex.: cards brancos) herdar texto quase branco por engano. */
+      [class~="bg-black"],
       [style*="background-color: rgb(13, 18, 30"],
       [style*="background-color: rgb(13, 19, 30"],
       [style*="background-color: rgb(31, 36, 46"],

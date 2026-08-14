@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { clsx } from "clsx";
+import { parsePastedAmount } from "@/lib/money";
 
 interface CurrencyInputProps {
   label?: string;
@@ -85,6 +86,13 @@ export function CurrencyInput({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Nunca interceptar atalhos com Ctrl/Cmd (copiar, colar, selecionar
+    // tudo…): sem isso, o keydown do "v" em Ctrl+V era bloqueado abaixo e o
+    // Ctrl+V parava de funcionar no campo.
+    if (e.ctrlKey || e.metaKey) {
+      return;
+    }
+
     // Permitir teclas de navegação e controle
     const allowedKeys = [
       "Backspace",
@@ -111,6 +119,16 @@ export function CurrencyInput({
     if (!/\d/.test(e.key)) {
       e.preventDefault();
     }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData.getData("text");
+    const parsed = parsePastedAmount(pasted);
+    if (Number.isNaN(parsed)) return;
+    e.preventDefault();
+    const formatted = formatCurrency(parsed);
+    setDisplayValue(formatted);
+    onChange?.(parsed);
   };
 
   const handleBlur = () => {
@@ -142,6 +160,7 @@ export function CurrencyInput({
           value={displayValue}
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
           onBlur={handleBlur}
           onFocus={handleFocus}
           placeholder={placeholder}

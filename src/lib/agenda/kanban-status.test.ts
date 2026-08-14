@@ -16,7 +16,14 @@ describe("isKanbanEligibleCategory", () => {
   });
 
   it("inclui as demais categorias", () => {
-    for (const c of ["PRAZO", "AUDIENCIA", "AGENDAMENTO", "PERICIA", "OUTRO"]) {
+    for (const c of [
+      "PRAZO",
+      "AUDIENCIA",
+      "AGENDAMENTO",
+      "PERICIA",
+      "TAREFA",
+      "OUTRO",
+    ]) {
       expect(isKanbanEligibleCategory(c)).toBe(true);
     }
   });

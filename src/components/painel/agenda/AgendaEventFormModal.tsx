@@ -83,9 +83,10 @@ export function AgendaEventFormModal({
   const [users, setUsers] = useState<BasicUser[]>([]);
 
   const [category, setCategory] = useState<AgendaCategory>("REUNIAO");
-  // Criação oferece só Reunião/Perícia/Outro (Prazo/Audiência/Agendamento têm
-  // fluxo próprio); edição aceita as 6, pois uma "sombra" do Google pode ter
-  // sido classificada em qualquer uma delas e precisa poder ser corrigida.
+  // Criação oferece as categorias de evento avulso (Agendamento fica de fora
+  // — é sempre um Booking do site); edição aceita todas, pois uma "sombra"
+  // do Google pode ter sido classificada em qualquer uma delas e precisa
+  // poder ser corrigida.
   const categoryOptions =
     mode === "create" ? STANDALONE_EVENT_CATEGORIES : AGENDA_CATEGORIES;
   const [title, setTitle] = useState("");
@@ -439,7 +440,12 @@ export function AgendaEventFormModal({
                 <label className={labelCls}>Cliente (opcional)</label>
                 <EntityCombobox
                   value={client}
-                  onChange={setClient}
+                  onChange={(opt) => {
+                    setClient(opt);
+                    // Troca (ou remoção) do cliente invalida o processo
+                    // selecionado antes — ele pode pertencer a outro cliente.
+                    setProc(null);
+                  }}
                   fetchOptions={fetchClientOptions}
                   placeholder="Buscar cliente…"
                 />
@@ -447,10 +453,16 @@ export function AgendaEventFormModal({
               <div>
                 <label className={labelCls}>Processo (opcional)</label>
                 <EntityCombobox
+                  key={client?.id ?? "all"}
                   value={proc}
                   onChange={setProc}
-                  fetchOptions={fetchProcessOptions}
+                  fetchOptions={(q) => fetchProcessOptions(q, client?.id)}
                   placeholder="Buscar processo…"
+                  emptyLabel={
+                    client
+                      ? "Nenhum processo vinculado a este cliente."
+                      : "Nenhum resultado."
+                  }
                 />
               </div>
             </div>
@@ -489,31 +501,35 @@ export function AgendaEventFormModal({
                   <button
                     key={minutes}
                     type="button"
+                    disabled={saving}
                     onClick={() => toggleReminder(minutes)}
-                    className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                    aria-pressed={reminderOffsets.includes(minutes)}
+                    className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${
                       reminderOffsets.includes(minutes)
                         ? "border-brand-primary bg-brand-primary-light text-brand-primary-active"
-                        : "border-gray-200 text-gray-600 hover:bg-gray-50"
+                        : "border-gray-300 bg-white text-gray-700 hover:border-gray-400 hover:bg-gray-100"
                     }`}
                   >
                     {reminderOffsetLabel(minutes)}
                   </button>
                 ))}
               </div>
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2">
                 <input
                   type="number"
                   min={1}
                   value={customReminderMinutes}
                   onChange={(e) => setCustomReminderMinutes(e.target.value)}
+                  disabled={saving}
                   placeholder="Personalizado (minutos)"
-                  className={`${inputCls} w-44`}
+                  className={`${inputCls} w-44 disabled:cursor-not-allowed disabled:bg-gray-100 disabled:text-gray-400`}
                 />
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   onClick={addCustomReminder}
+                  disabled={saving || !customReminderMinutes}
                 >
                   Adicionar
                 </Button>
@@ -527,14 +543,15 @@ export function AgendaEventFormModal({
                   .map((m) => (
                     <span
                       key={m}
-                      className="inline-flex items-center gap-1 rounded-full bg-primary/10 text-primary-dark px-3 py-1 text-xs font-medium"
+                      className="inline-flex items-center gap-1 rounded-full border border-brand-primary bg-brand-primary-light px-3 py-1 text-xs font-semibold text-brand-primary-active"
                     >
                       {reminderOffsetLabel(m)}
                       <button
                         type="button"
                         onClick={() => toggleReminder(m)}
+                        disabled={saving}
                         aria-label="Remover lembrete"
-                        className="hover:text-red-600"
+                        className="text-brand-primary-active hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <X className="w-3 h-3" />
                       </button>

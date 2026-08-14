@@ -91,7 +91,7 @@ export interface AgendaEventItem {
   description: string | null;
   allDay: boolean;
   endDate: string | null;
-  category: string; // REUNIAO | PERICIA | OUTRO (ou qualquer uma das 6, se origin=GOOGLE)
+  category: string; // uma das categorias de evento avulso, ou qualquer uma das 7 se origin=GOOGLE
   categorySource: string; // AUTO | MANUAL
   origin: string; // INTERNO | GOOGLE
   priority: string;

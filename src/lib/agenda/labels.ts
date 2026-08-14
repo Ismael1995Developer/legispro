@@ -9,6 +9,7 @@ export const AGENDA_CATEGORIES = [
   "AGENDAMENTO",
   "PERICIA",
   "REUNIAO",
+  "TAREFA",
   "OUTRO",
 ] as const;
 export type AgendaCategory = (typeof AGENDA_CATEGORIES)[number];
@@ -19,6 +20,7 @@ export const AGENDA_CATEGORY_LABELS: Record<AgendaCategory, string> = {
   AGENDAMENTO: "Agendamento",
   PERICIA: "Perícia",
   REUNIAO: "Reunião",
+  TAREFA: "Tarefa",
   OUTRO: "Outro",
 };
 
@@ -28,6 +30,7 @@ export const AGENDA_CATEGORY_CLASS: Record<AgendaCategory, string> = {
   AGENDAMENTO: "bg-emerald-100 text-emerald-700",
   PERICIA: "bg-teal-100 text-teal-700",
   REUNIAO: "bg-indigo-100 text-indigo-700",
+  TAREFA: "bg-cyan-100 text-cyan-700",
   OUTRO: "bg-gray-100 text-gray-600",
 };
 
@@ -72,11 +75,16 @@ export const AGENDA_STATUS_CLASS: Record<AgendaStatus, string> = {
   CANCELADO: "bg-red-100 text-red-700",
 };
 
-/** Categorias oferecidas no modal de evento avulso (Prazo/Audiência/Agendamento
- * já têm fluxo próprio ligado a processo/site — ver decisão de arquitetura). */
+/** Categorias oferecidas no modal de evento avulso. Agendamento fica de fora
+ * (é sempre um Booking do site — fluxo próprio, ver `kanban-status.ts`); as
+ * demais podem ser criadas aqui como evento avulso, mesmo quando também
+ * existem como Prazo/Audiência "de verdade" vinculados a um processo. */
 export const STANDALONE_EVENT_CATEGORIES = [
   "REUNIAO",
+  "AUDIENCIA",
   "PERICIA",
+  "PRAZO",
+  "TAREFA",
   "OUTRO",
 ] as const satisfies readonly AgendaCategory[];
 

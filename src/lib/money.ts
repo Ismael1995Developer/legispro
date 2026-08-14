@@ -13,6 +13,21 @@ export function parseMoneyInput(v: string): number {
 }
 
 /**
+ * Normaliza texto colado (Ctrl+V, menu "Colar") num campo de moeda. Aceita
+ * "1500", "1500,50", "1.500,50" e "R$ 1.500,50" — descarta tudo que não seja
+ * dígito/ponto/vírgula e usa a mesma regra de `parseMoneyInput` (vírgula =
+ * decimal). Retorna NaN se não houver nenhum dígito colado.
+ */
+export function parsePastedAmount(raw: string): number {
+  const cleaned = raw.replace(/[^\d.,]/g, "").trim();
+  if (!cleaned) return NaN;
+  if (cleaned.includes(",")) {
+    return parseMoneyInput(cleaned);
+  }
+  return Number(cleaned.replace(/\./g, ""));
+}
+
+/**
  * Converte um campo `Decimal` do Prisma (ou já `number`) para `number` puro,
  * usado na fronteira repositório -> DTO. Campos monetários são armazenados
  * como Decimal no banco (evita erro de arredondamento em disco); a partir daí
