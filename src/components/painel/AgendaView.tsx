@@ -579,7 +579,7 @@ export default function AgendaView() {
           {/* Calendário */}
           <div className="lg:col-span-2 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-gray-800 capitalize">
+              <h2 className="rounded-lg bg-gray-50 px-3 py-1.5 text-lg font-bold tracking-tight text-gray-900 capitalize sm:text-xl">
                 {MONTHS[cursor.month]} {cursor.year}
               </h2>
               <div className="flex items-center gap-1">

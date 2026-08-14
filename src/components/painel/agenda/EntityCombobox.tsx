@@ -18,11 +18,14 @@ export function EntityCombobox({
   onChange,
   fetchOptions,
   placeholder,
+  emptyLabel = "Nenhum resultado.",
 }: {
   value: ComboboxOption | null;
   onChange: (opt: ComboboxOption | null) => void;
   fetchOptions: (q: string) => Promise<ComboboxOption[]>;
   placeholder?: string;
+  /** Texto exibido quando a busca não retorna opções (ex.: escopo vazio). */
+  emptyLabel?: string;
 }) {
   const [query, setQuery] = useState(value?.label ?? "");
   const [options, setOptions] = useState<ComboboxOption[]>([]);
@@ -95,7 +98,7 @@ export function EntityCombobox({
             <div className="px-3 py-2 text-xs text-gray-400">Buscando…</div>
           ) : options.length === 0 ? (
             <div className="px-3 py-2 text-xs text-gray-400">
-              Nenhum resultado.
+              {emptyLabel}
             </div>
           ) : (
             options.map((opt) => (

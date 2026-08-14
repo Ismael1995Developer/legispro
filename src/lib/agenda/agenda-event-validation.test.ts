@@ -24,10 +24,24 @@ describe("createAgendaEventSchema", () => {
     expect(r.success).toBe(false);
   });
 
-  it("rejeita categoria fora de REUNIAO | PERICIA | OUTRO", () => {
+  it("aceita as categorias de evento avulso (Reunião, Audiência, Perícia, Prazo, Tarefa, Outro)", () => {
+    for (const category of [
+      "REUNIAO",
+      "AUDIENCIA",
+      "PERICIA",
+      "PRAZO",
+      "TAREFA",
+      "OUTRO",
+    ] as const) {
+      const r = createAgendaEventSchema.safeParse({ ...VALID_BASE, category });
+      expect(r.success).toBe(true);
+    }
+  });
+
+  it("rejeita AGENDAMENTO (reservado para o Booking criado pelo site)", () => {
     const r = createAgendaEventSchema.safeParse({
       ...VALID_BASE,
-      category: "AUDIENCIA",
+      category: "AGENDAMENTO",
     });
     expect(r.success).toBe(false);
   });
