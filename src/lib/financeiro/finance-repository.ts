@@ -27,6 +27,7 @@ import type {
   EntryListFilters,
   EntryListResult,
   FinanceSummary,
+  InstallmentGroupSummary,
 } from "./types";
 import type { EntryCreateInput, EntryUpdateInput } from "./validation";
 
@@ -177,13 +178,91 @@ export async function listEntries(
     computeSummary(filters.clientId),
   ]);
 
+  const groupIds = [
+    ...new Set(
+      rows
+        .map((r) => r.installmentGroupId)
+        .filter((id): id is string => id != null),
+    ),
+  ];
+  const groupSummaries = await installmentGroupSummaries(groupIds);
+
   return {
     total,
     page,
     pageSize: PAGE_SIZE,
     summary,
     entries: rows.map((r) => toEntryDTO(r, now)),
+    groupSummaries,
   };
+}
+
+/** Resumo agregado (todas as parcelas, não só as da página atual) de cada
+ * título parcelado presente na listagem — usado para o agrupamento visual
+ * da tabela (Épico 04): "12 parcelas · 5 pagas · 7 pendentes". */
+async function installmentGroupSummaries(
+  groupIds: string[],
+): Promise<Record<string, InstallmentGroupSummary>> {
+  if (groupIds.length === 0) return {};
+
+  const [totals, paid, canceled, pendingMin] = await Promise.all([
+    prisma.financialEntry.groupBy({
+      by: ["installmentGroupId"],
+      where: { installmentGroupId: { in: groupIds } },
+      _count: { _all: true },
+      _sum: { amount: true },
+    }),
+    prisma.financialEntry.groupBy({
+      by: ["installmentGroupId"],
+      where: { installmentGroupId: { in: groupIds }, paidAt: { not: null } },
+      _count: { _all: true },
+    }),
+    prisma.financialEntry.groupBy({
+      by: ["installmentGroupId"],
+      where: {
+        installmentGroupId: { in: groupIds },
+        canceledAt: { not: null },
+      },
+      _count: { _all: true },
+    }),
+    prisma.financialEntry.groupBy({
+      by: ["installmentGroupId"],
+      where: {
+        installmentGroupId: { in: groupIds },
+        paidAt: null,
+        canceledAt: null,
+      },
+      _min: { dueDate: true },
+    }),
+  ]);
+
+  const paidMap = new Map(
+    paid.map((p) => [p.installmentGroupId as string, p._count._all]),
+  );
+  const canceledMap = new Map(
+    canceled.map((c) => [c.installmentGroupId as string, c._count._all]),
+  );
+  const nextDueMap = new Map(
+    pendingMin.map((p) => [p.installmentGroupId as string, p._min.dueDate]),
+  );
+
+  const result: Record<string, InstallmentGroupSummary> = {};
+  for (const t of totals) {
+    const gid = t.installmentGroupId as string;
+    const totalCount = t._count._all;
+    const paidCount = paidMap.get(gid) ?? 0;
+    const canceledCount = canceledMap.get(gid) ?? 0;
+    const nextDueDate = nextDueMap.get(gid) ?? null;
+    result[gid] = {
+      totalCount,
+      paidCount,
+      canceledCount,
+      pendingCount: Math.max(0, totalCount - paidCount - canceledCount),
+      totalAmount: decimalToNumber(t._sum.amount),
+      nextDueDate: nextDueDate ? nextDueDate.toISOString() : null,
+    };
+  }
+  return result;
 }
 
 export async function getEntry(id: number): Promise<EntryDetailResult | null> {
@@ -211,12 +290,16 @@ export async function createEntries(
   input: EntryCreateInput,
   userId?: number,
 ): Promise<EntryDTO[]> {
-  const client = await prisma.client.findUnique({
-    where: { id: input.clientId },
-    select: { id: true },
-  });
-  if (!client) throw new FinanceError("Cliente não encontrado", 404);
+  if (input.clientId) {
+    const client = await prisma.client.findUnique({
+      where: { id: input.clientId },
+      select: { id: true },
+    });
+    if (!client) throw new FinanceError("Cliente não encontrado", 404);
+  }
   if (input.processId) {
+    if (!input.clientId)
+      throw new FinanceError("Informe o cliente para vincular o processo");
     const process = await prisma.process.findFirst({
       where: { id: input.processId, clientId: input.clientId },
       select: { id: true },
@@ -237,7 +320,7 @@ export async function createEntries(
     category: input.category ?? null,
     paymentMethod: input.paymentMethod ?? null,
     notes: input.notes ?? null,
-    clientId: input.clientId,
+    clientId: input.clientId ?? null,
     processId: input.processId ?? null,
     createdById: userId ?? null,
   };
@@ -289,16 +372,22 @@ export async function updateEntry(
   const existing = await prisma.financialEntry.findUnique({ where: { id } });
   if (!existing) throw new FinanceError("Lançamento não encontrado", 404);
   const targetClientId = input.clientId ?? existing.clientId;
-  if (!targetClientId)
+  // Receita sempre precisa de cliente vinculado (regra preservada). Despesa
+  // administrativa pode não ter cliente algum (Épico 01).
+  if (existing.type === "receita" && !targetClientId)
     throw new FinanceError("Vincule um cliente ao lançamento");
-  const client = await prisma.client.findUnique({
-    where: { id: targetClientId },
-    select: { id: true },
-  });
-  if (!client) throw new FinanceError("Cliente não encontrado", 404);
+  if (targetClientId) {
+    const client = await prisma.client.findUnique({
+      where: { id: targetClientId },
+      select: { id: true },
+    });
+    if (!client) throw new FinanceError("Cliente não encontrado", 404);
+  }
   const targetProcessId =
     input.processId === undefined ? existing.processId : input.processId;
   if (targetProcessId) {
+    if (!targetClientId)
+      throw new FinanceError("Informe o cliente para vincular o processo");
     const process = await prisma.process.findFirst({
       where: { id: targetProcessId, clientId: targetClientId },
       select: { id: true },

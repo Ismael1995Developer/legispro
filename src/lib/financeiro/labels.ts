@@ -10,16 +10,34 @@ export const ENTRY_TYPE_LABELS: Record<string, string> = {
 };
 
 export const CATEGORY_LABELS: Record<string, string> = {
+  // Receita
   honorarios_contratuais: "Honorários contratuais",
   honorarios_sucumbenciais: "Honorários sucumbenciais",
   honorarios_exito: "Honorários de êxito",
   consulta: "Consulta",
-  custas_processuais: "Custas processuais",
-  deslocamento: "Deslocamento",
-  materiais: "Materiais",
-  salarios: "Salários",
+  cobranca: "Cobrança",
+  acordo: "Acordo",
+  // Despesa
+  pro_labore: "Pró-labore",
+  salarios: "Folha / Salários",
+  prestadores: "Prestadores",
   aluguel: "Aluguel",
-  impostos: "Impostos",
+  condominio: "Condomínio",
+  energia: "Energia",
+  internet_telefonia: "Internet / Telefonia",
+  softwares_sistemas: "Softwares e Sistemas",
+  contabilidade: "Contabilidade",
+  impostos: "Impostos / Tributos",
+  marketing_publicidade: "Marketing / Publicidade",
+  tarifas_bancarias: "Tarifas Bancárias",
+  materiais: "Materiais de Escritório",
+  deslocamento: "Deslocamento",
+  custas_processuais: "Custas processuais",
+  correspondentes: "Correspondentes",
+  reembolsos: "Reembolsos",
+  // Legado (dados existentes com chave antiga — mantém rótulo legível)
+  despesas_operacionais: "Despesas operacionais",
+  // Comum
   outros: "Outros",
 };
 

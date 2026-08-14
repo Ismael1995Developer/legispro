@@ -7,16 +7,23 @@ import {
   Plus,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   CircleCheck,
   CircleDashed,
   Eye,
   Trash2,
-  BarChart3,
+  Loader2,
 } from "lucide-react";
-import { ENTRY_STATUS_META, formatBRL } from "@/lib/financeiro/labels";
-import type { EntryDTO, EntryListResult } from "@/lib/financeiro/types";
+import { ENTRY_STATUS_META, CATEGORY_LABELS, formatBRL } from "@/lib/financeiro/labels";
+import type {
+  EntryDetailResult,
+  EntryDTO,
+  EntryListResult,
+  InstallmentGroupSummary,
+} from "@/lib/financeiro/types";
 import { Button } from "@/components/ui/button";
 import { FilterSelect } from "@/components/ui/Select";
+import RentabilidadeHome from "@/components/painel/rentabilidade/RentabilidadeHome";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
@@ -31,6 +38,13 @@ export default function FinanceiroList() {
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
+
+  // Agrupamento de parcelas (Épico 04) — parcelas carregadas sob demanda ao
+  // expandir um título, reaproveitando o endpoint de detalhe já existente.
+  const [expandedGroups, setExpandedGroups] = useState<
+    Record<string, EntryDTO[] | undefined>
+  >({});
+  const [expandingGroup, setExpandingGroup] = useState<string | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -63,6 +77,7 @@ export default function FinanceiroList() {
 
       const res = await fetch(`/api/painel/financeiro?${params.toString()}`);
       if (res.ok) setData(await res.json());
+      setExpandedGroups({});
     } finally {
       setLoading(false);
     }
@@ -72,6 +87,31 @@ export default function FinanceiroList() {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
   }, [load]);
+
+  const toggleExpand = async (groupId: string, sampleEntryId: number) => {
+    if (expandedGroups[groupId]) {
+      setExpandedGroups((prev) => ({ ...prev, [groupId]: undefined }));
+      return;
+    }
+    setExpandingGroup(groupId);
+    try {
+      const res = await fetch(`/api/painel/financeiro/${sampleEntryId}`);
+      if (res.ok) {
+        const detail: EntryDetailResult = await res.json();
+        setExpandedGroups((prev) => ({ ...prev, [groupId]: detail.title }));
+      }
+    } finally {
+      setExpandingGroup(null);
+    }
+  };
+
+  const refreshExpandedGroup = async (groupId: string, sampleEntryId: number) => {
+    const res = await fetch(`/api/painel/financeiro/${sampleEntryId}`);
+    if (res.ok) {
+      const detail: EntryDetailResult = await res.json();
+      setExpandedGroups((prev) => ({ ...prev, [groupId]: detail.title }));
+    }
+  };
 
   const togglePaid = async (e: EntryDTO) => {
     let payload: Record<string, unknown> = { paid: e.status !== "pago" };
@@ -96,8 +136,11 @@ export default function FinanceiroList() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-    if (res.ok) load();
-    else alert("Não foi possível atualizar o lançamento.");
+    if (res.ok) {
+      await load();
+      if (e.installmentGroupId)
+        await refreshExpandedGroup(e.installmentGroupId, e.id);
+    } else alert("Não foi possível atualizar o lançamento.");
   };
 
   const remove = async (e: EntryDTO) => {
@@ -117,12 +160,8 @@ export default function FinanceiroList() {
 
   return (
     <div className="space-y-6">
+      {/* 1. Indicadores */}
       <div className="flex items-center justify-end flex-wrap gap-3">
-        <Button asChild variant="outline">
-          <Link href="/painel/financeiro/rentabilidade">
-            <BarChart3 className="w-4 h-4" /> Rentabilidade
-          </Link>
-        </Button>
         <Button asChild>
           <Link href="/painel/financeiro/novo">
             <Plus className="w-4 h-4" /> Novo lançamento
@@ -147,6 +186,10 @@ export default function FinanceiroList() {
         </div>
       )}
 
+      {/* 2. Rentabilidade — mesmo componente/cálculos, só reposicionado. */}
+      <RentabilidadeHome embedded />
+
+      {/* 3. Filtros */}
       <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-center gap-3">
         <FilterSelect
           aria-label="Tipo de lançamento"
@@ -212,13 +255,15 @@ export default function FinanceiroList() {
         </div>
       </div>
 
+      {/* 4. Lançamentos */}
       <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-gray-50 text-gray-500 text-left">
               <tr>
-                <th className="px-4 py-3 font-medium">Cliente</th>
-                <th className="px-4 py-3 font-medium">Parcela</th>
+                <th className="px-4 py-3 font-medium">Descrição</th>
+                <th className="px-4 py-3 font-medium">Cliente/Vínculo</th>
+                <th className="px-4 py-3 font-medium">Categoria</th>
                 <th className="px-4 py-3 font-medium">Vencimento</th>
                 <th className="px-4 py-3 font-medium text-right">Valor</th>
                 <th className="px-4 py-3 font-medium">Status</th>
@@ -229,7 +274,7 @@ export default function FinanceiroList() {
               {loading && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-10 text-center text-gray-400"
                   >
                     Carregando…
@@ -239,7 +284,7 @@ export default function FinanceiroList() {
               {!loading && data?.entries.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={7}
                     className="px-4 py-10 text-center text-gray-400"
                   >
                     Nenhum lançamento encontrado com esses filtros.
@@ -247,83 +292,14 @@ export default function FinanceiroList() {
                 </tr>
               )}
               {!loading &&
-                data?.entries.map((e) => {
-                  const meta = ENTRY_STATUS_META[e.status];
-                  const isReceita = e.type === "receita";
-                  return (
-                    <tr
-                      key={e.id}
-                      className="hover:bg-gray-50"
-                      title={e.description}
-                    >
-                      <td className="px-4 py-3">
-                        {e.clientId && e.clientName ? (
-                          <Link
-                            href={`/painel/clientes/${e.clientId}?tab=financeiro&entryId=${e.id}`}
-                            className="font-medium text-primary-dark hover:underline"
-                          >
-                            {e.clientName}
-                          </Link>
-                        ) : (
-                          <Link
-                            href={`/painel/financeiro/${e.id}/editar`}
-                            className="font-medium text-amber-700 hover:underline"
-                          >
-                            Vincular cliente
-                          </Link>
-                        )}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-gray-600">
-                        {e.installmentNumber}/{e.installmentTotal}
-                      </td>
-                      <td className="px-4 py-3 text-gray-500">
-                        {formatDate(e.dueDate)}
-                      </td>
-                      <td
-                        className={`px-4 py-3 text-right font-medium ${isReceita ? "text-emerald-700" : "text-red-600"}`}
-                      >
-                        {isReceita ? "+" : "−"} {formatBRL(e.amount)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-xs font-medium ${meta.badge}`}
-                        >
-                          {meta.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <Link
-                            href={`/painel/financeiro/${e.id}`}
-                            title="Abrir"
-                            className="text-gray-400 hover:text-primary p-1"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </Link>
-                          <button
-                            onClick={() => togglePaid(e)}
-                            title={
-                              e.status === "pago" ? "Reabrir" : "Dar baixa"
-                            }
-                            className="text-gray-400 hover:text-emerald-600 p-1"
-                          >
-                            {e.status === "pago" ? (
-                              <CircleCheck className="w-5 h-5 text-emerald-500" />
-                            ) : (
-                              <CircleDashed className="w-5 h-5" />
-                            )}
-                          </button>
-                          <button
-                            onClick={() => remove(e)}
-                            title="Excluir"
-                            className="text-gray-300 hover:text-red-600 p-1"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
+                data &&
+                renderRows({
+                  data,
+                  expandedGroups,
+                  expandingGroup,
+                  toggleExpand,
+                  togglePaid,
+                  remove,
                 })}
             </tbody>
           </table>
@@ -354,6 +330,246 @@ export default function FinanceiroList() {
         )}
       </div>
     </div>
+  );
+}
+
+function renderRows({
+  data,
+  expandedGroups,
+  expandingGroup,
+  toggleExpand,
+  togglePaid,
+  remove,
+}: {
+  data: EntryListResult;
+  expandedGroups: Record<string, EntryDTO[] | undefined>;
+  expandingGroup: string | null;
+  toggleExpand: (groupId: string, sampleEntryId: number) => void;
+  togglePaid: (e: EntryDTO) => void;
+  remove: (e: EntryDTO) => void;
+}) {
+  const rendered = new Set<string>();
+  const rows: React.ReactNode[] = [];
+
+  for (const e of data.entries) {
+    const gid = e.installmentGroupId;
+    if (gid) {
+      if (rendered.has(gid)) continue;
+      rendered.add(gid);
+      const summary = data.groupSummaries[gid];
+      const isExpanded = Boolean(expandedGroups[gid]);
+      rows.push(
+        <GroupRow
+          key={`group-${gid}`}
+          entry={e}
+          summary={summary}
+          expanded={isExpanded}
+          loading={expandingGroup === gid}
+          onToggle={() => toggleExpand(gid, e.id)}
+        />,
+      );
+      if (isExpanded) {
+        for (const parcel of expandedGroups[gid] ?? []) {
+          rows.push(
+            <EntryRow
+              key={parcel.id}
+              e={parcel}
+              indented
+              togglePaid={togglePaid}
+              remove={remove}
+            />,
+          );
+        }
+      }
+      continue;
+    }
+    rows.push(
+      <EntryRow key={e.id} e={e} togglePaid={togglePaid} remove={remove} />,
+    );
+  }
+
+  return rows;
+}
+
+function ClienteVinculoCell({ e }: { e: Pick<EntryDTO, "clientId" | "clientName" | "id" | "type"> }) {
+  if (e.clientId && e.clientName) {
+    return (
+      <Link
+        href={`/painel/clientes/${e.clientId}?tab=financeiro&entryId=${e.id}`}
+        className="font-medium text-primary-dark hover:underline"
+      >
+        {e.clientName}
+      </Link>
+    );
+  }
+  return (
+    <span className="text-gray-400">
+      {e.type === "despesa" ? "Escritório" : "—"}
+    </span>
+  );
+}
+
+function EntryRow({
+  e,
+  indented,
+  togglePaid,
+  remove,
+}: {
+  e: EntryDTO;
+  indented?: boolean;
+  togglePaid: (e: EntryDTO) => void;
+  remove: (e: EntryDTO) => void;
+}) {
+  const meta = ENTRY_STATUS_META[e.status];
+  const isReceita = e.type === "receita";
+  return (
+    <tr className={indented ? "bg-gray-50/60 hover:bg-gray-50" : "hover:bg-gray-50"} title={e.description}>
+      <td className="px-4 py-3">
+        <span className={indented ? "pl-6 text-gray-600" : "font-medium text-gray-900"}>
+          {indented && "↳ "}
+          {e.description}
+        </span>
+        {e.installmentTotal > 1 && (
+          <span className="ml-2 text-xs text-gray-400">
+            Parcela {e.installmentNumber}/{e.installmentTotal}
+          </span>
+        )}
+      </td>
+      <td className="px-4 py-3">
+        <ClienteVinculoCell e={e} />
+      </td>
+      <td className="px-4 py-3 text-gray-500">
+        {e.category ? (CATEGORY_LABELS[e.category] ?? e.category) : "—"}
+      </td>
+      <td className="px-4 py-3 text-gray-500">{formatDate(e.dueDate)}</td>
+      <td
+        className={`px-4 py-3 text-right font-medium ${isReceita ? "text-emerald-700" : "text-red-600"}`}
+      >
+        {isReceita ? "+" : "−"} {formatBRL(e.amount)}
+      </td>
+      <td className="px-4 py-3">
+        <span
+          className={`px-2 py-0.5 rounded-full text-xs font-medium ${meta.badge}`}
+        >
+          {meta.label}
+        </span>
+      </td>
+      <td className="px-4 py-3">
+        <div className="flex items-center justify-end gap-1">
+          <Link
+            href={`/painel/financeiro/${e.id}`}
+            title="Abrir"
+            className="text-gray-400 hover:text-primary p-1"
+          >
+            <Eye className="w-4 h-4" />
+          </Link>
+          <button
+            onClick={() => togglePaid(e)}
+            title={e.status === "pago" ? "Reabrir" : "Dar baixa"}
+            className="text-gray-400 hover:text-emerald-600 p-1"
+          >
+            {e.status === "pago" ? (
+              <CircleCheck className="w-5 h-5 text-emerald-500" />
+            ) : (
+              <CircleDashed className="w-5 h-5" />
+            )}
+          </button>
+          <button
+            onClick={() => remove(e)}
+            title="Excluir"
+            className="text-gray-300 hover:text-red-600 p-1"
+          >
+            <Trash2 className="w-4 h-4" />
+          </button>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+function GroupRow({
+  entry,
+  summary,
+  expanded,
+  loading,
+  onToggle,
+}: {
+  entry: EntryDTO;
+  summary: InstallmentGroupSummary | undefined;
+  expanded: boolean;
+  loading: boolean;
+  onToggle: () => void;
+}) {
+  const isReceita = entry.type === "receita";
+  const totalCount = summary?.totalCount ?? entry.installmentTotal;
+  const paidCount = summary?.paidCount ?? 0;
+  const pendingCount = summary?.pendingCount ?? 0;
+  const totalAmount = summary?.totalAmount ?? entry.amount;
+
+  return (
+    <tr className="bg-gray-50/40 hover:bg-gray-50">
+      <td className="px-4 py-3">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="inline-flex items-center gap-1.5 font-medium text-gray-900 hover:text-primary-dark"
+        >
+          {loading ? (
+            <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
+          ) : expanded ? (
+            <ChevronDown className="w-4 h-4 text-gray-400" />
+          ) : (
+            <ChevronRight className="w-4 h-4 text-gray-400" />
+          )}
+          {entry.description}
+        </button>
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 pl-6 text-xs text-gray-500">
+          <span>{totalCount} parcelas</span>
+          {paidCount > 0 && (
+            <span className="text-emerald-600">{paidCount} pagas</span>
+          )}
+          {pendingCount > 0 && (
+            <span className="text-amber-600">{pendingCount} pendentes</span>
+          )}
+        </div>
+      </td>
+      <td className="px-4 py-3">
+        <ClienteVinculoCell e={entry} />
+      </td>
+      <td className="px-4 py-3 text-gray-500">
+        {entry.category ? (CATEGORY_LABELS[entry.category] ?? entry.category) : "—"}
+      </td>
+      <td className="px-4 py-3 text-gray-500">
+        {summary?.nextDueDate ? formatDate(summary.nextDueDate) : "—"}
+      </td>
+      <td
+        className={`px-4 py-3 text-right font-medium ${isReceita ? "text-emerald-700" : "text-red-600"}`}
+      >
+        {isReceita ? "+" : "−"} {formatBRL(totalAmount)}
+      </td>
+      <td className="px-4 py-3">
+        <span
+          className={`px-2 py-0.5 rounded-full text-xs font-medium ${
+            pendingCount === 0 && totalCount > 0
+              ? "bg-emerald-100 text-emerald-700"
+              : "bg-amber-100 text-amber-700"
+          }`}
+        >
+          {pendingCount === 0 && totalCount > 0 ? "Pago" : "Em aberto"}
+        </span>
+      </td>
+      <td className="px-4 py-3">
+        <div className="flex items-center justify-end gap-1">
+          <Link
+            href={`/painel/financeiro/${entry.id}`}
+            title="Abrir título"
+            className="text-gray-400 hover:text-primary p-1"
+          >
+            <Eye className="w-4 h-4" />
+          </Link>
+        </div>
+      </td>
+    </tr>
   );
 }
 

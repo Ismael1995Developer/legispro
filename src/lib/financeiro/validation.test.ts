@@ -75,6 +75,60 @@ describe("createEntrySchema", () => {
       expect(r.data.paymentMethod).toBeUndefined();
     }
   });
+
+  // Épico 01 — despesa administrativa não exige cliente.
+  it("aceita despesa sem cliente (pró-labore)", () => {
+    const r = createEntrySchema.safeParse({
+      type: "despesa",
+      description: "Pró-labore",
+      amount: "3000",
+      dueDate: "2026-08-05",
+      category: "pro_labore",
+    });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.clientId).toBeUndefined();
+  });
+
+  it("aceita despesa administrativa sem cliente (internet)", () => {
+    const r = createEntrySchema.safeParse({
+      type: "despesa",
+      description: "Internet",
+      amount: "150",
+      dueDate: "2026-08-05",
+      category: "internet_telefonia",
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it("aceita despesa com cliente e processo vinculados (custas processuais)", () => {
+    const r = createEntrySchema.safeParse({
+      type: "despesa",
+      description: "Custas processuais",
+      amount: "450",
+      dueDate: "2026-08-05",
+      category: "custas_processuais",
+      clientId: 1,
+      processId: 7,
+    });
+    expect(r.success).toBe(true);
+    if (r.success) {
+      expect(r.data.clientId).toBe(1);
+      expect(r.data.processId).toBe(7);
+    }
+  });
+
+  it("rejeita receita sem cliente", () => {
+    const r = createEntrySchema.safeParse({
+      type: "receita",
+      description: "Honorários contratuais",
+      amount: "5000",
+      dueDate: "2026-08-05",
+    });
+    expect(r.success).toBe(false);
+    if (!r.success) {
+      expect(r.error.issues.some((i) => i.path[0] === "clientId")).toBe(true);
+    }
+  });
 });
 
 describe("updateEntrySchema", () => {

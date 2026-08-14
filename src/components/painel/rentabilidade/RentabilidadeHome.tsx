@@ -24,7 +24,13 @@ const TABS = [
 ] as const;
 type TabKey = (typeof TABS)[number]["key"];
 
-export default function RentabilidadeHome() {
+export default function RentabilidadeHome({
+  embedded = false,
+}: {
+  /** Renderizado dentro da página Financeiro (Épico 05) — esconde o
+   * cabeçalho/link de volta redundantes. Não altera dados nem cálculos. */
+  embedded?: boolean;
+} = {}) {
   const [tab, setTab] = useState<TabKey>("visao-geral");
   const [filters, setFilters] = useState<RentabilidadeFilterState>(
     defaultRentabilidadeFilters,
@@ -53,44 +59,66 @@ export default function RentabilidadeHome() {
 
   if (access === "checking") {
     return (
-      <div className="py-20 text-center text-sm text-gray-400">Carregando…</div>
+      <div className="py-10 text-center text-sm text-gray-400">
+        Carregando rentabilidade…
+      </div>
     );
   }
 
   if (access === "denied") {
     return (
-      <div className="mx-auto max-w-md space-y-4 py-20 text-center">
+      <div
+        className={
+          embedded
+            ? "space-y-3 rounded-xl border border-gray-200 bg-white p-6 text-center"
+            : "mx-auto max-w-md space-y-4 py-20 text-center"
+        }
+      >
         <Lock className="mx-auto h-10 w-10 text-gray-300" />
         <h1 className="text-lg font-semibold text-gray-900">Acesso restrito</h1>
         <p className="text-sm text-gray-500">
           A área de Rentabilidade mostra lucro, margem e investimento em
           marketing — informação sensível, disponível só para administradores.
         </p>
-        <Link
-          href="/painel/financeiro"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-dark hover:underline"
-        >
-          <ArrowLeft className="h-4 w-4" /> Voltar para o Financeiro
-        </Link>
+        {!embedded && (
+          <Link
+            href="/painel/financeiro"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-primary-dark hover:underline"
+          >
+            <ArrowLeft className="h-4 w-4" /> Voltar para o Financeiro
+          </Link>
+        )}
       </div>
     );
   }
 
   return (
     <div className="space-y-5">
-      <div>
-        <Link
-          href="/painel/financeiro"
-          className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700"
-        >
-          <ArrowLeft className="h-4 w-4" /> Financeiro
-        </Link>
-        <h1 className="mt-2 text-xl font-bold text-gray-900">Rentabilidade</h1>
-        <p className="text-sm text-gray-500">
-          Receita real do escritório, aquisição de clientes e retorno sobre
-          marketing — separado do valor que apenas transita pelo cliente.
-        </p>
-      </div>
+      {embedded ? (
+        <div>
+          <h2 className="text-lg font-bold text-gray-900">Rentabilidade</h2>
+          <p className="text-sm text-gray-500">
+            Receita real do escritório, aquisição de clientes e retorno sobre
+            marketing — separado do valor que apenas transita pelo cliente.
+          </p>
+        </div>
+      ) : (
+        <div>
+          <Link
+            href="/painel/financeiro"
+            className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700"
+          >
+            <ArrowLeft className="h-4 w-4" /> Financeiro
+          </Link>
+          <h1 className="mt-2 text-xl font-bold text-gray-900">
+            Rentabilidade
+          </h1>
+          <p className="text-sm text-gray-500">
+            Receita real do escritório, aquisição de clientes e retorno sobre
+            marketing — separado do valor que apenas transita pelo cliente.
+          </p>
+        </div>
+      )}
 
       <RentabilidadeFilterBar value={filters} onChange={setFilters} />
 

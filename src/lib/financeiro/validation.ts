@@ -19,11 +19,6 @@ const optId = z.preprocess(
   z.number().int().positive().optional(),
 );
 
-const requiredId = z.preprocess(
-  (v) => (v === "" || v == null ? undefined : Number(v)),
-  z.number().int().positive("Selecione o cliente"),
-);
-
 const requiredDate = (msg: string) =>
   z.preprocess(
     (v) => (v == null ? "" : v),
@@ -52,22 +47,38 @@ const optMethod = z.preprocess(
   z.enum(PAYMENT_METHODS).optional(),
 );
 
-export const createEntrySchema = z.object({
-  type: z.enum(ENTRY_TYPES),
-  description: z.string().trim().min(2, "Informe a descrição").max(255),
-  amount: z.preprocess(toMoney, z.number().positive("Informe um valor válido")),
-  dueDate: requiredDate("Informe o vencimento"),
-  category: optStr(60),
-  paymentMethod: optMethod,
-  clientId: requiredId,
-  processId: optId,
-  notes: optStr(2000),
-  /** > 1 gera um título parcelado a partir de `amount` (valor total). */
-  installmentCount: z.preprocess(
-    (v) => (v === "" || v == null ? undefined : Number(v)),
-    z.number().int().min(1).max(120).optional(),
-  ),
-});
+export const createEntrySchema = z
+  .object({
+    type: z.enum(ENTRY_TYPES),
+    description: z.string().trim().min(2, "Informe a descrição").max(255),
+    amount: z.preprocess(
+      toMoney,
+      z.number().positive("Informe um valor válido"),
+    ),
+    dueDate: requiredDate("Informe o vencimento"),
+    category: optStr(60),
+    paymentMethod: optMethod,
+    /** Obrigatório só para receita — despesa administrativa (pró-labore,
+     * aluguel, softwares…) não tem cliente vinculado (Épico 01). */
+    clientId: optId,
+    /** Só faz sentido junto de um cliente — validado no repositório. */
+    processId: optId,
+    notes: optStr(2000),
+    /** > 1 gera um título parcelado a partir de `amount` (valor total). */
+    installmentCount: z.preprocess(
+      (v) => (v === "" || v == null ? undefined : Number(v)),
+      z.number().int().min(1).max(120).optional(),
+    ),
+  })
+  .superRefine((value, ctx) => {
+    if (value.type === "receita" && !value.clientId) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["clientId"],
+        message: "Selecione o cliente",
+      });
+    }
+  });
 
 export const updateEntrySchema = z
   .object({

@@ -104,25 +104,37 @@ async function main() {
   } catch {
     sysOptions = [];
   }
+  // Idempotente: cria o que falta; para o que já existe, só corrige o rótulo
+  // se o texto do seed mudou (não mexe em `active`/`sortOrder` já customizados).
   let optCreated = 0;
+  let optRelabeled = 0;
   for (const o of sysOptions) {
-    const exists = await prisma.systemOption.findUnique({
+    const existing = await prisma.systemOption.findUnique({
       where: { kind_value: { kind: o.kind, value: o.value } },
     });
-    if (exists) continue;
-    await prisma.systemOption.create({
-      data: {
-        kind: o.kind,
-        value: o.value,
-        label: o.label,
-        sortOrder: o.sortOrder ?? 0,
-        active: true,
-      },
-    });
-    optCreated++;
+    if (!existing) {
+      await prisma.systemOption.create({
+        data: {
+          kind: o.kind,
+          value: o.value,
+          label: o.label,
+          sortOrder: o.sortOrder ?? 0,
+          active: true,
+        },
+      });
+      optCreated++;
+      continue;
+    }
+    if (existing.label !== o.label) {
+      await prisma.systemOption.update({
+        where: { id: existing.id },
+        data: { label: o.label },
+      });
+      optRelabeled++;
+    }
   }
   console.log(
-    `[init-db] Opções do sistema criadas: ${optCreated}/${sysOptions.length}`,
+    `[init-db] Opções do sistema criadas: ${optCreated}/${sysOptions.length} (rótulos corrigidos: ${optRelabeled})`,
   );
 
   let seedPosts = [];

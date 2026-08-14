@@ -112,9 +112,14 @@ export default function FinanceiroForm({
       .then((d) => d?.options && setDbPays(d.options))
       .catch(() => {});
   }, []);
+  // A lista do banco (Configurações) é única para receita+despesa; filtramos
+  // pelas chaves válidas do tipo selecionado para não misturar categorias.
+  const dbCatsForType = dbCats.filter((c) =>
+    (categories as readonly string[]).includes(c.value),
+  );
   const categoryOptions =
-    dbCats.length > 0
-      ? dbCats
+    dbCatsForType.length > 0
+      ? dbCatsForType
       : categories.map((c) => ({ value: c, label: CATEGORY_LABELS[c] ?? c }));
   const paymentOptions =
     dbPays.length > 0
@@ -225,7 +230,8 @@ export default function FinanceiroForm({
     clearErrors();
     setSubmitError(null);
     setClientError(null);
-    if (!clientId) {
+    // Receita sempre precisa de cliente; despesa administrativa não (Épico 01).
+    if (values.type === "receita" && !clientId) {
       setClientError("Selecione o cliente vinculado ao lançamento.");
       return;
     }
@@ -342,10 +348,11 @@ export default function FinanceiroForm({
       )}
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Cliente obrigatório para novos e antigos lançamentos */}
+        {/* Cliente: obrigatório para receita; opcional para despesa
+            administrativa do escritório (Épico 01/03). */}
         <div className="sm:col-span-2">
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Cliente *
+            Cliente{type === "receita" ? " *" : " (opcional)"}
           </label>
           {clientId ? (
             <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
@@ -367,7 +374,11 @@ export default function FinanceiroForm({
               <input
                 value={clientQuery}
                 onChange={(e) => setClientQuery(e.target.value)}
-                placeholder="Buscar cliente…"
+                placeholder={
+                  type === "despesa"
+                    ? "Buscar cliente… (deixe em branco para despesa do escritório)"
+                    : "Buscar cliente…"
+                }
                 className={`${inputClass} pl-9`}
               />
               {clientResults.length > 0 && (
@@ -418,7 +429,11 @@ export default function FinanceiroForm({
           <input
             {...register("description")}
             className={inputClass}
-            placeholder="Ex.: Honorários contratuais"
+            placeholder={
+              type === "despesa"
+                ? "Ex.: Pró-labore, Aluguel, Internet"
+                : "Ex.: Honorários contratuais"
+            }
           />
         </Field>
 

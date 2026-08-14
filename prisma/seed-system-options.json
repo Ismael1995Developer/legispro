@@ -25,45 +25,123 @@
   },
   {
     "kind": "financial_category",
-    "value": "custas_processuais",
-    "label": "Custas processuais",
+    "value": "cobranca",
+    "label": "Cobrança",
     "sortOrder": 5
   },
   {
     "kind": "financial_category",
-    "value": "deslocamento",
-    "label": "Deslocamento",
+    "value": "acordo",
+    "label": "Acordo",
     "sortOrder": 6
   },
   {
     "kind": "financial_category",
-    "value": "materiais",
-    "label": "Materiais",
-    "sortOrder": 7
+    "value": "pro_labore",
+    "label": "Pró-labore",
+    "sortOrder": 10
   },
   {
     "kind": "financial_category",
     "value": "salarios",
-    "label": "Salários",
-    "sortOrder": 8
+    "label": "Folha / Salários",
+    "sortOrder": 11
+  },
+  {
+    "kind": "financial_category",
+    "value": "prestadores",
+    "label": "Prestadores",
+    "sortOrder": 12
   },
   {
     "kind": "financial_category",
     "value": "aluguel",
     "label": "Aluguel",
-    "sortOrder": 9
+    "sortOrder": 13
+  },
+  {
+    "kind": "financial_category",
+    "value": "condominio",
+    "label": "Condomínio",
+    "sortOrder": 14
+  },
+  {
+    "kind": "financial_category",
+    "value": "energia",
+    "label": "Energia",
+    "sortOrder": 15
+  },
+  {
+    "kind": "financial_category",
+    "value": "internet_telefonia",
+    "label": "Internet / Telefonia",
+    "sortOrder": 16
+  },
+  {
+    "kind": "financial_category",
+    "value": "softwares_sistemas",
+    "label": "Softwares e Sistemas",
+    "sortOrder": 17
+  },
+  {
+    "kind": "financial_category",
+    "value": "contabilidade",
+    "label": "Contabilidade",
+    "sortOrder": 18
   },
   {
     "kind": "financial_category",
     "value": "impostos",
-    "label": "Impostos",
-    "sortOrder": 10
+    "label": "Impostos / Tributos",
+    "sortOrder": 19
+  },
+  {
+    "kind": "financial_category",
+    "value": "marketing_publicidade",
+    "label": "Marketing / Publicidade",
+    "sortOrder": 20
+  },
+  {
+    "kind": "financial_category",
+    "value": "tarifas_bancarias",
+    "label": "Tarifas Bancárias",
+    "sortOrder": 21
+  },
+  {
+    "kind": "financial_category",
+    "value": "materiais",
+    "label": "Materiais de Escritório",
+    "sortOrder": 22
+  },
+  {
+    "kind": "financial_category",
+    "value": "deslocamento",
+    "label": "Deslocamento",
+    "sortOrder": 23
+  },
+  {
+    "kind": "financial_category",
+    "value": "custas_processuais",
+    "label": "Custas processuais",
+    "sortOrder": 24
+  },
+  {
+    "kind": "financial_category",
+    "value": "correspondentes",
+    "label": "Correspondentes",
+    "sortOrder": 25
+  },
+  {
+    "kind": "financial_category",
+    "value": "reembolsos",
+    "label": "Reembolsos",
+    "sortOrder": 26
   },
   {
     "kind": "financial_category",
     "value": "outros",
     "label": "Outros",
-    "sortOrder": 11
+    "sortOrder": 30
   },
 
   { "kind": "payment_method", "value": "pix", "label": "PIX", "sortOrder": 1 },

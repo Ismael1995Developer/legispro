@@ -14,16 +14,33 @@ export const RECEITA_CATEGORIES = [
   "honorarios_sucumbenciais",
   "honorarios_exito",
   "consulta",
+  "cobranca",
+  "acordo",
   "outros",
 ] as const;
 
+/** Despesas administrativas do escritório (Épico 02) — independentes de
+ * cliente/processo. Chaves existentes (custas_processuais, deslocamento,
+ * materiais, salarios, aluguel, impostos) são preservadas para não invalidar
+ * lançamentos já cadastrados; só os rótulos de algumas foram refinados. */
 export const DESPESA_CATEGORIES = [
-  "custas_processuais",
-  "deslocamento",
-  "materiais",
+  "pro_labore",
   "salarios",
+  "prestadores",
   "aluguel",
+  "condominio",
+  "energia",
+  "internet_telefonia",
+  "softwares_sistemas",
+  "contabilidade",
   "impostos",
+  "marketing_publicidade",
+  "tarifas_bancarias",
+  "materiais",
+  "deslocamento",
+  "custas_processuais",
+  "correspondentes",
+  "reembolsos",
   "outros",
 ] as const;
 
@@ -82,12 +99,26 @@ export interface FinanceSummary {
   saldo: number;
 }
 
+/** Resumo de um título parcelado (Épico 04) — agregado sobre TODAS as
+ * parcelas do grupo, não só as que aparecem na página filtrada atual. */
+export interface InstallmentGroupSummary {
+  totalCount: number;
+  paidCount: number;
+  pendingCount: number;
+  canceledCount: number;
+  totalAmount: number;
+  /** Vencimento da próxima parcela em aberto (não paga, não cancelada). */
+  nextDueDate: string | null;
+}
+
 export interface EntryListResult {
   total: number;
   page: number;
   pageSize: number;
   summary: FinanceSummary;
   entries: EntryDTO[];
+  /** Resumo por installmentGroupId, só para os grupos presentes em `entries`. */
+  groupSummaries: Record<string, InstallmentGroupSummary>;
 }
 
 /** Detalhe: o lançamento + as parcelas do mesmo título (se houver). */
