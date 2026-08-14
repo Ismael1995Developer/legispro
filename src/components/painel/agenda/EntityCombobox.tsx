@@ -97,9 +97,7 @@ export function EntityCombobox({
           {loading ? (
             <div className="px-3 py-2 text-xs text-gray-400">Buscando…</div>
           ) : options.length === 0 ? (
-            <div className="px-3 py-2 text-xs text-gray-400">
-              {emptyLabel}
-            </div>
+            <div className="px-3 py-2 text-xs text-gray-400">{emptyLabel}</div>
           ) : (
             options.map((opt) => (
               <button
