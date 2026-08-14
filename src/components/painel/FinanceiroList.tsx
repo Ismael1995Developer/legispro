@@ -14,7 +14,11 @@ import {
   Trash2,
   Loader2,
 } from "lucide-react";
-import { ENTRY_STATUS_META, CATEGORY_LABELS, formatBRL } from "@/lib/financeiro/labels";
+import {
+  ENTRY_STATUS_META,
+  CATEGORY_LABELS,
+  formatBRL,
+} from "@/lib/financeiro/labels";
 import type {
   EntryDetailResult,
   EntryDTO,
@@ -105,7 +109,10 @@ export default function FinanceiroList() {
     }
   };
 
-  const refreshExpandedGroup = async (groupId: string, sampleEntryId: number) => {
+  const refreshExpandedGroup = async (
+    groupId: string,
+    sampleEntryId: number,
+  ) => {
     const res = await fetch(`/api/painel/financeiro/${sampleEntryId}`);
     if (res.ok) {
       const detail: EntryDetailResult = await res.json();
@@ -391,7 +398,11 @@ function renderRows({
   return rows;
 }
 
-function ClienteVinculoCell({ e }: { e: Pick<EntryDTO, "clientId" | "clientName" | "id" | "type"> }) {
+function ClienteVinculoCell({
+  e,
+}: {
+  e: Pick<EntryDTO, "clientId" | "clientName" | "id" | "type">;
+}) {
   if (e.clientId && e.clientName) {
     return (
       <Link
@@ -423,9 +434,18 @@ function EntryRow({
   const meta = ENTRY_STATUS_META[e.status];
   const isReceita = e.type === "receita";
   return (
-    <tr className={indented ? "bg-gray-50/60 hover:bg-gray-50" : "hover:bg-gray-50"} title={e.description}>
+    <tr
+      className={
+        indented ? "bg-gray-50/60 hover:bg-gray-50" : "hover:bg-gray-50"
+      }
+      title={e.description}
+    >
       <td className="px-4 py-3">
-        <span className={indented ? "pl-6 text-gray-600" : "font-medium text-gray-900"}>
+        <span
+          className={
+            indented ? "pl-6 text-gray-600" : "font-medium text-gray-900"
+          }
+        >
           {indented && "↳ "}
           {e.description}
         </span>
@@ -537,7 +557,9 @@ function GroupRow({
         <ClienteVinculoCell e={entry} />
       </td>
       <td className="px-4 py-3 text-gray-500">
-        {entry.category ? (CATEGORY_LABELS[entry.category] ?? entry.category) : "—"}
+        {entry.category
+          ? (CATEGORY_LABELS[entry.category] ?? entry.category)
+          : "—"}
       </td>
       <td className="px-4 py-3 text-gray-500">
         {summary?.nextDueDate ? formatDate(summary.nextDueDate) : "—"}
