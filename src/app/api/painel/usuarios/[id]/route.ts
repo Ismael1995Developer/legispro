@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertCanGrant, requirePermission } from "@/lib/auth";
+import { assertCanGrantAll, requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateUserSchema } from "@/lib/users/validation";
 import { getUserDetail, updateUser } from "@/lib/users/repository";
@@ -44,10 +44,11 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
     // Épico 50 — não conceder a um usuário uma permissão que quem está
     // editando não possui.
-    for (const grant of parsed.data.permissions) {
-      if (!grant.granted) continue;
-      await assertCanGrant(user.id, user.role, grant.resource, grant.action);
-    }
+    await assertCanGrantAll(
+      user.id,
+      user.role,
+      parsed.data.permissions.filter((g) => g.granted),
+    );
 
     await updateUser(numId, parsed.data, user.id, user.role);
     const detail = await getUserDetail(numId);

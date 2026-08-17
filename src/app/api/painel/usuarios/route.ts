@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertCanGrant, requirePermission } from "@/lib/auth";
+import { assertCanGrantAll, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { createUserSchema } from "@/lib/users/validation";
 import { createUser, listUsers } from "@/lib/users/repository";
@@ -33,10 +33,11 @@ export async function POST(req: NextRequest) {
 
     // Épico 50 — não conceder a um usuário uma permissão que quem está
     // criando não possui.
-    for (const grant of parsed.data.permissions) {
-      if (!grant.granted) continue;
-      await assertCanGrant(user.id, user.role, grant.resource, grant.action);
-    }
+    await assertCanGrantAll(
+      user.id,
+      user.role,
+      parsed.data.permissions.filter((g) => g.granted),
+    );
 
     const result = await createUser(parsed.data, user.id);
     return NextResponse.json(result, { status: 201 });

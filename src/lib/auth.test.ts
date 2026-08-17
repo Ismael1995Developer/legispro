@@ -9,9 +9,12 @@ const repoMock = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/permissions/repository", () => repoMock);
 
-const { assertCanGrant, assertNotLastUsersManager, AuthError } = await import(
-  "./auth"
-);
+const {
+  assertCanGrant,
+  assertCanGrantAll,
+  assertNotLastUsersManager,
+  AuthError,
+} = await import("./auth");
 
 describe("assertCanGrant — anti-escalada (Épico 50)", () => {
   beforeEach(() => {
@@ -47,6 +50,57 @@ describe("assertCanGrant — anti-escalada (Épico 50)", () => {
     );
     await expect(
       assertCanGrant(2, "AUTHOR", "users", "MANAGE"),
+    ).rejects.toThrow(AuthError);
+  });
+});
+
+describe("assertCanGrantAll — anti-escalada em lote (Épico 50, bug do 'selecionar todas')", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("ADMIN legado sempre pode, sem consultar o motor mesmo com muitos grants", async () => {
+    const grants = Array.from({ length: 100 }, () => ({
+      resource: "clients",
+      action: "VIEW" as const,
+    }));
+    await expect(
+      assertCanGrantAll(1, "ADMIN", grants),
+    ).resolves.toBeUndefined();
+    expect(repoMock.getEffectivePermissions).not.toHaveBeenCalled();
+  });
+
+  it("array vazio não consulta o banco", async () => {
+    await expect(assertCanGrantAll(2, "AUTHOR", [])).resolves.toBeUndefined();
+    expect(repoMock.getEffectivePermissions).not.toHaveBeenCalled();
+  });
+
+  it("busca o conjunto efetivo do concedente UMA ÚNICA VEZ, mesmo com dezenas de grants — não uma consulta por item", async () => {
+    repoMock.getEffectivePermissions.mockResolvedValue(
+      new Map([
+        ["clients:view", { scope: "ALL", isOverride: false }],
+        ["processes:view", { scope: "ALL", isOverride: false }],
+      ]),
+    );
+    const grants = Array.from({ length: 50 }, () => ({
+      resource: "clients",
+      action: "VIEW" as const,
+    }));
+    await expect(
+      assertCanGrantAll(2, "AUTHOR", grants),
+    ).resolves.toBeUndefined();
+    expect(repoMock.getEffectivePermissions).toHaveBeenCalledTimes(1);
+  });
+
+  it("bloqueia no primeiro grant que o concedente não possui, sem precisar checar o resto", async () => {
+    repoMock.getEffectivePermissions.mockResolvedValue(
+      new Map([["clients:view", { scope: "ALL", isOverride: false }]]),
+    );
+    await expect(
+      assertCanGrantAll(2, "AUTHOR", [
+        { resource: "clients", action: "VIEW" },
+        { resource: "users", action: "MANAGE" },
+      ]),
     ).rejects.toThrow(AuthError);
   });
 });

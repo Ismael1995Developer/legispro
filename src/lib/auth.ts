@@ -263,6 +263,35 @@ export async function assertCanGrant(
   }
 }
 
+/**
+ * Mesma checagem de `assertCanGrant`, mas para VÁRIAS permissões de uma vez
+ * — busca o conjunto efetivo do granter UMA ÚNICA VEZ (não uma ida ao banco
+ * por item do array). `assertCanGrant` chamado num loop, um grant por vez,
+ * refazia `getEffectivePermissions()` (2 queries) a cada iteração — inofensivo
+ * com poucas permissões, mas o botão "selecionar todas" do
+ * `PermissionMatrix` manda ~100 grants de uma vez, virando até ~200 idas
+ * sequenciais ao banco na MESMA requisição (lento o bastante pra parecer que
+ * salvar "trava"/não responde). Usar nos 4 route handlers que salvam
+ * permissões de Cargo/Usuário (POST/PUT de `cargos` e `usuarios`) no lugar
+ * do loop com `assertCanGrant`.
+ */
+export async function assertCanGrantAll(
+  granterId: number,
+  granterRole: string,
+  grants: Array<{ resource: string; action: PermissionAction }>,
+): Promise<void> {
+  if (granterRole === "ADMIN" || grants.length === 0) return;
+  const permissions = await getEffectivePermissions(granterId);
+  for (const grant of grants) {
+    if (!can(permissions, grant.resource, grant.action)) {
+      throw new AuthError(
+        `Você não pode conceder ${grant.resource}:${grant.action.toLowerCase()} sem possuir essa permissão.`,
+        403,
+      );
+    }
+  }
+}
+
 /** Impede o sistema de ficar sem ninguém que gerencie usuários/permissões
  * (Épico 07/51 — generalizado de "último ADMIN" para "último com
  * users:manage", correto também com cargos customizados). */

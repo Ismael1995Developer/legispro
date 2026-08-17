@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertCanGrant, requirePermission } from "@/lib/auth";
+import { assertCanGrantAll, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { createRoleSchema } from "@/lib/roles/validation";
 import { createRole, listRoles } from "@/lib/roles/repository";
@@ -31,9 +31,7 @@ export async function POST(req: NextRequest) {
 
     // Épico 50 — não conceder ao cargo uma permissão que o próprio criador
     // não possui.
-    for (const grant of parsed.data.permissions) {
-      await assertCanGrant(user.id, user.role, grant.resource, grant.action);
-    }
+    await assertCanGrantAll(user.id, user.role, parsed.data.permissions);
 
     const role = await createRole(parsed.data, user.id);
     return NextResponse.json({ role }, { status: 201 });

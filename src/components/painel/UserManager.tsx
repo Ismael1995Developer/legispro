@@ -5,6 +5,7 @@ import {
   Loader2,
   Plus,
   Pencil,
+  Power,
   X,
   ShieldCheck,
   KeyRound,
@@ -81,6 +82,7 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
   const [basicUsers, setBasicUsers] = useState<BasicUser[]>([]);
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const loadUsers = useCallback(() => {
     fetch("/api/painel/usuarios")
@@ -88,6 +90,55 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
       .then((d) => setUsers(d?.users ?? []))
       .catch(() => setUsers([]));
   }, []);
+
+  const toggleActive = useCallback(
+    async (u: UserListItemDTO) => {
+      const activating = u.status !== "ACTIVE";
+      const label = activating ? "reativar" : "desativar";
+      if (!confirm(`Confirma ${label} o usuário "${u.name}"?`)) return;
+      setTogglingId(u.id);
+      try {
+        // Precisa do detalhe completo antes de salvar — `updateUserSchema`
+        // exige jobRoleId/departamento/superior/etc.; mandar só {status}
+        // apagaria esses vínculos (viram `null` pelos defaults do schema).
+        const detailRes = await fetch(`/api/painel/usuarios/${u.id}`);
+        if (!detailRes.ok) throw new Error();
+        const { user: detail }: { user: UserDetailDTO } =
+          await detailRes.json();
+        const res = await fetch(`/api/painel/usuarios/${u.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: detail.name,
+            email: detail.email,
+            phone: detail.phone || undefined,
+            jobRoleId: detail.jobRoleId ?? undefined,
+            primaryDepartmentId: detail.primaryDepartmentId ?? undefined,
+            additionalDepartmentIds: detail.additionalDepartmentIds,
+            managerId: detail.managerId ?? undefined,
+            bookable: detail.bookable,
+            adminNotes: detail.adminNotes || undefined,
+            status: activating ? "ACTIVE" : "INACTIVE",
+            // `permissions` fica de fora de propósito: vazio não apaga os
+            // overrides existentes do usuário (diferente do Cargo).
+          }),
+        });
+        if (res.ok) {
+          loadUsers();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || `Não foi possível ${label} o usuário.`);
+        }
+      } catch {
+        alert(
+          "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+        );
+      } finally {
+        setTogglingId(null);
+      }
+    },
+    [loadUsers],
+  );
 
   useEffect(() => {
     loadUsers();
@@ -214,6 +265,22 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
+                      {u.id !== currentUserId && (
+                        <button
+                          onClick={() => toggleActive(u)}
+                          disabled={togglingId === u.id}
+                          title={
+                            u.status === "ACTIVE" ? "Desativar" : "Reativar"
+                          }
+                          className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {togglingId === u.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Power className="h-4 w-4" />
+                          )}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -397,25 +464,32 @@ function UserDrawer({
       password: password || undefined,
       permissions: grantMapToDesiredUserGrants(grants),
     };
-    const res = await fetch(
-      isNew ? "/api/painel/usuarios" : `/api/painel/usuarios/${userId}`,
-      {
-        method: isNew ? "POST" : "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      },
-    );
-    setSaving(false);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setError(data.error || "Não foi possível salvar o usuário.");
-      return;
+    try {
+      const res = await fetch(
+        isNew ? "/api/painel/usuarios" : `/api/painel/usuarios/${userId}`,
+        {
+          method: isNew ? "POST" : "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        },
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || "Não foi possível salvar o usuário.");
+        return;
+      }
+      if (isNew && data.tempPassword) {
+        setCreatedTempPassword(data.tempPassword);
+        return;
+      }
+      onSaved();
+    } catch {
+      setError(
+        "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+      );
+    } finally {
+      setSaving(false);
     }
-    if (isNew && data.tempPassword) {
-      setCreatedTempPassword(data.tempPassword);
-      return;
-    }
-    onSaved();
   }
 
   async function handleResetPassword() {

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertCanGrant, requirePermission } from "@/lib/auth";
+import { assertCanGrantAll, requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateRoleSchema } from "@/lib/roles/validation";
 import { deleteRole, getRole, updateRole } from "@/lib/roles/repository";
@@ -40,9 +40,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       );
     }
 
-    for (const grant of parsed.data.permissions) {
-      await assertCanGrant(user.id, user.role, grant.resource, grant.action);
-    }
+    await assertCanGrantAll(user.id, user.role, parsed.data.permissions);
 
     const role = await updateRole(numId, parsed.data, user.id);
     return NextResponse.json({ role });

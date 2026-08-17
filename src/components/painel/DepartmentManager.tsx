@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plus, Pencil, Building2, X } from "lucide-react";
+import { Loader2, Plus, Pencil, Building2, Power, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
 import type { DepartmentDTO } from "@/lib/departments/types";
@@ -19,6 +19,7 @@ export default function DepartmentManager() {
   const [departments, setDepartments] = useState<DepartmentDTO[] | null>(null);
   const [users, setUsers] = useState<BasicUser[]>([]);
   const [editing, setEditing] = useState<DepartmentDTO | "new" | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const load = useCallback(() => {
     fetch("/api/painel/departamentos")
@@ -26,6 +27,40 @@ export default function DepartmentManager() {
       .then((d) => setDepartments(d?.departments ?? []))
       .catch(() => setDepartments([]));
   }, []);
+
+  const toggleActive = useCallback(
+    async (d: DepartmentDTO) => {
+      const label = d.isActive ? "desativar" : "reativar";
+      if (!confirm(`Confirma ${label} o departamento "${d.name}"?`)) return;
+      setTogglingId(d.id);
+      try {
+        const res = await fetch(`/api/painel/departamentos/${d.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: d.name,
+            code: d.code,
+            description: d.description || undefined,
+            managerId: d.managerId ?? undefined,
+            isActive: !d.isActive,
+          }),
+        });
+        if (res.ok) {
+          load();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || `Não foi possível ${label} o departamento.`);
+        }
+      } catch {
+        alert(
+          "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+        );
+      } finally {
+        setTogglingId(null);
+      }
+    },
+    [load],
+  );
 
   useEffect(() => {
     load();
@@ -118,6 +153,18 @@ export default function DepartmentManager() {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
+                      <button
+                        onClick={() => toggleActive(d)}
+                        disabled={togglingId === d.id}
+                        title={d.isActive ? "Desativar" : "Reativar"}
+                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {togglingId === d.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Power className="h-4 w-4" />
+                        )}
+                      </button>
                     </div>
                   </td>
                 </tr>
@@ -167,28 +214,35 @@ function DepartmentModal({
     e.preventDefault();
     setError("");
     setSaving(true);
-    const res = await fetch(
-      department
-        ? `/api/painel/departamentos/${department.id}`
-        : "/api/painel/departamentos",
-      {
-        method: department ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          code: code.toUpperCase(),
-          description: description || undefined,
-          managerId: managerId ? Number(managerId) : undefined,
-          isActive,
-        }),
-      },
-    );
-    setSaving(false);
-    if (res.ok) {
-      onSaved();
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Não foi possível salvar o departamento.");
+    try {
+      const res = await fetch(
+        department
+          ? `/api/painel/departamentos/${department.id}`
+          : "/api/painel/departamentos",
+        {
+          method: department ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name,
+            code: code.toUpperCase(),
+            description: description || undefined,
+            managerId: managerId ? Number(managerId) : undefined,
+            isActive,
+          }),
+        },
+      );
+      if (res.ok) {
+        onSaved();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Não foi possível salvar o departamento.");
+      }
+    } catch {
+      setError(
+        "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+      );
+    } finally {
+      setSaving(false);
     }
   };
 

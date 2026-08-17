@@ -5,6 +5,7 @@ import {
   Loader2,
   Plus,
   Pencil,
+  Power,
   ShieldCheck,
   Lock,
   X,
@@ -24,6 +25,7 @@ const inputCls =
 export default function RoleManager() {
   const [roles, setRoles] = useState<RoleSummaryDTO[] | null>(null);
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
+  const [togglingId, setTogglingId] = useState<number | null>(null);
 
   const load = useCallback(() => {
     fetch("/api/painel/cargos")
@@ -33,6 +35,46 @@ export default function RoleManager() {
   }, []);
 
   useEffect(() => load(), [load]);
+
+  const toggleActive = useCallback(
+    async (r: RoleSummaryDTO) => {
+      const label = r.isActive ? "desativar" : "reativar";
+      if (!confirm(`Confirma ${label} o cargo "${r.name}"?`)) return;
+      setTogglingId(r.id);
+      try {
+        // Busca o cargo completo (permissões + descrição) antes de salvar —
+        // `updateRoleSchema` substitui TODAS as permissões pelo que for
+        // enviado; mandar só {isActive} apagaria as permissões do cargo
+        // (permissions cai no default `[]` do schema).
+        const detailRes = await fetch(`/api/painel/cargos/${r.id}`);
+        if (!detailRes.ok) throw new Error();
+        const { role }: { role: RoleDTO } = await detailRes.json();
+        const res = await fetch(`/api/painel/cargos/${r.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: role.name,
+            description: role.description || undefined,
+            isActive: !role.isActive,
+            permissions: role.permissions,
+          }),
+        });
+        if (res.ok) {
+          load();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || `Não foi possível ${label} o cargo.`);
+        }
+      } catch {
+        alert(
+          "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+        );
+      } finally {
+        setTogglingId(null);
+      }
+    },
+    [load],
+  );
 
   return (
     <div>
@@ -100,6 +142,18 @@ export default function RoleManager() {
                         className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-primary"
                       >
                         <Pencil className="h-4 w-4" />
+                      </button>
+                      <button
+                        onClick={() => toggleActive(r)}
+                        disabled={togglingId === r.id}
+                        title={r.isActive ? "Desativar" : "Reativar"}
+                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {togglingId === r.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Power className="h-4 w-4" />
+                        )}
                       </button>
                     </div>
                   </td>
@@ -169,25 +223,35 @@ function RoleDrawer({
     e.preventDefault();
     setError("");
     setSaving(true);
-    const res = await fetch(
-      roleId ? `/api/painel/cargos/${roleId}` : "/api/painel/cargos",
-      {
-        method: roleId ? "PUT" : "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name,
-          description: description || undefined,
-          isActive,
-          permissions: grantMapToRoleGrants(grants),
-        }),
-      },
-    );
-    setSaving(false);
-    if (res.ok) {
-      onSaved();
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Não foi possível salvar o cargo.");
+    try {
+      const res = await fetch(
+        roleId ? `/api/painel/cargos/${roleId}` : "/api/painel/cargos",
+        {
+          method: roleId ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name,
+            description: description || undefined,
+            isActive,
+            permissions: grantMapToRoleGrants(grants),
+          }),
+        },
+      );
+      if (res.ok) {
+        onSaved();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Não foi possível salvar o cargo.");
+      }
+    } catch {
+      // Falha de rede/timeout — sem isso, o request nunca chega a `res.ok`
+      // e a tela ficava travada em "salvando" sem nenhum aviso (parecia que
+      // o clique simplesmente não fez nada).
+      setError(
+        "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
