@@ -221,6 +221,9 @@ scripts/*
 !scripts/init-db.js
 !scripts/generate-seed-posts.mjs
 !scripts/migrate-sqlite-to-postgres.js
+# Scripts do `make check`/`make ship`
+!scripts/check-all.sh
+!scripts/ship.sh
 
 #modules
 modules/*

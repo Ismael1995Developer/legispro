@@ -4,7 +4,8 @@
 COMPOSE_DEV = docker compose -f docker-compose.dev.yml
 
 .PHONY: help db-up db-down db-logs db-reset dev migrate migrate-deploy \
-        generate studio seed build lint format typecheck verify
+        generate studio seed build lint format format-check typecheck test \
+        verify check ship
 
 help:
 	@echo Alvos disponiveis:
@@ -19,6 +20,8 @@ help:
 	@echo   make studio         - abre o Prisma Studio
 	@echo   make db-reset       - RESETA o banco de dev, apaga TUDO
 	@echo   make verify         - lint + typecheck + build
+	@echo   make check          - formatacao + tipos + lint + testes + build, tudo num so comando
+	@echo   make ship           - roda "check" e, se passar, commita (pede a mensagem) e sobe pro GitHub
 
 db-up:
 	$(COMPOSE_DEV) up -d
@@ -59,8 +62,26 @@ lint:
 format:
 	npm run format
 
+format-check:
+	npm run format:check
+
 typecheck:
 	npm run typecheck
 
+test:
+	npm run test
+
 verify: lint typecheck build
 	@echo OK
+
+# Formatacao + tipos + lint + testes + build, tudo numa passada so. Continua
+# mesmo se um passo falhar, pra reportar TODOS os problemas de uma vez; se
+# algo falhar, o detalhe fica em validacao-erros.log (ver scripts/check-all.sh).
+check:
+	bash scripts/check-all.sh
+
+# `make check` e, se passar, commita (pergunta a mensagem) e sobe pro
+# GitHub. Se nao houver nada pra commitar mas houver commit local nao
+# enviado, so envia. Ver scripts/ship.sh.
+ship:
+	bash scripts/ship.sh
