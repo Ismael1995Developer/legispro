@@ -47,6 +47,27 @@ export function resolveShadowCategory(
   };
 }
 
+/**
+ * Google devolve `dateTime` (com timezone embutido, ex. "...-03:00") para
+ * eventos com hora, ou `date` ("YYYY-MM-DD", SEM timezone) para eventos de
+ * dia inteiro. `new Date("YYYY-MM-DD")` trata isso como MEIA-NOITE UTC (regra
+ * do JS para o formato "date-only" do ISO 8601) — num fuso negativo como o do
+ * Brasil (UTC-3), meia-noite UTC já é o dia ANTERIOR às 21h local. Resultado
+ * real (achado em produção): todo evento de dia inteiro importado do Google
+ * aparecia um dia antes do que estava marcado no Google Agenda.
+ *
+ * Ancorar ao meio-dia local em vez de meia-noite evita a fronteira de dia
+ * nos dois sentidos, o mesmo padrão já usado para eventos de dia inteiro
+ * criados pelo próprio sistema (`combineDateTime` em
+ * `agenda-event-repository.ts`/`google-sync.ts`).
+ */
+export function parseGoogleDate(value: string): Date {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return new Date(`${value}T12:00:00-03:00`);
+  }
+  return new Date(value);
+}
+
 /** Tenta relacionar o organizador do evento a um usuário ativo pelo e-mail. */
 async function matchResponsibleByEmail(
   email: string | null,
@@ -70,8 +91,8 @@ export async function upsertGoogleShadow(
   const sharedData = {
     title: event.title,
     description: event.description,
-    start: new Date(event.start),
-    end: event.end ? new Date(event.end) : null,
+    start: parseGoogleDate(event.start),
+    end: event.end ? parseGoogleDate(event.end) : null,
     allDay: event.allDay,
     location: event.location,
     modality: event.meetLink ? ("online" as const) : null,
