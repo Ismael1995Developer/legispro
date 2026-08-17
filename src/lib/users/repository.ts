@@ -11,6 +11,7 @@ import { recordAudit } from "@/lib/audit";
 import { hashPassword } from "@/lib/auth";
 import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
+import { resolvePermissionIds } from "@/lib/permissions/resolve";
 import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
 import type { CreateUserInput, UpdateUserInput } from "./validation";
 import type {
@@ -197,7 +198,7 @@ async function syncUserPermissionOverrides(
 ): Promise<void> {
   if (desired.length === 0) return;
 
-  const [templateGrants, allPermissions] = await Promise.all([
+  const [templateGrants, resolvedIds] = await Promise.all([
     jobRoleId
       ? tx.rolePermission.findMany({
           where: { roleId: jobRoleId },
@@ -207,7 +208,10 @@ async function syncUserPermissionOverrides(
           },
         })
       : Promise.resolve([]),
-    tx.permission.findMany(),
+    // Cria as linhas de `Permission` que faltarem (mesmo bug do
+    // `syncPermissions` de Cargos): sem isso, permissão marcada para o
+    // usuário era descartada em silêncio quando o seed não tinha rodado.
+    resolvePermissionIds(desired, tx),
   ]);
   const templateByKey = new Map(
     templateGrants.map((g) => [
@@ -216,7 +220,10 @@ async function syncUserPermissionOverrides(
     ]),
   );
   const permissionIdByKey = new Map(
-    allPermissions.map((p) => [permissionKey(p.resource, p.action), p.id]),
+    Array.from(resolvedIds.entries()).map(([key, id]) => {
+      const [resource, action] = key.split(":");
+      return [permissionKey(resource, action), id];
+    }),
   );
 
   await tx.userPermissionOverride.deleteMany({ where: { userId } });

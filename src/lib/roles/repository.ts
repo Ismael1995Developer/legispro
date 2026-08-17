@@ -8,6 +8,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { countActiveUsersManagersExcludingRole } from "@/lib/permissions/repository";
+import { resolvePermissionIds } from "@/lib/permissions/resolve";
 import type { CreateRoleInput, UpdateRoleInput } from "./validation";
 import type { RoleDTO, RoleSummaryDTO } from "./types";
 
@@ -72,16 +73,14 @@ async function syncPermissions(
     await prisma.rolePermission.deleteMany({ where: { roleId } });
     return;
   }
-  const permissions = await prisma.permission.findMany({
-    where: {
-      OR: grants.map((g) => ({ resource: g.resource, action: g.action })),
-    },
-  });
-  const permissionIdByKey = new Map(
-    permissions.map((p) => [`${p.resource}:${p.action}`, p.id]),
-  );
 
   await prisma.$transaction(async (tx) => {
+    // Cria no banco os `Permission` do catálogo que ainda não existirem — sem
+    // isso, num banco onde o seed-rbac não rodou (ou rodou antes de o
+    // catálogo crescer), os grants correspondentes eram descartados EM
+    // SILÊNCIO e a permissão marcada pelo admin simplesmente não salvava.
+    const permissionIdByKey = await resolvePermissionIds(grants, tx);
+
     await tx.rolePermission.deleteMany({ where: { roleId } });
     const rows = grants
       .map((g) => {
@@ -108,7 +107,7 @@ async function syncPermissions(
         } => r !== null,
       );
     if (rows.length > 0) {
-      await tx.rolePermission.createMany({ data: rows });
+      await tx.rolePermission.createMany({ data: rows, skipDuplicates: true });
     }
   });
 }
