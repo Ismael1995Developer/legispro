@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateDepartmentSchema } from "@/lib/departments/validation";
-import { getDepartment, updateDepartment } from "@/lib/departments/repository";
+import {
+  deleteDepartment,
+  getDepartment,
+  updateDepartment,
+} from "@/lib/departments/repository";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,6 +45,18 @@ export async function PUT(req: NextRequest, { params }: Params) {
     }
     const department = await updateDepartment(numId, parsed.data, user.id);
     return NextResponse.json({ department });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+/** Exclusão física (irreversível) — ver as guardas em `deleteDepartment()`. */
+export async function DELETE(_req: NextRequest, { params }: Params) {
+  try {
+    const { user } = await requirePermission("departments", "MANAGE");
+    const { id } = await params;
+    await deleteDepartment(parsePositiveId(id), user.id);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);
   }

@@ -6,6 +6,7 @@ import {
   Plus,
   Pencil,
   Power,
+  Trash2,
   X,
   ShieldCheck,
   KeyRound,
@@ -83,6 +84,7 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
   const [query, setQuery] = useState("");
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const loadUsers = useCallback(() => {
     fetch("/api/painel/usuarios")
@@ -135,6 +137,36 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
         );
       } finally {
         setTogglingId(null);
+      }
+    },
+    [loadUsers],
+  );
+
+  const remove = useCallback(
+    async (u: UserListItemDTO) => {
+      if (
+        !confirm(
+          `Excluir DEFINITIVAMENTE o usuário "${u.name}" (${u.email})?\n\nEsta ação não pode ser desfeita. Processos, ações e acordos sob responsabilidade dele continuam existindo, mas ficam SEM responsável.\n\nPara preservar o vínculo histórico, use Desativar.`,
+        )
+      )
+        return;
+      setDeletingId(u.id);
+      try {
+        const res = await fetch(`/api/painel/usuarios/${u.id}`, {
+          method: "DELETE",
+        });
+        if (res.ok) {
+          loadUsers();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || "Não foi possível excluir o usuário.");
+        }
+      } catch {
+        alert(
+          "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+        );
+      } finally {
+        setDeletingId(null);
       }
     },
     [loadUsers],
@@ -266,20 +298,34 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                         <Pencil className="h-4 w-4" />
                       </button>
                       {u.id !== currentUserId && (
-                        <button
-                          onClick={() => toggleActive(u)}
-                          disabled={togglingId === u.id}
-                          title={
-                            u.status === "ACTIVE" ? "Desativar" : "Reativar"
-                          }
-                          className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          {togglingId === u.id ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Power className="h-4 w-4" />
-                          )}
-                        </button>
+                        <>
+                          <button
+                            onClick={() => toggleActive(u)}
+                            disabled={togglingId === u.id}
+                            title={
+                              u.status === "ACTIVE" ? "Desativar" : "Reativar"
+                            }
+                            className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {togglingId === u.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Power className="h-4 w-4" />
+                            )}
+                          </button>
+                          <button
+                            onClick={() => remove(u)}
+                            disabled={deletingId === u.id}
+                            title="Excluir definitivamente"
+                            className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {deletingId === u.id ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-4 w-4" />
+                            )}
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

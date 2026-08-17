@@ -1,8 +1,8 @@
 /**
- * CRUD de Departamentos (Épico 14/15). Sem exclusão física — só
- * ativar/desativar (mesmo princípio de não apagar histórico usado em
- * Usuários): um departamento desativado continua referenciado por usuários
- * antigos sem quebrar nada.
+ * CRUD de Departamentos (Épico 14/15). Desativar continua disponível e é o
+ * caminho mais seguro (preserva o vínculo histórico dos usuários);
+ * `deleteDepartment()` faz a exclusão física de verdade, exigindo que o
+ * departamento não esteja em uso — ver as guardas nela.
  */
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -24,7 +24,7 @@ export class DepartmentError extends Error {
 
 const include = {
   manager: { select: { name: true } },
-  _count: { select: { primaryUsers: true } },
+  _count: { select: { primaryUsers: true, memberships: true } },
 } satisfies Prisma.DepartmentInclude;
 
 type DepartmentWithRelations = Prisma.DepartmentGetPayload<{
@@ -156,4 +156,40 @@ export async function updateDepartment(
     },
   });
   return toDTO(row);
+}
+
+/**
+ * Exclusão FÍSICA (irreversível). Só permitida enquanto o departamento não
+ * estiver em uso: `User.primaryDepartmentId` é `SetNull` e `UserDepartment`
+ * é `Cascade`, ou seja, o Postgres deixaria o delete passar e apenas
+ * desvincularia todo mundo em silêncio — daí a checagem explícita aqui, para
+ * o admin decidir conscientemente (mover as pessoas antes, ou só desativar).
+ */
+export async function deleteDepartment(
+  id: number,
+  actorId: number,
+): Promise<void> {
+  const department = await prisma.department.findUnique({
+    where: { id },
+    include,
+  });
+  if (!department)
+    throw new DepartmentError("Departamento não encontrado.", 404);
+
+  const inUse = department._count.primaryUsers + department._count.memberships;
+  if (inUse > 0) {
+    throw new DepartmentError(
+      `Este departamento ainda tem ${inUse} usuário(s) vinculado(s). Mova essas pessoas para outro departamento antes de excluir, ou apenas desative-o.`,
+      409,
+    );
+  }
+
+  await recordAudit({
+    actorId,
+    action: "DEPARTMENT_DELETED",
+    entityType: "Department",
+    entityId: id,
+    changes: { name: department.name, code: department.code },
+  });
+  await prisma.department.delete({ where: { id } });
 }

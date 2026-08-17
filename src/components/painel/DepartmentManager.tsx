@@ -1,7 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, Plus, Pencil, Building2, Power, X } from "lucide-react";
+import {
+  Loader2,
+  Plus,
+  Pencil,
+  Building2,
+  Power,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
 import type { DepartmentDTO } from "@/lib/departments/types";
@@ -20,6 +28,7 @@ export default function DepartmentManager() {
   const [users, setUsers] = useState<BasicUser[]>([]);
   const [editing, setEditing] = useState<DepartmentDTO | "new" | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const load = useCallback(() => {
     fetch("/api/painel/departamentos")
@@ -62,6 +71,36 @@ export default function DepartmentManager() {
     [load],
   );
 
+  const remove = useCallback(
+    async (d: DepartmentDTO) => {
+      if (
+        !confirm(
+          `Excluir DEFINITIVAMENTE o departamento "${d.name}"?\n\nEsta ação não pode ser desfeita. Se quiser apenas tirá-lo de uso preservando o histórico, use Desativar.`,
+        )
+      )
+        return;
+      setDeletingId(d.id);
+      try {
+        const res = await fetch(`/api/painel/departamentos/${d.id}`, {
+          method: "DELETE",
+        });
+        if (res.ok) {
+          load();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || "Não foi possível excluir o departamento.");
+        }
+      } catch {
+        alert(
+          "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+        );
+      } finally {
+        setDeletingId(null);
+      }
+    },
+    [load],
+  );
+
   useEffect(() => {
     load();
     fetch("/api/painel/usuarios/basico")
@@ -75,8 +114,8 @@ export default function DepartmentManager() {
       <div className="mb-4 flex items-center justify-between">
         <p className="text-sm text-gray-500">
           Organizam usuários e definem o escopo &ldquo;do meu
-          departamento&rdquo; das permissões. Sem exclusão física —
-          departamentos sem uso podem ser desativados.
+          departamento&rdquo; das permissões. Departamentos sem usuários podem
+          ser excluídos; com usuários vinculados, desative.
         </p>
         <Button
           leftIcon={<Plus className="h-4 w-4" />}
@@ -157,12 +196,24 @@ export default function DepartmentManager() {
                         onClick={() => toggleActive(d)}
                         disabled={togglingId === d.id}
                         title={d.isActive ? "Desativar" : "Reativar"}
-                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {togglingId === d.id ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
                           <Power className="h-4 w-4" />
+                        )}
+                      </button>
+                      <button
+                        onClick={() => remove(d)}
+                        disabled={deletingId === d.id}
+                        title="Excluir definitivamente"
+                        className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {deletingId === d.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
                         )}
                       </button>
                     </div>

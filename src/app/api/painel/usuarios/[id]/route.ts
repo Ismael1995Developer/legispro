@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertCanGrantAll, requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateUserSchema } from "@/lib/users/validation";
-import { getUserDetail, updateUser } from "@/lib/users/repository";
+import { deleteUser, getUserDetail, updateUser } from "@/lib/users/repository";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,6 +53,18 @@ export async function PUT(req: NextRequest, { params }: Params) {
     await updateUser(numId, parsed.data, user.id, user.role);
     const detail = await getUserDetail(numId);
     return NextResponse.json({ user: detail });
+  } catch (error) {
+    return handleApiError(error);
+  }
+}
+
+/** Exclusão física (irreversível) — ver as guardas em `deleteUser()`. */
+export async function DELETE(_req: NextRequest, { params }: Params) {
+  try {
+    const { user } = await requirePermission("users", "MANAGE");
+    const { id } = await params;
+    await deleteUser(parsePositiveId(id), user.id);
+    return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);
   }

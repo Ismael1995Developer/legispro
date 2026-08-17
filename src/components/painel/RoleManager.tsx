@@ -26,6 +26,7 @@ export default function RoleManager() {
   const [roles, setRoles] = useState<RoleSummaryDTO[] | null>(null);
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
 
   const load = useCallback(() => {
     fetch("/api/painel/cargos")
@@ -71,6 +72,36 @@ export default function RoleManager() {
         );
       } finally {
         setTogglingId(null);
+      }
+    },
+    [load],
+  );
+
+  const remove = useCallback(
+    async (r: RoleSummaryDTO) => {
+      if (
+        !confirm(
+          `Excluir DEFINITIVAMENTE o cargo "${r.name}"?\n\nEsta ação não pode ser desfeita. Se quiser apenas tirá-lo de uso, use Desativar.`,
+        )
+      )
+        return;
+      setDeletingId(r.id);
+      try {
+        const res = await fetch(`/api/painel/cargos/${r.id}`, {
+          method: "DELETE",
+        });
+        if (res.ok) {
+          load();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || "Não foi possível excluir o cargo.");
+        }
+      } catch {
+        alert(
+          "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+        );
+      } finally {
+        setDeletingId(null);
       }
     },
     [load],
@@ -147,7 +178,7 @@ export default function RoleManager() {
                         onClick={() => toggleActive(r)}
                         disabled={togglingId === r.id}
                         title={r.isActive ? "Desativar" : "Reativar"}
-                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {togglingId === r.id ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
@@ -155,6 +186,20 @@ export default function RoleManager() {
                           <Power className="h-4 w-4" />
                         )}
                       </button>
+                      {!r.isSystem && (
+                        <button
+                          onClick={() => remove(r)}
+                          disabled={deletingId === r.id}
+                          title="Excluir definitivamente"
+                          className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {deletingId === r.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>

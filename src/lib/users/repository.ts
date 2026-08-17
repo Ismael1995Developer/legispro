@@ -1,8 +1,8 @@
 /**
- * CRUD de Usuários — Épicos 02-05/33-38. Nunca exclui fisicamente um usuário
- * com histórico (Épico 05): desativar é sempre preferível, e o hard-delete
- * (se algum dia existir de novo) teria que checar TODAS as relações, não só
- * posts como a versão antiga fazia.
+ * CRUD de Usuários — Épicos 02-05/33-38. Desativar (`status`) continua sendo
+ * o caminho recomendado para quem tem histórico; `deleteUser()` faz a
+ * exclusão física de verdade, com as guardas documentadas nela (a principal:
+ * `Post.author` é Cascade, então excluir levaria os artigos junto).
  */
 import type { Prisma } from "@prisma/client";
 import crypto from "node:crypto";
@@ -537,6 +537,92 @@ export async function revokeUserSessions(
     entityType: "User",
     entityId: id,
   });
+}
+
+/**
+ * Exclusão FÍSICA de um usuário. Diferente de desativar (`status`), aqui a
+ * linha some do banco de vez — irreversível.
+ *
+ * Guardas obrigatórias, na ordem em que barram:
+ *  1. Não pode excluir a si mesmo (mesmo motivo de não poder se desativar).
+ *  2. Não pode excluir o último com `users:manage` ativo — deixaria o sistema
+ *     sem ninguém capaz de administrar usuários/cargos.
+ *  3. Não pode excluir quem tem ARTIGOS do blog: `Post.author` é
+ *     `onDelete: Cascade` no schema, então o delete apagaria junto todos os
+ *     artigos publicados dessa pessoa, silenciosamente e sem desfazer. O
+ *     mesmo vale para `LeadNote.author`. Nesses casos exigimos que o
+ *     conteúdo seja reatribuído antes (ou que o usuário só seja desativado).
+ *
+ * O resto das relações do usuário é `onDelete: SetNull` (processos, ações,
+ * acordos, prazos, audiências, auditoria...): os registros SOBREVIVEM e só
+ * ficam sem responsável. Por isso as pendências não bloqueiam a exclusão —
+ * mas a UI mostra a contagem no aviso de confirmação, e a tela de
+ * "Transferir responsabilidades" continua sendo o caminho recomendado antes
+ * de excluir.
+ */
+export async function deleteUser(id: number, actorId: number): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      status: true,
+      roleId: true,
+      _count: { select: { posts: true, leadNotes: true } },
+    },
+  });
+  if (!user) throw new UserRepositoryError("Usuário não encontrado.", 404);
+
+  if (id === actorId) {
+    throw new UserRepositoryError("Você não pode excluir a si mesmo.", 400);
+  }
+
+  const wasActiveManager =
+    user.status === "ACTIVE" &&
+    (await prisma.role.findFirst({
+      where: {
+        id: user.roleId ?? -1,
+        permissions: {
+          some: { permission: { resource: "users", action: "MANAGE" } },
+        },
+      },
+    })) !== null;
+  if (wasActiveManager) {
+    const { countActiveUsersManagers } = await import(
+      "@/lib/permissions/repository"
+    );
+    if ((await countActiveUsersManagers(id)) < 1) {
+      throw new UserRepositoryError(
+        "Não é possível excluir o último usuário com permissão de gerenciar usuários.",
+        400,
+      );
+    }
+  }
+
+  if (user._count.posts > 0) {
+    throw new UserRepositoryError(
+      `Este usuário é autor de ${user._count.posts} artigo(s) do blog, que seriam apagados junto. Transfira ou exclua os artigos antes, ou apenas desative o usuário.`,
+      409,
+    );
+  }
+  if (user._count.leadNotes > 0) {
+    throw new UserRepositoryError(
+      `Este usuário tem ${user._count.leadNotes} anotação(ões) em leads do CRM, que seriam apagadas junto. Apenas desative o usuário para preservar esse histórico.`,
+      409,
+    );
+  }
+
+  // Auditoria ANTES do delete: `AuditLog.actor` é SetNull, então o registro
+  // sobrevive, mas os dados do excluído (nome/e-mail) só existem agora.
+  await recordAudit({
+    actorId,
+    action: "USER_DELETED",
+    entityType: "User",
+    entityId: id,
+    changes: { name: user.name, email: user.email, status: user.status },
+  });
+  await prisma.user.delete({ where: { id } });
 }
 
 const TRANSFERABLE: Record<
