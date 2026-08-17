@@ -86,6 +86,31 @@ export async function PUT(req: NextRequest, { params }: Params) {
     // Recalcula slug somente se enviado explicitamente
     const slug = body.slug ? await uniqueSlug(body.slug, numId) : current.slug;
 
+    // Troca de autor: só quem enxerga TODOS os artigos (scope ALL) pode
+    // reatribuir. Com escopo SELF, permitir isso deixaria o autor "passar" o
+    // próprio artigo para outra pessoa e perder o acesso a ele — ou pior,
+    // assumir artigo alheio. Autor precisa existir e estar ativo.
+    let authorId = current.authorId;
+    if (body.authorId !== undefined && Number(body.authorId) !== authorId) {
+      if (scope !== "ALL") {
+        return NextResponse.json(
+          { error: "Você não tem permissão para alterar o autor do artigo." },
+          { status: 403 },
+        );
+      }
+      const nextAuthor = await prisma.user.findUnique({
+        where: { id: Number(body.authorId) },
+        select: { id: true, active: true },
+      });
+      if (!nextAuthor || !nextAuthor.active) {
+        return NextResponse.json(
+          { error: "Autor inválido ou inativo." },
+          { status: 400 },
+        );
+      }
+      authorId = nextAuthor.id;
+    }
+
     // Define publishedAt ao publicar pela primeira vez
     const publishedAt =
       status === "PUBLISHED" ? (current.publishedAt ?? new Date()) : null;
@@ -112,6 +137,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
           ? String(body.readTime)
           : estimateReadTime(content),
         publishedAt,
+        authorId,
       },
     });
 

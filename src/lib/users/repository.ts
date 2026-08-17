@@ -539,6 +539,36 @@ export async function revokeUserSessions(
   });
 }
 
+/** Conteúdo que o Postgres apagaria em CASCATA junto com o usuário —
+ * `Post.author` e `LeadNote.author` são `onDelete: Cascade` no schema. Só
+ * esses dois; o resto das relações é `SetNull` e sobrevive. */
+export interface CascadeContentSummary {
+  posts: number;
+  leadNotes: number;
+}
+
+/** Erro específico de "tem conteúdo que seria apagado junto" — carrega as
+ * contagens para a UI oferecer a transferência ao invés de só barrar. */
+export class UserHasContentError extends UserRepositoryError {
+  constructor(public content: CascadeContentSummary) {
+    super(
+      "Este usuário tem conteúdo que seria apagado junto. Escolha para quem transferir antes de excluir.",
+      409,
+    );
+  }
+}
+
+/** Artigos + anotações de CRM de um usuário (o que morre em cascata). */
+export async function getCascadeContentSummary(
+  userId: number,
+): Promise<CascadeContentSummary> {
+  const [posts, leadNotes] = await Promise.all([
+    prisma.post.count({ where: { authorId: userId } }),
+    prisma.leadNote.count({ where: { authorId: userId } }),
+  ]);
+  return { posts, leadNotes };
+}
+
 /**
  * Exclusão FÍSICA de um usuário. Diferente de desativar (`status`), aqui a
  * linha some do banco de vez — irreversível.
@@ -547,11 +577,12 @@ export async function revokeUserSessions(
  *  1. Não pode excluir a si mesmo (mesmo motivo de não poder se desativar).
  *  2. Não pode excluir o último com `users:manage` ativo — deixaria o sistema
  *     sem ninguém capaz de administrar usuários/cargos.
- *  3. Não pode excluir quem tem ARTIGOS do blog: `Post.author` é
- *     `onDelete: Cascade` no schema, então o delete apagaria junto todos os
- *     artigos publicados dessa pessoa, silenciosamente e sem desfazer. O
- *     mesmo vale para `LeadNote.author`. Nesses casos exigimos que o
- *     conteúdo seja reatribuído antes (ou que o usuário só seja desativado).
+ *  3. Artigos do blog e anotações de CRM são `onDelete: Cascade` no schema,
+ *     ou seja, sumiriam junto silenciosamente. Quando existem, é obrigatório
+ *     informar `transferContentToUserId` — a transferência e o delete rodam
+ *     na MESMA transação, então ou os dois acontecem ou nenhum (nunca sobra
+ *     conteúdo órfão nem some artigo por engano). Sem o destino informado,
+ *     lança `UserHasContentError` com as contagens, para a UI perguntar.
  *
  * O resto das relações do usuário é `onDelete: SetNull` (processos, ações,
  * acordos, prazos, audiências, auditoria...): os registros SOBREVIVEM e só
@@ -560,7 +591,11 @@ export async function revokeUserSessions(
  * "Transferir responsabilidades" continua sendo o caminho recomendado antes
  * de excluir.
  */
-export async function deleteUser(id: number, actorId: number): Promise<void> {
+export async function deleteUser(
+  id: number,
+  actorId: number,
+  transferContentToUserId?: number,
+): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { id },
     select: {
@@ -569,7 +604,6 @@ export async function deleteUser(id: number, actorId: number): Promise<void> {
       email: true,
       status: true,
       roleId: true,
-      _count: { select: { posts: true, leadNotes: true } },
     },
   });
   if (!user) throw new UserRepositoryError("Usuário não encontrado.", 404);
@@ -600,17 +634,30 @@ export async function deleteUser(id: number, actorId: number): Promise<void> {
     }
   }
 
-  if (user._count.posts > 0) {
-    throw new UserRepositoryError(
-      `Este usuário é autor de ${user._count.posts} artigo(s) do blog, que seriam apagados junto. Transfira ou exclua os artigos antes, ou apenas desative o usuário.`,
-      409,
-    );
+  const content = await getCascadeContentSummary(id);
+  const hasContent = content.posts + content.leadNotes > 0;
+
+  if (hasContent && !transferContentToUserId) {
+    throw new UserHasContentError(content);
   }
-  if (user._count.leadNotes > 0) {
-    throw new UserRepositoryError(
-      `Este usuário tem ${user._count.leadNotes} anotação(ões) em leads do CRM, que seriam apagadas junto. Apenas desative o usuário para preservar esse histórico.`,
-      409,
-    );
+
+  if (transferContentToUserId) {
+    if (transferContentToUserId === id) {
+      throw new UserRepositoryError(
+        "Escolha um usuário diferente para receber o conteúdo.",
+        400,
+      );
+    }
+    const target = await prisma.user.findUnique({
+      where: { id: transferContentToUserId },
+      select: { id: true, status: true },
+    });
+    if (!target || target.status !== "ACTIVE") {
+      throw new UserRepositoryError(
+        "O usuário que vai receber o conteúdo precisa estar ativo.",
+        400,
+      );
+    }
   }
 
   // Auditoria ANTES do delete: `AuditLog.actor` é SetNull, então o registro
@@ -620,9 +667,29 @@ export async function deleteUser(id: number, actorId: number): Promise<void> {
     action: "USER_DELETED",
     entityType: "User",
     entityId: id,
-    changes: { name: user.name, email: user.email, status: user.status },
+    changes: {
+      name: user.name,
+      email: user.email,
+      status: user.status,
+      transferredContentTo: transferContentToUserId ?? null,
+      transferredPosts: content.posts,
+      transferredLeadNotes: content.leadNotes,
+    },
   });
-  await prisma.user.delete({ where: { id } });
+
+  await prisma.$transaction(async (tx) => {
+    if (transferContentToUserId && hasContent) {
+      await tx.post.updateMany({
+        where: { authorId: id },
+        data: { authorId: transferContentToUserId },
+      });
+      await tx.leadNote.updateMany({
+        where: { authorId: id },
+        data: { authorId: transferContentToUserId },
+      });
+    }
+    await tx.user.delete({ where: { id } });
+  });
 }
 
 const TRANSFERABLE: Record<

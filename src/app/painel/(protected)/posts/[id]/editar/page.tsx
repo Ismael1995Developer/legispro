@@ -51,7 +51,16 @@ export default async function EditarArtigoPage({
     tags: parseTags(post.tags),
     status: post.status,
     featured: post.featured,
+    authorId: post.authorId,
   };
 
-  return <PostEditor mode="edit" initial={initial} />;
+  // Só escopo ALL pode reatribuir autoria — mesma regra que a API aplica no
+  // PUT; aqui é só para não mostrar um campo que seria rejeitado.
+  return (
+    <PostEditor
+      mode="edit"
+      initial={initial}
+      canChangeAuthor={scope === "ALL"}
+    />
+  );
 }

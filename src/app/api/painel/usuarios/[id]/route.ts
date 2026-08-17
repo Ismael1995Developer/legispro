@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertCanGrantAll, requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateUserSchema } from "@/lib/users/validation";
-import { deleteUser, getUserDetail, updateUser } from "@/lib/users/repository";
+import {
+  deleteUser,
+  getUserDetail,
+  updateUser,
+  UserHasContentError,
+} from "@/lib/users/repository";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -58,14 +63,33 @@ export async function PUT(req: NextRequest, { params }: Params) {
   }
 }
 
-/** Exclusão física (irreversível) — ver as guardas em `deleteUser()`. */
-export async function DELETE(_req: NextRequest, { params }: Params) {
+/**
+ * Exclusão física (irreversível) — ver as guardas em `deleteUser()`.
+ *
+ * `?transferContentTo=<id>` reatribui artigos do blog e anotações de CRM
+ * (as duas relações `Cascade`) antes de excluir, na mesma transação. Sem o
+ * parâmetro, e havendo conteúdo, responde 409 com `needsContentTransfer` e as
+ * contagens — a UI usa isso para perguntar o novo autor em vez de só barrar.
+ */
+export async function DELETE(req: NextRequest, { params }: Params) {
   try {
     const { user } = await requirePermission("users", "MANAGE");
     const { id } = await params;
-    await deleteUser(parsePositiveId(id), user.id);
+    const raw = req.nextUrl.searchParams.get("transferContentTo");
+    const transferTo = raw ? parsePositiveId(raw) : undefined;
+    await deleteUser(parsePositiveId(id), user.id, transferTo);
     return NextResponse.json({ ok: true });
   } catch (error) {
+    if (error instanceof UserHasContentError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          needsContentTransfer: true,
+          content: error.content,
+        },
+        { status: 409 },
+      );
+    }
     return handleApiError(error);
   }
 }

@@ -85,6 +85,10 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
   const [editingId, setEditingId] = useState<number | "new" | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [transferTarget, setTransferTarget] = useState<{
+    user: UserListItemDTO;
+    content: { posts: number; leadNotes: number };
+  } | null>(null);
 
   const loadUsers = useCallback(() => {
     fetch("/api/painel/usuarios")
@@ -142,25 +146,28 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
     [loadUsers],
   );
 
-  const remove = useCallback(
-    async (u: UserListItemDTO) => {
-      if (
-        !confirm(
-          `Excluir DEFINITIVAMENTE o usuário "${u.name}" (${u.email})?\n\nEsta ação não pode ser desfeita. Processos, ações e acordos sob responsabilidade dele continuam existindo, mas ficam SEM responsável.\n\nPara preservar o vínculo histórico, use Desativar.`,
-        )
-      )
-        return;
+  /** Exclui; se o servidor responder que há conteúdo em cascata (artigos do
+   * blog / anotações de CRM), abre o modal para escolher quem recebe e
+   * repete a chamada com o destino. */
+  const runDelete = useCallback(
+    async (u: UserListItemDTO, transferContentTo?: number) => {
       setDeletingId(u.id);
       try {
-        const res = await fetch(`/api/painel/usuarios/${u.id}`, {
-          method: "DELETE",
-        });
+        const url = transferContentTo
+          ? `/api/painel/usuarios/${u.id}?transferContentTo=${transferContentTo}`
+          : `/api/painel/usuarios/${u.id}`;
+        const res = await fetch(url, { method: "DELETE" });
         if (res.ok) {
+          setTransferTarget(null);
           loadUsers();
-        } else {
-          const data = await res.json().catch(() => ({}));
-          alert(data.error || "Não foi possível excluir o usuário.");
+          return;
         }
+        const data = await res.json().catch(() => ({}));
+        if (data.needsContentTransfer) {
+          setTransferTarget({ user: u, content: data.content });
+          return;
+        }
+        alert(data.error || "Não foi possível excluir o usuário.");
       } catch {
         alert(
           "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
@@ -170,6 +177,19 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
       }
     },
     [loadUsers],
+  );
+
+  const remove = useCallback(
+    (u: UserListItemDTO) => {
+      if (
+        !confirm(
+          `Excluir DEFINITIVAMENTE o usuário "${u.name}" (${u.email})?\n\nEsta ação não pode ser desfeita. Processos, ações e acordos sob responsabilidade dele continuam existindo, mas ficam SEM responsável.\n\nPara preservar o vínculo histórico, use Desativar.`,
+        )
+      )
+        return;
+      runDelete(u);
+    },
+    [runDelete],
   );
 
   useEffect(() => {
@@ -350,6 +370,114 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
           }}
         />
       )}
+
+      {transferTarget && (
+        <TransferContentModal
+          target={transferTarget}
+          candidates={basicUsers.filter((b) => b.id !== transferTarget.user.id)}
+          busy={deletingId === transferTarget.user.id}
+          onCancel={() => setTransferTarget(null)}
+          onConfirm={(toUserId) => runDelete(transferTarget.user, toUserId)}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Pergunta para quem vão os artigos do blog / anotações de CRM antes de
+ * excluir o usuário — sem isso o banco apagaria esse conteúdo em cascata. */
+function TransferContentModal({
+  target,
+  candidates,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  target: {
+    user: UserListItemDTO;
+    content: { posts: number; leadNotes: number };
+  };
+  candidates: BasicUser[];
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (toUserId: number) => void;
+}) {
+  const [toUserId, setToUserId] = useState("");
+  const { user, content } = target;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+      <div className="w-full max-w-md rounded-xl bg-white shadow-xl">
+        <div className="flex items-center justify-between border-b border-gray-100 px-5 py-4">
+          <h2 className="text-base font-bold text-gray-900">
+            Transferir conteúdo antes de excluir
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onCancel}
+            aria-label="Fechar"
+          >
+            <X className="h-5 w-5" />
+          </Button>
+        </div>
+
+        <div className="space-y-4 px-5 py-4">
+          <p className="text-sm text-gray-600">
+            <strong>{user.name}</strong> tem conteúdo que seria apagado junto
+            com o usuário:
+          </p>
+          <ul className="list-inside list-disc text-sm text-gray-700">
+            {content.posts > 0 && (
+              <li>
+                {content.posts} artigo(s) do blog — passam a ter o novo autor
+                escolhido abaixo
+              </li>
+            )}
+            {content.leadNotes > 0 && (
+              <li>{content.leadNotes} anotação(ões) em leads do CRM</li>
+            )}
+          </ul>
+
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Transferir para
+            </label>
+            <Select
+              value={toUserId}
+              onChange={(e) => setToUserId(e.target.value)}
+              placeholder="Selecione o novo autor…"
+            >
+              {candidates.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.email})
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            Ao confirmar, o conteúdo é transferido e o usuário é excluído
+            definitivamente. A ação não pode ser desfeita.
+          </p>
+        </div>
+
+        <div className="flex justify-end gap-3 border-t border-gray-100 px-5 py-4">
+          <Button type="button" variant="secondary" onClick={onCancel}>
+            Cancelar
+          </Button>
+          <Button
+            type="button"
+            className="bg-red-600 hover:bg-red-700"
+            disabled={!toUserId}
+            loading={busy}
+            onClick={() => onConfirm(Number(toUserId))}
+          >
+            Transferir e excluir
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

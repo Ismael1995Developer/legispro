@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import ReactMarkdown from "react-markdown";
@@ -29,16 +29,31 @@ export interface PostEditorData {
   tags: string[];
   status: string;
   featured: boolean;
+  authorId?: number;
 }
 
 interface PostEditorProps {
   mode: "create" | "edit";
   initial?: PostEditorData;
+  /** Só quem enxerga todos os artigos (escopo ALL) pode reatribuir autoria —
+   * a API rejeita a troca vinda de quem tem escopo SELF, então o seletor nem
+   * aparece nesse caso. */
+  canChangeAuthor?: boolean;
+}
+
+interface AuthorOption {
+  id: number;
+  name: string;
+  email: string;
 }
 
 const categoryOptions = blogCategories.filter((c) => c.id !== "todos");
 
-export default function PostEditor({ mode, initial }: PostEditorProps) {
+export default function PostEditor({
+  mode,
+  initial,
+  canChangeAuthor = false,
+}: PostEditorProps) {
   const router = useRouter();
   const contentRef = useRef<HTMLTextAreaElement>(null);
 
@@ -53,12 +68,24 @@ export default function PostEditor({ mode, initial }: PostEditorProps) {
   const [tagsInput, setTagsInput] = useState((initial?.tags ?? []).join(", "));
   const [status, setStatus] = useState(initial?.status ?? "DRAFT");
   const [featured, setFeatured] = useState(initial?.featured ?? false);
+  const [authorId, setAuthorId] = useState(
+    initial?.authorId ? String(initial.authorId) : "",
+  );
+  const [authors, setAuthors] = useState<AuthorOption[]>([]);
 
   const [tab, setTab] = useState<"write" | "preview">("write");
   const [uploadingCover, setUploadingCover] = useState(false);
   const [uploadingInline, setUploadingInline] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!canChangeAuthor) return;
+    fetch("/api/painel/usuarios/basico")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setAuthors(d?.users ?? []))
+      .catch(() => {});
+  }, [canChangeAuthor]);
 
   async function uploadFile(file: File): Promise<string | null> {
     const fd = new FormData();
@@ -145,6 +172,7 @@ export default function PostEditor({ mode, initial }: PostEditorProps) {
         .filter(Boolean),
       status: finalStatus,
       featured,
+      ...(canChangeAuthor && authorId ? { authorId: Number(authorId) } : {}),
     };
 
     const url =
@@ -339,6 +367,28 @@ export default function PostEditor({ mode, initial }: PostEditorProps) {
                 <option value="PUBLISHED">Publicado</option>
               </Select>
             </div>
+
+            {canChangeAuthor && mode === "edit" && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Autor
+                </label>
+                <Select
+                  value={authorId}
+                  onChange={(e) => setAuthorId(e.target.value)}
+                  placeholder="Selecione o autor…"
+                >
+                  {authors.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+                </Select>
+                <p className="mt-1 text-xs text-gray-400">
+                  Aparece como assinatura do artigo no blog.
+                </p>
+              </div>
+            )}
 
             <label className="flex items-center gap-2 text-sm text-gray-700">
               <input
