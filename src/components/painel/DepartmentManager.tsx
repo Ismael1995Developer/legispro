@@ -208,7 +208,7 @@ export default function DepartmentManager() {
                         onClick={() => remove(d)}
                         disabled={deletingId === d.id}
                         title="Excluir definitivamente"
-                        className="rounded-lg p-2 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="rounded-lg p-2 text-gray-900 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {deletingId === d.id ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
