@@ -53,15 +53,28 @@ export function withToggledResource(
   grants: GrantMap,
   def: ResourceDefinition,
 ): GrantMap {
-  const allGranted = def.actions.every(
-    (a) => grants[matrixKey(def.resource, a)],
+  return withToggledResources(grants, [def]);
+}
+
+/** Mesma lógica de `withToggledResource`, mas para vários recursos de uma vez
+ * (checkbox "selecionar todas as permissões" / "selecionar grupo"). Concedido
+ * = todo mundo já tinha todas as ações; nesse caso desmarca tudo, senão
+ * concede tudo (cada recurso escopado preserva o escopo já escolhido nele). */
+export function withToggledResources(
+  grants: GrantMap,
+  defs: ResourceDefinition[],
+): GrantMap {
+  const allGranted = defs.every((def) =>
+    def.actions.every((a) => grants[matrixKey(def.resource, a)]),
   );
-  const scope = def.scoped ? currentResourceScope(grants, def) : "ALL";
   const next = { ...grants };
-  for (const action of def.actions) {
-    const key = matrixKey(def.resource, action);
-    if (allGranted) delete next[key];
-    else next[key] = scope;
+  for (const def of defs) {
+    const scope = def.scoped ? currentResourceScope(grants, def) : "ALL";
+    for (const action of def.actions) {
+      const key = matrixKey(def.resource, action);
+      if (allGranted) delete next[key];
+      else next[key] = scope;
+    }
   }
   return next;
 }
@@ -173,92 +186,138 @@ export default function PermissionMatrix({
     return Array.from(map.entries());
   }, []);
 
+  const grantedCountOf = (defs: ResourceDefinition[]) =>
+    defs.reduce(
+      (sum, def) =>
+        sum +
+        def.actions.filter((a) => grants[matrixKey(def.resource, a)]).length,
+      0,
+    );
+  const totalActionsOf = (defs: ResourceDefinition[]) =>
+    defs.reduce((sum, def) => sum + def.actions.length, 0);
+
+  const allGrantedCount = grantedCountOf(RESOURCE_CATALOG);
+  const allActionsCount = totalActionsOf(RESOURCE_CATALOG);
+  const allGranted = allGrantedCount === allActionsCount;
+  const someGranted = allGrantedCount > 0 && !allGranted;
+
   return (
     <div>
-      {groups.map(([group, defs]) => (
-        <div key={group} className="mb-5 last:mb-0">
-          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-400">
-            {group}
-          </h4>
-          <div className="space-y-1.5">
-            {defs.map((def) => {
-              const grantedCount = def.actions.filter(
-                (a) => grants[matrixKey(def.resource, a)],
-              ).length;
-              const allGranted = grantedCount === def.actions.length;
-              const someGranted = grantedCount > 0 && !allGranted;
-              const scope = currentResourceScope(grants, def);
+      <label className="mb-3 flex items-center gap-2 border-b border-gray-100 pb-3 text-sm font-semibold text-gray-800">
+        <input
+          type="checkbox"
+          checked={allGranted}
+          ref={(el) => {
+            if (el) el.indeterminate = someGranted;
+          }}
+          disabled={disabled}
+          onChange={() =>
+            onChange(withToggledResources(grants, RESOURCE_CATALOG))
+          }
+          className="rounded"
+        />
+        Selecionar todas as permissões
+      </label>
+      {groups.map(([group, defs]) => {
+        const groupGrantedCount = grantedCountOf(defs);
+        const groupAllGranted = groupGrantedCount === totalActionsOf(defs);
+        const groupSomeGranted = groupGrantedCount > 0 && !groupAllGranted;
+        return (
+          <div key={group} className="mb-5 last:mb-0">
+            <label className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-gray-400">
+              <input
+                type="checkbox"
+                checked={groupAllGranted}
+                ref={(el) => {
+                  if (el) el.indeterminate = groupSomeGranted;
+                }}
+                disabled={disabled}
+                onChange={() => onChange(withToggledResources(grants, defs))}
+                className="rounded normal-case"
+              />
+              {group}
+            </label>
+            <div className="space-y-1.5">
+              {defs.map((def) => {
+                const grantedCount = def.actions.filter(
+                  (a) => grants[matrixKey(def.resource, a)],
+                ).length;
+                const resourceAllGranted = grantedCount === def.actions.length;
+                const resourceSomeGranted =
+                  grantedCount > 0 && !resourceAllGranted;
+                const scope = currentResourceScope(grants, def);
 
-              return (
-                <div
-                  key={def.resource}
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-gray-100 px-3 py-2 hover:bg-gray-50/60"
-                >
-                  <label className="flex w-full shrink-0 items-center gap-2 text-sm font-medium text-gray-800 sm:w-44">
-                    <input
-                      type="checkbox"
-                      checked={allGranted}
-                      ref={(el) => {
-                        if (el) el.indeterminate = someGranted;
-                      }}
-                      disabled={disabled}
-                      onChange={() =>
-                        onChange(withToggledResource(grants, def))
-                      }
-                      className="rounded"
-                    />
-                    {def.label}
-                  </label>
-                  <div className="flex min-w-[200px] flex-1 flex-wrap gap-x-3 gap-y-1">
-                    {def.actions.map((action) => (
-                      <label
-                        key={action}
-                        className="flex items-center gap-1.5 text-xs text-gray-600"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={Boolean(
-                            grants[matrixKey(def.resource, action)],
-                          )}
-                          disabled={disabled}
-                          onChange={() =>
-                            onChange(withToggledAction(grants, def, action))
-                          }
-                          className="rounded"
-                        />
-                        {ACTION_LABELS[action]}
-                      </label>
-                    ))}
-                  </div>
-                  {def.scoped && grantedCount > 0 && (
-                    <select
-                      value={scope}
-                      disabled={disabled}
-                      onChange={(e) =>
-                        onChange(
-                          withResourceScope(
-                            grants,
-                            def,
-                            e.target.value as PermissionScope,
-                          ),
-                        )
-                      }
-                      className="ml-auto shrink-0 rounded border border-gray-200 px-2 py-1 text-xs text-gray-700"
-                      aria-label={`Escopo de ${def.label}`}
-                    >
-                      {PERMISSION_SCOPES.map((s) => (
-                        <option key={s} value={s}>
-                          {SCOPE_LABELS[s]}
-                        </option>
+                return (
+                  <div
+                    key={def.resource}
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg border border-gray-100 px-3 py-2 hover:bg-gray-50/60"
+                  >
+                    <label className="flex w-full shrink-0 items-center gap-2 text-sm font-medium text-gray-800 sm:w-44">
+                      <input
+                        type="checkbox"
+                        checked={resourceAllGranted}
+                        ref={(el) => {
+                          if (el) el.indeterminate = resourceSomeGranted;
+                        }}
+                        disabled={disabled}
+                        onChange={() =>
+                          onChange(withToggledResource(grants, def))
+                        }
+                        className="rounded"
+                      />
+                      {def.label}
+                    </label>
+                    <div className="flex min-w-[200px] flex-1 flex-wrap gap-x-3 gap-y-1">
+                      {def.actions.map((action) => (
+                        <label
+                          key={action}
+                          className="flex items-center gap-1.5 text-xs text-gray-600"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={Boolean(
+                              grants[matrixKey(def.resource, action)],
+                            )}
+                            disabled={disabled}
+                            onChange={() =>
+                              onChange(withToggledAction(grants, def, action))
+                            }
+                            className="rounded"
+                          />
+                          {ACTION_LABELS[action]}
+                        </label>
                       ))}
-                    </select>
-                  )}
-                </div>
-              );
-            })}
+                    </div>
+                    {def.scoped && grantedCount > 0 && (
+                      <select
+                        value={scope}
+                        disabled={disabled}
+                        onChange={(e) =>
+                          onChange(
+                            withResourceScope(
+                              grants,
+                              def,
+                              e.target.value as PermissionScope,
+                            ),
+                          )
+                        }
+                        className="ml-auto shrink-0 rounded border border-gray-200 px-2 py-1 text-xs text-gray-700"
+                        aria-label={`Escopo de ${def.label}`}
+                      >
+                        {PERMISSION_SCOPES.map((s) => (
+                          <option key={s} value={s}>
+                            {SCOPE_LABELS[s]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

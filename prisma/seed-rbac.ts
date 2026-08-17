@@ -1,12 +1,21 @@
 /**
  * Seed do sistema de RBAC (Administração → Usuários).
  *
- * Idempotente — seguro rodar de novo (upsert em tudo). Faz 3 coisas:
+ * Idempotente — seguro rodar de novo. Faz 4 coisas:
  *  1. Semeia o catálogo de permissões (RESOURCE:ACTION) a partir de
- *     `src/lib/permissions/catalog.ts`.
- *  2. Semeia os 8 cargos do sistema (7 presets + "Editor do Blog", a ponte
- *     de compatibilidade do antigo AUTHOR) e seus templates de permissão.
- *  3. Semeia os 5 departamentos iniciais (Épico 14).
+ *     `src/lib/permissions/catalog.ts` — upsert (permissão não muda depois
+ *     de criada, só resource+action, então reaplicar é sempre seguro).
+ *  2. Semeia os 9 cargos do sistema (8 presets + "Editor do Blog", a ponte
+ *     de compatibilidade do antigo AUTHOR) e seus templates de permissão —
+ *     CRIAÇÃO APENAS (Épico 12): se o cargo já existe (nome já usado), o
+ *     seed não toca nele nem nas permissões — preserva qualquer edição feita
+ *     pelo administrador via UI de Cargos. Só cargos NOVOS (ex.: rodar o
+ *     seed depois de adicionar um preset em `role-templates.ts`) recebem as
+ *     permissões do template. Efeito colateral aceito: mudar
+ *     `role-templates.ts` não propaga para cargos já semeados — é
+ *     necessário editar pela UI (ou, em ambiente de dev sem dado real, apagar
+ *     a linha do cargo e rodar o seed de novo).
+ *  3. Semeia os 5 departamentos iniciais (Épico 14) — upsert por `code`.
  *  4. Faz backfill de `User.roleId`/`status` para os usuários EXISTENTES, a
  *     partir do `role`/`active` legados — nunca muda o comportamento deles,
  *     só preenche o novo sistema em paralelo (Épico 59).
@@ -47,10 +56,18 @@ async function seedRoles() {
   );
 
   for (const template of ROLE_TEMPLATES) {
-    const role = await prisma.role.upsert({
+    const existing = await prisma.role.findUnique({
       where: { name: template.name },
-      update: { description: template.description, isSystem: true },
-      create: {
+    });
+    if (existing) {
+      console.log(
+        `↷ Cargo "${template.name}" já existe (id ${existing.id}) — preservado sem alterações.`,
+      );
+      continue;
+    }
+
+    const role = await prisma.role.create({
+      data: {
         name: template.name,
         description: template.description,
         isSystem: true,
@@ -73,10 +90,8 @@ async function seedRoles() {
           `${grant.resource}:${action}`,
         );
         if (!permissionId) continue;
-        await prisma.rolePermission.upsert({
-          where: { roleId_permissionId: { roleId: role.id, permissionId } },
-          update: { scope: grant.scope ?? "ALL" },
-          create: {
+        await prisma.rolePermission.create({
+          data: {
             roleId: role.id,
             permissionId,
             scope: grant.scope ?? "ALL",
@@ -84,7 +99,9 @@ async function seedRoles() {
         });
       }
     }
-    console.log(`✅ Cargo "${template.name}" semeado (id ${role.id}).`);
+    console.log(
+      `✅ Cargo "${template.name}" criado (id ${role.id}) com permissões padrão.`,
+    );
   }
 }
 

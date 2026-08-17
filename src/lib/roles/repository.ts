@@ -7,6 +7,7 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
+import { countActiveUsersManagersExcludingRole } from "@/lib/permissions/repository";
 import type { CreateRoleInput, UpdateRoleInput } from "./validation";
 import type { RoleDTO, RoleSummaryDTO } from "./types";
 
@@ -167,6 +168,34 @@ export async function updateRole(
     where: { id: { not: id }, name: input.name },
   });
   if (conflict) throw new RoleError("Já existe um cargo com este nome.", 409);
+
+  // Épico 12: nunca deixar o sistema sem NENHUM cargo ativo que conceda
+  // `users:manage` — não é só o cargo "Administrador" por nome, qualquer
+  // cargo (inclusive customizado) que hoje concede essa permissão conta.
+  // Só verifica quando a mudança de fato tira essa capacidade DESTE cargo
+  // (perder a permissão ou ser desativado); se ela continuar concedida
+  // depois de salvar, não há risco e a query cara é evitada.
+  const willBeActive = input.isActive ?? existing.isActive;
+  const willGrantUsersManage = input.permissions.some(
+    (p) => p.resource === "users" && p.action === "MANAGE",
+  );
+  if (!(willBeActive && willGrantUsersManage)) {
+    const currentlyGrantsUsersManage = await prisma.rolePermission.findFirst({
+      where: {
+        roleId: id,
+        permission: { resource: "users", action: "MANAGE" },
+      },
+    });
+    if (existing.isActive && currentlyGrantsUsersManage) {
+      const remaining = await countActiveUsersManagersExcludingRole(id);
+      if (remaining < 1) {
+        throw new RoleError(
+          "Esta é a última fonte de acesso administrativo ativa (permissão de gerenciar usuários). Não é possível remover essa permissão ou desativar este cargo sem que outro cargo ativo já conceda `users:manage`.",
+          400,
+        );
+      }
+    }
+  }
 
   await prisma.role.update({
     where: { id },

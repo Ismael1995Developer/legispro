@@ -117,3 +117,34 @@ export async function countActiveUsersManagers(
     },
   });
 }
+
+/** Mesma contagem de `countActiveUsersManagers`, mas ignorando um CARGO
+ * específico ao decidir quem ainda concede `users:manage` — usado por
+ * `updateRole()` (Épico 12) para checar, ANTES de salvar, se editar/desativar
+ * este cargo deixaria o sistema sem nenhum administrador ativo, mesmo que o
+ * cargo em edição não seja literalmente chamado "Administrador" (cargo
+ * customizado com essa permissão conta igual). */
+export async function countActiveUsersManagersExcludingRole(
+  excludeRoleId: number,
+): Promise<number> {
+  const roleIdsWithManage = await prisma.role.findMany({
+    where: {
+      isActive: true,
+      id: { not: excludeRoleId },
+      permissions: {
+        some: {
+          permission: { resource: "users", action: "MANAGE" },
+        },
+      },
+    },
+    select: { id: true },
+  });
+  if (roleIdsWithManage.length === 0) return 0;
+
+  return prisma.user.count({
+    where: {
+      status: "ACTIVE",
+      roleId: { in: roleIdsWithManage.map((r) => r.id) },
+    },
+  });
+}

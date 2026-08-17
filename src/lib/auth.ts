@@ -300,13 +300,24 @@ export async function requireExportAccess() {
 
 /**
  * Rentabilidade (lucro, margem, CAC, LTV, investimento em marketing): mais
- * sensível que o operacional de Financeiro (que já é equipe interna via
- * `requireStaff`) — restrita a ADMIN. Isolada numa função nomeada para poder
- * afrouxar para `requirePermission("profitability", "VIEW")` no futuro com
- * uma linha só, sem editar cada rota que a chama.
+ * sensível que o operacional de Financeiro. Historicamente restrita a ADMIN;
+ * afrouxada no Épico 12 para também aceitar `profitability:VIEW` do RBAC —
+ * hoje só os templates de Advogado e Financeiro concedem essa permissão (nem
+ * Secretaria nem Estagiário), então a mudança prática é pontual, não uma
+ * abertura geral para toda a equipe. ADMIN sempre passa, independente do
+ * template do cargo.
  */
 export async function requireProfitabilityAccess() {
-  return requireAdmin();
+  const user = await requireAuth();
+  if (user.role === "ADMIN") return user;
+  const { allowed } = await hasPermission(user.id, "profitability", "VIEW");
+  if (!allowed) {
+    throw new AuthError(
+      "Acesso restrito a administradores ou a quem tenha a permissão de Rentabilidade",
+      403,
+    );
+  }
+  return user;
 }
 
 export class AuthError extends Error {

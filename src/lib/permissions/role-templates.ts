@@ -1,8 +1,11 @@
 /**
- * Templates dos 7 cargos predefinidos (Épico 06-13) — usados só pelo seed
- * (`prisma/seed-rbac.ts`) para pré-carregar `RolePermission` na criação de
- * cada `Role` semeada. Depois de semeado, o template vive no banco (editável
- * pela UI de Cargos); este arquivo nunca é lido em runtime.
+ * Templates dos 9 cargos predefinidos (Épico 06-13, Financeiro adicionado no
+ * Épico 12) — usados só pelo seed (`prisma/seed-rbac.ts`) para pré-carregar
+ * `RolePermission` na criação de cada `Role` semeada. Depois de semeado, o
+ * template vive no banco (editável pela UI de Cargos) e o seed NUNCA mais
+ * toca nas permissões daquele cargo — só cria o que ainda não existe, nunca
+ * sobrescreve customização do administrador (Épico 12). Este arquivo nunca é
+ * lido em runtime, só na hora do seed.
  *
  * "Gestor" (Épico 06/17) não virou um 8º cargo: ser gestor de departamento
  * (`Department.managerId`) já é organizacional e não deve elevar permissão
@@ -38,6 +41,7 @@ export interface RoleTemplateDefinition {
 
 const DEPT: PermissionScope = "DEPARTMENT";
 const ASSIGNED: PermissionScope = "ASSIGNED";
+const ALL: PermissionScope = "ALL";
 const SELF: PermissionScope = "SELF";
 
 export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
@@ -62,7 +66,11 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
         actions: ["VIEW", "CREATE", "EDIT"],
         scope: DEPT,
       },
-      { resource: "actions", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
+      {
+        resource: "actions",
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+        scope: DEPT,
+      },
       {
         resource: "agreements",
         actions: ["VIEW", "CREATE", "EDIT"],
@@ -80,7 +88,7 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
       },
       {
         resource: "agenda",
-        actions: ["VIEW", "CREATE", "EDIT"],
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
         scope: ASSIGNED,
       },
       {
@@ -93,6 +101,10 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
         actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
         scope: DEPT,
       },
+      // Acompanha o financeiro ligado à própria atuação, sem gerir configs
+      // globais do módulo (Épico 12).
+      { resource: "finance", actions: ["VIEW"], scope: DEPT },
+      { resource: "profitability", actions: ["VIEW"] },
     ],
   },
   {
@@ -102,8 +114,26 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
     grants: [
       { resource: "dashboard", actions: ["VIEW"] },
       { resource: "clients", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
-      { resource: "processes", actions: ["VIEW"], scope: DEPT },
-      { resource: "agenda", actions: ["VIEW", "CREATE", "EDIT"], scope: DEPT },
+      {
+        resource: "processes",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
+      {
+        resource: "agreements",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: DEPT,
+      },
+      {
+        resource: "actions",
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+        scope: DEPT,
+      },
+      {
+        resource: "agenda",
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+        scope: DEPT,
+      },
       {
         resource: "appointments",
         actions: ["VIEW", "CREATE", "EDIT"],
@@ -176,9 +206,42 @@ export const ROLE_TEMPLATES: RoleTemplateDefinition[] = [
       { resource: "dashboard", actions: ["VIEW"] },
       { resource: "clients", actions: ["VIEW"], scope: ASSIGNED },
       { resource: "processes", actions: ["VIEW"], scope: ASSIGNED },
-      { resource: "actions", actions: ["VIEW", "CREATE"], scope: ASSIGNED },
+      { resource: "agreements", actions: ["VIEW"], scope: ASSIGNED },
+      {
+        resource: "actions",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: ASSIGNED,
+      },
       { resource: "documents", actions: ["VIEW", "CREATE"], scope: ASSIGNED },
-      { resource: "agenda", actions: ["VIEW"], scope: ASSIGNED },
+      {
+        resource: "agenda",
+        actions: ["VIEW", "CREATE", "EDIT"],
+        scope: ASSIGNED,
+      },
+    ],
+  },
+  {
+    name: "Financeiro",
+    description:
+      "Gestão financeira do escritório — receitas, despesas, honorários e sucumbência.",
+    legacyRoleCode: "AUTHOR",
+    grants: [
+      { resource: "dashboard", actions: ["VIEW"] },
+      // Consulta clientes/processos/acordos só para identificar a origem da
+      // movimentação (Épico 12) — nunca edita dado jurídico. Escopo ALL
+      // (não DEPARTMENT) porque o financeiro precisa rastrear movimentações
+      // ligadas a qualquer departamento do escritório, não só o próprio.
+      { resource: "clients", actions: ["VIEW"], scope: ALL },
+      { resource: "processes", actions: ["VIEW"], scope: ALL },
+      { resource: "agreements", actions: ["VIEW"], scope: ALL },
+      { resource: "actions", actions: ["VIEW", "CREATE", "EDIT"], scope: ALL },
+      { resource: "agenda", actions: ["VIEW"], scope: ALL },
+      {
+        resource: "finance",
+        actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+        scope: ALL,
+      },
+      { resource: "profitability", actions: ["VIEW"] },
     ],
   },
   {
