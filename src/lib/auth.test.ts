@@ -10,6 +10,16 @@ const repoMock = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/permissions/repository", () => repoMock);
 
+const userMock = vi.hoisted(() => ({ findUnique: vi.fn() }));
+vi.mock("@/lib/prisma", () => ({ prisma: { user: userMock } }));
+
+// getSession()/getCurrentUser() leem o cookie via next/headers, que exige um
+// request-scope do Next inexistente ao chamar direto num teste de unidade.
+const cookieStoreMock = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn() }));
+vi.mock("next/headers", () => ({
+  cookies: vi.fn().mockResolvedValue(cookieStoreMock),
+}));
+
 const {
   assertCanGrant,
   assertCanGrantAll,
@@ -17,6 +27,8 @@ const {
   AuthError,
   signToken,
   verifyToken,
+  getCurrentUser,
+  requireStaff,
 } = await import("./auth");
 
 describe("assertCanGrant — anti-escalada (Épico 50)", () => {
@@ -161,5 +173,70 @@ describe("signToken/verifyToken — BUG-002 (sem fallback hardcoded de JWT_SECRE
       "your-secret-key-here",
     );
     expect(verifyToken(forged)).toBeNull();
+  });
+});
+
+describe("getCurrentUser/requireStaff — BUG-010 (cargo inativo não deve manter acesso)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
+  });
+
+  function mockSession(userId: number) {
+    const token = signToken({ userId, email: "u@x.com", role: "AUTHOR" });
+    cookieStoreMock.get.mockReturnValue({ value: token });
+  }
+
+  const baseUserRow = {
+    id: 1,
+    name: "Fulano",
+    email: "u@x.com",
+    role: "AUTHOR", // legado — não é ADMIN/LAWYER, só o cargo novo dava acesso de staff
+    bio: null,
+    avatar: null,
+    status: "ACTIVE",
+    roleId: 10,
+    managerId: null,
+    primaryDepartmentId: null,
+    mustChangePassword: false,
+    sessionsInvalidatedAt: null,
+    primaryDepartment: null,
+  };
+
+  it("cargo ATIVO: jobRoleName vem preenchido e requireStaff passa", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      jobRole: { name: "Secretaria", isActive: true },
+    });
+
+    const user = await getCurrentUser();
+    expect(user?.jobRoleName).toBe("Secretaria");
+    await expect(requireStaff()).resolves.toMatchObject({
+      jobRoleName: "Secretaria",
+    });
+  });
+
+  it("BUG-010: cargo DESATIVADO — jobRoleName vira null e requireStaff passa a bloquear", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      jobRole: { name: "Secretaria", isActive: false },
+    });
+
+    const user = await getCurrentUser();
+    expect(user?.jobRoleName).toBeNull();
+    await expect(requireStaff()).rejects.toThrow(AuthError);
+  });
+
+  it("papel legado ADMIN continua passando em requireStaff independente do cargo novo", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      role: "ADMIN",
+      jobRole: { name: "Secretaria", isActive: false },
+    });
+
+    await expect(requireStaff()).resolves.toBeDefined();
   });
 });

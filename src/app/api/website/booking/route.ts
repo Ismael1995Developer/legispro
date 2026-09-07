@@ -3,6 +3,11 @@ import nodemailer from "nodemailer";
 import { prisma } from "@/lib/prisma";
 import { LAWYER_CONFIG } from "@/config/lawyer";
 import { linkLeadConversion } from "@/lib/crm/lead-repository";
+import {
+  ALL_TIME_SLOTS,
+  isDateAvailable,
+  getBookedSlots,
+} from "@/lib/booking/availability";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -122,10 +127,17 @@ export async function POST(request: NextRequest) {
       errors.push("E-mail do cliente inválido.");
     if (phone.length < 10) errors.push("Telefone do cliente inválido.");
     if (!lawyerId) errors.push("Selecione um advogado.");
+    // BUG-017: antes só validava "é uma data parseável" — passado, fim de
+    // semana e mais de 90 dias à frente passavam batido no POST, mesmo já
+    // sendo rejeitados pelo GET de disponibilidade. Mesma regra dos dois
+    // lados agora (isDateAvailable), para o cliente da API não conseguir
+    // contornar simplesmente pulando o GET.
     if (!date) errors.push("Data preferencial é obrigatória.");
-    else if (isNaN(new Date(date).getTime()))
-      errors.push("Data preferencial inválida.");
-    if (!/^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(time))
+    else if (!isDateAvailable(date))
+      errors.push(
+        "Data preferencial indisponível (passado, mais de 90 dias à frente, ou fim de semana).",
+      );
+    if (!ALL_TIME_SLOTS.includes(time))
       errors.push("Horário preferencial inválido.");
     if (!body.lgpdConsent)
       errors.push("É necessário concordar com o tratamento dos dados (LGPD).");
@@ -153,6 +165,24 @@ export async function POST(request: NextRequest) {
           errors: ["Advogado selecionado inválido ou indisponível."],
         },
         { status: 400 },
+      );
+    }
+
+    // ---- Revalida disponibilidade no momento do POST (BUG-012/BUG-017) ----
+    // Nunca confiar só no horário que a tela mostrou minutos atrás — reduz
+    // (não elimina: não há constraint única no banco para isso, mudança de
+    // schema fora do escopo desta correção) a janela de double booking entre
+    // duas solicitações quase simultâneas para o mesmo advogado/horário.
+    const bookedSlots = await getBookedSlots(date, lawyer.id);
+    if (bookedSlots.includes(time)) {
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Este horário acabou de ser reservado por outra pessoa. Escolha outro horário.",
+          errors: ["Horário indisponível."],
+        },
+        { status: 409 },
       );
     }
 

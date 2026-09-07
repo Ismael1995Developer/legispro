@@ -131,7 +131,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
       primaryDepartmentId: true,
       mustChangePassword: true,
       sessionsInvalidatedAt: true,
-      jobRole: { select: { name: true } },
+      jobRole: { select: { name: true, isActive: true } },
       primaryDepartment: { select: { name: true } },
     },
   });
@@ -155,7 +155,12 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     active: user.status === "ACTIVE",
     status: user.status,
     roleId: user.roleId,
-    jobRoleName: user.jobRole?.name ?? null,
+    // BUG-010: cargo desativado (Role.isActive=false) some do motor de
+    // permissões (permissions/repository.ts já filtra isso), mas antes
+    // continuava contando aqui como "tem cargo" — deixando passar em
+    // requireStaff() mesmo sem nenhuma permissão granular de verdade. Trata
+    // como se não tivesse cargo nenhum.
+    jobRoleName: user.jobRole?.isActive ? user.jobRole.name : null,
     primaryDepartmentId: user.primaryDepartmentId,
     primaryDepartmentName: user.primaryDepartment?.name ?? null,
     managerId: user.managerId,

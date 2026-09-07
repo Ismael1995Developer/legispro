@@ -22,6 +22,12 @@ export default async function PanelLayout({
   if (user.jobRoleName === "Cliente") {
     redirect("/");
   }
+  // BUG-009: enquanto a senha temporária/de reset não for trocada, nenhuma
+  // tela do painel é alcançável — só `/painel/trocar-senha` (rota irmã,
+  // fora deste grupo, para não entrar em loop com este redirect).
+  if (user.mustChangePassword) {
+    redirect("/painel/trocar-senha");
+  }
   const cookieStore = await cookies();
   const initialSidebarCollapsed =
     cookieStore.get("panel_sidebar_collapsed")?.value === "true";

@@ -8,7 +8,7 @@ import type { Prisma } from "@prisma/client";
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, verifyPassword } from "@/lib/auth";
 import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
 import { resolvePermissionIds } from "@/lib/permissions/resolve";
@@ -528,6 +528,52 @@ export async function resetUserPassword(
     entityId: id,
   });
   return tempPassword;
+}
+
+/**
+ * Troca de senha pelo PRÓPRIO usuário (BUG-009) — sempre exige a senha
+ * atual (mesmo quando é a temporária gerada por convite/reset), nunca
+ * confia só na sessão. Ao concluir, limpa `mustChangePassword` (a flag só
+ * era gravada; nada a consumia até este endpoint existir) e revoga
+ * sessões antigas — a rota reemite o cookie do dispositivo atual por
+ * cima, para não derrubar quem acabou de trocar.
+ */
+export async function changeOwnPassword(
+  userId: number,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { passwordHash: true },
+  });
+  if (!user) throw new UserRepositoryError("Usuário não encontrado.", 404);
+
+  const ok = await verifyPassword(currentPassword, user.passwordHash);
+  if (!ok) throw new UserRepositoryError("Senha atual incorreta.", 401);
+
+  if (newPassword.length < 8) {
+    throw new UserRepositoryError(
+      "A nova senha deve ter ao menos 8 caracteres.",
+      400,
+    );
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  await prisma.user.update({
+    where: { id: userId },
+    data: {
+      passwordHash,
+      mustChangePassword: false,
+      sessionsInvalidatedAt: new Date(),
+    },
+  });
+  await recordAudit({
+    actorId: userId,
+    action: "PASSWORD_CHANGED_SELF",
+    entityType: "User",
+    entityId: userId,
+  });
 }
 
 export async function revokeUserSessions(

@@ -1,66 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
+import {
+  ALL_TIME_SLOTS,
+  getBookedSlots,
+  isDateAvailable,
+} from "@/lib/booking/availability";
 
 // Configuração para export dinâmico
 export const dynamic = "force-dynamic";
-
-// Horários disponíveis padrão
-const ALL_TIME_SLOTS = [
-  "08:00",
-  "08:30",
-  "09:00",
-  "09:30",
-  "10:00",
-  "10:30",
-  "11:00",
-  "11:30",
-  "14:00",
-  "14:30",
-  "15:00",
-  "15:30",
-  "16:00",
-  "16:30",
-  "17:00",
-  "17:30",
-  "18:00",
-];
-
-// Simulação de horários já agendados (em produção, isso viria de um banco de dados)
-const getBookedSlots = (_date: string, _lawyerId?: number): string[] => {
-  // Por enquanto, retornar array vazio (nenhum horário agendado)
-  // Em produção, buscar do banco de dados usando _date e _lawyerId
-  return [];
-};
-
-// Verificar se uma data está disponível
-const isDateAvailable = (date: string): boolean => {
-  const appointmentDate = new Date(date);
-  const now = new Date();
-  const maxDate = new Date();
-  maxDate.setDate(maxDate.getDate() + 90); // 90 dias no futuro
-
-  // Verificar se a data é válida
-  if (isNaN(appointmentDate.getTime())) {
-    return false;
-  }
-
-  // Verificar se a data não é no passado
-  if (appointmentDate < now) {
-    return false;
-  }
-
-  // Verificar se a data não é muito no futuro (máximo 90 dias)
-  if (appointmentDate > maxDate) {
-    return false;
-  }
-
-  // Verificar se não é domingo (0) ou sábado (6)
-  const dayOfWeek = appointmentDate.getDay();
-  if (dayOfWeek === 0 || dayOfWeek === 6) {
-    return false;
-  }
-
-  return true;
-};
 
 export async function GET(request: NextRequest) {
   try {
@@ -117,7 +63,7 @@ export async function GET(request: NextRequest) {
     }
 
     // Obter horários agendados
-    const bookedSlots = getBookedSlots(
+    const bookedSlots = await getBookedSlots(
       date,
       lawyerId ? parseInt(lawyerId, 10) : undefined,
     );

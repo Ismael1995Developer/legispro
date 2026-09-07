@@ -10,7 +10,7 @@ import { NextRequest } from "next/server";
  */
 
 const prismaMock = vi.hoisted(() => ({
-  booking: { create: vi.fn() },
+  booking: { create: vi.fn(), findMany: vi.fn() },
   user: { findFirst: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -32,10 +32,18 @@ const REAL_LAWYER = {
   email: "dra.real@escritorio.com",
 };
 
-function makeRequest(body: unknown) {
+// IP diferente por chamada, por padrão — a rota tem seu próprio rate limit
+// em memória (5/10min por IP); sem isolar, os testes deste arquivo (todos no
+// mesmo processo) acabariam se bloqueando uns aos outros a partir da 6ª
+// chamada, não importa o que cada teste queira validar.
+let ipCounter = 0;
+function makeRequest(body: unknown, ip?: string) {
   return new NextRequest("http://localhost/api/website/booking", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: {
+      "content-type": "application/json",
+      "x-forwarded-for": ip ?? `198.51.100.${++ipCounter}`,
+    },
     body: JSON.stringify(body),
   });
 }
@@ -48,7 +56,7 @@ function validPayload(overrides: Record<string, unknown> = {}) {
       phone: "51999999999",
     },
     lawyer: { id: REAL_LAWYER.id },
-    appointment: { date: "2026-10-10", time: "10:00" },
+    appointment: { date: "2026-10-13", time: "10:00" }, // terça-feira, dentro da janela de 90 dias
     lgpdConsent: true,
     ...overrides,
   };
@@ -63,6 +71,7 @@ describe("POST /api/website/booking", () => {
     process.env.SMTP_USER = "user@test.com";
     process.env.SMTP_PASS = "senha-de-teste";
     prismaMock.booking.create.mockResolvedValue({ id: 1, status: "NOVO" });
+    prismaMock.booking.findMany.mockResolvedValue([]); // sem conflito, por padrão
   });
 
   afterEach(() => {
@@ -112,5 +121,59 @@ describe("POST /api/website/booking", () => {
     expect(res.status).toBe(400);
     expect(prismaMock.user.findFirst).not.toHaveBeenCalled();
     expect(prismaMock.booking.create).not.toHaveBeenCalled();
+  });
+
+  describe("BUG-012/BUG-017 — revalida disponibilidade no POST, não só no GET", () => {
+    beforeEach(() => {
+      prismaMock.user.findFirst.mockResolvedValue(REAL_LAWYER);
+    });
+
+    it("rejeita data de fim de semana mesmo que só o GET de disponibilidade a barrasse antes", async () => {
+      const res = await POST(
+        makeRequest(
+          validPayload({ appointment: { date: "2026-10-10", time: "10:00" } }), // sábado
+        ),
+      );
+      expect(res.status).toBe(400);
+      expect(prismaMock.booking.create).not.toHaveBeenCalled();
+    });
+
+    it("rejeita data no passado", async () => {
+      const res = await POST(
+        makeRequest(
+          validPayload({ appointment: { date: "2020-01-01", time: "10:00" } }),
+        ),
+      );
+      expect(res.status).toBe(400);
+      expect(prismaMock.booking.create).not.toHaveBeenCalled();
+    });
+
+    it("rejeita horário fora da grade (não é um dos slots de 30min oferecidos)", async () => {
+      const res = await POST(
+        makeRequest(
+          validPayload({ appointment: { date: "2026-10-13", time: "10:17" } }),
+        ),
+      );
+      expect(res.status).toBe(400);
+      expect(prismaMock.booking.create).not.toHaveBeenCalled();
+    });
+
+    it("BUG-012: 409 quando o horário já está ocupado para o mesmo advogado — nunca duplica o agendamento", async () => {
+      prismaMock.booking.findMany.mockResolvedValue([
+        { preferredTime: "10:00" },
+      ]);
+      const res = await POST(makeRequest(validPayload()));
+      expect(res.status).toBe(409);
+      expect(prismaMock.booking.create).not.toHaveBeenCalled();
+    });
+
+    it("passa quando o horário pedido não está entre os ocupados", async () => {
+      prismaMock.booking.findMany.mockResolvedValue([
+        { preferredTime: "11:00" },
+      ]);
+      const res = await POST(makeRequest(validPayload())); // pede 10:00
+      expect(res.status).toBe(201);
+      expect(prismaMock.booking.create).toHaveBeenCalledTimes(1);
+    });
   });
 });

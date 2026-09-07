@@ -12,7 +12,10 @@ const prismaMock = vi.hoisted(() => ({
     deleteMany: vi.fn(),
   },
   user: {
-    count: vi.fn(),
+    findMany: vi.fn(),
+  },
+  userPermissionOverride: {
+    findMany: vi.fn(),
   },
   auditLog: {
     create: vi.fn(),
@@ -50,6 +53,7 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     prismaMock.role.findFirst.mockResolvedValue(null); // sem conflito de nome
     prismaMock.rolePermission.deleteMany.mockResolvedValue({ count: 0 });
     prismaMock.auditLog.create.mockResolvedValue({});
+    prismaMock.userPermissionOverride.findMany.mockResolvedValue([]);
   });
 
   it("bloqueia remover users:manage do último cargo ativo que concede essa permissão", async () => {
@@ -61,12 +65,15 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     });
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([]); // nenhum outro cargo concede
+    // BUG-011: mesmo com zero cargos concedendo, ainda é preciso checar
+    // overrides pessoais antes de decidir — por isso `user.findMany` roda
+    // sempre; aqui ninguém tem override ALLOW, então a contagem dá 0 mesmo.
+    prismaMock.user.findMany.mockResolvedValue([{ id: 20, roleId: 2 }]);
 
     await expect(
       updateRole(1, { ...baseInput, permissions: [] }, 10),
     ).rejects.toThrow(RoleError);
     expect(prismaMock.role.update).not.toHaveBeenCalled();
-    expect(prismaMock.user.count).not.toHaveBeenCalled();
   });
 
   it("bloqueia desativar o último cargo ativo que concede users:manage", async () => {
@@ -78,6 +85,7 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     });
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([]);
+    prismaMock.user.findMany.mockResolvedValue([]);
 
     await expect(
       updateRole(
@@ -102,7 +110,28 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     });
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([{ id: 2 }]); // outro cargo ativo
-    prismaMock.user.count.mockResolvedValue(1); // com usuário ativo nele
+    prismaMock.user.findMany.mockResolvedValue([{ id: 30, roleId: 2 }]); // usuário ativo nele
+    prismaMock.role.update.mockResolvedValue({});
+    mockGetRoleReturn();
+
+    const result = await updateRole(1, { ...baseInput, permissions: [] }, 10);
+    expect(result.id).toBe(1);
+    expect(prismaMock.role.update).toHaveBeenCalledTimes(1);
+  });
+
+  it("BUG-011: não bloqueia quando o cargo perde users:manage mas alguém tem ALLOW pessoal (override cobre a lacuna)", async () => {
+    prismaMock.role.findUnique.mockResolvedValueOnce({
+      id: 1,
+      name: "Administrador",
+      isSystem: true,
+      isActive: true,
+    });
+    prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
+    prismaMock.role.findMany.mockResolvedValue([]); // nenhum OUTRO cargo concede...
+    prismaMock.user.findMany.mockResolvedValue([{ id: 40, roleId: 3 }]);
+    prismaMock.userPermissionOverride.findMany.mockResolvedValue([
+      { userId: 40, effect: "ALLOW" }, // ...mas este usuário tem override pessoal
+    ]);
     prismaMock.role.update.mockResolvedValue({});
     mockGetRoleReturn();
 

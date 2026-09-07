@@ -88,34 +88,90 @@ export async function getDepartmentPeerIds(userId: number): Promise<number[]> {
   return Array.from(ids);
 }
 
-/** Último administrador ativo — usado tanto pela proteção de auto-remoção
- * quanto para impedir o sistema de ficar sem ninguém que gerencie usuários.
- * "Admin" aqui é definido por PERMISSÃO (`users:manage`), não pelo nome do
- * cargo — um cargo customizado com essa permissão também conta, o que é o
- * comportamento correto num sistema com cargos customizáveis. */
-export async function countActiveUsersManagers(
+/**
+ * BUG-011: conta quantos usuários ATIVOS têm `resource:action` de fato —
+ * considerando OVERRIDES individuais (ALLOW/DENY), não só o template do
+ * cargo. Reimplementa em lote a MESMA regra de precedência do motor de
+ * permissões (`engine.ts`: override, quando existe, sempre vence o
+ * template) em vez de um `prisma.user.count` que só olhava o cargo — esse
+ * count antigo contava como "gestor" quem tinha DENY pessoal (falso
+ * positivo, o perigoso: podia deixar remover o último gestor de verdade
+ * pensando que sobrava um) e deixava de contar quem tinha ALLOW pessoal
+ * sem o cargo conceder (falso negativo).
+ *
+ * `roleIdsGranting` já vem filtrado por quem concede a permissão (e por
+ * `isActive`/exclusões de cargo) — mantém a decisão de QUAIS cargos contam
+ * fora desta função, que só aplica a regra de override por cima.
+ */
+async function countActiveUsersWithEffectivePermission(
+  resource: string,
+  action: string,
+  roleIdsGranting: number[],
   excludeUserId?: number,
 ): Promise<number> {
-  const roleIdsWithManage = await prisma.role.findMany({
+  const users = await prisma.user.findMany({
+    where: {
+      status: "ACTIVE",
+      ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
+    },
+    select: { id: true, roleId: true },
+  });
+  if (users.length === 0) return 0;
+
+  const roleGrantSet = new Set(roleIdsGranting);
+  const overrides = await prisma.userPermissionOverride.findMany({
+    where: {
+      userId: { in: users.map((u) => u.id) },
+      permission: { resource, action },
+    },
+    select: { userId: true, effect: true },
+  });
+  const overrideByUserId = new Map(overrides.map((o) => [o.userId, o.effect]));
+
+  let count = 0;
+  for (const u of users) {
+    const effect = overrideByUserId.get(u.id);
+    const hasViaRole = u.roleId != null && roleGrantSet.has(u.roleId);
+    // Override (quando existe) sempre vence o template — mesma regra de
+    // engine.ts: DENY sempre remove, ALLOW sempre concede.
+    const grants = effect ? effect === "ALLOW" : hasViaRole;
+    if (grants) count++;
+  }
+  return count;
+}
+
+async function roleIdsGrantingUsersManage(
+  excludeRoleId?: number,
+): Promise<number[]> {
+  const roles = await prisma.role.findMany({
     where: {
       isActive: true,
+      ...(excludeRoleId ? { id: { not: excludeRoleId } } : {}),
       permissions: {
-        some: {
-          permission: { resource: "users", action: "MANAGE" },
-        },
+        some: { permission: { resource: "users", action: "MANAGE" } },
       },
     },
     select: { id: true },
   });
-  if (roleIdsWithManage.length === 0) return 0;
+  return roles.map((r) => r.id);
+}
 
-  return prisma.user.count({
-    where: {
-      status: "ACTIVE",
-      roleId: { in: roleIdsWithManage.map((r) => r.id) },
-      ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
-    },
-  });
+/** Último administrador ativo — usado tanto pela proteção de auto-remoção
+ * quanto para impedir o sistema de ficar sem ninguém que gerencie usuários.
+ * "Admin" aqui é definido por PERMISSÃO efetiva (`users:manage`), não pelo
+ * nome do cargo nem só pelo template — um cargo customizado com essa
+ * permissão também conta, e um override individual pode alterar o
+ * resultado para mais ou para menos (BUG-011). */
+export async function countActiveUsersManagers(
+  excludeUserId?: number,
+): Promise<number> {
+  const roleIdsWithManage = await roleIdsGrantingUsersManage();
+  return countActiveUsersWithEffectivePermission(
+    "users",
+    "MANAGE",
+    roleIdsWithManage,
+    excludeUserId,
+  );
 }
 
 /** Mesma contagem de `countActiveUsersManagers`, mas ignorando um CARGO
@@ -123,28 +179,16 @@ export async function countActiveUsersManagers(
  * `updateRole()` (Épico 12) para checar, ANTES de salvar, se editar/desativar
  * este cargo deixaria o sistema sem nenhum administrador ativo, mesmo que o
  * cargo em edição não seja literalmente chamado "Administrador" (cargo
- * customizado com essa permissão conta igual). */
+ * customizado com essa permissão conta igual). Overrides pessoais continuam
+ * contando normalmente (BUG-011) — só o TEMPLATE do cargo em edição é
+ * ignorado. */
 export async function countActiveUsersManagersExcludingRole(
   excludeRoleId: number,
 ): Promise<number> {
-  const roleIdsWithManage = await prisma.role.findMany({
-    where: {
-      isActive: true,
-      id: { not: excludeRoleId },
-      permissions: {
-        some: {
-          permission: { resource: "users", action: "MANAGE" },
-        },
-      },
-    },
-    select: { id: true },
-  });
-  if (roleIdsWithManage.length === 0) return 0;
-
-  return prisma.user.count({
-    where: {
-      status: "ACTIVE",
-      roleId: { in: roleIdsWithManage.map((r) => r.id) },
-    },
-  });
+  const roleIdsWithManage = await roleIdsGrantingUsersManage(excludeRoleId);
+  return countActiveUsersWithEffectivePermission(
+    "users",
+    "MANAGE",
+    roleIdsWithManage,
+  );
 }

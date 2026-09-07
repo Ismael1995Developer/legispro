@@ -2,9 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyPassword, setSessionCookie } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
+import { getClientIp, isRateLimited } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+// BUG-007: login não tinha nenhuma limitação — brute force/credential
+// stuffing eram viáveis sem restrição. Duas chaves, mesma janela de 10min
+// já usada em contato/agendamento: por IP (mais tolerante — cobre NAT/
+// escritório compartilhado) e por conta tentada (mais rígido — é o alvo
+// direto de um ataque de força bruta contra um único e-mail).
+const LOGIN_WINDOW_MS = 10 * 60 * 1000;
+const LOGIN_MAX_PER_IP = 20;
+const LOGIN_MAX_PER_ACCOUNT = 5;
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,10 +26,33 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const normalizedEmail = String(email).trim().toLowerCase();
+    const ip = getClientIp(req);
+    // Nunca revela QUAL limite estourou (IP ou conta) — a resposta genérica
+    // evita usar o rate limit como oráculo para enumerar contas existentes.
+    if (
+      isRateLimited(`login:ip:${ip}`, LOGIN_WINDOW_MS, LOGIN_MAX_PER_IP) ||
+      isRateLimited(
+        `login:email:${normalizedEmail}`,
+        LOGIN_WINDOW_MS,
+        LOGIN_MAX_PER_ACCOUNT,
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Muitas tentativas. Tente novamente mais tarde." },
+        { status: 429 },
+      );
+    }
+
     const user = await prisma.user.findUnique({
-      where: { email: String(email).trim().toLowerCase() },
+      where: { email: normalizedEmail },
     });
-    if (!user || !user.active) {
+    // BUG-008: `active` (legado) fica false para status=INVITED, bloqueando
+    // o primeiro login de quem acabou de ser convidado — mesma fonte de
+    // verdade que `getCurrentUser()` (auth.ts) já usa: `status`, não o
+    // booleano legado. INVITED precisa logar para cair no fluxo obrigatório
+    // de troca de senha (BUG-009); só INACTIVE/SUSPENDED bloqueiam aqui.
+    if (!user || user.status === "INACTIVE" || user.status === "SUSPENDED") {
       return NextResponse.json(
         { error: "E-mail ou senha incorretos." },
         { status: 401 },
@@ -39,6 +72,18 @@ export async function POST(req: NextRequest) {
       email: user.email,
       role: user.role,
     });
+
+    // BUG-016: nunca era gravado — a tela de usuários sempre mostrava
+    // "Nunca acessou" mesmo após logins reais. Falha aqui não deve
+    // impedir o login (é só informativo).
+    try {
+      await prisma.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date() },
+      });
+    } catch {
+      // não bloqueia o login por falha nesse registro informativo
+    }
 
     return NextResponse.json({
       user: {

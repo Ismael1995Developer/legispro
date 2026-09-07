@@ -69,45 +69,70 @@ describe("getDepartmentPeerIds", () => {
   });
 });
 
-describe("countActiveUsersManagers", () => {
+describe("countActiveUsersManagers — BUG-011 (considera overrides individuais)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    prismaMock.userPermissionOverride.findMany.mockResolvedValue([]);
   });
 
-  it("zero quando nenhum cargo ativo tem users:manage — nem chega a contar usuários", async () => {
+  it("zero quando nenhum cargo ativo tem users:manage e ninguém tem override ALLOW", async () => {
     prismaMock.role.findMany.mockResolvedValue([]);
+    prismaMock.user.findMany.mockResolvedValue([
+      { id: 1, roleId: null },
+      { id: 2, roleId: 9 },
+    ]);
     const result = await countActiveUsersManagers();
     expect(result).toBe(0);
-    expect(prismaMock.user.count).not.toHaveBeenCalled();
   });
 
   it("conta usuários ATIVOS nos cargos com users:manage, excluindo o id informado", async () => {
     prismaMock.role.findMany.mockResolvedValue([{ id: 1 }]);
-    prismaMock.user.count.mockResolvedValue(2);
+    prismaMock.user.findMany.mockResolvedValue([
+      { id: 10, roleId: 1 },
+      { id: 11, roleId: 1 },
+    ]);
     const result = await countActiveUsersManagers(5);
     expect(result).toBe(2);
-    const [args] = prismaMock.user.count.mock.calls[0] as [
-      {
-        where: {
-          status: string;
-          roleId: { in: number[] };
-          id?: { not: number };
-        };
-      },
+    const [args] = prismaMock.user.findMany.mock.calls[0] as [
+      { where: { status: string; id?: { not: number } } },
     ];
     expect(args.where.status).toBe("ACTIVE");
-    expect(args.where.roleId.in).toEqual([1]);
     expect(args.where.id).toEqual({ not: 5 });
   });
 
   it("sem excludeUserId, não filtra por id", async () => {
     prismaMock.role.findMany.mockResolvedValue([{ id: 1 }]);
-    prismaMock.user.count.mockResolvedValue(3);
+    prismaMock.user.findMany.mockResolvedValue([{ id: 10, roleId: 1 }]);
     await countActiveUsersManagers();
-    const [args] = prismaMock.user.count.mock.calls[0] as [
+    const [args] = prismaMock.user.findMany.mock.calls[0] as [
       { where: { id?: unknown } },
     ];
     expect(args.where.id).toBeUndefined();
+  });
+
+  it("BUG-011 (falso positivo): usuário cujo CARGO concede users:manage mas tem override DENY pessoal NÃO conta como gestor", async () => {
+    prismaMock.role.findMany.mockResolvedValue([{ id: 1 }]);
+    prismaMock.user.findMany.mockResolvedValue([
+      { id: 10, roleId: 1 }, // gestor de verdade
+      { id: 11, roleId: 1 }, // template concede, mas...
+    ]);
+    prismaMock.userPermissionOverride.findMany.mockResolvedValue([
+      { userId: 11, effect: "DENY" }, // ...override pessoal tira
+    ]);
+    const result = await countActiveUsersManagers();
+    expect(result).toBe(1); // só o 10 conta — o antigo `user.count` contaria 2
+  });
+
+  it("BUG-011 (falso negativo): usuário sem o cargo conceder, mas com override ALLOW pessoal, CONTA como gestor", async () => {
+    prismaMock.role.findMany.mockResolvedValue([{ id: 1 }]); // só o cargo 1 concede
+    prismaMock.user.findMany.mockResolvedValue([
+      { id: 20, roleId: 2 }, // cargo 2 não concede...
+    ]);
+    prismaMock.userPermissionOverride.findMany.mockResolvedValue([
+      { userId: 20, effect: "ALLOW" }, // ...mas o override pessoal concede
+    ]);
+    const result = await countActiveUsersManagers();
+    expect(result).toBe(1); // o antigo `user.count` contaria 0 e bloquearia uma remoção válida
   });
 });
 
