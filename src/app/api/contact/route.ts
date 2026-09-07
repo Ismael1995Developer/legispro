@@ -418,37 +418,49 @@ OAB/RS 137.760
       </html>
     `;
 
-    // Auto-resposta para o cliente (Hostinger-safe: sem replyTo aqui)
-    await transporter.sendMail({
-      from: `"${fromName}" <${fromEmail}>`,
-      to: data.email,
-      subject: clientSubject,
-      html: clientHtml,
-      text: clientText,
-    });
-
-    console.log("✅ Email enviado com sucesso para:", smtpToEmail);
-    console.log("✅ Auto-resposta enviada para:", data.email);
+    // BUG-019: auto-resposta ao cliente é best-effort, em try/catch próprio.
+    // Antes, uma falha AQUI (com o e-mail à equipe já enviado acima) lançava
+    // pro catch externo e devolvia 500 — o formulário mostrava erro para um
+    // contato que, na verdade, JÁ tinha chegado à equipe. Um usuário vendo
+    // "erro" reenviava o formulário, duplicando o e-mail à equipe. Falha na
+    // cortesia ao cliente não deve mais derrubar um envio que já aconteceu.
+    let autoReplySent = false;
+    try {
+      await transporter.sendMail({
+        from: `"${fromName}" <${fromEmail}>`,
+        to: data.email,
+        subject: clientSubject,
+        html: clientHtml,
+        text: clientText,
+      });
+      autoReplySent = true;
+    } catch (autoReplyError) {
+      console.error(
+        "⚠️ Mensagem enviada à equipe, mas falha na auto-resposta ao cliente:",
+        autoReplyError,
+      );
+    }
 
     return NextResponse.json(
       {
         success: true,
         message:
           "Mensagem enviada com sucesso! Entraremos em contato em breve.",
+        autoReplySent,
       },
       { status: 200 },
     );
   } catch (error) {
+    // BUG-018: nunca devolver error.message/stack a um cliente anônimo — só
+    // loga no servidor. Mensagem genérica, sem detalhe de SMTP/config/banco.
     console.error("❌ ERRO SMTP COMPLETO:", error);
 
     return NextResponse.json(
       {
         success: false,
-        message: "Erro ao enviar mensagem",
-        error:
-          error instanceof Error
-            ? error.message
-            : JSON.stringify(error ?? "Erro desconhecido"),
+        message:
+          "Não foi possível enviar sua mensagem agora. Tente novamente em instantes.",
+        error: "INTERNAL_ERROR",
       },
       { status: 500 },
     );

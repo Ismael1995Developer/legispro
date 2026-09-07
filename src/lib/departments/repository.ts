@@ -84,23 +84,30 @@ export async function createDepartment(
     );
   }
 
-  const row = await prisma.department.create({
-    data: {
-      name: input.name,
-      code: input.code,
-      description: input.description ?? null,
-      managerId: input.managerId ?? null,
-      isActive: input.isActive ?? true,
-      createdById: actorId,
-    },
-    include,
-  });
-  await recordAudit({
-    actorId,
-    action: "DEPARTMENT_CREATED",
-    entityType: "Department",
-    entityId: row.id,
-    changes: { name: row.name, code: row.code },
+  // BUG-022: create + audit na mesma transação.
+  const row = await prisma.$transaction(async (tx) => {
+    const created = await tx.department.create({
+      data: {
+        name: input.name,
+        code: input.code,
+        description: input.description ?? null,
+        managerId: input.managerId ?? null,
+        isActive: input.isActive ?? true,
+        createdById: actorId,
+      },
+      include,
+    });
+    await recordAudit(
+      {
+        actorId,
+        action: "DEPARTMENT_CREATED",
+        entityType: "Department",
+        entityId: created.id,
+        changes: { name: created.name, code: created.code },
+      },
+      tx,
+    );
+    return created;
   });
   return toDTO(row);
 }
@@ -126,34 +133,41 @@ export async function updateDepartment(
     );
   }
 
-  const row = await prisma.department.update({
-    where: { id },
-    data: {
-      name: input.name,
-      code: input.code,
-      description: input.description ?? null,
-      managerId: input.managerId ?? null,
-      isActive: input.isActive ?? existing.isActive,
-    },
-    include,
-  });
-  await recordAudit({
-    actorId,
-    action: "DEPARTMENT_CHANGED",
-    entityType: "Department",
-    entityId: id,
-    changes: {
-      before: {
-        name: existing.name,
-        isActive: existing.isActive,
-        managerId: existing.managerId,
+  // BUG-022: update + audit na mesma transação.
+  const row = await prisma.$transaction(async (tx) => {
+    const updated = await tx.department.update({
+      where: { id },
+      data: {
+        name: input.name,
+        code: input.code,
+        description: input.description ?? null,
+        managerId: input.managerId ?? null,
+        isActive: input.isActive ?? existing.isActive,
       },
-      after: {
-        name: row.name,
-        isActive: row.isActive,
-        managerId: row.managerId,
+      include,
+    });
+    await recordAudit(
+      {
+        actorId,
+        action: "DEPARTMENT_CHANGED",
+        entityType: "Department",
+        entityId: id,
+        changes: {
+          before: {
+            name: existing.name,
+            isActive: existing.isActive,
+            managerId: existing.managerId,
+          },
+          after: {
+            name: updated.name,
+            isActive: updated.isActive,
+            managerId: updated.managerId,
+          },
+        },
       },
-    },
+      tx,
+    );
+    return updated;
   });
   return toDTO(row);
 }
@@ -184,12 +198,20 @@ export async function deleteDepartment(
     );
   }
 
-  await recordAudit({
-    actorId,
-    action: "DEPARTMENT_DELETED",
-    entityType: "Department",
-    entityId: id,
-    changes: { name: department.name, code: department.code },
+  // BUG-022: delete e audit na mesma transação — antes o audit rodava ANTES
+  // do delete; se o delete falhasse depois, sobrava um log de exclusão de
+  // um departamento que continuava existindo (audit fantasma).
+  await prisma.$transaction(async (tx) => {
+    await tx.department.delete({ where: { id } });
+    await recordAudit(
+      {
+        actorId,
+        action: "DEPARTMENT_DELETED",
+        entityType: "Department",
+        entityId: id,
+        changes: { name: department.name, code: department.code },
+      },
+      tx,
+    );
   });
-  await prisma.department.delete({ where: { id } });
 }

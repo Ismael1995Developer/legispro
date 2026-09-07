@@ -13,7 +13,7 @@ import {
   saoPauloDateRange,
   startOfToday as startOfSaoPauloToday,
 } from "@/lib/dashboard/date";
-import type { FinancialEntry, Prisma } from "@prisma/client";
+import type { FinancialEntry, Prisma, PrismaClient } from "@prisma/client";
 import { computeEntryStatus } from "./entry-status";
 import { generateInstallments } from "./installments";
 import {
@@ -42,6 +42,11 @@ type EntryWithRels = FinancialEntry & {
   client?: { name: string } | null;
   process?: { processNumber: string | null } | null;
 };
+
+/** BUG-013: permite injetar um `Prisma.TransactionClient` — usado pelo
+ * orquestrador de atendimento (wizard.ts) para compor a criação do
+ * lançamento na MESMA transação do cliente/processo/atendimento. */
+type FinanceDb = PrismaClient | Prisma.TransactionClient;
 
 function toEntryDTO(e: EntryWithRels, now = new Date()): EntryDTO {
   const {
@@ -285,13 +290,21 @@ export async function getEntry(id: number): Promise<EntryDetailResult | null> {
   return { entry, title: siblings.map((s) => toEntryDTO(s, now)) };
 }
 
-/** Cria um lançamento avulso ou, se `installmentCount` > 1, um título parcelado. */
+/**
+ * Cria um lançamento avulso ou, se `installmentCount` > 1, um título
+ * parcelado. `db` opcional (BUG-013) permite compor esta criação dentro de
+ * uma transação maior (ex.: o orquestrador de atendimento) — nesse caso,
+ * como o Prisma não suporta transação aninhada, as parcelas são criadas em
+ * sequência no MESMO `db` recebido (já herdam a atomicidade da transação
+ * externa) em vez de abrir um `$transaction` próprio.
+ */
 export async function createEntries(
   input: EntryCreateInput,
   userId?: number,
+  db: FinanceDb = prisma,
 ): Promise<EntryDTO[]> {
   if (input.clientId) {
-    const client = await prisma.client.findUnique({
+    const client = await db.client.findUnique({
       where: { id: input.clientId },
       select: { id: true },
     });
@@ -300,7 +313,7 @@ export async function createEntries(
   if (input.processId) {
     if (!input.clientId)
       throw new FinanceError("Informe o cliente para vincular o processo");
-    const process = await prisma.process.findFirst({
+    const process = await db.process.findFirst({
       where: { id: input.processId, clientId: input.clientId },
       select: { id: true },
     });
@@ -326,7 +339,7 @@ export async function createEntries(
   };
 
   if (count === 1) {
-    const e = await prisma.financialEntry.create({
+    const e = await db.financialEntry.create({
       data: {
         ...base,
         amount: input.amount,
@@ -346,21 +359,28 @@ export async function createEntries(
     firstDueDate: parseBrazilDate(input.dueDate),
   });
 
-  const created = await prisma.$transaction(
-    parts.map((p) =>
-      prisma.financialEntry.create({
-        data: {
-          ...base,
-          amount: p.amount,
-          dueDate: p.dueDate,
-          installmentGroupId: groupId,
-          installmentNumber: p.number,
-          installmentTotal: count,
-        },
-        include: relInclude,
-      }),
-    ),
-  );
+  const entryData = (p: (typeof parts)[number]) => ({
+    data: {
+      ...base,
+      amount: p.amount,
+      dueDate: p.dueDate,
+      installmentGroupId: groupId,
+      installmentNumber: p.number,
+      installmentTotal: count,
+    },
+    include: relInclude,
+  });
+
+  if (db === prisma) {
+    const created = await prisma.$transaction(
+      parts.map((p) => prisma.financialEntry.create(entryData(p))),
+    );
+    return created.map((e) => toEntryDTO(e));
+  }
+  const created: EntryWithRels[] = [];
+  for (const p of parts) {
+    created.push(await db.financialEntry.create(entryData(p)));
+  }
   return created.map((e) => toEntryDTO(e));
 }
 

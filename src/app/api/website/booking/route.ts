@@ -373,12 +373,14 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
+    // BUG-018: nunca devolver error.message a um cliente anônimo — só loga
+    // no servidor. Mensagem genérica, sem detalhe de SMTP/config/banco.
     console.error("Erro na API de agendamento:", error);
     return NextResponse.json(
       {
         success: false,
         message: "Erro interno ao processar o agendamento.",
-        error: error instanceof Error ? error.message : "Erro desconhecido",
+        error: "INTERNAL_ERROR",
       },
       { status: 500 },
     );

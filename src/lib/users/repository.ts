@@ -342,19 +342,23 @@ export async function createUser(
       actorId,
       tx,
     );
+    // BUG-022: audit dentro da MESMA transação — antes rodava depois dela
+    // fechar; uma falha aqui não deve deixar o usuário criado sem trilha.
+    await recordAudit(
+      {
+        actorId,
+        action: "USER_CREATED",
+        entityType: "User",
+        entityId: user.id,
+        changes: {
+          name: input.name,
+          email: input.email,
+          jobRoleId: input.jobRoleId ?? null,
+        },
+      },
+      tx,
+    );
     return user.id;
-  });
-
-  await recordAudit({
-    actorId,
-    action: "USER_CREATED",
-    entityType: "User",
-    entityId: userId,
-    changes: {
-      name: input.name,
-      email: input.email,
-      jobRoleId: input.jobRoleId ?? null,
-    },
   });
 
   return { userId, tempPassword: usesTempPassword ? rawPassword : null };
@@ -485,25 +489,28 @@ export async function updateUser(
       actorId,
       tx,
     );
-  });
-
-  await recordAudit({
-    actorId,
-    action: statusChanged ? "USER_STATUS_CHANGED" : "USER_UPDATED",
-    entityType: "User",
-    entityId: id,
-    changes: {
-      before: {
-        role: existing.role,
-        status: existing.status,
-        roleId: existing.roleId,
+    // BUG-022: audit dentro da MESMA transação (antes rodava depois dela).
+    await recordAudit(
+      {
+        actorId,
+        action: statusChanged ? "USER_STATUS_CHANGED" : "USER_UPDATED",
+        entityType: "User",
+        entityId: id,
+        changes: {
+          before: {
+            role: existing.role,
+            status: existing.status,
+            roleId: existing.roleId,
+          },
+          after: {
+            role: legacyRole,
+            status: input.status,
+            roleId: input.jobRoleId ?? null,
+          },
+        },
       },
-      after: {
-        role: legacyRole,
-        status: input.status,
-        roleId: input.jobRoleId ?? null,
-      },
-    },
+      tx,
+    );
   });
 }
 
@@ -513,19 +520,20 @@ export async function resetUserPassword(
 ): Promise<string> {
   const tempPassword = generateTempPassword();
   const passwordHash = await hashPassword(tempPassword);
-  await prisma.user.update({
-    where: { id },
-    data: {
-      passwordHash,
-      mustChangePassword: true,
-      sessionsInvalidatedAt: new Date(),
-    },
-  });
-  await recordAudit({
-    actorId,
-    action: "PASSWORD_RESET",
-    entityType: "User",
-    entityId: id,
+  // BUG-022: update + audit na mesma transação.
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id },
+      data: {
+        passwordHash,
+        mustChangePassword: true,
+        sessionsInvalidatedAt: new Date(),
+      },
+    });
+    await recordAudit(
+      { actorId, action: "PASSWORD_RESET", entityType: "User", entityId: id },
+      tx,
+    );
   });
   return tempPassword;
 }
@@ -560,19 +568,25 @@ export async function changeOwnPassword(
   }
 
   const passwordHash = await hashPassword(newPassword);
-  await prisma.user.update({
-    where: { id: userId },
-    data: {
-      passwordHash,
-      mustChangePassword: false,
-      sessionsInvalidatedAt: new Date(),
-    },
-  });
-  await recordAudit({
-    actorId: userId,
-    action: "PASSWORD_CHANGED_SELF",
-    entityType: "User",
-    entityId: userId,
+  // BUG-022: update + audit na mesma transação.
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: userId },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+        sessionsInvalidatedAt: new Date(),
+      },
+    });
+    await recordAudit(
+      {
+        actorId: userId,
+        action: "PASSWORD_CHANGED_SELF",
+        entityType: "User",
+        entityId: userId,
+      },
+      tx,
+    );
   });
 }
 
@@ -580,15 +594,16 @@ export async function revokeUserSessions(
   id: number,
   actorId: number,
 ): Promise<void> {
-  await prisma.user.update({
-    where: { id },
-    data: { sessionsInvalidatedAt: new Date() },
-  });
-  await recordAudit({
-    actorId,
-    action: "SESSIONS_REVOKED",
-    entityType: "User",
-    entityId: id,
+  // BUG-022: update + audit na mesma transação.
+  await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id },
+      data: { sessionsInvalidatedAt: new Date() },
+    });
+    await recordAudit(
+      { actorId, action: "SESSIONS_REVOKED", entityType: "User", entityId: id },
+      tx,
+    );
   });
 }
 
@@ -713,23 +728,13 @@ export async function deleteUser(
     }
   }
 
-  // Auditoria ANTES do delete: `AuditLog.actor` é SetNull, então o registro
-  // sobrevive, mas os dados do excluído (nome/e-mail) só existem agora.
-  await recordAudit({
-    actorId,
-    action: "USER_DELETED",
-    entityType: "User",
-    entityId: id,
-    changes: {
-      name: user.name,
-      email: user.email,
-      status: user.status,
-      transferredContentTo: transferContentToUserId ?? null,
-      transferredPosts: content.posts,
-      transferredLeadNotes: content.leadNotes,
-    },
-  });
-
+  // BUG-022: auditoria estava sendo gravada ANTES da transação de exclusão —
+  // se a transação falhasse depois, sobrava um log dizendo "usuário
+  // excluído" para um usuário que continuava existindo (audit fantasma).
+  // `user.name`/`user.email` já foram lidos em memória acima, então mover a
+  // auditoria para DENTRO da transação (depois do delete) não perde nenhum
+  // dado — só passa a exigir que o delete tenha realmente acontecido antes
+  // de registrar que aconteceu.
   await prisma.$transaction(async (tx) => {
     if (transferContentToUserId && hasContent) {
       await tx.post.updateMany({
@@ -742,6 +747,23 @@ export async function deleteUser(
       });
     }
     await tx.user.delete({ where: { id } });
+    await recordAudit(
+      {
+        actorId,
+        action: "USER_DELETED",
+        entityType: "User",
+        entityId: id,
+        changes: {
+          name: user.name,
+          email: user.email,
+          status: user.status,
+          transferredContentTo: transferContentToUserId ?? null,
+          transferredPosts: content.posts,
+          transferredLeadNotes: content.leadNotes,
+        },
+      },
+      tx,
+    );
   });
 }
 
@@ -809,14 +831,17 @@ export async function transferResponsibilities(
       });
       result[item] = updateResult.count;
     }
-  });
-
-  await recordAudit({
-    actorId,
-    action: "RESPONSIBILITIES_TRANSFERRED",
-    entityType: "User",
-    entityId: fromUserId,
-    changes: { toUserId, items, result },
+    // BUG-022: audit dentro da MESMA transação (antes rodava depois dela).
+    await recordAudit(
+      {
+        actorId,
+        action: "RESPONSIBILITIES_TRANSFERRED",
+        entityType: "User",
+        entityId: fromUserId,
+        changes: { toUserId, items, result },
+      },
+      tx,
+    );
   });
 
   return result;

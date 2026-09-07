@@ -205,109 +205,86 @@ export default function AtendimentoWizard() {
     return true;
   }
 
+  /**
+   * BUG-013: antes eram 4 requisições sequenciais e independentes (cliente
+   * → processo → financeiro → atendimento) — se a última falhasse, as
+   * anteriores já tinham sido persistidas, e repetir do zero duplicava
+   * cliente/processo/lançamento. Agora é UMA chamada ao endpoint orquestrador
+   * (src/lib/atendimentos/wizard.ts), que faz tudo numa única transação no
+   * servidor: ou tudo é criado, ou nada é.
+   */
   async function concluir() {
     setSubmitting(true);
     setError(null);
     try {
-      // 1) cliente
-      let cid = clientId;
-      if (mode === "new") {
-        const res = await fetch("/api/painel/clientes", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: newClient.type,
-            name: newClient.name,
-            cpf: newClient.cpf || undefined,
-            cnpj: newClient.cnpj || undefined,
-            phone: newClient.phone || undefined,
-            email: newClient.email || undefined,
-            zipCode: newClient.zipCode || undefined,
-            address: newClient.address || undefined,
-            number: newClient.number || undefined,
-            neighborhood: newClient.neighborhood || undefined,
-            city: newClient.city || undefined,
-            state: newClient.state || undefined,
-          }),
-        });
-        const d = await res.json();
-        if (!res.ok)
-          throw new Error(apiErrorMessage(d, "Falha ao cadastrar cliente."));
-        cid = d.client.id;
-      }
-      if (!cid) throw new Error("Selecione ou cadastre um cliente.");
-
-      // 2) processo (opcional)
-      let pid: number | undefined;
-      if (criarProcesso) {
-        const res = await fetch("/api/painel/processos", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            processNumber,
-            clientId: cid,
-            area,
-            court: court || undefined,
-            district: district || undefined,
-            claimValue: claimValue || undefined,
-            adversePartyIds: parties.map((p) => p.id),
-          }),
-        });
-        const d = await res.json();
-        if (!res.ok)
-          throw new Error(apiErrorMessage(d, "Falha ao criar o processo."));
-        pid = d.process.id;
+      if (mode === "existing" && !clientId) {
+        throw new Error("Selecione ou cadastre um cliente.");
       }
 
-      // 3) honorários (opcional) → financeiro
       const finalAmount =
         criarHonorarios && showPercentualUI && computedAmount != null
           ? String(computedAmount)
           : amount;
-      if (criarHonorarios) {
-        const res = await fetch("/api/painel/financeiro", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "receita",
-            description: showPercentualUI
-              ? `Honorários — ${areaLabel} (${percentual}% sobre valor da causa)`
-              : `Honorários — ${areaLabel}`,
-            amount: finalAmount,
-            dueDate,
-            category: "honorarios_contratuais",
-            clientId: cid,
-            processId: pid,
-            installmentCount: installmentCount || "1",
-          }),
-        });
-        const d = await res.json();
-        if (!res.ok)
-          throw new Error(
-            apiErrorMessage(d, "Falha no lançamento de honorários."),
-          );
-      }
 
-      // 4) registro do atendimento
-      const res = await fetch("/api/painel/atendimentos", {
+      const res = await fetch("/api/painel/atendimentos/wizard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          clientId: cid,
-          area,
-          summary: summary || undefined,
-          answers,
-          estimatedValue: criarHonorarios ? finalAmount : undefined,
-          processId: pid,
+          client:
+            mode === "new"
+              ? {
+                  mode: "new",
+                  data: {
+                    type: newClient.type,
+                    name: newClient.name,
+                    cpf: newClient.cpf || undefined,
+                    cnpj: newClient.cnpj || undefined,
+                    phone: newClient.phone || undefined,
+                    email: newClient.email || undefined,
+                    zipCode: newClient.zipCode || undefined,
+                    address: newClient.address || undefined,
+                    number: newClient.number || undefined,
+                    neighborhood: newClient.neighborhood || undefined,
+                    city: newClient.city || undefined,
+                    state: newClient.state || undefined,
+                  },
+                }
+              : { mode: "existing", id: clientId },
+          process: criarProcesso
+            ? {
+                processNumber,
+                area,
+                court: court || undefined,
+                district: district || undefined,
+                claimValue: claimValue || undefined,
+                adversePartyIds: parties.map((p) => p.id),
+              }
+            : undefined,
+          financialEntry: criarHonorarios
+            ? {
+                type: "receita",
+                description: showPercentualUI
+                  ? `Honorários — ${areaLabel} (${percentual}% sobre valor da causa)`
+                  : `Honorários — ${areaLabel}`,
+                amount: finalAmount,
+                dueDate,
+                category: "honorarios_contratuais",
+                installmentCount: installmentCount || "1",
+              }
+            : undefined,
+          attendance: {
+            area,
+            summary: summary || undefined,
+            answers,
+            estimatedValue: criarHonorarios ? finalAmount : undefined,
+          },
         }),
       });
       const d = await res.json();
       if (!res.ok)
-        throw new Error(
-          apiErrorMessage(d, "Falha ao registrar o atendimento."),
-        );
+        throw new Error(apiErrorMessage(d, "Falha ao concluir o atendimento."));
 
-      setResult({ clientId: cid });
+      setResult({ clientId: d.clientId });
     } catch (e) {
       setError(e instanceof Error ? e.message : "Erro inesperado.");
     } finally {

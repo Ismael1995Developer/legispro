@@ -29,9 +29,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** DELETE /api/painel/atendimentos/[id] — exclui o registro (admin). */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    await requireAdmin();
+    const user = await requireAdmin();
     const { id } = await params;
-    await deleteAttendance(Number(id));
+    await deleteAttendance(Number(id), user.id);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

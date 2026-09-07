@@ -90,6 +90,8 @@ export async function GET(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
+    // BUG-018: nunca devolver error.message a um cliente anônimo — só loga
+    // no servidor. Mensagem genérica, sem detalhe de banco/config.
     console.error("Erro na API de disponibilidade:", error);
 
     return NextResponse.json(
@@ -98,7 +100,7 @@ export async function GET(request: NextRequest) {
         message: "Erro interno do servidor",
         error: {
           code: "INTERNAL_SERVER_ERROR",
-          details: error instanceof Error ? error.message : "Erro desconhecido",
+          details: "Tente novamente em instantes.",
         },
       },
       { status: 500 },

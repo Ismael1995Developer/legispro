@@ -65,51 +65,58 @@ export async function getRole(id: number): Promise<RoleDTO | null> {
   return row ? toDTO(row) : null;
 }
 
+/**
+ * BUG-021: recebe o `tx` de fora em vez de abrir a própria transação — antes,
+ * `role.create`/`role.update`, esta sincronização e o `recordAudit` eram TRÊS
+ * operações independentes; uma falha no meio deixava o cargo com nome/status
+ * novos mas permissões antigas (ou vice-versa), sem nenhum log do ocorrido.
+ * Agora tudo entra na mesma transação de `createRole`/`updateRole` — falha em
+ * qualquer parte desfaz tudo.
+ */
 async function syncPermissions(
+  tx: Prisma.TransactionClient,
   roleId: number,
   grants: CreateRoleInput["permissions"],
 ): Promise<void> {
   if (grants.length === 0) {
-    await prisma.rolePermission.deleteMany({ where: { roleId } });
+    await tx.rolePermission.deleteMany({ where: { roleId } });
     return;
   }
 
-  await prisma.$transaction(async (tx) => {
-    // Cria no banco os `Permission` do catálogo que ainda não existirem — sem
-    // isso, num banco onde o seed-rbac não rodou (ou rodou antes de o
-    // catálogo crescer), os grants correspondentes eram descartados EM
-    // SILÊNCIO e a permissão marcada pelo admin simplesmente não salvava.
-    const permissionIdByKey = await resolvePermissionIds(grants, tx);
+  // Cria no banco os `Permission` do catálogo que ainda não existirem — sem
+  // isso, num banco onde o seed-rbac não rodou (ou rodou antes de o
+  // catálogo crescer), os grants correspondentes eram descartados EM
+  // SILÊNCIO e a permissão marcada pelo admin simplesmente não salvava.
+  const permissionIdByKey = await resolvePermissionIds(grants, tx);
 
-    await tx.rolePermission.deleteMany({ where: { roleId } });
-    const rows = grants
-      .map((g) => {
-        const permissionId = permissionIdByKey.get(`${g.resource}:${g.action}`);
-        return permissionId
-          ? {
-              roleId,
-              permissionId,
-              scope: (g.scope ?? "ALL") as
-                | "SELF"
-                | "ASSIGNED"
-                | "DEPARTMENT"
-                | "ALL",
-            }
-          : null;
-      })
-      .filter(
-        (
-          r,
-        ): r is {
-          roleId: number;
-          permissionId: number;
-          scope: "SELF" | "ASSIGNED" | "DEPARTMENT" | "ALL";
-        } => r !== null,
-      );
-    if (rows.length > 0) {
-      await tx.rolePermission.createMany({ data: rows, skipDuplicates: true });
-    }
-  });
+  await tx.rolePermission.deleteMany({ where: { roleId } });
+  const rows = grants
+    .map((g) => {
+      const permissionId = permissionIdByKey.get(`${g.resource}:${g.action}`);
+      return permissionId
+        ? {
+            roleId,
+            permissionId,
+            scope: (g.scope ?? "ALL") as
+              | "SELF"
+              | "ASSIGNED"
+              | "DEPARTMENT"
+              | "ALL",
+          }
+        : null;
+    })
+    .filter(
+      (
+        r,
+      ): r is {
+        roleId: number;
+        permissionId: number;
+        scope: "SELF" | "ASSIGNED" | "DEPARTMENT" | "ALL";
+      } => r !== null,
+    );
+  if (rows.length > 0) {
+    await tx.rolePermission.createMany({ data: rows, skipDuplicates: true });
+  }
 }
 
 export async function createRole(
@@ -121,25 +128,34 @@ export async function createRole(
   });
   if (existing) throw new RoleError("Já existe um cargo com este nome.", 409);
 
-  const role = await prisma.role.create({
-    data: {
-      name: input.name,
-      description: input.description ?? null,
-      isActive: input.isActive ?? true,
-      isSystem: false,
-      createdById: actorId,
-    },
-  });
-  await syncPermissions(role.id, input.permissions);
-  await recordAudit({
-    actorId,
-    action: "ROLE_CREATED",
-    entityType: "Role",
-    entityId: role.id,
-    changes: { name: role.name, permissionCount: input.permissions.length },
+  // BUG-021/022: criação do cargo, sincronização de permissões e audit numa
+  // única transação — falha em qualquer parte desfaz tudo, nunca fica cargo
+  // meio criado nem mutação sem trilha.
+  const roleId = await prisma.$transaction(async (tx) => {
+    const role = await tx.role.create({
+      data: {
+        name: input.name,
+        description: input.description ?? null,
+        isActive: input.isActive ?? true,
+        isSystem: false,
+        createdById: actorId,
+      },
+    });
+    await syncPermissions(tx, role.id, input.permissions);
+    await recordAudit(
+      {
+        actorId,
+        action: "ROLE_CREATED",
+        entityType: "Role",
+        entityId: role.id,
+        changes: { name: role.name, permissionCount: input.permissions.length },
+      },
+      tx,
+    );
+    return role.id;
   });
 
-  const full = await getRole(role.id);
+  const full = await getRole(roleId);
   if (!full) throw new RoleError("Falha ao criar cargo.", 500);
   return full;
 }
@@ -196,28 +212,35 @@ export async function updateRole(
     }
   }
 
-  await prisma.role.update({
-    where: { id },
-    data: {
-      name: input.name,
-      description: input.description ?? null,
-      isActive: input.isActive ?? existing.isActive,
-    },
-  });
-  await syncPermissions(id, input.permissions);
-  await recordAudit({
-    actorId,
-    action: "ROLE_CHANGED",
-    entityType: "Role",
-    entityId: id,
-    changes: {
-      before: { name: existing.name, isActive: existing.isActive },
-      after: {
+  // BUG-021/022: update + sincronização de permissões + audit numa única
+  // transação (mesma razão de createRole acima).
+  await prisma.$transaction(async (tx) => {
+    await tx.role.update({
+      where: { id },
+      data: {
         name: input.name,
+        description: input.description ?? null,
         isActive: input.isActive ?? existing.isActive,
       },
-      permissionCount: input.permissions.length,
-    },
+    });
+    await syncPermissions(tx, id, input.permissions);
+    await recordAudit(
+      {
+        actorId,
+        action: "ROLE_CHANGED",
+        entityType: "Role",
+        entityId: id,
+        changes: {
+          before: { name: existing.name, isActive: existing.isActive },
+          after: {
+            name: input.name,
+            isActive: input.isActive ?? existing.isActive,
+          },
+          permissionCount: input.permissions.length,
+        },
+      },
+      tx,
+    );
   });
 
   const full = await getRole(id);
@@ -246,12 +269,19 @@ export async function deleteRole(id: number, actorId: number): Promise<void> {
     );
   }
 
-  await prisma.role.delete({ where: { id } });
-  await recordAudit({
-    actorId,
-    action: "ROLE_DELETED",
-    entityType: "Role",
-    entityId: id,
-    changes: { name: role.name },
+  // BUG-022: delete + audit na mesma transação — nunca um cargo apagado sem
+  // trilha, nem um log de exclusão de um cargo que na verdade não foi apagado.
+  await prisma.$transaction(async (tx) => {
+    await tx.role.delete({ where: { id } });
+    await recordAudit(
+      {
+        actorId,
+        action: "ROLE_DELETED",
+        entityType: "Role",
+        entityId: id,
+        changes: { name: role.name },
+      },
+      tx,
+    );
   });
 }

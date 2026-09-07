@@ -90,10 +90,14 @@ export async function POST(req: NextRequest) {
     }
 
     const fileHash = hashFile(buffer);
-    const { storagePath } = await saveImportFile(buffer, file.name);
-    const groupId = randomUUID();
 
-    const results = [];
+    // BUG-023: valida o limite de linhas de TODAS as abas antes de salvar
+    // qualquer coisa em disco. Antes, o arquivo era salvo e só depois cada
+    // aba era validada — se uma aba além da primeira excedesse o limite, a
+    // rota retornava 400 sem nunca ter criado (ou tendo criado só parte
+    // dos) `DataImportBatch` que referenciam o arquivo, deixando-o órfão
+    // pra sempre (o expurgo só conhece arquivo referenciado por lote).
+    const parsedByKind = new Map<string, ReturnType<typeof parseSheet>>();
     for (const adapter of ALL_ADAPTERS) {
       const sheet = findSheet(workbook, adapter.sheetName)!;
       const parsed = parseSheet(sheet);
@@ -105,6 +109,15 @@ export async function POST(req: NextRequest) {
           { status: 400 },
         );
       }
+      parsedByKind.set(adapter.kind, parsed);
+    }
+
+    const { storagePath } = await saveImportFile(buffer, file.name);
+    const groupId = randomUUID();
+
+    const results = [];
+    for (const adapter of ALL_ADAPTERS) {
+      const parsed = parsedByKind.get(adapter.kind)!;
       const suggestedMapping = autoMapHeaders(parsed.headers, adapter.columns);
       const batch = await createImportBatch({
         entityType: adapter.kind,

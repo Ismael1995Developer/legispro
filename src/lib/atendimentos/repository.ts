@@ -5,8 +5,9 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { recordAudit } from "@/lib/audit";
 import { saoPauloDateRange } from "@/lib/dashboard/date";
-import type { Attendance, Prisma } from "@prisma/client";
+import type { Attendance, Prisma, PrismaClient } from "@prisma/client";
 import type {
   AttendanceAnswers,
   AttendanceDTO,
@@ -84,11 +85,14 @@ export async function getAttendance(id: number): Promise<AttendanceDTO | null> {
   return a ? toAttendanceDTO(a) : null;
 }
 
+/** `db` opcional (BUG-013) — permite compor esta criação dentro da mesma
+ * transação do orquestrador de atendimento (wizard.ts). */
 export async function createAttendance(
   input: AttendanceCreateInput,
   userId?: number,
+  db: PrismaClient | Prisma.TransactionClient = prisma,
 ): Promise<AttendanceDTO> {
-  const a = await prisma.attendance.create({
+  const a = await db.attendance.create({
     data: {
       clientId: input.clientId,
       area: input.area,
@@ -106,6 +110,36 @@ export async function createAttendance(
   return toAttendanceDTO(a);
 }
 
-export async function deleteAttendance(id: number): Promise<void> {
-  await prisma.attendance.delete({ where: { id } });
+/**
+ * BUG-015: exclusão era um `delete` puro, sem nenhuma trilha — dado jurídico
+ * apagado sem registrar quem/quando/o quê. Snapshot mínimo (nunca as
+ * respostas do checklist, que podem conter dado sensível) + delete na
+ * mesma transação, para nunca existir um "apagou mas não conseguiu
+ * auditar" nem um "audit de algo que não foi apagado de verdade".
+ */
+export async function deleteAttendance(
+  id: number,
+  actorId?: number,
+): Promise<void> {
+  const existing = await prisma.attendance.findUnique({
+    where: { id },
+    select: { clientId: true, area: true, processId: true },
+  });
+  if (!existing) return;
+
+  await prisma.$transaction(async (tx) => {
+    if (actorId) {
+      await recordAudit(
+        {
+          actorId,
+          action: "DELETE",
+          entityType: "Attendance",
+          entityId: id,
+          changes: existing,
+        },
+        tx,
+      );
+    }
+    await tx.attendance.delete({ where: { id } });
+  });
 }
