@@ -6,6 +6,7 @@
  */
 
 import { env } from "@/config/env";
+import { getJwtSecret } from "@/lib/jwt-secret";
 import { getSettings, setSetting } from "./settings";
 import { encryptSecret, decryptSecret } from "./crypto";
 import jwt from "jsonwebtoken";
@@ -20,7 +21,6 @@ export const GOOGLE_KEYS = {
 } as const;
 
 const SCOPE = "https://www.googleapis.com/auth/calendar.events";
-const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-here";
 const GOOGLE_OAUTH_STATE_MAX_AGE = 60 * 10; // 10 minutos
 const TIME_ZONE = "America/Sao_Paulo";
 
@@ -101,15 +101,18 @@ export function signGoogleOAuthState(user: {
       userId: user.id,
       role: user.role,
     } satisfies GoogleOAuthState,
-    JWT_SECRET,
+    getJwtSecret(),
     { expiresIn: GOOGLE_OAUTH_STATE_MAX_AGE },
   );
 }
 
 export function verifyGoogleOAuthState(state: string | null): boolean {
   if (!state) return false;
+  // Fora do try, mesmo motivo de verifyToken em auth.ts: JWT_SECRET ausente
+  // deve estourar alto, não virar silenciosamente "state inválido".
+  const secret = getJwtSecret();
   try {
-    const payload = jwt.verify(state, JWT_SECRET) as Partial<GoogleOAuthState>;
+    const payload = jwt.verify(state, secret) as Partial<GoogleOAuthState>;
     return (
       payload.purpose === "google_calendar_oauth" && payload.role === "ADMIN"
     );

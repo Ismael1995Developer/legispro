@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff, requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   getEntry,
@@ -17,7 +17,7 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/financeiro/[id] — lançamento + parcelas do título (se houver). */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireStaff();
+    await requirePermission("finance", "VIEW");
     const { id } = await params;
     const result = await getEntry(parsePositiveId(id, "Lançamento"));
     if (!result) {
@@ -35,7 +35,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** PATCH /api/painel/financeiro/[id] — edita ou dá baixa/reabre (via `paid`). */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("finance", "EDIT");
     const { id } = await params;
     const body = await req.json();
 
@@ -59,12 +59,14 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 }
 
 /**
- * DELETE /api/painel/financeiro/[id] — exclui o lançamento (restrito a admin).
+ * DELETE /api/painel/financeiro/[id] — exclui o lançamento (requer
+ * finance:DELETE — ADMIN sempre passa; outros cargos só se o template/
+ * override conceder essa ação explicitamente).
  * `?scope=title` exclui todas as parcelas do título.
  */
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireAdmin();
+    const { user } = await requirePermission("finance", "DELETE");
     const { id } = await params;
     const { searchParams } = new URL(req.url);
     if (searchParams.get("scope") === "title") {

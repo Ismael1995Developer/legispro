@@ -16,22 +16,27 @@ async function main() {
   const email = (process.env.BLOG_ADMIN_EMAIL || "").trim().toLowerCase();
   const password = process.env.BLOG_ADMIN_PASSWORD || "";
 
-  // Admins fixos adicionais (ex.: desenvolvedor). Login por e-mail.
-  const extraAdmins = [
-    {
-      name: "Ismael (Dev)",
-      email: "ismael1995internacional@gmail.com",
-      password: "Gse@1972",
-    },
-  ];
-  for (const a of extraAdmins) {
-    const passwordHash = await bcrypt.hash(a.password, 10);
+  // Admin extra opcional (ex.: desenvolvedor) — só é criado/atualizado se as
+  // duas variáveis estiverem definidas (BUG-001: antes era um e-mail/senha
+  // hardcoded neste arquivo, versionado no Git). Login por e-mail.
+  const devAdminEmail = (process.env.DEV_ADMIN_EMAIL || "")
+    .trim()
+    .toLowerCase();
+  const devAdminName = process.env.DEV_ADMIN_NAME || "Admin (Dev)";
+  const devAdminPassword = process.env.DEV_ADMIN_PASSWORD || "";
+  if (devAdminEmail && devAdminPassword) {
+    const passwordHash = await bcrypt.hash(devAdminPassword, 10);
     await prisma.user.upsert({
-      where: { email: a.email },
-      update: { name: a.name, role: "ADMIN", active: true },
-      create: { name: a.name, email: a.email, passwordHash, role: "ADMIN" },
+      where: { email: devAdminEmail },
+      update: { name: devAdminName, role: "ADMIN", active: true },
+      create: {
+        name: devAdminName,
+        email: devAdminEmail,
+        passwordHash,
+        role: "ADMIN",
+      },
     });
-    console.log(`[init-db] Admin fixo pronto: ${a.email}`);
+    console.log(`[init-db] Admin extra pronto: ${devAdminEmail}`);
   }
 
   let admin = null;

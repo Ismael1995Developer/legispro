@@ -10,7 +10,7 @@ export interface ApiResponse<T = unknown> {
 export interface Lawyer {
   id: number;
   name: string;
-  email: string;
+  // Sem e-mail — o DTO público de /api/lawyers não expõe (BUG-024).
   phone?: string;
   whatsapp?: string;
   oab_number?: string;

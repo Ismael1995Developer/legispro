@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   createClientFromBooking,
@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("clients", "CREATE");
     const body = await req.json();
 
     const bookingId = Number(body?.bookingId);

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   getGeneratedDoc,
@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/documentos/[id] — um documento gerado (com conteúdo). */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    await requirePermission("documents", "VIEW");
     const { id } = await params;
     const document = await getGeneratedDoc(Number(id));
     if (!document) {
@@ -32,7 +32,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** DELETE /api/painel/documentos/[id] — exclui um documento gerado. */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    await requirePermission("documents", "DELETE");
     const { id } = await params;
     await deleteGeneratedDoc(Number(id));
     return NextResponse.json({ ok: true });

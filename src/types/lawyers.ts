@@ -1,7 +1,8 @@
 export interface Lawyer {
   id: number;
   name: string;
-  email: string;
+  // Sem e-mail — o DTO público de /api/lawyers não expõe (BUG-024); o
+  // booking resolve o destinatário real no servidor pelo id.
   phone: string;
   whatsapp: string;
   oab_number: string;

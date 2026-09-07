@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getJwtSecret } from "@/lib/jwt-secret";
 import {
   getEffectivePermissions,
   countActiveUsersManagers,
@@ -13,7 +14,6 @@ import type {
   PermissionScope,
 } from "@/lib/permissions/catalog";
 
-const JWT_SECRET = process.env.JWT_SECRET || "your-secret-key-here";
 const COOKIE_NAME = "blog_session";
 const TOKEN_MAX_AGE = 60 * 60 * 24 * 7; // 7 dias
 
@@ -44,12 +44,15 @@ export async function verifyPassword(
 /* ---------- Tokens ---------- */
 
 export function signToken(payload: JWTPayload): string {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: TOKEN_MAX_AGE });
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: TOKEN_MAX_AGE });
 }
 
 export function verifyToken(token: string): JWTPayload | null {
+  // Fora do try: JWT_SECRET ausente deve estourar alto (erro 500 logado),
+  // não ser confundido com "token inválido" (401 silencioso) — BUG-002.
+  const secret = getJwtSecret();
   try {
-    return jwt.verify(token, JWT_SECRET) as JWTPayload;
+    return jwt.verify(token, secret) as JWTPayload;
   } catch {
     return null;
   }

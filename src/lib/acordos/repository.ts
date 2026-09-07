@@ -856,7 +856,22 @@ export async function deleteAgreement(
       tx,
     );
     await tx.agreementInstallment.deleteMany({ where: { agreementId: id } });
-    await tx.financialEntry.deleteMany({ where: { id: { in: entryIds } } });
+    // BUG-006: delete condicional (só `paidAt: null`) + comparação de
+    // contagem — fecha a janela de corrida entre o `findUnique` acima e
+    // aqui. Se uma baixa concorrente pagou alguma parcela nesse intervalo,
+    // `deletedCount` fica menor que `entryIds.length`; lançamos e o
+    // Postgres desfaz TUDO desta transação (inclusive os
+    // `agreementInstallment` já apagados acima) — nunca deixa o acordo
+    // "meio excluído" nem apaga um lançamento que já foi recebido.
+    const { count: deletedCount } = await tx.financialEntry.deleteMany({
+      where: { id: { in: entryIds }, paidAt: null },
+    });
+    if (deletedCount < entryIds.length) {
+      throw new AgreementError(
+        'Este acordo tem parcelas recebidas — use "Cancelar acordo" para preservar o histórico financeiro, em vez de excluir.',
+        409,
+      );
+    }
     await tx.agreement.delete({ where: { id } });
   });
 }

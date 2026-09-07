@@ -462,8 +462,8 @@ export async function deleteEntry(id: number, actorId?: number): Promise<void> {
       "Esta parcela pertence a um acordo e deve ser excluída pelo módulo Acordos",
       409,
     );
-  // Nunca apaga um recebimento/pagamento já concretizado — o caminho correto
-  // é cancelar (preserva o histórico) em vez de excluir.
+  // Checagem rápida (UX) para o caso comum — não é a garantia real: a baixa
+  // pode acontecer DEPOIS desta leitura e ANTES do delete abaixo (BUG-006).
   if (entry.paidAt)
     throw new FinanceError(
       'Este lançamento já foi recebido/pago — use "Cancelar" para preservar o histórico, em vez de excluir.',
@@ -484,7 +484,22 @@ export async function deleteEntry(id: number, actorId?: number): Promise<void> {
         },
         tx,
       );
-    await tx.financialEntry.delete({ where: { id } });
+    // Garantia real (BUG-006): a condição "ainda não pago" vai dentro do
+    // próprio DELETE, não numa checagem separada antes dele — fecha a janela
+    // de corrida entre "ler paidAt" e "excluir". Se uma baixa concorrente
+    // comitou entre o findUnique acima e este delete, o WHERE abaixo não
+    // casa nenhuma linha (Postgres avalia a condição atomicamente, como
+    // parte do próprio DELETE) e o registro pago é preservado — a
+    // transação inteira desfaz o que já tiver sido feito (audit incluído).
+    const { count } = await tx.financialEntry.deleteMany({
+      where: { id, paidAt: null },
+    });
+    if (count === 0) {
+      throw new FinanceError(
+        'Este lançamento já foi recebido/pago — use "Cancelar" para preservar o histórico, em vez de excluir.',
+        409,
+      );
+    }
   });
 }
 
@@ -504,6 +519,8 @@ export async function deleteTitle(id: number, actorId?: number): Promise<void> {
         "Este título pertence a um acordo e deve ser excluído pelo módulo Acordos",
         409,
       );
+    // Checagem rápida (UX) para o caso comum — a garantia real está no
+    // count comparado dentro da transação abaixo (BUG-006).
     const paidCount = await prisma.financialEntry.count({
       where: {
         installmentGroupId: e.installmentGroupId,
@@ -527,9 +544,24 @@ export async function deleteTitle(id: number, actorId?: number): Promise<void> {
           },
           tx,
         );
-      await tx.financialEntry.deleteMany({
+      // BUG-006: recontagem + delete condicional atômicos, dentro da mesma
+      // transação. Se alguma parcela foi paga entre a checagem acima e
+      // aqui, `deletedCount` fica menor que `totalCount` — aborta (lança) e
+      // o Postgres desfaz TUDO desta transação, inclusive parcelas que já
+      // tinham sido apagadas nesta mesma chamada: nunca fica exclusão
+      // parcial do título.
+      const totalCount = await tx.financialEntry.count({
         where: { installmentGroupId: e.installmentGroupId },
       });
+      const { count: deletedCount } = await tx.financialEntry.deleteMany({
+        where: { installmentGroupId: e.installmentGroupId, paidAt: null },
+      });
+      if (deletedCount < totalCount) {
+        throw new FinanceError(
+          'Este título tem parcelas recebidas — use "Cancelar" em cada parcela pendente para preservar o histórico, em vez de excluir o título inteiro.',
+          409,
+        );
+      }
     });
   } else {
     await deleteEntry(id, actorId);

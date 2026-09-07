@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import jwt from "jsonwebtoken";
 import type { EffectivePermissionSet } from "@/lib/permissions/engine";
 
 const repoMock = vi.hoisted(() => ({
@@ -14,6 +15,8 @@ const {
   assertCanGrantAll,
   assertNotLastUsersManager,
   AuthError,
+  signToken,
+  verifyToken,
 } = await import("./auth");
 
 describe("assertCanGrant — anti-escalada (Épico 50)", () => {
@@ -119,5 +122,44 @@ describe("assertNotLastUsersManager — Épico 07/51", () => {
   it("bloqueia quando o usuário sendo removido/rebaixado é o último gestor", async () => {
     repoMock.countActiveUsersManagers.mockResolvedValue(0);
     await expect(assertNotLastUsersManager(5)).rejects.toThrow(AuthError);
+  });
+});
+
+describe("signToken/verifyToken — BUG-002 (sem fallback hardcoded de JWT_SECRET)", () => {
+  const ORIGINAL_SECRET = process.env.JWT_SECRET;
+
+  afterEach(() => {
+    process.env.JWT_SECRET = ORIGINAL_SECRET;
+  });
+
+  it("assina e verifica corretamente quando JWT_SECRET está configurado", () => {
+    process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
+    const token = signToken({ userId: 1, email: "a@b.com", role: "ADMIN" });
+    const payload = verifyToken(token);
+    expect(payload?.userId).toBe(1);
+    expect(payload?.role).toBe("ADMIN");
+  });
+
+  it("signToken lança (não assina com segredo previsível) quando JWT_SECRET está ausente", () => {
+    delete process.env.JWT_SECRET;
+    expect(() =>
+      signToken({ userId: 1, email: "a@b.com", role: "ADMIN" }),
+    ).toThrow(/JWT_SECRET/);
+  });
+
+  it("verifyToken lança (não trata como 'token inválido') quando JWT_SECRET está ausente", () => {
+    process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
+    const token = signToken({ userId: 1, email: "a@b.com", role: "ADMIN" });
+    delete process.env.JWT_SECRET;
+    expect(() => verifyToken(token)).toThrow(/JWT_SECRET/);
+  });
+
+  it("um token forjado com o antigo valor hardcoded nunca é aceito", () => {
+    process.env.JWT_SECRET = "segredo-real-da-producao";
+    const forged = jwt.sign(
+      { userId: 1, email: "atacante@x.com", role: "ADMIN" },
+      "your-secret-key-here",
+    );
+    expect(verifyToken(forged)).toBeNull();
   });
 });

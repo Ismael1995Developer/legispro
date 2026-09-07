@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   listEntries,
@@ -15,7 +15,9 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/financeiro — lista paginada + filtros + resumo de caixa. */
 export async function GET(req: NextRequest) {
   try {
-    await requireStaff();
+    // BUG-003: RBAC granular (não mais só "é da equipe interna") — quem não
+    // tiver finance:VIEW no cargo/override é bloqueado, mesmo sendo staff.
+    await requirePermission("finance", "VIEW");
 
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() || undefined;
@@ -58,7 +60,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/painel/financeiro — cria um lançamento avulso ou um título parcelado. */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("finance", "CREATE");
     const body = await req.json();
 
     const parsed = createEntrySchema.safeParse(body);

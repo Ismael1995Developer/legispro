@@ -44,7 +44,6 @@ function mapApiLawyerToLocal(apiLawyer: ApiLawyer): Lawyer {
   return {
     id: apiLawyer.id,
     name: apiLawyer.name,
-    email: apiLawyer.email,
     phone: apiLawyer.phone || "",
     whatsapp: apiLawyer.whatsapp || apiLawyer.phone || "",
     oab_number: apiLawyer.oab_number || "",

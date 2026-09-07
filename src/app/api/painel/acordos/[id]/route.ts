@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin, requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   deleteAgreement,
@@ -15,7 +15,7 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireStaff();
+    await requirePermission("agreements", "VIEW");
     const agreement = await getAgreement(
       parsePositiveId((await params).id, "Acordo"),
     );
@@ -33,7 +33,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("agreements", "EDIT");
     const id = parsePositiveId((await params).id, "Acordo");
     const parsed = updateAgreementSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -52,7 +52,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const user = await requireAdmin();
+    const { user } = await requirePermission("agreements", "DELETE");
     await deleteAgreement(
       parsePositiveId((await params).id, "Acordo"),
       user.id,

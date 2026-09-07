@@ -1,10 +1,10 @@
 /**
  * Criptografia em repouso para os segredos do Google (client_secret e
  * refresh_token) guardados na tabela `Setting`. Chave derivada do JWT_SECRET
- * já existente (sem nova variável de ambiente obrigatória) — diferente do
- * fallback tolerante usado em auth.ts/google.ts, aqui a ausência de
- * JWT_SECRET falha alto, pois passaria a "proteger" segredos reais com uma
- * chave hardcoded conhecida (pior que texto puro).
+ * já existente (sem nova variável de ambiente obrigatória) via
+ * `@/lib/jwt-secret` — mesmo helper usado por auth.ts/google.ts, que falha
+ * alto se a env estiver ausente (BUG-002): um fallback aqui "protegeria"
+ * segredos reais com uma chave hardcoded conhecida (pior que texto puro).
  *
  * Compatível com valores legados em texto puro: `decryptSecret` devolve o
  * próprio valor quando não reconhece o prefixo `enc:v1:` — sem migração
@@ -12,19 +12,14 @@
  */
 
 import crypto from "crypto";
+import { getJwtSecret } from "@/lib/jwt-secret";
 
 const PREFIX = "enc:v1:";
 const ALGO = "aes-256-gcm";
 const KEY_INFO = "agenda-google-settings-v1";
 
 function deriveKey(): Buffer {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) {
-    throw new Error(
-      "JWT_SECRET não configurado — obrigatório para criptografar segredos do Google.",
-    );
-  }
-  return crypto.scryptSync(secret, KEY_INFO, 32);
+  return crypto.scryptSync(getJwtSecret(), KEY_INFO, 32);
 }
 
 export function encryptSecret(plain: string): string {

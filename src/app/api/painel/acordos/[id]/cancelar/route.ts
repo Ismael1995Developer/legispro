@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { cancelAgreement } from "@/lib/acordos/repository";
 import { cancelAgreementSchema } from "@/lib/acordos/validation";
@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string }> };
  * parcelas já pagas são preservadas. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("agreements", "EDIT");
     const id = parsePositiveId((await params).id, "Acordo");
     const parsed = cancelAgreementSchema.safeParse(await req.json());
     if (!parsed.success) {

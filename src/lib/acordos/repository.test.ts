@@ -1,13 +1,31 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const agreement = vi.hoisted(() => ({ findMany: vi.fn() }));
-const agreementInstallment = vi.hoisted(() => ({ findMany: vi.fn() }));
+const agreement = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  findUnique: vi.fn(),
+  delete: vi.fn(),
+}));
+const agreementInstallment = vi.hoisted(() => ({
+  findMany: vi.fn(),
+  deleteMany: vi.fn(),
+}));
+const financialEntry = vi.hoisted(() => ({ deleteMany: vi.fn() }));
+// $transaction real o bastante para os testes: roda o callback passando um
+// `tx` com os mesmos mocks (equivalente ao comportamento real do Prisma).
+const $transaction = vi.hoisted(() =>
+  vi.fn(async (cb: (tx: unknown) => unknown) =>
+    cb({ agreement, agreementInstallment, financialEntry }),
+  ),
+);
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { agreement, agreementInstallment },
+  prisma: { agreement, agreementInstallment, financialEntry, $transaction },
+}));
+vi.mock("@/lib/audit", () => ({
+  recordAudit: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { listAgreements } from "./repository";
+import { deleteAgreement, listAgreements } from "./repository";
 import { agreementFiltersSchema } from "./validation";
 
 function filters(overrides: Record<string, unknown> = {}) {
@@ -391,5 +409,58 @@ describe("listAgreements — agrupamento por acordo (uma linha por acordo)", () 
       "2026-000002",
       "2026-000001",
     ]);
+  });
+});
+
+describe("deleteAgreement — BUG-006 (nunca apaga acordo com parcela recebida, mesmo sob corrida)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function agreementWithInstallments(
+    entries: Array<{ financialEntryId: number; paidAt: Date | null }>,
+  ) {
+    return {
+      id: 1,
+      installments: entries.map((e) => ({
+        financialEntryId: e.financialEntryId,
+        financialEntry: { id: e.financialEntryId, paidAt: e.paidAt },
+      })),
+    };
+  }
+
+  it("exclui o acordo inteiro quando nenhuma parcela foi paga", async () => {
+    agreement.findUnique.mockResolvedValueOnce(
+      agreementWithInstallments([
+        { financialEntryId: 10, paidAt: null },
+        { financialEntryId: 11, paidAt: null },
+      ]),
+    );
+    financialEntry.deleteMany.mockResolvedValueOnce({ count: 2 });
+
+    await expect(deleteAgreement(1, 9)).resolves.toBeUndefined();
+    expect(agreementInstallment.deleteMany).toHaveBeenCalledWith({
+      where: { agreementId: 1 },
+    });
+    expect(financialEntry.deleteMany).toHaveBeenCalledWith({
+      where: { id: { in: [10, 11] }, paidAt: null },
+    });
+    expect(agreement.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+  });
+
+  it("BUG-006: parcela paga entre o findUnique e o delete condicional aborta a transação inteira — nem o acordo nem os `agreementInstallment` são apagados", async () => {
+    // Snapshot lido: nenhuma paga. Mas a baixa concorrente comita antes do
+    // DELETE — o WHERE `paidAt: null` do delete condicional só casa 1 das 2.
+    agreement.findUnique.mockResolvedValueOnce(
+      agreementWithInstallments([
+        { financialEntryId: 10, paidAt: null },
+        { financialEntryId: 11, paidAt: null },
+      ]),
+    );
+    financialEntry.deleteMany.mockResolvedValueOnce({ count: 1 }); // só 1 de 2
+
+    await expect(deleteAgreement(1, 9)).rejects.toThrow(/parcelas recebidas/);
+    // A transação lança — `agreement.delete` nunca é chamado (e, no Postgres
+    // real, o `agreementInstallment.deleteMany` já executado seria desfeito
+    // junto pelo rollback da transação).
+    expect(agreement.delete).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { getClientFinancialSummary } from "@/lib/financeiro/client-case-receipt";
 
@@ -13,7 +13,7 @@ type Params = { params: Promise<{ id: string }> };
  * acordos e o total, nunca contando receita do escritório. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireStaff();
+    await requirePermission("finance", "VIEW");
     const clientId = parsePositiveId((await params).id, "Cliente");
     const summary = await getClientFinancialSummary(clientId);
     return NextResponse.json(summary);

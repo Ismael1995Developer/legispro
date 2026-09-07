@@ -3,16 +3,41 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const financialEntry = vi.hoisted(() => ({
   aggregate: vi.fn(),
   findMany: vi.fn(),
+  findUnique: vi.fn(),
   create: vi.fn(),
+  deleteMany: vi.fn(),
+  count: vi.fn(),
 }));
 const client = vi.hoisted(() => ({ findUnique: vi.fn() }));
 const process = vi.hoisted(() => ({ findFirst: vi.fn() }));
+const agreementInstallment = vi.hoisted(() => ({ count: vi.fn() }));
+// $transaction real o bastante para os testes: roda o callback passando um
+// `tx` com os mesmos mocks (equivalente ao comportamento real do Prisma).
+const $transaction = vi.hoisted(() =>
+  vi.fn(async (cb: (tx: unknown) => unknown) =>
+    cb({ financialEntry, client, process }),
+  ),
+);
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { financialEntry, client, process },
+  prisma: {
+    financialEntry,
+    client,
+    process,
+    agreementInstallment,
+    $transaction,
+  },
+}));
+vi.mock("@/lib/audit", () => ({
+  recordAudit: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { computeSummary, createEntries } from "./finance-repository";
+import {
+  computeSummary,
+  createEntries,
+  deleteEntry,
+  deleteTitle,
+} from "./finance-repository";
 import type { EntryCreateInput } from "./validation";
 
 describe("computeSummary — receita real do escritório (Financeiro geral e ficha do cliente)", () => {
@@ -167,5 +192,87 @@ describe("createEntries — cliente opcional para despesa (Épico 01)", () => {
       } as EntryCreateInput),
     ).rejects.toThrow("Informe o cliente para vincular o processo");
     expect(financialEntry.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleteEntry — BUG-006 (nunca apaga lançamento pago, mesmo sob corrida)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("exclui normalmente quando o lançamento não está pago", async () => {
+    financialEntry.findUnique.mockResolvedValueOnce({
+      id: 1,
+      clientId: null,
+      amount: 100,
+      paidAt: null,
+      agreementInstallment: null,
+    });
+    financialEntry.deleteMany.mockResolvedValueOnce({ count: 1 });
+
+    await expect(deleteEntry(1, 9)).resolves.toBeUndefined();
+    expect(financialEntry.deleteMany).toHaveBeenCalledWith({
+      where: { id: 1, paidAt: null },
+    });
+  });
+
+  it("rejeita de cara quando já está pago no snapshot lido (caso comum)", async () => {
+    financialEntry.findUnique.mockResolvedValueOnce({
+      id: 1,
+      clientId: null,
+      amount: 100,
+      paidAt: new Date(),
+      agreementInstallment: null,
+    });
+
+    await expect(deleteEntry(1, 9)).rejects.toThrow(/já foi recebido\/pago/);
+    expect(financialEntry.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("BUG-006: mesmo com paidAt=null no snapshot, se a baixa concorrente já comitou o delete condicional casa 0 linhas — nunca apaga", async () => {
+    // Simula a corrida: o findUnique leu "não pago", mas entre essa leitura
+    // e o DELETE outra requisição deu baixa e comitou primeiro. O DELETE
+    // condicional (`WHERE id AND paidAt IS NULL`) não casa nenhuma linha —
+    // é isso que o mock reproduz.
+    financialEntry.findUnique.mockResolvedValueOnce({
+      id: 1,
+      clientId: null,
+      amount: 100,
+      paidAt: null, // "não pago" no instante da leitura
+      agreementInstallment: null,
+    });
+    financialEntry.deleteMany.mockResolvedValueOnce({ count: 0 }); // baixa concorrente venceu a corrida
+
+    await expect(deleteEntry(1, 9)).rejects.toThrow(/já foi recebido\/pago/);
+  });
+});
+
+describe("deleteTitle — BUG-006 (título parcelado: tudo ou nada)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("exclui o título inteiro quando nenhuma parcela está paga", async () => {
+    financialEntry.findUnique.mockResolvedValueOnce({
+      installmentGroupId: "g1",
+      clientId: null,
+    });
+    agreementInstallment.count.mockResolvedValueOnce(0); // não pertence a acordo
+    financialEntry.count.mockResolvedValueOnce(0); // pré-checagem: nenhuma paga
+    financialEntry.count.mockResolvedValueOnce(3); // totalCount dentro da transação
+    financialEntry.deleteMany.mockResolvedValueOnce({ count: 3 }); // deletou as 3
+
+    await expect(deleteTitle(1, 9)).resolves.toBeUndefined();
+  });
+
+  it("BUG-006: parcela paga entre a checagem e o delete faz abortar a transação inteira (nenhuma parcela é apagada)", async () => {
+    financialEntry.findUnique.mockResolvedValueOnce({
+      installmentGroupId: "g1",
+      clientId: null,
+    });
+    agreementInstallment.count.mockResolvedValueOnce(0);
+    financialEntry.count.mockResolvedValueOnce(0); // pré-checagem: nenhuma paga ainda
+    // Dentro da transação: totalCount=3, mas uma foi paga entre a
+    // pré-checagem e o delete condicional — só 2 casam `paidAt: null`.
+    financialEntry.count.mockResolvedValueOnce(3); // totalCount
+    financialEntry.deleteMany.mockResolvedValueOnce({ count: 2 }); // deletedCount < totalCount
+
+    await expect(deleteTitle(1, 9)).rejects.toThrow(/parcelas recebidas/);
   });
 });

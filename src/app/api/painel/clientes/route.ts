@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { listClients, createClient } from "@/lib/clientes/client-repository";
 import { createClientSchema } from "@/lib/clientes/validation";
@@ -12,7 +12,9 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/clientes — lista paginada de clientes + filtros + estatísticas. */
 export async function GET(req: NextRequest) {
   try {
-    await requireAuth();
+    // BUG-003: antes bastava estar autenticado (requireAuth) — agora exige
+    // clients:VIEW no cargo/override.
+    await requirePermission("clients", "VIEW");
 
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() || undefined;
@@ -51,7 +53,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/painel/clientes — cria um novo cliente. */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("clients", "CREATE");
     const body = await req.json();
 
     const parsed = createClientSchema.safeParse(body);

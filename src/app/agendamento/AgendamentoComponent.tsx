@@ -44,11 +44,8 @@ export default function AgendamentoComponent() {
           phone: cleanPhone(bookingData.client_phone),
           cpf: bookingData.client_cpf?.trim() || undefined,
         },
-        lawyer: {
-          id: selectedLawyer.id,
-          name: selectedLawyer.name,
-          email: selectedLawyer.email,
-        },
+        // Só o id — o servidor resolve nome/e-mail reais (BUG-004/BUG-024).
+        lawyer: { id: selectedLawyer.id },
         area: selectedSpecialization?.name,
         appointment: {
           date: bookingData.preferred_date,

@@ -4,6 +4,8 @@
  * evitando jobs de atualização. Usado na serialização do repositório e testado.
  */
 
+import { dateKeyInSaoPaulo } from "@/lib/dashboard/date";
+
 export type DeadlineStatus =
   | "concluido"
   | "vencido"
@@ -11,10 +13,18 @@ export type DeadlineStatus =
   | "proximo"
   | "no_prazo";
 
-/** Diferença em dias inteiros (to - from), comparando apenas a data (sem hora). */
+/**
+ * Diferença em dias inteiros (to - from), comparando a data CIVIL em
+ * América/São_Paulo — nunca os getters locais do processo Node (BUG-005):
+ * num container sem `TZ` configurado (padrão UTC), `from.getDate()` refletia
+ * o dia em UTC, que pode ser o dia anterior ao de São Paulo perto da meia-
+ * -noite, classificando o prazo como vencido/urgente cedo demais.
+ */
 function daysUntil(from: Date, to: Date): number {
-  const a = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
-  const b = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  const [ay, am, ad] = dateKeyInSaoPaulo(from).split("-").map(Number);
+  const [by, bm, bd] = dateKeyInSaoPaulo(to).split("-").map(Number);
+  const a = Date.UTC(ay, am - 1, ad);
+  const b = Date.UTC(by, bm - 1, bd);
   return Math.round((b - a) / 86_400_000);
 }
 

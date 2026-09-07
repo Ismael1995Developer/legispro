@@ -71,7 +71,9 @@ function isRateLimited(ip: string) {
 
 interface BookingPayload {
   client?: { name?: string; email?: string; phone?: string; cpf?: string };
-  lawyer?: { id?: number; name?: string; email?: string };
+  // Só o id é aceito — nome/e-mail do advogado são sempre resolvidos no
+  // servidor (BUG-004/BUG-024), nunca confiados ao payload do cliente.
+  lawyer?: { id?: number };
   area?: string;
   appointment?: {
     date?: string;
@@ -103,8 +105,6 @@ export async function POST(request: NextRequest) {
     const phone = (body.client?.phone || "").replace(/\D/g, "");
     const cpf = body.client?.cpf?.trim() || null;
 
-    const lawyerName = body.lawyer?.name?.trim() || "";
-    const lawyerEmail = body.lawyer?.email?.trim().toLowerCase() || "";
     const lawyerId =
       typeof body.lawyer?.id === "number" ? body.lawyer.id : null;
 
@@ -121,8 +121,7 @@ export async function POST(request: NextRequest) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       errors.push("E-mail do cliente inválido.");
     if (phone.length < 10) errors.push("Telefone do cliente inválido.");
-    if (!lawyerName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(lawyerEmail))
-      errors.push("Advogado selecionado inválido.");
+    if (!lawyerId) errors.push("Selecione um advogado.");
     if (!date) errors.push("Data preferencial é obrigatória.");
     else if (isNaN(new Date(date).getTime()))
       errors.push("Data preferencial inválida.");
@@ -138,6 +137,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // ---- Resolve o advogado no SERVIDOR (BUG-004/BUG-024) ----
+    // Nunca confiar em nome/e-mail vindos do payload: um cliente da API
+    // poderia informar seu próprio e-mail como "advogado" e receber, de
+    // volta, CPF/telefone/descrição do caso de outra pessoa.
+    const lawyer = await prisma.user.findFirst({
+      where: { id: lawyerId!, active: true, bookable: true },
+      select: { id: true, name: true, email: true },
+    });
+    if (!lawyer) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Advogado selecionado inválido ou indisponível.",
+          errors: ["Advogado selecionado inválido ou indisponível."],
+        },
+        { status: 400 },
+      );
+    }
+
     // ---- 1) Persiste o agendamento (antes do e-mail: nunca perder dado) ----
     const booking = await prisma.booking.create({
       data: {
@@ -145,9 +163,9 @@ export async function POST(request: NextRequest) {
         clientEmail: email,
         clientPhone: phone,
         clientCpf: cpf,
-        lawyerId,
-        lawyerName,
-        lawyerEmail,
+        lawyerId: lawyer.id,
+        lawyerName: lawyer.name,
+        lawyerEmail: lawyer.email,
         area,
         caseDescription,
         notes,
@@ -191,15 +209,18 @@ export async function POST(request: NextRequest) {
           process.env.EMAIL_FROM_NAME?.trim() || "Karine Paulino Advocacia";
         const dataHora = new Date().toLocaleString("pt-BR");
 
-        // Destinatários internos: advogado escolhido + cópia fixa (deduplicado).
-        const recipients = Array.from(new Set([lawyerEmail, FIXED_COPY_EMAIL]));
+        // Destinatários internos: advogado escolhido (resolvido no servidor)
+        // + cópia fixa (deduplicado).
+        const recipients = Array.from(
+          new Set([lawyer.email, FIXED_COPY_EMAIL]),
+        );
 
         const safe = {
           name: escapeHtml(name),
           email: escapeHtml(email),
           phone: escapeHtml(body.client?.phone || phone),
           cpf: escapeHtml(cpf || "Não informado"),
-          lawyer: escapeHtml(lawyerName),
+          lawyer: escapeHtml(lawyer.name),
           area: escapeHtml(area || "Não informada"),
           date: escapeHtml(date),
           time: escapeHtml(time),
@@ -258,7 +279,7 @@ export async function POST(request: NextRequest) {
           html: adminHtml,
           text:
             `Novo agendamento pelo site.\n\n` +
-            `Advogado: ${lawyerName}\nÁrea: ${area || "Não informada"}\n` +
+            `Advogado: ${lawyer.name}\nÁrea: ${area || "Não informada"}\n` +
             `Data/horário: ${date} às ${time}\nTipo: ${safe.local}\nUrgência: ${URGENCY_LABEL[urgency] || urgency}\n\n` +
             `Cliente: ${name}\nE-mail: ${email}\nTelefone: ${body.client?.phone || phone}\nCPF: ${cpf || "Não informado"}\n\n` +
             `Descrição: ${caseDescription || "—"}\nObservações: ${notes || "—"}\n\n` +

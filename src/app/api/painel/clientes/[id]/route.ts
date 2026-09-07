@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireAdmin } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   getClient,
@@ -16,7 +16,7 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/clientes/[id] — detalhe do cliente. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    await requirePermission("clients", "VIEW");
     const { id } = await params;
     const client = await getClient(parsePositiveId(id, "Cliente"));
     if (!client) {
@@ -34,7 +34,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** PATCH /api/painel/clientes/[id] — atualiza (inclui inativar/reativar via isActive). */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    await requirePermission("clients", "EDIT");
     const { id } = await params;
     const body = await req.json();
 
@@ -56,10 +56,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 }
 
-/** DELETE /api/painel/clientes/[id] — exclusão definitiva (restrita a administradores). */
+/** DELETE /api/painel/clientes/[id] — exclusão definitiva (requer clients:DELETE). */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const user = await requireAdmin();
+    const { user } = await requirePermission("clients", "DELETE");
     const { id } = await params;
     await deleteClient(parsePositiveId(id, "Cliente"), user.id);
     return NextResponse.json({ ok: true });

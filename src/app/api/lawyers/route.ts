@@ -43,16 +43,17 @@ const FIRM_SPECIALIZATIONS = [
 // LAWYER é sempre agendável; ADMIN só quando habilitado; AUTHOR nunca.
 export async function GET() {
   try {
+    // E-mail do usuário NUNCA sai neste DTO público (BUG-024) — o booking
+    // resolve o advogado pelo id no servidor (src/app/api/website/booking).
     const users = await prisma.user.findMany({
       where: { active: true, bookable: true },
-      select: { id: true, name: true, email: true, bio: true, avatar: true },
+      select: { id: true, name: true, bio: true, avatar: true },
       orderBy: { createdAt: "asc" },
     });
 
     const lawyers = users.map((u) => ({
       id: u.id,
       name: u.name,
-      email: u.email,
       phone: LAWYER_CONFIG.phone,
       whatsapp: LAWYER_CONFIG.whatsapp,
       oab_number: LAWYER_CONFIG.oabNumber,

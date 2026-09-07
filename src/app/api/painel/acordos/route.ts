@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { createAgreement, listAgreements } from "@/lib/acordos/repository";
 import {
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    await requireStaff();
+    await requirePermission("agreements", "VIEW");
     const raw = Object.fromEntries(new URL(req.url).searchParams.entries());
     const parsed = agreementFiltersSchema.safeParse(raw);
     if (!parsed.success) {
@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("agreements", "CREATE");
     const parsed = createAgreementSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

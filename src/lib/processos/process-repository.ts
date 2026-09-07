@@ -7,6 +7,7 @@
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { saoPauloDateRange } from "@/lib/dashboard/date";
+import { parseBrazilDate } from "@/lib/acordos/status";
 import { decimalToNumberOrNull } from "@/lib/money";
 import type {
   Deadline,
@@ -543,7 +544,10 @@ export async function addDeadline(
       processId,
       title: input.title,
       description: input.description ?? null,
-      dueDate: new Date(input.dueDate),
+      // Data civil (sem hora) — ancorada ao meio-dia -03:00, não meia-noite
+      // UTC, senão o prazo exibe/vence um dia antes em São Paulo (BUG-005).
+      // Mesmo helper já usado pelo Financeiro/Acordos.
+      dueDate: parseBrazilDate(input.dueDate),
       priority: input.priority,
       responsibleId: input.responsibleId ?? null,
     },
@@ -568,7 +572,8 @@ export async function updateDeadline(
   if (input.title !== undefined) data.title = input.title;
   if (input.description !== undefined)
     data.description = input.description ?? null;
-  if (input.dueDate !== undefined) data.dueDate = new Date(input.dueDate);
+  if (input.dueDate !== undefined)
+    data.dueDate = parseBrazilDate(input.dueDate); // BUG-005
   if (input.priority !== undefined) data.priority = input.priority;
   if (input.responsibleId !== undefined)
     data.responsibleId = input.responsibleId ?? null;

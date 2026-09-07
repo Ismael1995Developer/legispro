@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   listGeneratedDocs,
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/documentos — documentos gerados (filtros + paginação). */
 export async function GET(req: NextRequest) {
   try {
-    await requireAuth();
+    await requirePermission("documents", "VIEW");
     const { searchParams } = new URL(req.url);
 
     const clientId = Number(searchParams.get("clientId")) || undefined;
@@ -35,7 +35,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/painel/documentos — gera um documento a partir de um modelo. */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("documents", "CREATE");
     const body = await req.json();
 
     const parsed = generateDocumentSchema.safeParse(body);
