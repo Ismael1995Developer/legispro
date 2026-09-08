@@ -2,7 +2,7 @@
 
 > Fase 1I. Reaproveita integralmente o motor de RBAC já existente e testado (`src/lib/permissions/**`, `docs/FASE_2_CORRECOES.md`) — não cria um segundo sistema de permissões. Adiciona uma camada nova (Entitlements) por cima, sem misturar as duas.
 
-> **Status Fase 1.1**: nada deste documento foi implementado. `Plan`/`PlanFeature`/`TenantEntitlement` (seção 3) permanecem 100% proposta — decisão explícita do usuário de não misturar billing/entitlements com a migration de fundação do Tenant (ver `MODELO_DE_DADOS_SAAS.md`, "ATUALIZAÇÃO — Fase 1.1"). O que a Fase 1.1 entregou foi só o pré-requisito estrutural: `Tenant` existe, então `TenantEntitlement.tenantId` (quando implementado) tem para onde apontar. RBAC de ação+escopo (SELF/ASSIGNED/DEPARTMENT/ALL) continua exatamente como estava, sem relação com tenant ainda — nenhuma query da aplicação filtra por `tenantId` hoje.
+> **Status Fase 1.2**: `Plan`/`PlanFeature`/`TenantEntitlement` (seção 3) permanecem 100% proposta — decisão explícita de não misturar billing/entitlements com a fundação de tenant/RBAC (ver `MODELO_DE_DADOS_SAAS.md`). O que mudou: RBAC de ação+escopo (SELF/ASSIGNED/DEPARTMENT/ALL) passou a ser combinado com filtro de `tenantId` em 11 rotas (Onda MT-1) — sempre `tenantId` PRIMEIRO, escopo DEPOIS, nunca a ordem invertida (ver `TENANT_CONTEXT.md`). `requirePermission` (seção 2 abaixo) não foi alterado; `requireTenantPermission` (novo, `src/lib/tenant/context.ts`) o envolve e adiciona a resolução de tenant por cima — a ordem descrita na seção 2 agora tem uma etapa 0 antes da 1: resolução de tenant, sempre antes de qualquer checagem RBAC.
 
 ## 1. Por que separar "o escritório contratou" de "o usuário pode"
 

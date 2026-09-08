@@ -1,29 +1,36 @@
 # MULTITENANCY SECURITY — regras de isolamento
 
-> Fase 1.1. Este documento define as regras que qualquer código futuro de resolução de `tenantId`/aplicação de escopo multi-tenant precisa seguir. Nada aqui está implementado em nenhum Route Handler ainda — é a especificação de segurança que a próxima fase (wiring de `tenantId` em `requireAuth()` e nos repositories) precisa satisfazer antes de ser considerada pronta. Complementa, sem substituir, `docs/FASE_2_CORRECOES.md` (RBAC de ação+escopo, já implementado e em produção).
+> Fase 1.1 (especificação) → Fase 1.2 (implementação parcial). Este documento define as regras que todo código de resolução de `tenantId`/aplicação de escopo multi-tenant precisa seguir. Complementa, sem substituir, `docs/FASE_2_CORRECOES.md` (RBAC de ação+escopo, já implementado e em produção).
+>
+> **Status Fase 1.2**: implementado em `src/lib/tenant/context.ts` (`resolveTenantContext`/`requireTenantPermission`, não em `requireAuth()` diretamente — ver `AUTH_TENANT_CONTEXT.md`) e aplicado em 11 rotas (Onda MT-1: Clients/Attendances/Processes/CRM). O restante do painel (~107 de 118 rotas) ainda não resolve tenant — ver `FASE_1_2_EXECUCAO.md` para a matriz completa e o aviso de sequenciamento antes de qualquer deploy.
 
 ## 1. A regra absoluta: `tenantId` nunca vem do cliente
 
 **Nunca** aceitar `tenantId` do corpo da requisição, query string, header customizado ou qualquer valor controlado pelo navegador do usuário — nem para leitura, nem para escrita, nem "só para validar". O único lugar onde `tenantId` pode ser determinado é no servidor, resolvido a partir da sessão autenticada:
 
 ```
-requireAuth()
+requireAuth()  (src/lib/auth.ts, inalterado)
   → user (da sessão/JWT, já validado)
-  → membership = TenantMembership ativo do user (hoje: exatamente 1, pela Karine ser tenant único)
+  ↓
+resolveTenantContext(user.id)  (src/lib/tenant/context.ts, Fase 1.2)
+  → membership(s) ativa(s) do user
+  → 0 → 403 · 1 → auto-seleciona · >1 → cookie validado contra memberships reais, senão 409 (seleção explícita)
   → tenantId = membership.tenantId
 ```
 
-Se uma rota algum dia precisar aceitar "qual tenant" como parâmetro explícito (ex.: um usuário com múltiplos `TenantMembership` escolhendo qual contexto usar), a escolha é validada contra a LISTA de memberships ativos do próprio usuário autenticado — nunca um `tenantId` arbitrário. Rejeitar (403) qualquer tentativa de operar sobre um `tenantId` para o qual o usuário autenticado não tem `TenantMembership.active = true`.
+Implementado (Fase 1.2) via `requireTenant()`/`requireTenantPermission()`, não dentro de `requireAuth()` em si — ver `AUTH_TENANT_CONTEXT.md`. Um usuário com múltiplos `TenantMembership` escolhe o contexto via `POST /api/auth/switch-tenant`, que valida a escolha contra a LISTA de memberships ativos do próprio usuário autenticado antes de gravar — nunca aceita um `tenantId` arbitrário. 403 para qualquer tentativa de operar sobre um `tenantId` para o qual o usuário autenticado não tem `TenantMembership.active = true`.
 
 **Por que isso é crítico**: um `POST { ..., tenantId: "outro-tenant" }` aceito sem essa checagem é uma escalação de tenant completa — pior que um IDOR comum, porque não vaza um registro, vaza a possibilidade de operar como se fosse outro cliente inteiro do SaaS.
 
 ## 2. `Client.responsibleLawyerId`/`Attendance.responsibleLawyerId` seguem a mesma regra do RBAC de escopo
 
-Já implementado em `docs/FASE_2_CORRECOES.md` para outros campos de responsável (`Lead.assignedToId`, `Contract.responsibleLawyerId` etc.): o valor de "responsável" nunca é aceito do corpo da requisição quando o escopo do usuário é `SELF`/`ASSIGNED`/`DEPARTMENT` — o servidor sobrescreve, nunca faz merge. `Client.responsibleLawyerId`/`Attendance.responsibleLawyerId` (novos nesta Fase 1.1, ainda nullable e não usados por nenhuma rota) precisam seguir exatamente esse padrão quando forem ligados ao RBAC — não introduzir uma exceção "porque é campo novo".
+Já implementado em `docs/FASE_2_CORRECOES.md` para outros campos de responsável (`Lead.assignedToId`, `Contract.responsibleLawyerId` etc.): o valor de "responsável" nunca é aceito do corpo da requisição quando o escopo do usuário é `SELF`/`ASSIGNED`/`DEPARTMENT` — o servidor sobrescreve, nunca faz merge. `Client.responsibleLawyerId`/`Attendance.responsibleLawyerId` (Fase 1.1) agora seguem esse padrão (Fase 1.2): `clientScopeWhere`/`attendanceScopeWhere` novos em `scope-filters.ts`, conectados em `GET`/`PATCH`/`DELETE` de `/api/painel/clientes/**` e `/api/painel/atendimentos/**`. A UI/rota de ATRIBUIR um responsável a um Client/Attendance existente continua não implementada (fica para quando houver necessidade de produto — hoje o campo só é lido para escopo, nunca escrito por nenhuma rota).
 
-## 3. ADMIN legado vs. TENANT_ADMIN vs. PLATFORM_ADMIN — distinção que ainda não existe no código e precisa existir antes de um segundo tenant
+## 3. ADMIN legado vs. TENANT_ADMIN vs. PLATFORM_ADMIN
 
-Hoje `role === "ADMIN"` (`src/lib/auth.ts`, ~30 pontos de uso via `requireAdmin()`/`requireStaff()`) é um bypass **global** de todas as checagens de permissão — seguro hoje só porque existe exatamente 1 tenant (Karine). Isso não pode continuar assim no momento em que um segundo tenant existir. Três papéis distintos, que o código precisa passar a diferenciar:
+`role === "ADMIN"` (`src/lib/auth.ts`, ~30 pontos de uso via `requireAdmin()`/`requireStaff()`) continua sendo um bypass de RBAC em `requirePermission` — **essa função não foi alterada na Fase 1.2**. O que a Fase 1.2 resolveu, SEM tocar em `requirePermission`: `resolveTenantContext` (seção 1) nunca depende de RBAC — só resolve tenants aos quais o usuário tem `TenantMembership.active = true` de verdade. Um ADMIN legado com bypass total de permissões dentro do próprio tenant continua, estruturalmente, incapaz de resolver contexto para um tenant ao qual não pertence — a checagem de tenant é uma camada INDEPENDENTE, aplicada antes/junto da de RBAC, nunca substituída por ela. Isso implementa "ADMIN legado = TENANT_ADMIN do(s) tenant(s) a que pertence" na prática, sem precisar reescrever `requirePermission` nem adicionar um novo enum de role.
+
+Três papéis distintos, para referência (o terceiro — PLATFORM_ADMIN — segue sem uso em nenhuma rota):
 
 | Papel                                | Escopo                                                                                                                  | Hoje                                                                           |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -31,9 +38,11 @@ Hoje `role === "ADMIN"` (`src/lib/auth.ts`, ~30 pontos de uso via `requireAdmin(
 | **PLATFORM_ADMIN**                   | Acesso entre tenants — só a equipe da LeadForge/LegisPro, para suporte/operação da plataforma; nunca um cliente do SaaS | Não existe — nenhum código pensa nesse papel ainda                             |
 | **member** (`TenantMembership.role`) | Usuário comum dentro do tenant, sujeito a RBAC normal (`Role`/`RolePermission`/escopo)                                  | É o que `TenantMembership.role` já modela hoje (`owner`/`member`, ver seção 4) |
 
-**Regra explícita**: migrar `ADMIN` legado para `TENANT_ADMIN` NUNCA deve, por si só, virar `PLATFORM_ADMIN`. Um escritório-tenant que hoje tem um usuário `ADMIN` continua sendo administrador só do próprio escritório quando o segundo tenant nascer — não ganha automaticamente acesso a nenhum outro tenant. `PLATFORM_ADMIN` é um papel novo, concedido manualmente e separadamente (fora de `TenantMembership.role`, provavelmente um flag em `User` ou uma tabela própria — desenho para quando isso for de fato necessário, não nesta fase).
+**Regra explícita**: migrar `ADMIN` legado para `TENANT_ADMIN` NUNCA deve, por si só, virar `PLATFORM_ADMIN`. Um escritório-tenant que hoje tem um usuário `ADMIN` continua sendo administrador só do próprio escritório quando o segundo tenant nascer — não ganha automaticamente acesso a nenhum outro tenant (garantido estruturalmente, ver acima).
 
-**Trabalho pendente, fora do escopo desta fase**: nenhuma rota foi alterada para diferenciar esses três papéis — é o item de maior risco de regressão de segurança identificado para a próxima fase de RBAC multi-tenant (já registrado em `RBAC_E_ENTITLEMENTS.md` e `MODELO_DE_DADOS_SAAS.md`).
+**`PLATFORM_ADMIN` (Fase 1.2D/1.2T)**: projetado como `isPlatformAdmin(userId)` em `src/lib/tenant/context.ts` — allowlist explícita por variável de ambiente (`PLATFORM_ADMIN_USER_IDS`), fora do banco (nenhum `TenantMembership.role`/coluna de `User` concede isso — um `TENANT_ADMIN` nunca pode se autopromover). **Não usado em nenhuma rota ainda** — não existe fluxo de suporte/operação entre tenants implementado, só o hook pronto para quando for necessário.
+
+**Trabalho pendente**: nenhuma rota individualmente checa "é `PLATFORM_ADMIN`?" — quando um fluxo de suporte entre tenants for necessário (ex.: um operador da LeadForge investigando um problema em nome de um tenant), ele precisa ser uma exceção AUDITADA (registrar em `AuditLog` que um platform admin acessou dados de um tenant específico), não um bypass silencioso.
 
 ## 4. `TenantMembership.role` (owner/member) é independente do RBAC granular (`Role`/`RolePermission`)
 
@@ -44,30 +53,43 @@ São duas coisas diferentes, não confundir:
 
 Um `owner` de `TenantMembership` não ganha automaticamente `clients:DELETE`+`ALL` — ainda precisa da `Role` correspondente. Da mesma forma, um `Role` com todas as permissões não dá acesso à área de billing/conta do tenant — isso é `TenantMembership.role`.
 
-## 5. Isolamento no nível do schema não é enforcement — é só possibilidade
+## 5. Isolamento no nível do schema não é enforcement — status real após a Fase 1.2
 
-O schema (`tenantId` nas 25 tabelas `TENANT DIRETO`, `@@unique([tenantId, campo])` em vez de global) torna o isolamento POSSÍVEL — não o garante sozinho. Sem query filtrada por `tenantId`, um `findMany()` sem `where: { tenantId }` continua retornando linhas de todos os tenants (o Postgres não tem Row-Level Security ativado aqui, e a decisão registrada em `MODELO_DE_DADOS_SAAS.md` seção 3 foi deliberadamente NÃO usar uma extensão automática tipo AsyncLocalStorage — `tenantId` é parâmetro explícito, nunca injeção mágica). Isso significa: enquanto nenhuma rota resolver/filtrar por `tenantId` (situação atual, ver `ARQUITETURA_LEGISPRO.md`), o sistema continua se comportando exatamente como hoje — de fato single-tenant — mesmo com a coluna existindo. **Risco a registrar**: o dia em que um segundo tenant for criado sem que TODAS as rotas tenham sido migradas para filtrar por `tenantId`, há vazamento de dado entre tenants imediato. Por isso a recomendação (seção 6) é: nunca criar um segundo tenant real em produção antes desse trabalho estar completo e testado.
+O schema (`tenantId` nas 25 tabelas `TENANT DIRETO`, `@@unique([tenantId, campo])` em vez de global) torna o isolamento POSSÍVEL — não o garante sozinho. A Fase 1.2 tornou o isolamento REAL em **11 rotas** (Onda MT-1: Clients/Attendances/Processes/CRM — matriz completa em `FASE_1_2_EXECUCAO.md`), sempre via `tenantId` como parâmetro EXPLÍCITO nos repositories (a decisão de `MODELO_DE_DADOS_SAAS.md` seção 3 de NUNCA usar uma extensão automática tipo AsyncLocalStorage foi mantida — nenhuma injeção mágica). Para as ~107 rotas restantes do painel, nada mudou: continuam se comportando como single-tenant mesmo com a coluna existindo. **Risco que permanece**: criar um segundo tenant real em produção antes de TODAS as rotas estarem migradas causa vazamento imediato nas rotas ainda não migradas. A recomendação da Fase 1.1 continua valendo integralmente.
 
-## 6. Testes anti-IDOR/isolamento — o que já existe e o que falta
+## 6. Testes anti-IDOR/isolamento — status após a Fase 1.2
 
-Implementado nesta fase (`src/lib/tenant/tenant-isolation.integration.test.ts`, roda só contra o banco paralelo, auto-`skip` em qualquer outro ambiente):
+Fase 1.1 (`src/lib/tenant/tenant-isolation.integration.test.ts`, nível de schema/query Prisma direta):
 
 ```
 ✓ Query filtrada por tenantId da Karine não retorna dado de outro tenant.
 ✓ Query filtrada por tenantId de outro tenant não retorna dado da Karine.
 ✓ Usuário de um tenant não tem TenantMembership implícito em outro tenant.
 ✓ Dois tenants podem ter Role com nome igual (constraint composta funciona).
-✓ Buscar recurso de outro tenant filtrando pelo tenantId errado retorna null
-  (o padrão que toda rota precisará adotar: findFirst({ id, tenantId }),
-  nunca findUnique({ id }) sozinho).
+✓ Buscar recurso de outro tenant filtrando pelo tenantId errado retorna null.
 ```
 
-**Falta** (bloqueado até existir resolução de `tenantId` em `requireAuth()` e pelo menos uma rota migrada): testes de ponta a ponta via API (`route.ts`) provando 401/403/404 cross-tenant no nível HTTP, não só no nível de query Prisma direta. Também falta o teste explícito "ADMIN de Tenant A não vira ADMIN de Tenant B" citado em `MODELO_DE_DADOS_SAAS.md` seção 4 — depende da distinção TENANT_ADMIN/PLATFORM_ADMIN (seção 3 acima) existir primeiro.
+Fase 1.2, novo (`src/lib/tenant/mt1-cross-tenant.integration.test.ts`, nível de repository — as funções que as rotas de fato chamam):
 
-## 7. O que esta fase explicitamente NÃO faz
+```
+✓ GET cross-tenant (Client/Process/Attendance): null/404, nunca 403 nem dado vazado.
+✓ UPDATE cross-tenant (Client): NotFoundError, nunca escreve.
+✓ DELETE cross-tenant (Client): NotFoundError, nunca apaga.
+✓ CREATE cross-tenant via relação (Process→Client de outro tenant): bloqueado.
+✓ CREATE cross-tenant via relação (Attendance→Client/Process de outro tenant): bloqueado.
+✓ Lead: isolamento direto confirmado via findFirst({ id, tenantId }).
+```
 
-- Não resolve `tenantId` em nenhum Route Handler.
-- Não filtra nenhuma query de produção por `tenantId`.
-- Não implementa TENANT_ADMIN/PLATFORM_ADMIN.
-- Não cria um segundo tenant real (só o tenant sintético de teste no banco paralelo, removido ao final de cada rodada de teste).
-- Não ativa Row-Level Security no Postgres (decisão de arquitetura, não tomada nesta fase).
+Mais testes mocados de rota (`clientes/`, `atendimentos/`, `crm/`, `processos/route.test.ts`) provando 401/403/404 no nível HTTP para os 11 endpoints migrados — ver `FASE_1_2_EXECUCAO.md` seção 7 para a lista completa.
+
+**Ainda falta**: teste com um segundo `TenantMembership` de papel `owner`/ADMIN legado real (não só a prova estrutural da seção 3) — exigiria backfill de um usuário ADMIN próprio no tenant B do paralelo, não feito nesta fase. Testes de ponta a ponta HTTP para as ondas MT-2/MT-3/MT-4 (ainda não migradas).
+
+## 7. O que a Fase 1.1 não fazia — e o que a Fase 1.2 resolveu
+
+| Item (Fase 1.1)                                     | Status Fase 1.2                                                                        |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Não resolve `tenantId` em nenhum Route Handler      | ✅ Resolvido em 11 rotas (`requireTenantPermission`) — ~107 pendentes                  |
+| Não filtra nenhuma query de produção por `tenantId` | ✅ Filtrado nos repositories dos 4 domínios da Onda MT-1                               |
+| Não implementa TENANT_ADMIN/PLATFORM_ADMIN          | ✅ TENANT_ADMIN resolvido estruturalmente (seção 3); PLATFORM_ADMIN só o hook, sem uso |
+| Não cria um segundo tenant real                     | Continua não criando — só tenants sintéticos de teste no paralelo                      |
+| Não ativa Row-Level Security no Postgres            | Decisão mantida — não é a estratégia adotada (parâmetro explícito, não RLS)            |

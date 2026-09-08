@@ -18,7 +18,7 @@ PostgreSQL
 
 No SaaS, uma camada é inserida entre "Route Handler" e "Repository": a resolução de `tenantId` (ver `MODELO_DE_DADOS_SAAS.md`, seção 3) — feita uma vez em `requireAuth()`, nunca em cada repository individualmente.
 
-> **Status Fase 1.1**: o schema (`Tenant`/`TenantUnit`/`TenantMembership`/`tenantId`) existe e foi validado no banco paralelo — mas a resolução de `tenantId` dentro de `requireAuth()` **ainda não foi implementada** em nenhum Route Handler. Nenhuma rota da aplicação filtra por tenant hoje. Isso é trabalho da próxima fase (explicitamente fora do escopo autorizado desta), e é o motivo pelo qual `tenantId` entrou como coluna nullable, não obrigatória: o código de aplicação continua funcionando sem saber que a coluna existe. Ver `MULTITENANCY_SECURITY.md` para as regras de isolamento que essa resolução precisará seguir (nunca confiar em `tenantId` vindo do corpo da requisição/frontend).
+> **Status Fase 1.2**: a resolução de `tenantId` foi implementada — não dentro de `requireAuth()` em si, mas num módulo novo que o evolui por cima (`src/lib/tenant/context.ts`, `requireTenant()`/`requireTenantPermission()` — ver `AUTH_TENANT_CONTEXT.md`/`TENANT_CONTEXT.md`). Aplicada em 11 rotas (Clients/Attendances/Processes/CRM — Onda MT-1); as ~107 rotas restantes do painel continuam sem filtrar por tenant, migração planejada em ondas (MT-2/MT-3/MT-4, ver `FASE_1_2_EXECUCAO.md`). `tenantId` continua nullable no schema — nenhuma rota ainda escreve/lê com a coluna obrigatória.
 
 ## 2. Estrutura de pastas — progressiva, não um "big bang"
 
