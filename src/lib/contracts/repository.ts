@@ -81,7 +81,7 @@ export async function signContract(
   });
   if (!client) throw new ContractError("Cliente não encontrado", 404);
 
-  const stage = await prisma.legalActionStage.findUnique({
+  const stage = await prisma.legalActionStage.findFirst({
     where: { key: "PROTOCOLAR_INICIAL" },
     select: { id: true },
   });

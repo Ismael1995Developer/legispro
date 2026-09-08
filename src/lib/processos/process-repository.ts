@@ -431,7 +431,7 @@ export async function protocolProcess(
     });
     if (!legalAction) return;
 
-    const stage = await tx.legalActionStage.findUnique({
+    const stage = await tx.legalActionStage.findFirst({
       where: { key: "PROTOCOLADA" },
       select: { id: true },
     });

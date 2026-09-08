@@ -56,7 +56,7 @@ async function seedRoles() {
   );
 
   for (const template of ROLE_TEMPLATES) {
-    const existing = await prisma.role.findUnique({
+    const existing = await prisma.role.findFirst({
       where: { name: template.name },
     });
     if (existing) {
@@ -107,11 +107,12 @@ async function seedRoles() {
 
 async function seedDepartments() {
   for (const dept of INITIAL_DEPARTMENTS) {
-    await prisma.department.upsert({
+    const existing = await prisma.department.findFirst({
       where: { code: dept.code },
-      update: {},
-      create: dept,
     });
+    if (!existing) {
+      await prisma.department.create({ data: dept });
+    }
   }
   console.log(
     `✅ Departamentos: ${INITIAL_DEPARTMENTS.length} semeados/confirmados.`,
