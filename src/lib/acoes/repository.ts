@@ -88,8 +88,11 @@ function toDTO(action: ActionWithRelations): LegalActionDTO {
   };
 }
 
-function buildWhere(filters: LegalActionFilters): Prisma.LegalActionWhereInput {
-  const where: Prisma.LegalActionWhereInput = {};
+function buildWhere(
+  tenantId: string,
+  filters: LegalActionFilters,
+): Prisma.LegalActionWhereInput {
+  const where: Prisma.LegalActionWhereInput = { tenantId };
   if (filters.clientId) where.clientId = filters.clientId;
   if (filters.responsibleId) where.responsibleId = filters.responsibleId;
   if (filters.stageId) where.stageId = filters.stageId;
@@ -122,10 +125,11 @@ function buildWhere(filters: LegalActionFilters): Prisma.LegalActionWhereInput {
 }
 
 export async function listLegalActions(
+  tenantId: string,
   filters: LegalActionFilters,
   scopeWhere?: Prisma.LegalActionWhereInput,
 ): Promise<LegalActionListResult> {
-  const where = { ...buildWhere(filters), ...scopeWhere };
+  const where = { ...buildWhere(tenantId, filters), ...scopeWhere };
   const pageSize = filters.view === "kanban" ? KANBAN_LIMIT : PAGE_SIZE;
   const [total, actions, stages] = await Promise.all([
     prisma.legalAction.count({ where }),
@@ -137,7 +141,7 @@ export async function listLegalActions(
       take: pageSize,
     }),
     prisma.legalActionStage.findMany({
-      where: { active: true },
+      where: { tenantId, active: true },
       orderBy: { sortOrder: "asc" },
     }),
   ]);
@@ -151,18 +155,19 @@ export async function listLegalActions(
 }
 
 async function assertRelations(
+  tenantId: string,
   clientId: number,
   processId?: number | null,
   stageId?: number | null,
 ) {
-  const client = await prisma.client.findUnique({
-    where: { id: clientId },
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, tenantId },
     select: { id: true },
   });
   if (!client) throw new LegalActionError("Cliente não encontrado", 404);
   if (processId) {
     const process = await prisma.process.findFirst({
-      where: { id: processId, clientId },
+      where: { id: processId, clientId, tenantId },
       select: { id: true },
     });
     if (!process)
@@ -172,7 +177,7 @@ async function assertRelations(
   }
   if (stageId) {
     const stage = await prisma.legalActionStage.findFirst({
-      where: { id: stageId, active: true },
+      where: { id: stageId, tenantId, active: true },
       select: { id: true },
     });
     if (!stage) throw new LegalActionError("Etapa inválida", 400);
@@ -181,9 +186,10 @@ async function assertRelations(
 
 export async function getLegalAction(
   id: number,
+  tenantId: string,
 ): Promise<LegalActionDTO | null> {
-  const action = await prisma.legalAction.findUnique({
-    where: { id },
+  const action = await prisma.legalAction.findFirst({
+    where: { id, tenantId },
     include: {
       ...actionInclude,
       stageHistory: {
@@ -211,21 +217,25 @@ export async function getLegalAction(
 
 export async function createLegalAction(
   input: LegalActionCreateInput,
+  tenantId: string,
   actorId: number,
 ): Promise<LegalActionDTO> {
   let stageId = input.stageId;
   if (!stageId) {
     stageId = (
-      await prisma.legalActionStage.findFirst({ where: { key: "NOVA" } })
+      await prisma.legalActionStage.findFirst({
+        where: { key: "NOVA", tenantId },
+      })
     )?.id;
   }
   if (!stageId)
     throw new LegalActionError("A etapa inicial do Kanban não foi configurada");
-  await assertRelations(input.clientId, input.processId, stageId);
+  await assertRelations(tenantId, input.clientId, input.processId, stageId);
 
   const id = await prisma.$transaction(async (tx) => {
     const action = await tx.legalAction.create({
       data: {
+        tenantId,
         title: input.title,
         actionType: input.actionType,
         clientId: input.clientId,
@@ -268,22 +278,25 @@ export async function createLegalAction(
     );
     return action.id;
   });
-  const result = await getLegalAction(id);
+  const result = await getLegalAction(id, tenantId);
   if (!result) throw new LegalActionError("Ação não encontrada", 404);
   return result;
 }
 
 export async function updateLegalAction(
   id: number,
+  tenantId: string,
   input: LegalActionUpdateInput,
   actorId: number,
 ): Promise<LegalActionDTO> {
-  const existing = await prisma.legalAction.findUnique({ where: { id } });
+  const existing = await prisma.legalAction.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) throw new LegalActionError("Ação não encontrada", 404);
   const clientId = input.clientId ?? existing.clientId;
   const processId =
     input.processId === undefined ? existing.processId : input.processId;
-  await assertRelations(clientId, processId);
+  await assertRelations(tenantId, clientId, processId);
 
   await prisma.$transaction(async (tx) => {
     const data: Prisma.LegalActionUpdateInput = {
@@ -346,19 +359,27 @@ export async function updateLegalAction(
       tx,
     );
   });
-  const result = await getLegalAction(id);
+  const result = await getLegalAction(id, tenantId);
   if (!result) throw new LegalActionError("Ação não encontrada", 404);
   return result;
 }
 
 export async function moveLegalAction(
   id: number,
+  tenantId: string,
   stageId: number,
   actorId: number,
 ): Promise<LegalActionDTO> {
-  const existing = await prisma.legalAction.findUnique({ where: { id } });
+  const existing = await prisma.legalAction.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) throw new LegalActionError("Ação não encontrada", 404);
-  await assertRelations(existing.clientId, existing.processId, stageId);
+  await assertRelations(
+    tenantId,
+    existing.clientId,
+    existing.processId,
+    stageId,
+  );
   if (existing.stageId !== stageId) {
     await prisma.$transaction(async (tx) => {
       await tx.legalAction.update({ where: { id }, data: { stageId } });
@@ -382,13 +403,19 @@ export async function moveLegalAction(
       );
     });
   }
-  const result = await getLegalAction(id);
+  const result = await getLegalAction(id, tenantId);
   if (!result) throw new LegalActionError("Ação não encontrada", 404);
   return result;
 }
 
-export async function deleteLegalAction(id: number, actorId: number) {
-  const existing = await prisma.legalAction.findUnique({ where: { id } });
+export async function deleteLegalAction(
+  id: number,
+  tenantId: string,
+  actorId: number,
+) {
+  const existing = await prisma.legalAction.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) throw new LegalActionError("Ação não encontrada", 404);
   await prisma.$transaction(async (tx) => {
     await recordAudit(
@@ -405,17 +432,25 @@ export async function deleteLegalAction(id: number, actorId: number) {
   });
 }
 
-export async function listLegalActionStages(): Promise<LegalActionStageDTO[]> {
+export async function listLegalActionStages(
+  tenantId: string,
+): Promise<LegalActionStageDTO[]> {
   return (
-    await prisma.legalActionStage.findMany({ orderBy: { sortOrder: "asc" } })
+    await prisma.legalActionStage.findMany({
+      where: { tenantId },
+      orderBy: { sortOrder: "asc" },
+    })
   ).map(stageDTO);
 }
 
 export async function createLegalActionStage(
   input: LegalActionStageCreateInput,
+  tenantId: string,
   actorId: number,
 ) {
-  const stage = await prisma.legalActionStage.create({ data: input });
+  const stage = await prisma.legalActionStage.create({
+    data: { ...input, tenantId },
+  });
   await recordAudit({
     actorId,
     action: "CREATE",
@@ -428,9 +463,15 @@ export async function createLegalActionStage(
 
 export async function updateLegalActionStage(
   id: number,
+  tenantId: string,
   input: LegalActionStageUpdateInput,
   actorId: number,
 ) {
+  const existing = await prisma.legalActionStage.findFirst({
+    where: { id, tenantId },
+    select: { id: true },
+  });
+  if (!existing) throw new LegalActionError("Etapa não encontrada", 404);
   const stage = await prisma.legalActionStage.update({
     where: { id },
     data: input,

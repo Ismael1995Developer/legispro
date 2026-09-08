@@ -140,6 +140,24 @@ Nenhum cálculo, valor, regra de parcelamento/baixa, rentabilidade ou tipo `Deci
 
 **Gap FECHADO na Fase 1.2C** (seção 4.2): todos os 5 arquivos acima, mais `src/lib/marketing/repository.ts` e `src/lib/marketing/meta-campaign-drilldown.ts` (achados durante o mapeamento desta rodada, mesma classe de problema), estão tenant-safe.
 
+## 4.3 Matriz de rotas migradas (Onda MT-3 — Agenda/Appointments/Deadlines/Hearings/AgendaEvent/LegalActions/Kanban/Reminders — Fase 1.2D)
+
+Domínio operacional jurídico completo: 15 arquivos de rota + 1 cron, 29 handlers HTTP. Matriz linha a linha em `TENANT_ROUTE_MATRIX.md`; achados de segurança (IDORs reais corrigidos, gaps documentados do Google Agenda/notificações) em `MT3_AGENDA_SECURITY.md` — não duplicados aqui.
+
+**Resumo do que mudou**:
+
+- `src/lib/processos/process-repository.ts` — `ensureProcess`/`getProcessOwner`/`addDeadline`/`updateDeadline`/`getDeadlineOwner`/`deleteDeadline`/`addHearing`/`getHearingOwner`/`updateHearing`/`deleteHearing`/`protocolProcess` — todas recebiam `processId` cru sem checar tenant; agora exigem `tenantId`.
+- `src/lib/agenda/repository.ts` (`getAgenda`) — antes buscava as 4-5 fontes (Deadline/Hearing/Booking/AgendaEvent/Google) globalmente e só filtrava por `clientId` em JS no fim; agora cada fonte é filtrada por `tenantId` na própria query.
+- `src/lib/agenda/kanban-repository.ts` (`getKanbanItems`/`moveKanbanItem`) — `moveKanbanItem` fazia `update({ where: { id } })` cru para prazo/audiência/agendamento, sem checar tenant NEM existência; virou `updateMany` com `where` de tenant + checagem de `count`.
+- `src/lib/agenda/agenda-event-repository.ts` — CRUD de `AgendaEvent` inteiro sem tenant; `updateAgendaEventStatus` (usada pelo Kanban) fazia `update` cru sem nenhuma checagem. Validação nova (`assertSameTenantRelations`): `Client`/`Process` vinculados precisam ser do mesmo tenant.
+- `src/lib/agenda/google-shadow.ts` (`upsertGoogleShadow`) — a linha "sombra" local de um evento nativo do Google agora sempre recebe `tenantId` na criação.
+- `src/lib/agenda/reminder-repository.ts` (`sweepDueReminders`, cron) — a varredura de lembretes vencidos era GLOBAL (`prisma.reminder.findMany` sem filtro); `Reminder` não tem `tenantId` próprio (é polimórfico: 4 FKs opcionais para Deadline/Hearing/Booking/AgendaEvent) — filtrado via `OR` nas 4 relações. A rota do cron (`/api/cron/agenda-reminders`) agora lista `Tenant` ACTIVE e chama a varredura uma vez por tenant.
+- `src/lib/reminders/repository.ts` (EntityReminder) — arquivo inteiro sem tenant; `snoozeReminder`/`resolveReminder` usavam `findUnique({ id })` cru (IDOR).
+- `src/lib/acoes/repository.ts` (LegalAction/LegalActionStage) — arquivo inteiro sem tenant; `assertRelations` nova garante que Client/Process/Stage vinculados são do mesmo tenant; `createLegalAction`'s lookup da etapa "NOVA" e `protocolProcess`'s lookup da etapa "PROTOCOLADA" (em `process-repository.ts`) tinham o MESMO risco (`LegalActionStage` é catálogo por tenant, `findFirst` sem `tenantId` podia pegar a etapa de outro tenant).
+- `src/app/api/painel/agendamentos/[id]/route.ts` — PATCH/DELETE de `Booking` liam/escreviam via Prisma direto na rota (sem repository), `findUnique`/`update`/`delete` cru — agora `findFirst({ id, tenantId })` antes de qualquer mutação.
+
+**Gaps documentados, não corrigidos nesta fase** (ver `MT3_AGENDA_SECURITY.md` para o detalhe e a justificativa de escopo): conexão OAuth do Google Agenda (`Setting`) continua GLOBAL, não por tenant; destinatário de e-mail "escritório" (`OFFICE_EMAIL`) idem; `LegalAction.documents` (`GeneratedDocument`) conectado sem validar tenant (model tem `clientId`/`processId` ambos opcionais, mais complexo de resolver — fica para quando Documentos for revisitado).
+
 ## 5. Query safety — pontos que passaram a filtrar por tenantId
 
 Todo `findMany`/`findFirst`/`count`/`create`/`update`/`delete` dos 4 domínios migrados, nos repositories:
@@ -167,6 +185,8 @@ Toda ocorrência de `tenantId: null` no repositório, classificada conforme pedi
 
 **Zero ocorrências classificadas como BUG** — todo `tenantId: null` encontrado é uma decisão deliberada e documentada de não misturar a onda MT-1/MT-2 com o trabalho de MT-4 (wizard + importação/exportação), nunca um esquecimento. **Nenhuma rota migrada nesta fase (MT-1 ou MT-2) passa `null` em nenhum caminho de execução normal** — a busca acima é exaustiva (`grep` por `null,`/`, null)` em todo `src/`+`prisma/`, revisado um por um).
 
+**Reconfirmado na Fase 1.2D (MT-3)**: busca exaustiva por `tenantId: null`/`tenantId ?? null` em `src/lib/agenda/**`, `src/lib/acoes/**`, `src/lib/reminders/**`, `src/lib/processos/**` — zero ocorrências. Todo `create`/`upsert` novo desta onda (`AgendaEvent`, `LegalAction`, `LegalActionStage`, `EntityReminder`) recebe `tenantId` explícito.
+
 **Risco**: nenhum hoje (single-tenant). **Precisa ser resolvido antes de um segundo tenant existir de verdade.**
 
 ## 7. Testes
@@ -179,6 +199,7 @@ Toda ocorrência de `tenantId: null` no repositório, classificada conforme pedi
 - **Ajustados**: `contracts/repository.test.ts` (sem mudança de cobertura, só confirmado que não testa `signContract`/`getContract` diretamente), `atendimentos/wizard.test.ts` (assinatura de `createEntries`).
 - **Depois da Fase 1.2C**: 739 → 742 (+3 novos, todos mocados — assertam que TODA chamada Prisma nas funções alteradas carrega `tenantId`): `dashboard/repository.test.ts` (+1, `"toda query (findMany + aggregate) é filtrada por tenantId"`), `dashboard/executive-repository.test.ts` (+1, `"toda contagem é filtrada por tenantId"`), `rentabilidade/repository-meta.test.ts` (+1, `"toda query é filtrada por tenantId"`). Nenhum teste existente removido; suíte completa: 708 passed + 34 skipped = 742.
 - **Testes reais contra o paralelo desta fase**: não criados nesta rodada — a suíte mocada cobre a garantia de `tenantId` em toda query alterada; ver seção 10 para o pendente de testes de cenário real (Tenant A/B com valores financeiros) contra `legispro_paralelo_db`.
+- **Depois da Fase 1.2D (MT-3)**: 751 → 765 (+14): 1 mocado (`agenda/kanban/route.test.ts`, `"busca de responsável sempre filtrada por tenant (anti-IDOR)"`) + 13 reais contra o paralelo (`mt3-agenda-cross-tenant.integration.test.ts`, seção 8). Nenhum teste existente removido. 6 arquivos de teste de rota existentes (`acoes/route.test.ts`, `agenda/eventos/[id]/route.test.ts`, `agenda/kanban/route.test.ts`, `agendamentos/[id]/route.test.ts`, `lembretes/[id]/route.test.ts`, `lembretes/route.test.ts`) migrados do mock de `requirePermission` para `requireTenantPermission`, mesmo padrão de `processos/[id]/route.test.ts` — sem perda de cobertura, todas as asserções de escopo/RBAC preservadas.
 
 ## 8. Cross-tenant — resultados (Etapas 1.2N/1.2O, MT-1 + MT-2)
 
@@ -227,6 +248,22 @@ Isso substitui a prova só estrutural da rodada anterior por uma prova empírica
 ✓ Filtro combinado (tenant + clientId do próprio tenant): funciona normalmente.
 ```
 
+**Fase 1.2D — Agenda/Appointments/Deadlines/Hearings/LegalActions/Reminders** (`mt3-agenda-cross-tenant.integration.test.ts`, 13/13 PASS): Tenant A e Tenant B sintéticos, com Client/Process/Deadline/Hearing/Booking/LegalActionStage próprios:
+
+```
+✓ addDeadline/addHearing: Tenant A não cria prazo/audiência em Process do Tenant B (BLOCK).
+✓ getDeadlineOwner/updateDeadline/deleteDeadline/getHearingOwner/updateHearing: Tenant A não enxerga nem altera prazo/audiência do Tenant B (BLOCK), dado do Tenant B intacto depois.
+✓ getAgenda(Tenant A) e getKanbanItems(Tenant A) não contêm nenhum item do Tenant B.
+✓ moveKanbanItem: Tenant A não move prazo do Tenant B (BLOCK), status do Tenant B intacto.
+✓ createAgendaEvent: Tenant A não vincula Client do Tenant B (BLOCK, AgendaEventError).
+✓ createLegalAction: Tenant A não vincula Client nem Process do Tenant B (BLOCK, LegalActionError).
+✓ LegalAction CRUD tenant-safe: cria em A, some da listagem/leitura de B, moveLegalAction de B rejeitado.
+✓ createReminder/resolveReminder (EntityReminder): Tenant B não resolve lembrete do Tenant A (BLOCK).
+✓ sweepDueReminders(Tenant A): lembrete vencido do Tenant B continua PENDING, nunca processado pela varredura de A.
+```
+
+Detalhe completo (matriz de rotas, IDORs corrigidos, gaps documentados) em `MT3_AGENDA_SECURITY.md`.
+
 ## 9. Validação da base principal
 
 Ver relatório final da conversa para os resultados exatos (typecheck/lint/prettier/prisma validate/build/npm audit) rodados contra o código commitado.
@@ -235,10 +272,13 @@ Ver relatório final da conversa para os resultados exatos (typecheck/lint/prett
 
 1. **Não implantar em produção sem a migration+backfill da Fase 1.1 rodarem lá primeiro** (seção 2) — maior risco de todas as fases, ainda de pé.
 2. ~~**Camada de relatório/dashboard financeiro NÃO é tenant-safe**~~ — **RESOLVIDO na Fase 1.2C** (seção 4.2): `dashboard/repository.ts`, `dashboard/executive-repository.ts`, `rentabilidade/repository.ts`, `parceiros/repository.ts`, `processos/fee-repository.ts`, `marketing/repository.ts` e `marketing/meta-campaign-drilldown.ts` agora filtram por tenant em toda query, com prova real contra o banco paralelo (seção 8).
-3. **Ondas MT-3/MT-4 pendentes** — Agenda/Deadlines/Hearings/Reminders/LegalActions, Configurações/Integrações/Importações continuam exatamente como antes desta fase (sem tenant). Cron jobs, webhooks e APIs públicas (booking/CRM tracking) também não foram mapeados nesta rodada. `processos/[id]/{prazos,audiencias}` seguem pendentes (Deadlines/Hearings são MT-3, não financeiro).
-4. **`wizard.ts` e `dados/adapters/**`** chamam os repositories migrados com `tenantId: null`— inventariado exaustivamente (seção 6), funcional hoje, precisa migrar antes de um segundo tenant real. Nenhum código novo desta fase (1.2C) introduz`tenantId: null`.
-5. ~~**sub-rotas de `processos/[id]/{honorarios,parceiros,sucumbencia}`**~~ — **RESOLVIDO na Fase 1.2C** (seção 4.2). `processos/[id]/{prazos,audiencias}` seguem para MT-3 (Deadlines/Hearings, não são financeiro).
+3. ~~**Ondas MT-3/MT-4 pendentes**~~ — **MT-3 RESOLVIDO na Fase 1.2D** (seção 4.3): Agenda/Deadlines/Hearings/AgendaEvent/LegalActions/Kanban/Reminders (agenda + EntityReminder), incluindo o cron `agenda-reminders`, agora tenant-safe. **MT-4 (Configurações/Integrações/Importações/wizard) segue pendente.** Webhooks e APIs públicas (booking/CRM tracking) também não foram mapeados ainda.
+4. **`wizard.ts` e `dados/adapters/**`** chamam os repositories migrados com `tenantId: null`— inventariado exaustivamente (seção 6), funcional hoje, precisa migrar antes de um segundo tenant real. Nenhum código novo das fases 1.2C/1.2D introduz `tenantId: null`.
+5. ~~**sub-rotas de `processos/[id]/{honorarios,parceiros,sucumbencia}`**~~ — **RESOLVIDO na Fase 1.2C**. ~~`processos/[id]/{prazos,audiencias}`~~ — **RESOLVIDO na Fase 1.2D** (seção 4.3).
 6. **PLATFORM_ADMIN** projetado (`isPlatformAdmin`) mas não usado em nenhuma rota — sem UI/fluxo de suporte entre tenants ainda. Não implementar impersonation/session support nesta fase seguinte a menos que vire necessidade real — manter como hook mínimo.
 7. **Drill-down financeiro (UX)**: os repositories de rentabilidade/dashboard já expõem, para cada indicador, a query que um drill-down clicável reaproveitaria (`FINANCIAL_METRICS_CATALOG.md`) — mas nenhuma UI de drill-down nova foi implementada nesta fase (fora de escopo, por decisão explícita do prompt). Próxima prioridade de produto quando houver necessidade real.
 8. **Testes reais de cenário financeiro** cobrem Dashboard e Rentabilidade (resumo + por cliente); não cobrem Honorários/Sucumbência/Parceiros nem Marketing/Meta contra o banco paralelo com dados reais — a suíte mocada (item 4 da seção 7) garante `tenantId` em toda query dessas áreas, mas não um cenário Tenant A/B ponta a ponta como o de Dashboard/Rentabilidade. Considerar para uma próxima rodada se o produto expandir esses módulos.
 9. **`karine_pg_dev`** (dev local) segue parado desde a Fase 1.1, dado intacto, aguardando o usuário liberar a porta 5432 — sem mudança nesta fase.
+10. **Google Agenda (OAuth/`Setting`) e destinatário de notificação (`OFFICE_EMAIL`) continuam GLOBAIS, não por tenant** — descoberta explícita da Fase 1.2D, documentada em `MT3_AGENDA_SECURITY.md`. Não corrigido nesta fase por instrução explícita (não reconstruir a integração OAuth). Com um segundo tenant real, os dois compartilhariam a mesma conexão Google e o mesmo destinatário de e-mail do escritório — precisa ser resolvido antes de um segundo tenant real usar Agenda/notificações de verdade.
+11. **`LegalAction.documents` (`GeneratedDocument`) conectado sem validar tenant** — `GeneratedDocument.clientId`/`processId` são ambos opcionais, tornando a validação não-trivial; registrado em `MT3_AGENDA_SECURITY.md`, fica para quando o módulo de Documentos (MT-2) for revisitado.
+12. **MT-4** (Configurações/Integrações/Importações/wizard) é a última onda de CRUD pendente — recomendação: próxima prioridade antes de considerar a migração de produção.

@@ -80,11 +80,15 @@ async function matchResponsibleByEmail(
   return user?.id ?? null;
 }
 
-/** Cria ou atualiza a linha-sombra de um evento externo do Google. */
+/** Cria ou atualiza a linha-sombra de um evento externo do Google. Fase
+ * 1.2D (MT-3): `tenantId` obrigatório na criação — a conexão Google em si
+ * ainda é global (ver `docs/legispro/MT3_AGENDA_SECURITY.md`), mas a linha
+ * "sombra" local sempre precisa pertencer a um tenant, nunca `tenantId: null`. */
 export async function upsertGoogleShadow(
   event: GoogleCalendarEvent,
   calendarId: string,
   existing: ExistingShadow | undefined,
+  tenantId: string,
 ) {
   const { category, categorySource } = resolveShadowCategory(event, existing);
 
@@ -116,6 +120,7 @@ export async function upsertGoogleShadow(
   return prisma.agendaEvent.create({
     data: {
       ...sharedData,
+      tenantId,
       origin: "GOOGLE",
       status: "A_FAZER",
       priority: "normal",

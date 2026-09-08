@@ -67,11 +67,13 @@ function toDTO(
  * `hasActiveReminderForTarget` antes — ver src/lib/contracts/repository.ts. */
 export async function createReminder(
   input: CreateReminderInput,
+  tenantId: string,
   actorId: number | null,
   db: ReminderDb = prisma,
 ): Promise<EntityReminderDTO> {
   const row = await db.entityReminder.create({
     data: {
+      tenantId,
       targetType: input.targetType,
       targetId: input.targetId,
       title: input.title,
@@ -96,10 +98,11 @@ export async function createReminder(
 }
 
 function buildWhere(
+  tenantId: string,
   filters: ReminderFilters,
   now: Date,
 ): Prisma.EntityReminderWhereInput {
-  const where: Prisma.EntityReminderWhereInput = {};
+  const where: Prisma.EntityReminderWhereInput = { tenantId };
   if (Array.isArray(filters.assignedUserId)) {
     where.assignedUserId = { in: filters.assignedUserId };
   } else if (filters.assignedUserId) {
@@ -124,11 +127,12 @@ function buildWhere(
 const LIST_LIMIT = 200;
 
 export async function listReminders(
+  tenantId: string,
   filters: ReminderFilters,
 ): Promise<EntityReminderDTO[]> {
   const now = new Date();
   const rows = await prisma.entityReminder.findMany({
-    where: buildWhere(filters, now),
+    where: buildWhere(tenantId, filters, now),
     include: reminderInclude,
     orderBy: [{ status: "asc" }, { dueAt: "asc" }],
     take: LIST_LIMIT,
@@ -140,28 +144,35 @@ export async function listReminders(
  * Escopo pequeno de propósito (performance): usa o índice
  * [assignedUserId, status, dueAt]. */
 export async function getOverdueReminders(
+  tenantId: string,
   assignedUserId: number,
 ): Promise<EntityReminderDTO[]> {
-  return listReminders({ assignedUserId, overdue: true });
+  return listReminders(tenantId, { assignedUserId, overdue: true });
 }
 
 /** Todos os ativos (pendentes + adiados) de um usuário, vencidos ou não —
  * usado pela central do sino (Épico 19: seções Atrasados/Próximos). */
 export async function getActiveReminders(
+  tenantId: string,
   assignedUserId: number,
 ): Promise<EntityReminderDTO[]> {
-  return listReminders({ assignedUserId, active: true });
+  return listReminders(tenantId, { assignedUserId, active: true });
 }
 
 /** Só os que precisam ABRIR o popup automaticamente agora (vencidos + ainda
  * não mostrados hoje) — distinto de "todos os vencidos" (isso é
  * `getOverdueReminders`, sempre visível na central/sino). */
 export async function getRemindersNeedingPopup(
+  tenantId: string,
   assignedUserId: number,
 ): Promise<EntityReminderDTO[]> {
   const now = new Date();
   const rows = await prisma.entityReminder.findMany({
-    where: { assignedUserId, status: { in: ["PENDING", "SNOOZED"] } },
+    where: {
+      tenantId,
+      assignedUserId,
+      status: { in: ["PENDING", "SNOOZED"] },
+    },
     include: reminderInclude,
     orderBy: [{ status: "asc" }, { dueAt: "asc" }],
   });
@@ -182,10 +193,11 @@ const RESOLVED_LIMIT = 50;
 
 /** Últimos resolvidos de um usuário — aba "Concluídos" da central (Épico 19). */
 export async function getResolvedReminders(
+  tenantId: string,
   assignedUserId: number,
 ): Promise<EntityReminderDTO[]> {
   const rows = await prisma.entityReminder.findMany({
-    where: { assignedUserId, status: "RESOLVED" },
+    where: { tenantId, assignedUserId, status: "RESOLVED" },
     include: reminderInclude,
     orderBy: { resolvedAt: "desc" },
     take: RESOLVED_LIMIT,
@@ -194,12 +206,14 @@ export async function getResolvedReminders(
 }
 
 export async function countReminders(
+  tenantId: string,
   assignedUserId: number,
 ): Promise<ReminderCounts> {
   const now = new Date();
   const [overdue, active] = await Promise.all([
     prisma.entityReminder.count({
       where: {
+        tenantId,
         assignedUserId,
         OR: [
           { status: "PENDING", dueAt: { lte: now } },
@@ -208,7 +222,11 @@ export async function countReminders(
       },
     }),
     prisma.entityReminder.count({
-      where: { assignedUserId, status: { in: ["PENDING", "SNOOZED"] } },
+      where: {
+        tenantId,
+        assignedUserId,
+        status: { in: ["PENDING", "SNOOZED"] },
+      },
     }),
   ]);
   return { overdue, upcoming: active - overdue, total: active };
@@ -217,21 +235,30 @@ export async function countReminders(
 /** Marca como "mostrado agora" — impede o popup de reabrir sozinho no mesmo
  * dia (Épico 17). Nunca resolve o lembrete: "visto" e "resolvido" são
  * conceitos diferentes (Épico 16) — o lembrete some da central só quando
- * resolvido. */
-export async function markRemindersShown(ids: number[]): Promise<void> {
+ * resolvido. Fase 1.2D (MT-3): `tenantId` no `updateMany` — defesa em
+ * profundidade (os `ids` já vêm só de lembretes do próprio usuário/tenant
+ * carregados na tela, mas o `where` explícito blinda contra um id
+ * injetado manualmente na chamada). */
+export async function markRemindersShown(
+  ids: number[],
+  tenantId: string,
+): Promise<void> {
   if (ids.length === 0) return;
   await prisma.entityReminder.updateMany({
-    where: { id: { in: ids } },
+    where: { id: { in: ids }, tenantId },
     data: { lastShownAt: new Date() },
   });
 }
 
 export async function snoozeReminder(
   id: number,
+  tenantId: string,
   input: SnoozeReminderInput,
   actorId: number,
 ): Promise<EntityReminderDTO> {
-  const existing = await prisma.entityReminder.findUnique({ where: { id } });
+  const existing = await prisma.entityReminder.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) throw new ReminderError("Lembrete não encontrado", 404);
   const row = await prisma.entityReminder.update({
     where: { id },
@@ -250,9 +277,12 @@ export async function snoozeReminder(
 
 export async function resolveReminder(
   id: number,
+  tenantId: string,
   actorId: number,
 ): Promise<EntityReminderDTO> {
-  const existing = await prisma.entityReminder.findUnique({ where: { id } });
+  const existing = await prisma.entityReminder.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) throw new ReminderError("Lembrete não encontrado", 404);
   const row = await prisma.entityReminder.update({
     where: { id },
@@ -280,11 +310,17 @@ export async function resolveReminder(
 export async function resolveRemindersByTarget(
   targetType: ReminderTargetType,
   targetId: number,
+  tenantId: string,
   actorId: number | null,
   db: ReminderDb = prisma,
 ): Promise<number> {
   const result = await db.entityReminder.updateMany({
-    where: { targetType, targetId, status: { in: ["PENDING", "SNOOZED"] } },
+    where: {
+      targetType,
+      targetId,
+      tenantId,
+      status: { in: ["PENDING", "SNOOZED"] },
+    },
     data: { status: "RESOLVED", resolvedAt: new Date(), resolvedById: actorId },
   });
   if (result.count > 0) {
@@ -307,10 +343,16 @@ export async function resolveRemindersByTarget(
 export async function hasActiveReminderForTarget(
   targetType: ReminderTargetType,
   targetId: number,
+  tenantId: string,
   db: ReminderDb = prisma,
 ): Promise<boolean> {
   const existing = await db.entityReminder.findFirst({
-    where: { targetType, targetId, status: { in: ["PENDING", "SNOOZED"] } },
+    where: {
+      targetType,
+      targetId,
+      tenantId,
+      status: { in: ["PENDING", "SNOOZED"] },
+    },
     select: { id: true },
   });
   return Boolean(existing);

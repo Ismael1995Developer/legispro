@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/prisma";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import {
   isOwnerInScope,
@@ -143,16 +143,20 @@ async function notifyClientConfirmation(
  */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("appointments", "EDIT");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "appointments",
+      "EDIT",
+    );
     const { id } = await params;
     const numId = Number(id);
 
     // Escopo (Rodada RBAC AÇÃO+ESCOPO): `Booking.lawyerId` é o "responsável"
     // real do agendamento (mesmo campo que a página pública resolve no
     // BUG-004) — checado ANTES de qualquer mutação, igual ao padrão já
-    // usado em processos/[id]/route.ts.
-    const existing = await prisma.booking.findUnique({
-      where: { id: numId },
+    // usado em processos/[id]/route.ts. Fase 1.2D (MT-3): `findFirst({ id,
+    // tenantId })`, nunca `findUnique({ id })` cru.
+    const existing = await prisma.booking.findFirst({
+      where: { id: numId, tenantId: tenant.tenantId },
       select: { lawyerId: true, status: true, googleEventId: true },
     });
     if (!existing) {
@@ -272,12 +276,15 @@ export async function PATCH(req: NextRequest, { params }: Params) {
  */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("appointments", "DELETE");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "appointments",
+      "DELETE",
+    );
     const { id } = await params;
     const numId = Number(id);
 
-    const existing = await prisma.booking.findUnique({
-      where: { id: numId },
+    const existing = await prisma.booking.findFirst({
+      where: { id: numId, tenantId: tenant.tenantId },
       select: { lawyerId: true },
     });
     if (!existing) {

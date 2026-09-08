@@ -21,6 +21,15 @@ import type {
   UpdateAgendaEventInput,
 } from "./agenda-event-validation";
 
+export class AgendaEventError extends Error {
+  constructor(
+    message: string,
+    public status = 404,
+  ) {
+    super(message);
+  }
+}
+
 const NOTICE_KIND: Record<string, AgendaEventNotice["kind"]> = {
   REUNIAO: "reuniao",
   PERICIA: "pericia",
@@ -118,16 +127,42 @@ function whenLabel(start: Date, allDay: boolean): string {
     : start.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
+/** Fase 1.2D (MT-3) — `Client`/`Process` opcionais precisam do MESMO tenant
+ * quando informados; FK sozinha não garante isso. */
+async function assertSameTenantRelations(
+  tenantId: string,
+  clientId: number | null | undefined,
+  processId: number | null | undefined,
+): Promise<void> {
+  if (clientId) {
+    const client = await prisma.client.findFirst({
+      where: { id: clientId, tenantId },
+      select: { id: true },
+    });
+    if (!client) throw new AgendaEventError("Cliente não encontrado");
+  }
+  if (processId) {
+    const process = await prisma.process.findFirst({
+      where: { id: processId, tenantId },
+      select: { id: true },
+    });
+    if (!process) throw new AgendaEventError("Processo não encontrado");
+  }
+}
+
 export async function createAgendaEvent(
   input: CreateAgendaEventInput,
+  tenantId: string,
   createdById: number,
 ) {
+  await assertSameTenantRelations(tenantId, input.clientId, input.processId);
   const { start, end } = buildStartEnd(input);
   const online = input.modality === "online";
   const responsibleId = input.responsibleId ?? createdById;
 
   const created = await prisma.agendaEvent.create({
     data: {
+      tenantId,
       title: input.title,
       description: input.description || null,
       start,
@@ -195,11 +230,15 @@ export async function createAgendaEvent(
 
 export async function updateAgendaEvent(
   id: number,
+  tenantId: string,
   input: UpdateAgendaEventInput,
 ) {
-  const existing = await prisma.agendaEvent.findUnique({ where: { id } });
+  const existing = await prisma.agendaEvent.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) return null;
 
+  await assertSameTenantRelations(tenantId, input.clientId, input.processId);
   const { start, end } = buildStartEnd(input);
   const online = input.modality === "online";
 
@@ -258,8 +297,20 @@ export async function updateAgendaEvent(
   return result;
 }
 
-/** Usada pelo Kanban (Fase 8) — move só o status, sem reenviar o formulário. */
-export async function updateAgendaEventStatus(id: number, status: string) {
+/** Usada pelo Kanban (Fase 8) — move só o status, sem reenviar o formulário.
+ * Fase 1.2D (MT-3) — `tenantId` obrigatório: antes fazia `update({ where:
+ * { id } })` cru, sem nem checar se o card existia, muito menos o tenant. */
+export async function updateAgendaEventStatus(
+  id: number,
+  tenantId: string,
+  status: string,
+) {
+  const existing = await prisma.agendaEvent.findFirst({
+    where: { id, tenantId },
+    select: { id: true },
+  });
+  if (!existing) throw new AgendaEventError("Evento não encontrado");
+
   const updated = await prisma.agendaEvent.update({
     where: { id },
     data: { status },
@@ -270,9 +321,12 @@ export async function updateAgendaEventStatus(id: number, status: string) {
   return updated;
 }
 
-export async function deleteAgendaEvent(id: number): Promise<boolean> {
-  const existing = await prisma.agendaEvent.findUnique({
-    where: { id },
+export async function deleteAgendaEvent(
+  id: number,
+  tenantId: string,
+): Promise<boolean> {
+  const existing = await prisma.agendaEvent.findFirst({
+    where: { id, tenantId },
     select: { googleEventId: true },
   });
   if (!existing) return false;

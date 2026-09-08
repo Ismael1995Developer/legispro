@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
@@ -13,10 +13,13 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("actions", "EDIT");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "actions",
+      "EDIT",
+    );
     const id = parsePositiveId((await params).id, "Ação");
 
-    const existing = await getLegalAction(id);
+    const existing = await getLegalAction(id, tenant.tenantId);
     if (!existing) {
       return NextResponse.json(
         { error: "Ação não encontrada" },
@@ -44,7 +47,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 400 },
       );
     }
-    const action = await moveLegalAction(id, parsed.data.stageId, user.id);
+    const action = await moveLegalAction(
+      id,
+      tenant.tenantId,
+      parsed.data.stageId,
+      user.id,
+    );
     return NextResponse.json({ action });
   } catch (error) {
     return handleApiError(error);

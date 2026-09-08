@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
@@ -19,10 +19,17 @@ type Params = { params: Promise<{ id: string; audienciaId: string }> };
 /** PATCH /api/painel/processos/[id]/audiencias/[audienciaId] — edita a audiência. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("hearings", "EDIT");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "hearings",
+      "EDIT",
+    );
     const { id, audienciaId } = await params;
 
-    const existing = await getHearingOwner(Number(id), Number(audienciaId));
+    const existing = await getHearingOwner(
+      Number(id),
+      tenant.tenantId,
+      Number(audienciaId),
+    );
     if (!existing) {
       return NextResponse.json(
         { error: "Audiência não encontrada." },
@@ -55,6 +62,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     const hearing = await updateHearing(
       Number(id),
+      tenant.tenantId,
       Number(audienciaId),
       parsed.data,
     );
@@ -82,10 +90,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 /** DELETE /api/painel/processos/[id]/audiencias/[audienciaId] — remove a audiência. */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("hearings", "DELETE");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "hearings",
+      "DELETE",
+    );
     const { id, audienciaId } = await params;
 
-    const existing = await getHearingOwner(Number(id), Number(audienciaId));
+    const existing = await getHearingOwner(
+      Number(id),
+      tenant.tenantId,
+      Number(audienciaId),
+    );
     if (!existing) {
       return NextResponse.json(
         { error: "Audiência não encontrada." },
@@ -111,7 +126,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     } catch (syncError) {
       console.error("Falha ao remover evento do Google:", syncError);
     }
-    await deleteHearing(Number(id), Number(audienciaId));
+    await deleteHearing(Number(id), tenant.tenantId, Number(audienciaId));
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

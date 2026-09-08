@@ -45,21 +45,33 @@ export interface KanbanCardItem {
   isLate: boolean;
 }
 
-export async function getKanbanItems(): Promise<KanbanCardItem[]> {
+/** Fase 1.2D (MT-3) — `tenantId` obrigatório em toda fonte, mesmo padrão de
+ * `getAgenda()`: Deadline/Hearing via `process: { tenantId }` (relação
+ * sempre obrigatória, nunca opcional), Booking/AgendaEvent via `tenantId`
+ * direto. */
+export async function getKanbanItems(
+  tenantId: string,
+): Promise<KanbanCardItem[]> {
   const [deadlines, hearings, bookings, agendaEvents] = await Promise.all([
     prisma.deadline.findMany({
+      where: { process: { tenantId } },
       orderBy: { dueDate: "asc" },
       take: TAKE,
       include: { process: processSel, responsible: { select: { name: true } } },
     }),
     prisma.hearing.findMany({
+      where: { process: { tenantId } },
       orderBy: { date: "asc" },
       take: TAKE,
       include: { process: processSel, responsible: { select: { name: true } } },
     }),
-    prisma.booking.findMany({ orderBy: { createdAt: "desc" }, take: TAKE }),
+    prisma.booking.findMany({
+      where: { tenantId },
+      orderBy: { createdAt: "desc" },
+      take: TAKE,
+    }),
     prisma.agendaEvent.findMany({
-      where: { category: { not: "REUNIAO" } },
+      where: { tenantId, category: { not: "REUNIAO" } },
       orderBy: { start: "asc" },
       take: TAKE,
       include: agendaEventInclude,
@@ -150,10 +162,17 @@ export interface MoveResult {
 }
 
 /** Aplica o novo status do Kanban no modelo nativo do card. Rejeita (ok:false)
- * quando a coluna de destino não é representável nesse tipo de item. */
+ * quando a coluna de destino não é representável nesse tipo de item.
+ *
+ * Fase 1.2D (MT-3) — `tenantId` obrigatório: antes fazia `update({ where:
+ * { id } })` cru para prazo/audiência/agendamento, sem NENHUMA checagem de
+ * existência nem de tenant — qualquer usuário autenticado que soubesse um id
+ * válido conseguia mover o card de outro tenant. Agora `updateMany({ where:
+ * { id, ... tenant } })` e confere `count` antes de reportar sucesso. */
 export async function moveKanbanItem(
   kind: KanbanCardItem["kind"],
   id: number,
+  tenantId: string,
   targetStatus: AgendaStatus,
 ): Promise<MoveResult> {
   switch (kind) {
@@ -165,7 +184,13 @@ export async function moveKanbanItem(
           error: "Prazos só têm as colunas 'A fazer' e 'Concluído'.",
         };
       }
-      await prisma.deadline.update({ where: { id }, data });
+      const result = await prisma.deadline.updateMany({
+        where: { id, process: { tenantId } },
+        data,
+      });
+      if (result.count === 0) {
+        return { ok: false, error: "Prazo não encontrado." };
+      }
       return { ok: true };
     }
     case "audiencia": {
@@ -173,7 +198,13 @@ export async function moveKanbanItem(
       if (!data) {
         return { ok: false, error: "Coluna não aplicável a audiências." };
       }
-      await prisma.hearing.update({ where: { id }, data });
+      const result = await prisma.hearing.updateMany({
+        where: { id, process: { tenantId } },
+        data,
+      });
+      if (result.count === 0) {
+        return { ok: false, error: "Audiência não encontrada." };
+      }
       return { ok: true };
     }
     case "agendamento": {
@@ -181,11 +212,17 @@ export async function moveKanbanItem(
       if (!data) {
         return { ok: false, error: "Coluna não aplicável a agendamentos." };
       }
-      await prisma.booking.update({ where: { id }, data });
+      const result = await prisma.booking.updateMany({
+        where: { id, tenantId },
+        data,
+      });
+      if (result.count === 0) {
+        return { ok: false, error: "Agendamento não encontrado." };
+      }
       return { ok: true };
     }
     case "agenda_event": {
-      await updateAgendaEventStatus(id, targetStatus);
+      await updateAgendaEventStatus(id, tenantId, targetStatus);
       return { ok: true };
     }
     default:

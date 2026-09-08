@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import {
   legalActionScopeWhere,
@@ -17,7 +17,10 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    const { user, scope } = await requirePermission("actions", "VIEW");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "actions",
+      "VIEW",
+    );
     const raw = Object.fromEntries(new URL(req.url).searchParams.entries());
     const parsed = legalActionFiltersSchema.safeParse(raw);
     if (!parsed.success) {
@@ -32,7 +35,11 @@ export async function GET(req: NextRequest) {
         scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [],
     };
     return NextResponse.json(
-      await listLegalActions(parsed.data, legalActionScopeWhere(scope, ctx)),
+      await listLegalActions(
+        tenant.tenantId,
+        parsed.data,
+        legalActionScopeWhere(scope, ctx),
+      ),
     );
   } catch (error) {
     return handleApiError(error);
@@ -41,7 +48,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const { user } = await requirePermission("actions", "CREATE");
+    const { user, tenant } = await requireTenantPermission("actions", "CREATE");
     const parsed = createLegalActionSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(
@@ -49,7 +56,11 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
-    const action = await createLegalAction(parsed.data, user.id);
+    const action = await createLegalAction(
+      parsed.data,
+      tenant.tenantId,
+      user.id,
+    );
     return NextResponse.json({ action }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

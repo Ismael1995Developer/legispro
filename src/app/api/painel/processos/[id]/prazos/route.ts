@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
@@ -18,11 +18,14 @@ type Params = { params: Promise<{ id: string }> };
 /** POST /api/painel/processos/[id]/prazos — cria um prazo no processo. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    await requirePermission("deadlines", "CREATE");
-    const { user, scope } = await requirePermission("processes", "VIEW");
+    await requireTenantPermission("deadlines", "CREATE");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "processes",
+      "VIEW",
+    );
     const { id } = await params;
 
-    const process = await getProcessOwner(Number(id));
+    const process = await getProcessOwner(Number(id), tenant.tenantId);
     if (!process) {
       return NextResponse.json(
         { error: "Processo não encontrado." },
@@ -53,7 +56,11 @@ export async function POST(req: NextRequest, { params }: Params) {
       );
     }
 
-    const deadline = await addDeadline(Number(id), parsed.data);
+    const deadline = await addDeadline(
+      Number(id),
+      tenant.tenantId,
+      parsed.data,
+    );
 
     // Espelha no Google Agenda + avisa o escritório (best-effort).
     try {

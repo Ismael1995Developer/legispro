@@ -9,20 +9,21 @@ import { NextRequest } from "next/server";
  * pediu — antes, qualquer um com `reminders:VIEW` podia passar
  * `?assignedUserId=<outro>` e ver a lista de qualquer usuário mesmo com
  * escopo ASSIGNED/DEPARTMENT configurado no cargo.
+ *
+ * Fase 1.2D (MT-3) — migrado para `requireTenantPermission`; `listReminders`
+ * agora recebe `tenantId` como primeiro argumento, `filters` como segundo.
  */
 
-const authMock = vi.hoisted(() => {
-  class FakeAuthError extends Error {
-    status: number;
-    constructor(message: string, status = 401) {
-      super(message);
-      this.status = status;
-    }
+const tenantMock = vi.hoisted(() => ({ requireTenantPermission: vi.fn() }));
+vi.mock("@/lib/tenant/context", () => tenantMock);
+
+class FakeAuthError extends Error {
+  status: number;
+  constructor(message: string, status = 401) {
+    super(message);
+    this.status = status;
   }
-  return { requirePermission: vi.fn(), AuthError: FakeAuthError };
-});
-vi.mock("@/lib/auth", () => authMock);
-const { AuthError: FakeAuthError } = authMock;
+}
 
 const permRepoMock = vi.hoisted(() => ({ getDepartmentPeerIds: vi.fn() }));
 vi.mock("@/lib/permissions/repository", () => permRepoMock);
@@ -39,6 +40,18 @@ const repoMock = vi.hoisted(() => ({
 vi.mock("@/lib/reminders/repository", () => repoMock);
 
 const { GET, POST } = await import("./route");
+
+const TENANT = {
+  tenantId: "t1",
+  tenantSlug: "t1",
+  tenantName: "Tenant 1",
+  membershipId: "m1",
+  membershipRole: "owner",
+};
+
+function ctx(userId: number, scope: string) {
+  return { user: { id: userId }, scope, tenant: TENANT };
+}
 
 function makeGetRequest() {
   return new NextRequest("http://localhost/api/painel/lembretes");
@@ -58,12 +71,12 @@ describe("GET/POST /api/painel/lembretes — RBAC (BUG-003)", () => {
   });
 
   it("401 quando não autenticado", async () => {
-    authMock.requirePermission.mockRejectedValue(
+    tenantMock.requireTenantPermission.mockRejectedValue(
       new FakeAuthError("Não autenticado", 401),
     );
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(401);
-    expect(authMock.requirePermission).toHaveBeenCalledWith(
+    expect(tenantMock.requireTenantPermission).toHaveBeenCalledWith(
       "reminders",
       "VIEW",
     );
@@ -71,7 +84,7 @@ describe("GET/POST /api/painel/lembretes — RBAC (BUG-003)", () => {
   });
 
   it("403 quando autenticado mas sem reminders:VIEW", async () => {
-    authMock.requirePermission.mockRejectedValue(
+    tenantMock.requireTenantPermission.mockRejectedValue(
       new FakeAuthError(
         "Acesso negado: sem permissão para reminders:view",
         403,
@@ -83,21 +96,16 @@ describe("GET/POST /api/painel/lembretes — RBAC (BUG-003)", () => {
   });
 
   it("200 quando o cargo concede reminders:VIEW", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 1 },
-      scope: "ALL",
-    });
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(1, "ALL"));
     repoMock.listReminders.mockResolvedValue([]);
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
     expect(repoMock.listReminders).toHaveBeenCalledTimes(1);
+    expect(repoMock.listReminders.mock.calls[0][0]).toBe("t1");
   });
 
   it("escopo ASSIGNED: ignora assignedUserId pedido pelo cliente e força o do usuário logado", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 7 },
-      scope: "ASSIGNED",
-    });
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(7, "ASSIGNED"));
     repoMock.listReminders.mockResolvedValue([]);
     const res = await GET(
       new NextRequest(
@@ -105,29 +113,23 @@ describe("GET/POST /api/painel/lembretes — RBAC (BUG-003)", () => {
       ),
     );
     expect(res.status).toBe(200);
-    const filters = repoMock.listReminders.mock.calls[0][0];
+    const filters = repoMock.listReminders.mock.calls[0][1];
     expect(filters.assignedUserId).toBe(7);
     expect(permRepoMock.getDepartmentPeerIds).not.toHaveBeenCalled();
   });
 
   it("escopo DEPARTMENT: filtra por assignedUserId IN os pares do departamento", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 7 },
-      scope: "DEPARTMENT",
-    });
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(7, "DEPARTMENT"));
     permRepoMock.getDepartmentPeerIds.mockResolvedValue([7, 8, 9]);
     repoMock.listReminders.mockResolvedValue([]);
     const res = await GET(makeGetRequest());
     expect(res.status).toBe(200);
-    const filters = repoMock.listReminders.mock.calls[0][0];
+    const filters = repoMock.listReminders.mock.calls[0][1];
     expect(filters.assignedUserId).toEqual([7, 8, 9]);
   });
 
   it("escopo ALL: respeita o assignedUserId pedido pelo cliente (comportamento antigo preservado)", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 1 },
-      scope: "ALL",
-    });
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(1, "ALL"));
     repoMock.listReminders.mockResolvedValue([]);
     const res = await GET(
       new NextRequest(
@@ -135,12 +137,12 @@ describe("GET/POST /api/painel/lembretes — RBAC (BUG-003)", () => {
       ),
     );
     expect(res.status).toBe(200);
-    const filters = repoMock.listReminders.mock.calls[0][0];
+    const filters = repoMock.listReminders.mock.calls[0][1];
     expect(filters.assignedUserId).toBe(42);
   });
 
   it("POST 403 quando falta reminders:CREATE — não chega a criar", async () => {
-    authMock.requirePermission.mockRejectedValue(
+    tenantMock.requireTenantPermission.mockRejectedValue(
       new FakeAuthError(
         "Acesso negado: sem permissão para reminders:create",
         403,

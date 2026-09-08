@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin, requirePermission } from "@/lib/auth";
+import { requireAdmin } from "@/lib/auth";
+import {
+  requireTenantPermission,
+  resolveTenantContext,
+} from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import {
   isOwnerInScope,
@@ -31,9 +35,13 @@ async function buildScopeContext(
 
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("actions", "VIEW");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "actions",
+      "VIEW",
+    );
     const action = await getLegalAction(
       parsePositiveId((await params).id, "Ação"),
+      tenant.tenantId,
     );
     if (!action) {
       return NextResponse.json(
@@ -56,10 +64,13 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("actions", "EDIT");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "actions",
+      "EDIT",
+    );
     const id = parsePositiveId((await params).id, "Ação");
 
-    const existing = await getLegalAction(id);
+    const existing = await getLegalAction(id, tenant.tenantId);
     if (!existing) {
       return NextResponse.json(
         { error: "Ação não encontrada" },
@@ -81,7 +92,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 400 },
       );
     }
-    const action = await updateLegalAction(id, parsed.data, user.id);
+    const action = await updateLegalAction(
+      id,
+      tenant.tenantId,
+      parsed.data,
+      user.id,
+    );
     return NextResponse.json({ action });
   } catch (error) {
     return handleApiError(error);
@@ -91,8 +107,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
     const user = await requireAdmin();
+    const tenant = await resolveTenantContext(user.id);
     await deleteLegalAction(
       parsePositiveId((await params).id, "Ação"),
+      tenant.tenantId,
       user.id,
     );
     return NextResponse.json({ ok: true });

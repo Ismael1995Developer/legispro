@@ -147,9 +147,15 @@ function toHearingDTO(h: HearingWithRel): HearingDTO {
   };
 }
 
-async function ensureProcess(processId: number): Promise<void> {
-  const exists = await prisma.process.findUnique({
-    where: { id: processId },
+/** Fase 1.2D (MT-3) — `findFirst({ id, tenantId })`, nunca `findUnique({ id })`
+ * cru: um `processId` de outro tenant precisa virar 404, nunca confirmar
+ * que o processo existe. */
+async function ensureProcess(
+  processId: number,
+  tenantId: string,
+): Promise<void> {
+  const exists = await prisma.process.findFirst({
+    where: { id: processId, tenantId },
     select: { id: true },
   });
   if (!exists) throw new NotFoundError("Processo não encontrado");
@@ -160,9 +166,10 @@ async function ensureProcess(processId: number): Promise<void> {
  * carregar a ficha completa (`getProcessDetail`). */
 export async function getProcessOwner(
   processId: number,
+  tenantId: string,
 ): Promise<{ responsibleLawyerId: number | null } | null> {
-  return prisma.process.findUnique({
-    where: { id: processId },
+  return prisma.process.findFirst({
+    where: { id: processId, tenantId },
     select: { responsibleLawyerId: true },
   });
 }
@@ -401,6 +408,7 @@ export async function updateProcess(
  */
 export async function protocolProcess(
   id: number,
+  tenantId: string,
   processNumber: string,
   actorId: number,
 ): Promise<ProcessDetailDTO> {
@@ -409,8 +417,8 @@ export async function protocolProcess(
     throw new ProcessValidationError("Número CNJ deve ter 20 dígitos");
   }
 
-  const existing = await prisma.process.findUnique({
-    where: { id },
+  const existing = await prisma.process.findFirst({
+    where: { id, tenantId },
     select: { id: true, status: true, contractId: true },
   });
   if (!existing) throw new NotFoundError("Processo não encontrado");
@@ -447,14 +455,19 @@ export async function protocolProcess(
     );
 
     if (!existing.contractId) return;
-    const legalAction = await tx.legalAction.findUnique({
-      where: { contractId: existing.contractId },
+    // Fase 1.2D (MT-3): `contractId` já é único globalmente, mas o `where`
+    // explícito com `tenantId` blinda contra um refactor futuro que troque
+    // a origem do contractId. `LegalActionStage` é catálogo por tenant
+    // (`@@unique([tenantId, key])`) — sem o filtro, `findFirst` poderia
+    // pegar a etapa "PROTOCOLADA" de OUTRO tenant.
+    const legalAction = await tx.legalAction.findFirst({
+      where: { contractId: existing.contractId, tenantId },
       select: { id: true, stageId: true },
     });
     if (!legalAction) return;
 
     const stage = await tx.legalActionStage.findFirst({
-      where: { key: "PROTOCOLADA" },
+      where: { key: "PROTOCOLADA", tenantId },
       select: { id: true },
     });
     if (!stage) return;
@@ -482,10 +495,16 @@ export async function protocolProcess(
       tx,
     );
 
-    await resolveRemindersByTarget("LEGAL_ACTION", legalAction.id, actorId, tx);
+    await resolveRemindersByTarget(
+      "LEGAL_ACTION",
+      legalAction.id,
+      tenantId,
+      actorId,
+      tx,
+    );
   });
 
-  const result = await getProcessDetail(id, null);
+  const result = await getProcessDetail(id, tenantId);
   if (!result) throw new NotFoundError("Processo não encontrado");
   return result;
 }
@@ -562,9 +581,10 @@ export async function deleteProcess(
 
 export async function addDeadline(
   processId: number,
+  tenantId: string,
   input: DeadlineCreateInput,
 ): Promise<DeadlineDTO> {
-  await ensureProcess(processId);
+  await ensureProcess(processId, tenantId);
   const d = await prisma.deadline.create({
     data: {
       processId,
@@ -584,12 +604,13 @@ export async function addDeadline(
 
 export async function updateDeadline(
   processId: number,
+  tenantId: string,
   deadlineId: number,
   input: DeadlineUpdateInput,
   userId?: number,
 ): Promise<DeadlineDTO> {
   const existing = await prisma.deadline.findFirst({
-    where: { id: deadlineId, processId },
+    where: { id: deadlineId, processId, process: { tenantId } },
     select: { id: true },
   });
   if (!existing) throw new NotFoundError("Prazo não encontrado");
@@ -626,10 +647,11 @@ export async function updateDeadline(
  * departamento não conseguia editar prazo sem responsável). */
 export async function getDeadlineOwner(
   processId: number,
+  tenantId: string,
   deadlineId: number,
 ): Promise<{ ownerId: number | null } | null> {
   const deadline = await prisma.deadline.findFirst({
-    where: { id: deadlineId, processId },
+    where: { id: deadlineId, processId, process: { tenantId } },
     select: {
       responsibleId: true,
       process: { select: { responsibleLawyerId: true } },
@@ -643,10 +665,11 @@ export async function getDeadlineOwner(
 
 export async function deleteDeadline(
   processId: number,
+  tenantId: string,
   deadlineId: number,
 ): Promise<void> {
   const existing = await prisma.deadline.findFirst({
-    where: { id: deadlineId, processId },
+    where: { id: deadlineId, processId, process: { tenantId } },
     select: { id: true },
   });
   if (!existing) throw new NotFoundError("Prazo não encontrado");
@@ -657,9 +680,10 @@ export async function deleteDeadline(
 
 export async function addHearing(
   processId: number,
+  tenantId: string,
   input: HearingCreateInput,
 ): Promise<HearingDTO> {
-  await ensureProcess(processId);
+  await ensureProcess(processId, tenantId);
   const h = await prisma.hearing.create({
     data: {
       processId,
@@ -683,10 +707,11 @@ export async function addHearing(
  * `responsibleLawyerId` do processo. */
 export async function getHearingOwner(
   processId: number,
+  tenantId: string,
   hearingId: number,
 ): Promise<{ ownerId: number | null } | null> {
   const hearing = await prisma.hearing.findFirst({
-    where: { id: hearingId, processId },
+    where: { id: hearingId, processId, process: { tenantId } },
     select: {
       responsibleId: true,
       process: { select: { responsibleLawyerId: true } },
@@ -700,11 +725,12 @@ export async function getHearingOwner(
 
 export async function updateHearing(
   processId: number,
+  tenantId: string,
   hearingId: number,
   input: HearingUpdateInput,
 ): Promise<HearingDTO> {
   const existing = await prisma.hearing.findFirst({
-    where: { id: hearingId, processId },
+    where: { id: hearingId, processId, process: { tenantId } },
     select: { id: true },
   });
   if (!existing) throw new NotFoundError("Audiência não encontrada");
@@ -731,10 +757,11 @@ export async function updateHearing(
 
 export async function deleteHearing(
   processId: number,
+  tenantId: string,
   hearingId: number,
 ): Promise<void> {
   const existing = await prisma.hearing.findFirst({
-    where: { id: hearingId, processId },
+    where: { id: hearingId, processId, process: { tenantId } },
     select: { id: true },
   });
   if (!existing) throw new NotFoundError("Audiência não encontrada");
