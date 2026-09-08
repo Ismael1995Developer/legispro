@@ -13,6 +13,16 @@ jobs:
   ci:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # CI só valida (schema/tipos/lint/format/testes/build) — nunca conecta
+    # num banco de verdade. `DATABASE_URL` aqui é um valor QUALQUER, só para
+    # o Prisma conseguir resolver `env("DATABASE_URL")` no schema (parse,
+    # não conexão) — os testes mocados nunca tocam banco, e os testes de
+    # integração (`describe.skipIf`) ficam skipados porque esta URL não bate
+    # com o padrão /legispro|paralelo/i que eles exigem para rodar de verdade.
+    env:
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci_schema_check_only?schema=public"
+      JWT_SECRET: "ci-only-not-a-real-secret-0000000000000000"
+      CRON_SECRET: "ci-only-not-a-real-secret"
 
     steps:
       - name: Checkout código

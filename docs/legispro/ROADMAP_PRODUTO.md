@@ -133,6 +133,7 @@ Documentos / assinatura / portal / demais módulos
 [TAREFA] Mapear a jornada completa do advogado autônomo
 
 [CRITÉRIOS DE ACEITE]
+
 - mapear da entrada do lead até o encerramento financeiro/processual;
 - identificar cadastros duplicados, cliques desnecessários e troca excessiva de contexto;
 - identificar quais ações o sistema pode executar deterministicamente sem IA;
@@ -144,6 +145,7 @@ Documentos / assinatura / portal / demais módulos
 [TAREFA] Projetar uma central diária realmente acionável
 
 [CRITÉRIOS DE ACEITE]
+
 - mostrar prazos, audiências, atendimentos, tarefas, follow-ups, cobranças e pendências relevantes;
 - priorizar itens por urgência e contexto;
 - permitir concluir/adiar/reagendar/abrir contexto com poucos cliques;
@@ -154,6 +156,7 @@ Documentos / assinatura / portal / demais módulos
 [TAREFA] Reduzir navegação entre módulos
 
 [CRITÉRIOS DE ACEITE]
+
 - cliente exibe seus processos, atendimentos, contratos, documentos, financeiro, agenda e timeline relacionados;
 - processo exibe cliente, ações, prazos, audiências, documentos, financeiro e timeline relacionados;
 - evitar redigitação de dados já existentes;
@@ -164,6 +167,7 @@ Documentos / assinatura / portal / demais módulos
 [TAREFA] Automatizar fluxos repetitivos sem depender de IA
 
 [CRITÉRIOS DE ACEITE]
+
 - processo criado pode gerar automaticamente card/ação operacional conforme regra aprovada;
 - alteração de status mantém projeções relacionadas consistentes;
 - atendimento concluído pode sugerir/criar contrato, procuração, hipossuficiência, checklist, cobrança e follow-up;
@@ -176,6 +180,7 @@ Documentos / assinatura / portal / demais módulos
 [TAREFA] Criar padrão de Quick Actions por contexto
 
 [CRITÉRIOS DE ACEITE]
+
 - ações frequentes acessíveis sem navegar por múltiplos menus;
 - exemplos: criar tarefa, agendar, cobrar consulta, gerar documento, adicionar prazo, registrar movimentação, enviar solicitação ao cliente;
 - permissões e tenant continuam obrigatórios;
@@ -186,6 +191,7 @@ Documentos / assinatura / portal / demais módulos
 [TAREFA] Consolidar eventos relevantes em timeline jurídica
 
 [CRITÉRIOS DE ACEITE]
+
 - lead, atendimento, contrato, documento, processo, ação, prazo, audiência, movimentação, cobrança e pagamento aparecem cronologicamente quando aplicável;
 - eventos possuem link para o recurso de origem;
 - timeline reduz necessidade de consultar várias telas para reconstruir o histórico;
@@ -196,6 +202,7 @@ Documentos / assinatura / portal / demais módulos
 [TAREFA] Criar padrões de interface orientados à produtividade
 
 [CRITÉRIOS DE ACEITE]
+
 - hierarquia visual consistente;
 - formulários progressivos e curtos quando possível;
 - valores já conhecidos pré-preenchidos;
