@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { dashboardPeriods } from "./date";
 
+const TENANT = "karine";
+
 const financialEntry = vi.hoisted(() => ({
   aggregate: vi.fn(),
   findMany: vi.fn(),
@@ -41,7 +43,7 @@ describe("computeDashboardFinance", () => {
     }); // aPagar
 
     const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
-    await expect(computeDashboardFinance(periods)).resolves.toEqual({
+    await expect(computeDashboardFinance(periods, TENANT)).resolves.toEqual({
       aReceber: 1_000,
       recebido: 400,
       aPagar: 400,
@@ -53,6 +55,7 @@ describe("computeDashboardFinance", () => {
       2,
       expect.objectContaining({
         where: expect.objectContaining({
+          tenantId: TENANT,
           type: "receita",
           paidAt: {
             gte: periods.monthStart,
@@ -65,9 +68,27 @@ describe("computeDashboardFinance", () => {
       4,
       expect.objectContaining({
         where: expect.objectContaining({
+          tenantId: TENANT,
           type: "receita",
           dueDate: { lt: periods.todayStart },
         }),
+      }),
+    );
+  });
+
+  it("Fase 1.2C: toda query (findMany + aggregate) é filtrada por tenantId", async () => {
+    financialEntry.findMany.mockResolvedValue([]);
+    financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
+
+    const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
+    await computeDashboardFinance(periods, TENANT);
+
+    for (const call of financialEntry.findMany.mock.calls) {
+      expect(call[0].where).toMatchObject({ tenantId: TENANT });
+    }
+    expect(financialEntry.aggregate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ tenantId: TENANT }),
       }),
     );
   });
@@ -98,7 +119,7 @@ describe("computeDashboardFinance", () => {
     financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
 
     const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
-    await expect(computeDashboardFinance(periods)).resolves.toEqual({
+    await expect(computeDashboardFinance(periods, TENANT)).resolves.toEqual({
       aReceber: 9_000,
       recebido: 10_000,
       aPagar: 0,
@@ -149,7 +170,7 @@ describe("getDashboard", () => {
 
     const now = new Date("2026-08-05T15:00:00.000Z");
     const periods = dashboardPeriods(now);
-    const result = await getDashboard(now);
+    const result = await getDashboard(TENANT, now);
 
     expect(result.kpis).toEqual({
       clientesAtivos: 3,
@@ -178,17 +199,19 @@ describe("getDashboard", () => {
     });
     expect(dashboardModels.deadline.count).toHaveBeenNthCalledWith(1, {
       where: {
+        process: { tenantId: TENANT },
         completedAt: null,
         dueDate: { gte: periods.todayStart, lt: periods.next7Start },
       },
     });
     expect(dashboardModels.attendance.count).toHaveBeenNthCalledWith(1, {
       where: {
+        tenantId: TENANT,
         createdAt: { gte: periods.todayStart, lt: periods.tomorrowStart },
       },
     });
     expect(dashboardModels.lead.count).toHaveBeenCalledWith({
-      where: { temperature: "hot", isBot: false },
+      where: { tenantId: TENANT, temperature: "hot", isBot: false },
     });
   });
 });

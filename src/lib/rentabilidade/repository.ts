@@ -138,19 +138,23 @@ const expenseSelect = {
   processId: true,
 } satisfies Prisma.FinancialEntrySelect;
 
-/** Filtro de processo (área/responsável/cliente/processo) — aplicado tanto
- * em queries de FinancialEntry (via `process: {...}`) quanto em queries
- * diretas de Process. `undefined` quando não há nenhum filtro de processo
- * (evita um `AND {}` inofensivo mas ilegível). */
+/**
+ * Filtro de processo (tenant/área/responsável/cliente/processo) — aplicado
+ * tanto em queries de FinancialEntry (via `process: {...}`) quanto em
+ * queries diretas de Process. `tenantId` SEMPRE presente (nunca opcional
+ * como os demais filtros) — este é o helper mais reaproveitado do arquivo,
+ * então é o ponto de maior alavancagem para fechar o gap de tenant.
+ */
 function processFilter(
   filters: RentabilidadeFilters,
-): Prisma.ProcessWhereInput | undefined {
-  const where: Prisma.ProcessWhereInput = {};
+  tenantId: string,
+): Prisma.ProcessWhereInput {
+  const where: Prisma.ProcessWhereInput = { tenantId };
   if (filters.area) where.area = filters.area;
   if (filters.responsibleId) where.responsibleLawyerId = filters.responsibleId;
   if (filters.processId) where.id = filters.processId;
   if (filters.clientId) where.clientId = filters.clientId;
-  return Object.keys(where).length > 0 ? where : undefined;
+  return where;
 }
 
 /** LTV real (lifetime) de clientes — TODA a receita já paga, sem recorte de
@@ -160,11 +164,13 @@ function processFilter(
  * existe "de agosto" — é sempre a vida inteira do cliente. `clientIds`
  * omitido = carteira inteira (usado no LTV médio da Visão Geral). */
 async function getLifetimeRevenueByClient(
+  tenantId: string,
   clientIds?: number[],
 ): Promise<Map<number, number>> {
   if (clientIds && clientIds.length === 0) return new Map();
   const rows = await prisma.financialEntry.findMany({
     where: {
+      tenantId,
       type: "receita",
       canceledAt: null,
       paidAt: { not: null },
@@ -186,6 +192,7 @@ async function getLifetimeRevenueByClient(
 async function fetchPeriodEntries(
   range: RentabilidadePeriodRange,
   filters: RentabilidadeFilters,
+  tenantId: string,
 ): Promise<{
   receita: (RevenueEntryForSplit & {
     clientId: number | null;
@@ -202,7 +209,22 @@ async function fetchPeriodEntries(
   }[];
 }> {
   const paidAt = { gte: range.start, lt: range.end };
-  const process = processFilter(filters);
+  // IMPORTANTE: `process` só entra no `where` quando existe um filtro de
+  // NEGÓCIO de processo (área/responsável/processId/clientId) — como é uma
+  // relação OPCIONAL (FinancialEntry.processId pode ser null, ex.: despesa
+  // administrativa), exigi-la incondicionalmente excluiria por engano todo
+  // lançamento sem processo vinculado. O isolamento de tenant em si já está
+  // garantido pelo `tenantId` direto abaixo (FinancialEntry é TENANT
+  // DIRETO) — não depende deste relacionamento.
+  const hasProcessFilter = Boolean(
+    filters.area ||
+      filters.responsibleId ||
+      filters.processId ||
+      filters.clientId,
+  );
+  const process = hasProcessFilter
+    ? processFilter(filters, tenantId)
+    : undefined;
   const clientWhere: Prisma.FinancialEntryWhereInput = filters.clientId
     ? { clientId: filters.clientId }
     : {};
@@ -210,6 +232,7 @@ async function fetchPeriodEntries(
   const [receita, despesa] = await Promise.all([
     prisma.financialEntry.findMany({
       where: {
+        tenantId,
         type: "receita",
         canceledAt: null,
         paidAt,
@@ -220,6 +243,7 @@ async function fetchPeriodEntries(
     }),
     prisma.financialEntry.findMany({
       where: {
+        tenantId,
         type: "despesa",
         canceledAt: null,
         paidAt,
@@ -235,13 +259,21 @@ async function fetchPeriodEntries(
 
 /** Gasto real sincronizado da Meta no período — única fonte para o canal
  * META_ADS (Épico 21: nunca somado a partir de MarketingInvestment, que a
- * Meta nunca escreve). */
+ * Meta nunca escreve).
+ *
+ * Fase 1.2C: `MarketingCampaignInsight` é HERDA — 2 saltos até o tenant
+ * (`campaign.adAccount.tenantId`, ver docs/legispro/TENANT_CONTEXT.md). */
 async function getMetaSpendInPeriod(
   range: RentabilidadePeriodRange,
+  tenantId: string,
 ): Promise<number> {
   const agg = await prisma.marketingCampaignInsight.aggregate({
     _sum: { spend: true },
-    where: { platform: "META", date: { gte: range.start, lt: range.end } },
+    where: {
+      platform: "META",
+      date: { gte: range.start, lt: range.end },
+      campaign: { adAccount: { tenantId } },
+    },
   });
   return decimalToNumber(agg._sum.spend);
 }
@@ -251,6 +283,7 @@ async function getMetaSpendInPeriod(
 export async function getProfitabilitySummary(
   range: RentabilidadePeriodRange,
   filters: RentabilidadeFilters,
+  tenantId: string,
 ): Promise<ProfitabilitySummaryDTO> {
   const [
     { receita, despesa },
@@ -264,25 +297,33 @@ export async function getProfitabilitySummary(
     lifetimeRevenueByClient,
     metaSpend,
   ] = await Promise.all([
-    fetchPeriodEntries(range, filters),
+    fetchPeriodEntries(range, filters, tenantId),
     fetchPeriodEntries(
       { ...range, start: range.previousStart, end: range.previousEnd },
       filters,
+      tenantId,
     ).then((r) => sumSplits(r.receita.map(splitOfficeRevenue)).total),
     prisma.contract.count({
-      where: { signedAt: { gte: range.start, lt: range.end } },
+      where: { tenantId, signedAt: { gte: range.start, lt: range.end } },
     }),
     prisma.contract.count({
-      where: { signedAt: { gte: range.previousStart, lt: range.previousEnd } },
+      where: {
+        tenantId,
+        signedAt: { gte: range.previousStart, lt: range.previousEnd },
+      },
     }),
     prisma.client.count({
-      where: { createdAt: { gte: range.start, lt: range.end } },
+      where: { tenantId, createdAt: { gte: range.start, lt: range.end } },
     }),
     prisma.client.count({
-      where: { createdAt: { gte: range.previousStart, lt: range.previousEnd } },
+      where: {
+        tenantId,
+        createdAt: { gte: range.previousStart, lt: range.previousEnd },
+      },
     }),
     prisma.agreementInstallment.findMany({
       where: {
+        agreement: { tenantId },
         financialEntry: {
           canceledAt: null,
           dueDate: { gte: range.start, lt: range.end },
@@ -296,10 +337,14 @@ export async function getProfitabilitySummary(
     }),
     prisma.marketingInvestment.aggregate({
       _sum: { amount: true },
-      where: { startDate: { lt: range.end }, endDate: { gte: range.start } },
+      where: {
+        tenantId,
+        startDate: { lt: range.end },
+        endDate: { gte: range.start },
+      },
     }),
-    getLifetimeRevenueByClient(),
-    getMetaSpendInPeriod(range),
+    getLifetimeRevenueByClient(tenantId),
+    getMetaSpendInPeriod(range, tenantId),
   ]);
 
   const revenueSplit = sumSplits(receita.map(splitOfficeRevenue));
@@ -379,6 +424,7 @@ export async function getProfitabilitySummary(
 export async function getRevenueSeries(
   range: RentabilidadePeriodRange,
   filters: RentabilidadeFilters,
+  tenantId: string,
 ): Promise<RevenueSeriesPoint[]> {
   const months = monthsInRentabilidadePeriod(range);
   if (months.length === 0) return [];
@@ -396,7 +442,11 @@ export async function getRevenueSeries(
     ),
   };
 
-  const { receita, despesa } = await fetchPeriodEntries(seriesRange, filters);
+  const { receita, despesa } = await fetchPeriodEntries(
+    seriesRange,
+    filters,
+    tenantId,
+  );
 
   const monthKey = (year: number, month: number) =>
     `${year}-${String(month).padStart(2, "0")}`;
@@ -455,16 +505,24 @@ export async function getRevenueSeries(
 export async function getClientProfitability(
   range: RentabilidadePeriodRange,
   filters: RentabilidadeFilters,
+  tenantId: string,
 ): Promise<ClientProfitabilityRow[]> {
-  const { receita, despesa } = await fetchPeriodEntries(range, filters);
+  const { receita, despesa } = await fetchPeriodEntries(
+    range,
+    filters,
+    tenantId,
+  );
 
   const clientIds = new Set<number>();
   for (const e of receita) if (e.clientId != null) clientIds.add(e.clientId);
   for (const e of despesa) if (e.clientId != null) clientIds.add(e.clientId);
   if (clientIds.size === 0) return [];
 
+  // Defesa em profundidade (Fase 1.2C): `clientIds` já vem só de linhas
+  // filtradas por tenantId acima, mas o `where` explícito aqui garante que
+  // um refactor futuro em `fetchPeriodEntries` não abra uma brecha silenciosa.
   const clients = await prisma.client.findMany({
-    where: { id: { in: Array.from(clientIds) } },
+    where: { id: { in: Array.from(clientIds) }, tenantId },
     select: {
       id: true,
       name: true,
@@ -475,6 +533,7 @@ export async function getClientProfitability(
   });
   const leadSources = await prisma.lead.findMany({
     where: {
+      tenantId,
       id: {
         in: clients
           .map((c) => c.convertedFromLeadId)
@@ -485,6 +544,7 @@ export async function getClientProfitability(
   });
   const leadSourceById = new Map(leadSources.map((l) => [l.id, l.source]));
   const lifetimeRevenueByClient = await getLifetimeRevenueByClient(
+    tenantId,
     Array.from(clientIds),
   );
 
@@ -534,12 +594,16 @@ export async function getClientProfitability(
   return filtered.sort((a, b) => b.receita - a.receita);
 }
 
+/** Fase 1.2C — IDOR corrigido: antes buscava `clientId` cru, sem checar
+ * tenant (`findUnique`). Agora `findFirst({ id, tenantId })` — um clientId
+ * de outro tenant nunca mais chega a montar o detalhamento. */
 export async function getClientProfitabilityDetail(
   clientId: number,
   range: RentabilidadePeriodRange,
+  tenantId: string,
 ): Promise<ClientProfitabilityDetail | null> {
-  const client = await prisma.client.findUnique({
-    where: { id: clientId },
+  const client = await prisma.client.findFirst({
+    where: { id: clientId, tenantId },
     select: {
       id: true,
       name: true,
@@ -553,8 +617,8 @@ export async function getClientProfitabilityDetail(
   if (!client) return null;
 
   const lead = client.convertedFromLeadId
-    ? await prisma.lead.findUnique({
-        where: { id: client.convertedFromLeadId },
+    ? await prisma.lead.findFirst({
+        where: { id: client.convertedFromLeadId, tenantId },
         select: { source: true, utm: true, firstSeenAt: true },
       })
     : null;
@@ -571,6 +635,7 @@ export async function getClientProfitabilityDetail(
   const [receitaRows, despesaRows, processes, agreements] = await Promise.all([
     prisma.financialEntry.findMany({
       where: {
+        tenantId,
         clientId,
         type: "receita",
         canceledAt: null,
@@ -580,6 +645,7 @@ export async function getClientProfitabilityDetail(
     }),
     prisma.financialEntry.findMany({
       where: {
+        tenantId,
         clientId,
         type: "despesa",
         canceledAt: null,
@@ -588,11 +654,11 @@ export async function getClientProfitabilityDetail(
       select: { ...expenseSelect, description: true },
     }),
     prisma.process.findMany({
-      where: { clientId },
+      where: { tenantId, clientId },
       select: { id: true, processNumber: true },
     }),
     prisma.agreement.findMany({
-      where: { clientId },
+      where: { tenantId, clientId },
       select: {
         id: true,
         agreementNumber: true,
@@ -631,6 +697,7 @@ export async function getClientProfitabilityDetail(
       const [pr, pd] = await Promise.all([
         prisma.financialEntry.findMany({
           where: {
+            tenantId,
             processId: p.id,
             type: "receita",
             canceledAt: null,
@@ -640,6 +707,7 @@ export async function getClientProfitabilityDetail(
         }),
         prisma.financialEntry.findMany({
           where: {
+            tenantId,
             processId: p.id,
             type: "despesa",
             canceledAt: null,
@@ -684,7 +752,10 @@ export async function getClientProfitabilityDetail(
     resumo: {
       receitaTotal: receitaTotal.total,
       resultado: calculateResult(receitaTotal.total, despesasTotal),
-      ltva: (await getLifetimeRevenueByClient([clientId])).get(clientId) ?? 0,
+      ltva:
+        (await getLifetimeRevenueByClient(tenantId, [clientId])).get(
+          clientId,
+        ) ?? 0,
       ticketMedio: calculateAverageTicket(
         receitaTotal.total,
         Math.max(client._count.contracts, 1),
@@ -742,15 +813,21 @@ export async function getClientProfitabilityDetail(
 export async function getProcessProfitability(
   range: RentabilidadePeriodRange,
   filters: RentabilidadeFilters,
+  tenantId: string,
 ): Promise<ProcessProfitabilityRow[]> {
-  const { receita, despesa } = await fetchPeriodEntries(range, filters);
+  const { receita, despesa } = await fetchPeriodEntries(
+    range,
+    filters,
+    tenantId,
+  );
   const processIds = new Set<number>();
   for (const e of receita) if (e.processId != null) processIds.add(e.processId);
   for (const e of despesa) if (e.processId != null) processIds.add(e.processId);
   if (processIds.size === 0) return [];
 
+  // Defesa em profundidade — mesma justificativa de getClientProfitability.
   const processes = await prisma.process.findMany({
-    where: { id: { in: Array.from(processIds) } },
+    where: { id: { in: Array.from(processIds) }, tenantId },
     select: {
       id: true,
       processNumber: true,
@@ -788,12 +865,15 @@ export async function getProcessProfitability(
     .sort((a, b) => b.resultado - a.resultado);
 }
 
+/** Fase 1.2C — IDOR corrigido: `findFirst({ id, tenantId })`, antes
+ * `findUnique({ id })` cru. */
 export async function getProcessProfitabilityDetail(
   processId: number,
   range: RentabilidadePeriodRange,
+  tenantId: string,
 ): Promise<ProcessProfitabilityDetail | null> {
-  const process = await prisma.process.findUnique({
-    where: { id: processId },
+  const process = await prisma.process.findFirst({
+    where: { id: processId, tenantId },
     select: {
       id: true,
       processNumber: true,
@@ -810,6 +890,7 @@ export async function getProcessProfitabilityDetail(
   const [receita, despesa, installments, receipts] = await Promise.all([
     prisma.financialEntry.findMany({
       where: {
+        tenantId,
         processId,
         type: "receita",
         canceledAt: null,
@@ -819,6 +900,7 @@ export async function getProcessProfitabilityDetail(
     }),
     prisma.financialEntry.findMany({
       where: {
+        tenantId,
         processId,
         type: "despesa",
         canceledAt: null,
@@ -827,7 +909,10 @@ export async function getProcessProfitabilityDetail(
       select: expenseSelect,
     }),
     prisma.agreementInstallment.findMany({
-      where: { agreement: { processId }, financialEntry: { canceledAt: null } },
+      where: {
+        agreement: { processId, tenantId },
+        financialEntry: { canceledAt: null },
+      },
       select: {
         feeAmount: true,
         succumbencyFeeAmount: true,
@@ -837,7 +922,16 @@ export async function getProcessProfitabilityDetail(
       },
     }),
     prisma.clientCaseReceipt.findMany({
-      where: { processId, canceledAt: null, paidAt: { not: null } },
+      // ClientCaseReceipt HERDA tenant via client, não via process. processId
+      // já é tenant-safe (findFirst acima), mas o filtro explícito aqui é
+      // defesa em profundidade (Fase 1.2C) contra um refactor futuro que
+      // troque a origem do processId.
+      where: {
+        processId,
+        client: { tenantId },
+        canceledAt: null,
+        paidAt: { not: null },
+      },
       select: { amount: true },
     }),
   ]);
@@ -890,6 +984,7 @@ export async function getProcessProfitabilityDetail(
 
 export async function getChannelPerformance(
   range: RentabilidadePeriodRange,
+  tenantId: string,
 ): Promise<ChannelPerformanceRow[]> {
   const [
     investments,
@@ -901,18 +996,23 @@ export async function getChannelPerformance(
     prisma.marketingInvestment.groupBy({
       by: ["channel"],
       _sum: { amount: true },
-      where: { startDate: { lt: range.end }, endDate: { gte: range.start } },
+      where: {
+        tenantId,
+        startDate: { lt: range.end },
+        endDate: { gte: range.start },
+      },
     }),
     prisma.lead.groupBy({
       by: ["source"],
       _count: { _all: true },
       where: {
+        tenantId,
         isBot: false,
         firstSeenAt: { gte: range.start, lt: range.end },
       },
     }),
     prisma.client.findMany({
-      where: { createdAt: { gte: range.start, lt: range.end } },
+      where: { tenantId, createdAt: { gte: range.start, lt: range.end } },
       select: {
         id: true,
         acquisitionChannel: true,
@@ -921,6 +1021,7 @@ export async function getChannelPerformance(
     }),
     prisma.financialEntry.findMany({
       where: {
+        tenantId,
         type: "receita",
         canceledAt: null,
         paidAt: { gte: range.start, lt: range.end },
@@ -928,7 +1029,7 @@ export async function getChannelPerformance(
       },
       select: revenueSelect,
     }),
-    getMetaSpendInPeriod(range),
+    getMetaSpendInPeriod(range, tenantId),
   ]);
 
   const leadIds = clientsByChannel
@@ -936,14 +1037,14 @@ export async function getChannelPerformance(
     .filter((id): id is number => id != null);
   const leadSources = leadIds.length
     ? await prisma.lead.findMany({
-        where: { id: { in: leadIds } },
+        where: { id: { in: leadIds }, tenantId },
         select: { id: true, source: true },
       })
     : [];
   const leadSourceById = new Map(leadSources.map((l) => [l.id, l.source]));
 
   const contractsByClient = await prisma.contract.findMany({
-    where: { signedAt: { gte: range.start, lt: range.end } },
+    where: { tenantId, signedAt: { gte: range.start, lt: range.end } },
     select: { clientId: true },
   });
 
@@ -982,6 +1083,7 @@ export async function getChannelPerformance(
   }
   const contractsByClientId = new Set(contractsByClient.map((c) => c.clientId));
   const lifetimeRevenueByClient = await getLifetimeRevenueByClient(
+    tenantId,
     clientsByChannel.map((c) => c.id),
   );
 
@@ -1042,9 +1144,10 @@ export async function listMarketingChannelOptions(): Promise<
  */
 export async function getMetaCampaignPerformance(
   range: RentabilidadePeriodRange,
+  tenantId: string,
 ): Promise<MetaCampaignPerformanceRow[]> {
   const campaigns = await prisma.marketingCampaign.findMany({
-    where: { platform: "META" },
+    where: { platform: "META", adAccount: { tenantId } },
     select: {
       id: true,
       externalCampaignId: true,
@@ -1068,6 +1171,10 @@ export async function getMetaCampaignPerformance(
     where: {
       platform: "META",
       campaignId: { in: campaignIds },
+      // Defesa em profundidade: campaignIds já vem só de campanhas do
+      // tenant (query acima), mas o where explícito evita que um refactor
+      // futuro abra uma brecha silenciosa.
+      campaign: { adAccount: { tenantId } },
       date: { gte: range.start, lt: range.end },
     },
   });
@@ -1075,6 +1182,7 @@ export async function getMetaCampaignPerformance(
 
   const leadsWithUtm = await prisma.lead.findMany({
     where: {
+      tenantId,
       isBot: false,
       firstSeenAt: { gte: range.start, lt: range.end },
       utm: { not: null },
@@ -1108,7 +1216,7 @@ export async function getMetaCampaignPerformance(
   const allLeadIds = Array.from(leadIdsByCampaignId.values()).flat();
   const clients = allLeadIds.length
     ? await prisma.client.findMany({
-        where: { convertedFromLeadId: { in: allLeadIds } },
+        where: { tenantId, convertedFromLeadId: { in: allLeadIds } },
         select: { id: true, convertedFromLeadId: true },
       })
     : [];
@@ -1121,6 +1229,7 @@ export async function getMetaCampaignPerformance(
     clientIds.length
       ? prisma.contract.findMany({
           where: {
+            tenantId,
             clientId: { in: clientIds },
             signedAt: { gte: range.start, lt: range.end },
           },
@@ -1130,6 +1239,7 @@ export async function getMetaCampaignPerformance(
     clientIds.length
       ? prisma.financialEntry.findMany({
           where: {
+            tenantId,
             type: "receita",
             canceledAt: null,
             paidAt: { gte: range.start, lt: range.end },
@@ -1198,14 +1308,19 @@ export async function getMetaCampaignPerformance(
 
 export async function getLeadSourcePerformance(
   range: RentabilidadePeriodRange,
+  tenantId: string,
 ): Promise<LeadSourceRow[]> {
   const leads = await prisma.lead.findMany({
-    where: { isBot: false, firstSeenAt: { gte: range.start, lt: range.end } },
+    where: {
+      tenantId,
+      isBot: false,
+      firstSeenAt: { gte: range.start, lt: range.end },
+    },
     select: { id: true, source: true, temperature: true },
   });
 
   const clients = await prisma.client.findMany({
-    where: { createdAt: { gte: range.start, lt: range.end } },
+    where: { tenantId, createdAt: { gte: range.start, lt: range.end } },
     select: { id: true, acquisitionChannel: true, convertedFromLeadId: true },
   });
   const leadIds = clients
@@ -1213,7 +1328,7 @@ export async function getLeadSourcePerformance(
     .filter((id): id is number => id != null);
   const convertedLeadSources = leadIds.length
     ? await prisma.lead.findMany({
-        where: { id: { in: leadIds } },
+        where: { id: { in: leadIds }, tenantId },
         select: { id: true, source: true },
       })
     : [];
@@ -1222,13 +1337,14 @@ export async function getLeadSourcePerformance(
   );
 
   const contracts = await prisma.contract.findMany({
-    where: { signedAt: { gte: range.start, lt: range.end } },
+    where: { tenantId, signedAt: { gte: range.start, lt: range.end } },
     select: { clientId: true },
   });
   const contractedClientIds = new Set(contracts.map((c) => c.clientId));
 
   const receitaRows = await prisma.financialEntry.findMany({
     where: {
+      tenantId,
       type: "receita",
       canceledAt: null,
       paidAt: { gte: range.start, lt: range.end },
@@ -1246,6 +1362,7 @@ export async function getLeadSourcePerformance(
     );
   }
   const lifetimeRevenueByClient = await getLifetimeRevenueByClient(
+    tenantId,
     clients.map((c) => c.id),
   );
 
@@ -1288,13 +1405,19 @@ export async function getLeadSourcePerformance(
 
 export async function getAcquisitionFunnel(
   range: RentabilidadePeriodRange,
+  tenantId: string,
 ): Promise<AcquisitionFunnelStep[]> {
   const [leadsTotal, leadsQualified, clientsFromLeads] = await Promise.all([
     prisma.lead.count({
-      where: { isBot: false, firstSeenAt: { gte: range.start, lt: range.end } },
+      where: {
+        tenantId,
+        isBot: false,
+        firstSeenAt: { gte: range.start, lt: range.end },
+      },
     }),
     prisma.lead.count({
       where: {
+        tenantId,
         isBot: false,
         firstSeenAt: { gte: range.start, lt: range.end },
         status: { in: ["QUALIFICADO", "GANHO"] },
@@ -1302,6 +1425,7 @@ export async function getAcquisitionFunnel(
     }),
     prisma.client.findMany({
       where: {
+        tenantId,
         createdAt: { gte: range.start, lt: range.end },
         convertedFromLeadId: { not: null },
       },
@@ -1319,6 +1443,7 @@ export async function getAcquisitionFunnel(
   const contractsSigned = clientIds.length
     ? await prisma.contract.count({
         where: {
+          tenantId,
           signedAt: { gte: range.start, lt: range.end },
           clientId: { in: clientIds },
         },
@@ -1349,7 +1474,9 @@ export async function getAcquisitionFunnel(
 
 /* ------------------------------ qualidade dos dados -------------------------- */
 
-export async function getDataQuality(): Promise<DataQualityDTO> {
+export async function getDataQuality(
+  tenantId: string,
+): Promise<DataQualityDTO> {
   const [
     leadsTotal,
     leadsSemOrigem,
@@ -1358,20 +1485,23 @@ export async function getDataQuality(): Promise<DataQualityDTO> {
     contratosSemLead,
     receitasSemCliente,
   ] = await Promise.all([
-    prisma.lead.count({ where: { isBot: false } }),
-    prisma.lead.count({ where: { isBot: false, source: null } }),
-    prisma.client.count(),
+    prisma.lead.count({ where: { tenantId, isBot: false } }),
+    prisma.lead.count({ where: { tenantId, isBot: false, source: null } }),
+    prisma.client.count({ where: { tenantId } }),
     prisma.client.count({
-      where: { convertedFromLeadId: null, acquisitionChannel: null },
+      where: { tenantId, convertedFromLeadId: null, acquisitionChannel: null },
     }),
     // "Sem lead relacionado" = o cliente do contrato não tem origem
     // rastreável (nem veio de um Lead, nem teve origem manual registrada).
     prisma.contract.count({
       where: {
+        tenantId,
         client: { convertedFromLeadId: null, acquisitionChannel: null },
       },
     }),
-    prisma.financialEntry.count({ where: { type: "receita", clientId: null } }),
+    prisma.financialEntry.count({
+      where: { tenantId, type: "receita", clientId: null },
+    }),
   ]);
 
   // Process.clientId é obrigatório no schema (nunca fica sem cliente) — o

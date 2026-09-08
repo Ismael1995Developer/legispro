@@ -2,7 +2,7 @@
 
 > Fase 1.1 (especificação) → Fase 1.2 (implementação parcial). Este documento define as regras que todo código de resolução de `tenantId`/aplicação de escopo multi-tenant precisa seguir. Complementa, sem substituir, `docs/FASE_2_CORRECOES.md` (RBAC de ação+escopo, já implementado e em produção).
 >
-> **Status Fase 1.2 (atualizado 1.2B)**: implementado em `src/lib/tenant/context.ts` (`resolveTenantContext`/`requireTenantPermission`, não em `requireAuth()` diretamente — ver `AUTH_TENANT_CONTEXT.md`) e aplicado em 22 rotas (Onda MT-1: Clients/Attendances/Processes/CRM; Onda MT-2: Financial/Agreements/Contracts/Documents). O restante do painel (~74 de 118 rotas, além da camada de relatório/dashboard financeiro) ainda não resolve tenant — ver `FASE_1_2_EXECUCAO.md` para a matriz completa e o aviso de sequenciamento antes de qualquer deploy.
+> **Status Fase 1.2 (atualizado 1.2C)**: implementado em `src/lib/tenant/context.ts` (`resolveTenantContext`/`requireTenantPermission`, não em `requireAuth()` diretamente — ver `AUTH_TENANT_CONTEXT.md`) e aplicado em 47 arquivos de rota / 77 handlers HTTP (Onda MT-1: Clients/Attendances/Processes/CRM; Onda MT-2: Financial/Agreements/Contracts/Documents; Onda 1.2C: Honorários/Sucumbência/Parceiros + toda a camada de relatório/dashboard/rentabilidade financeira). O restante do painel (~71 de 118 rotas — Agenda/Deadlines/Hearings/Reminders/LegalActions/Configurações/Integrações/Importações) ainda não resolve tenant — ver `FASE_1_2_EXECUCAO.md` para a matriz completa e o aviso de sequenciamento antes de qualquer deploy.
 
 ## 1. A regra absoluta: `tenantId` nunca vem do cliente
 
@@ -55,7 +55,7 @@ Um `owner` de `TenantMembership` não ganha automaticamente `clients:DELETE`+`AL
 
 ## 5. Isolamento no nível do schema não é enforcement — status real após a Fase 1.2
 
-O schema (`tenantId` nas 25 tabelas `TENANT DIRETO`, `@@unique([tenantId, campo])` em vez de global) torna o isolamento POSSÍVEL — não o garante sozinho. A Fase 1.2 tornou o isolamento REAL em **11 rotas** (Onda MT-1: Clients/Attendances/Processes/CRM — matriz completa em `FASE_1_2_EXECUCAO.md`), sempre via `tenantId` como parâmetro EXPLÍCITO nos repositories (a decisão de `MODELO_DE_DADOS_SAAS.md` seção 3 de NUNCA usar uma extensão automática tipo AsyncLocalStorage foi mantida — nenhuma injeção mágica). Para as ~107 rotas restantes do painel, nada mudou: continuam se comportando como single-tenant mesmo com a coluna existindo. **Risco que permanece**: criar um segundo tenant real em produção antes de TODAS as rotas estarem migradas causa vazamento imediato nas rotas ainda não migradas. A recomendação da Fase 1.1 continua valendo integralmente.
+O schema (`tenantId` nas 25 tabelas `TENANT DIRETO`, `@@unique([tenantId, campo])` em vez de global) torna o isolamento POSSÍVEL — não o garante sozinho. A Fase 1.2 (ondas MT-1, MT-2 e 1.2C) tornou o isolamento REAL em **47 arquivos de rota / 77 handlers HTTP** (Clients/Attendances/Processes/CRM/Financial/Agreements/Contracts/Documents/Honorários/Sucumbência/Parceiros/Dashboard/Rentabilidade — matriz completa em `TENANT_ROUTE_MATRIX.md`), sempre via `tenantId` como parâmetro EXPLÍCITO nos repositories (a decisão de `MODELO_DE_DADOS_SAAS.md` seção 3 de NUNCA usar uma extensão automática tipo AsyncLocalStorage foi mantida — nenhuma injeção mágica). Para as ~71 rotas restantes do painel (Agenda/Deadlines/Hearings/Reminders/LegalActions/Configurações/Integrações/Importações — MT-3/MT-4), nada mudou: continuam se comportando como single-tenant mesmo com a coluna existindo. **Risco que permanece**: criar um segundo tenant real em produção antes de TODAS as rotas estarem migradas causa vazamento imediato nas rotas ainda não migradas. A recomendação da Fase 1.1 continua valendo integralmente.
 
 ## 6. Testes anti-IDOR/isolamento — status após a Fase 1.2
 
@@ -82,16 +82,18 @@ Fase 1.2, novo (`src/lib/tenant/mt1-cross-tenant.integration.test.ts`, nível de
 
 Mais testes mocados de rota (`clientes/`, `atendimentos/`, `crm/`, `processos/route.test.ts`) provando 401/403/404 no nível HTTP para os 11 endpoints migrados — ver `FASE_1_2_EXECUCAO.md` seção 7 para a lista completa.
 
-**Fechado nesta rodada (1.2B)**: `tenant-admin-real.integration.test.ts` cria um usuário `role: "ADMIN"` real com `TenantMembership` só no Tenant B e prova, contra dados reais do tenant Karine, que ele nunca enxerga Client/FinancialEntry/Agreement de Karine — a prova deixou de ser só estrutural (seção 3).
+**Fechado em 1.2B**: `tenant-admin-real.integration.test.ts` cria um usuário `role: "ADMIN"` real com `TenantMembership` só no Tenant B e prova, contra dados reais do tenant Karine, que ele nunca enxerga Client/FinancialEntry/Agreement de Karine — a prova deixou de ser só estrutural (seção 3).
 
-**Ainda falta**: testes de ponta a ponta HTTP (via `route.ts`, não só a função de repository direto) para as ondas MT-2 recém-migradas; MT-3/MT-4 (ainda não migradas) não têm nenhum teste de isolamento porque não têm tenant nenhum ainda.
+**Fechado em 1.2C** (`financial-reports-cross-tenant.integration.test.ts`, 9/9 PASS): cenário financeiro real (Tenant A: Receita 10.000/Despesa 2.000; Tenant B: Receita 50.000/Despesa 20.000, ambos sintéticos) contra o banco paralelo, provando Dashboard (`computeDashboardFinance`) e Rentabilidade (`getProfitabilitySummary`/`getClientProfitability`) tenant-safe, incluindo consistência de drill-down (SUM das linhas de detalhe bate com o total do card) e filtro combinado (tenant + clientId) — detalhe completo em `FASE_1_2_EXECUCAO.md` seção 8.
+
+**Ainda falta**: testes de ponta a ponta HTTP (via `route.ts`, não só a função de repository direto) para as ondas MT-2/1.2C recém-migradas; cenário financeiro real cobrindo Honorários/Sucumbência/Parceiros/Marketing (hoje só garantidos por suíte mocada, não por um cenário Tenant A/B real); MT-3/MT-4 (ainda não migradas) não têm nenhum teste de isolamento porque não têm tenant nenhum ainda.
 
 ## 7. O que a Fase 1.1 não fazia — e o que a Fase 1.2 resolveu
 
-| Item (Fase 1.1)                                     | Status Fase 1.2                                                                        |
-| --------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| Não resolve `tenantId` em nenhum Route Handler      | ✅ Resolvido em 11 rotas (`requireTenantPermission`) — ~107 pendentes                  |
-| Não filtra nenhuma query de produção por `tenantId` | ✅ Filtrado nos repositories dos 4 domínios da Onda MT-1                               |
-| Não implementa TENANT_ADMIN/PLATFORM_ADMIN          | ✅ TENANT_ADMIN resolvido estruturalmente (seção 3); PLATFORM_ADMIN só o hook, sem uso |
-| Não cria um segundo tenant real                     | Continua não criando — só tenants sintéticos de teste no paralelo                      |
-| Não ativa Row-Level Security no Postgres            | Decisão mantida — não é a estratégia adotada (parâmetro explícito, não RLS)            |
+| Item (Fase 1.1)                                     | Status Fase 1.2 (atualizado 1.2C)                                                                                     |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Não resolve `tenantId` em nenhum Route Handler      | ✅ Resolvido em 47 arquivos de rota / 77 handlers (`requireTenantPermission`) — ~71 rotas pendentes (MT-3/MT-4)       |
+| Não filtra nenhuma query de produção por `tenantId` | ✅ Filtrado nos repositories dos domínios de MT-1+MT-2+1.2C, incluindo agregados/relatórios (dashboard/rentabilidade) |
+| Não implementa TENANT_ADMIN/PLATFORM_ADMIN          | ✅ TENANT_ADMIN resolvido estruturalmente (seção 3); PLATFORM_ADMIN só o hook, sem uso                                |
+| Não cria um segundo tenant real                     | Continua não criando — só tenants sintéticos de teste no paralelo                                                     |
+| Não ativa Row-Level Security no Postgres            | Decisão mantida — não é a estratégia adotada (parâmetro explícito, não RLS)                                           |

@@ -33,6 +33,7 @@ import {
 } from "./executive-repository";
 
 const NOW = new Date("2026-08-10T15:00:00-03:00");
+const TENANT = "karine";
 
 describe("computeExecutiveFinance", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -54,7 +55,7 @@ describe("computeExecutiveFinance", () => {
       .mockResolvedValueOnce([]); // vencidas
     financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
 
-    const result = await computeExecutiveFinance(range);
+    const result = await computeExecutiveFinance(range, TENANT);
     expect(result.receita).toBe(9_000);
     expect(result.despesas).toBe(0);
     expect(result.lucro).toBe(9_000);
@@ -76,7 +77,7 @@ describe("computeExecutiveFinance", () => {
       .mockResolvedValueOnce([]);
     financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
 
-    const result = await computeExecutiveFinance(range);
+    const result = await computeExecutiveFinance(range, TENANT);
     expect(result.receita).toBe(1_000);
     expect(result.receitaAnterior).toBe(800);
   });
@@ -103,7 +104,7 @@ describe("computeExecutiveCommercial", () => {
     attendance.count.mockResolvedValueOnce(8);
     legalAction.count.mockResolvedValueOnce(3);
 
-    const result = await computeExecutiveCommercial(range);
+    const result = await computeExecutiveCommercial(range, TENANT);
     expect(result.novosClientes).toBe(5);
     expect(result.contratosFechados).toBe(2);
     expect(result.clientesEmNegociacao).toBe(7);
@@ -115,15 +116,42 @@ describe("computeExecutiveCommercial", () => {
     // que evita duplicar/confundir com novosClientes.
     expect(client.count).toHaveBeenNthCalledWith(3, {
       where: expect.objectContaining({
+        tenantId: TENANT,
         convertedFromLeadId: { not: null },
       }),
     });
     expect(lead.count).toHaveBeenCalledWith({
       where: {
+        tenantId: TENANT,
         status: { in: ["EM_CONTATO", "QUALIFICADO"] },
         isBot: false,
       },
     });
+  });
+
+  it("Fase 1.2C: toda contagem é filtrada por tenantId", async () => {
+    const range = resolveDashboardPeriod({ kind: "month" }, NOW);
+    client.count.mockResolvedValue(0);
+    lead.count.mockResolvedValue(0);
+    process.count.mockResolvedValue(0);
+    agreement.count.mockResolvedValue(0);
+    attendance.count.mockResolvedValue(0);
+    legalAction.count.mockResolvedValue(0);
+
+    await computeExecutiveCommercial(range, TENANT);
+
+    for (const mockFn of [
+      client.count,
+      lead.count,
+      process.count,
+      agreement.count,
+      attendance.count,
+      legalAction.count,
+    ]) {
+      for (const call of mockFn.mock.calls) {
+        expect(call[0].where).toMatchObject({ tenantId: TENANT });
+      }
+    }
   });
 });
 
@@ -161,7 +189,7 @@ describe("computeQuarterlyEstimate", () => {
       },
     ]);
 
-    const result = await computeQuarterlyEstimate(NOW);
+    const result = await computeQuarterlyEstimate(TENANT, NOW);
     expect(result.isEstimate).toBe(true);
     expect(result.basedOnMonths).toBe(3);
     expect(result.receitaMediaMensal).toBe(3_000);
@@ -177,17 +205,25 @@ describe("performance — séries mensais não fazem 1 consulta por mês (Épico
     financialEntry.findMany.mockResolvedValue([]);
     const range = resolveDashboardPeriod({ kind: "year", year: 2026 }, NOW);
 
-    await getRevenueSeries(range);
+    await getRevenueSeries(range, TENANT);
 
     expect(financialEntry.findMany).toHaveBeenCalledTimes(2);
+    for (const call of financialEntry.findMany.mock.calls) {
+      expect(call[0].where).toMatchObject({ tenantId: TENANT });
+    }
   });
 
   it("getCommercialSeries no ano inteiro faz só 1 consulta, não 24", async () => {
     client.findMany.mockResolvedValue([]);
     const range = resolveDashboardPeriod({ kind: "year", year: 2026 }, NOW);
 
-    await getCommercialSeries(range);
+    await getCommercialSeries(range, TENANT);
 
     expect(client.findMany).toHaveBeenCalledTimes(1);
+    expect(client.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ tenantId: TENANT }),
+      }),
+    );
   });
 });

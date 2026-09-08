@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   createFeeConfiguration,
@@ -15,9 +15,9 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/processos/[id]/honorarios — lista as configurações. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requirePermission("processes", "VIEW");
+    const { tenant } = await requireTenantPermission("processes", "VIEW");
     const processId = parsePositiveId((await params).id, "Processo");
-    const fees = await listFeeConfigurations(processId);
+    const fees = await listFeeConfigurations(processId, tenant.tenantId);
     return NextResponse.json({ fees });
   } catch (error) {
     return handleApiError(error);
@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
  * (percentual/fixo/recorrente); mais de uma linha permite combinar. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const { user } = await requirePermission("processes", "EDIT");
+    const { user, tenant } = await requireTenantPermission("processes", "EDIT");
     const processId = parsePositiveId((await params).id, "Processo");
     const parsed = createFeeConfigurationSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -37,7 +37,12 @@ export async function POST(req: NextRequest, { params }: Params) {
         { status: 400 },
       );
     }
-    const fee = await createFeeConfiguration(processId, parsed.data, user.id);
+    const fee = await createFeeConfiguration(
+      processId,
+      tenant.tenantId,
+      parsed.data,
+      user.id,
+    );
     return NextResponse.json({ fee }, { status: 201 });
   } catch (error) {
     return handleApiError(error);
