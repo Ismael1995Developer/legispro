@@ -2,7 +2,7 @@
 
 > Fase 1.1 (especificação) → Fase 1.2 (implementação parcial). Este documento define as regras que todo código de resolução de `tenantId`/aplicação de escopo multi-tenant precisa seguir. Complementa, sem substituir, `docs/FASE_2_CORRECOES.md` (RBAC de ação+escopo, já implementado e em produção).
 >
-> **Status Fase 1.2**: implementado em `src/lib/tenant/context.ts` (`resolveTenantContext`/`requireTenantPermission`, não em `requireAuth()` diretamente — ver `AUTH_TENANT_CONTEXT.md`) e aplicado em 11 rotas (Onda MT-1: Clients/Attendances/Processes/CRM). O restante do painel (~107 de 118 rotas) ainda não resolve tenant — ver `FASE_1_2_EXECUCAO.md` para a matriz completa e o aviso de sequenciamento antes de qualquer deploy.
+> **Status Fase 1.2 (atualizado 1.2B)**: implementado em `src/lib/tenant/context.ts` (`resolveTenantContext`/`requireTenantPermission`, não em `requireAuth()` diretamente — ver `AUTH_TENANT_CONTEXT.md`) e aplicado em 22 rotas (Onda MT-1: Clients/Attendances/Processes/CRM; Onda MT-2: Financial/Agreements/Contracts/Documents). O restante do painel (~74 de 118 rotas, além da camada de relatório/dashboard financeiro) ainda não resolve tenant — ver `FASE_1_2_EXECUCAO.md` para a matriz completa e o aviso de sequenciamento antes de qualquer deploy.
 
 ## 1. A regra absoluta: `tenantId` nunca vem do cliente
 
@@ -82,7 +82,9 @@ Fase 1.2, novo (`src/lib/tenant/mt1-cross-tenant.integration.test.ts`, nível de
 
 Mais testes mocados de rota (`clientes/`, `atendimentos/`, `crm/`, `processos/route.test.ts`) provando 401/403/404 no nível HTTP para os 11 endpoints migrados — ver `FASE_1_2_EXECUCAO.md` seção 7 para a lista completa.
 
-**Ainda falta**: teste com um segundo `TenantMembership` de papel `owner`/ADMIN legado real (não só a prova estrutural da seção 3) — exigiria backfill de um usuário ADMIN próprio no tenant B do paralelo, não feito nesta fase. Testes de ponta a ponta HTTP para as ondas MT-2/MT-3/MT-4 (ainda não migradas).
+**Fechado nesta rodada (1.2B)**: `tenant-admin-real.integration.test.ts` cria um usuário `role: "ADMIN"` real com `TenantMembership` só no Tenant B e prova, contra dados reais do tenant Karine, que ele nunca enxerga Client/FinancialEntry/Agreement de Karine — a prova deixou de ser só estrutural (seção 3).
+
+**Ainda falta**: testes de ponta a ponta HTTP (via `route.ts`, não só a função de repository direto) para as ondas MT-2 recém-migradas; MT-3/MT-4 (ainda não migradas) não têm nenhum teste de isolamento porque não têm tenant nenhum ainda.
 
 ## 7. O que a Fase 1.1 não fazia — e o que a Fase 1.2 resolveu
 

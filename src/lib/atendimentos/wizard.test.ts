@@ -83,9 +83,11 @@ describe("runAttendanceWizard — BUG-013", () => {
       9,
       expect.anything(),
     );
-    // Honorários recebeu clientId E processId injetados.
+    // Honorários recebeu clientId E processId injetados. Fase 1.2:
+    // `tenantId` é `null` — wizard ainda não migrado para tenant context.
     expect(createEntries).toHaveBeenCalledWith(
       expect.objectContaining({ clientId: 100, processId: 200 }),
+      null,
       9,
       expect.anything(),
     );

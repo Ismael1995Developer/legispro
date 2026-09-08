@@ -105,9 +105,11 @@ async function sumAmount(
 }
 
 export async function computeSummary(
+  tenantId: string,
   clientId?: number,
 ): Promise<FinanceSummary> {
   const base: Prisma.FinancialEntryWhereInput = {
+    tenantId,
     ...(clientId ? { clientId } : {}),
     canceledAt: null,
   };
@@ -150,10 +152,12 @@ export async function computeSummary(
 
 export async function listEntries(
   filters: EntryListFilters,
+  tenantId: string,
 ): Promise<EntryListResult> {
   const page = Math.max(1, filters.page ?? 1);
 
   const where: Prisma.FinancialEntryWhereInput = {
+    tenantId,
     ...statusWhere(filters.status),
   };
   if (filters.type) where.type = filters.type;
@@ -180,7 +184,7 @@ export async function listEntries(
       take: PAGE_SIZE,
       include: relInclude,
     }),
-    computeSummary(filters.clientId),
+    computeSummary(tenantId, filters.clientId),
   ]);
 
   const groupIds = [
@@ -190,7 +194,7 @@ export async function listEntries(
         .filter((id): id is string => id != null),
     ),
   ];
-  const groupSummaries = await installmentGroupSummaries(groupIds);
+  const groupSummaries = await installmentGroupSummaries(groupIds, tenantId);
 
   return {
     total,
@@ -207,25 +211,31 @@ export async function listEntries(
  * da tabela (Épico 04): "12 parcelas · 5 pagas · 7 pendentes". */
 async function installmentGroupSummaries(
   groupIds: string[],
+  tenantId: string,
 ): Promise<Record<string, InstallmentGroupSummary>> {
   if (groupIds.length === 0) return {};
 
   const [totals, paid, canceled, pendingMin] = await Promise.all([
     prisma.financialEntry.groupBy({
       by: ["installmentGroupId"],
-      where: { installmentGroupId: { in: groupIds } },
+      where: { installmentGroupId: { in: groupIds }, tenantId },
       _count: { _all: true },
       _sum: { amount: true },
     }),
     prisma.financialEntry.groupBy({
       by: ["installmentGroupId"],
-      where: { installmentGroupId: { in: groupIds }, paidAt: { not: null } },
+      where: {
+        installmentGroupId: { in: groupIds },
+        tenantId,
+        paidAt: { not: null },
+      },
       _count: { _all: true },
     }),
     prisma.financialEntry.groupBy({
       by: ["installmentGroupId"],
       where: {
         installmentGroupId: { in: groupIds },
+        tenantId,
         canceledAt: { not: null },
       },
       _count: { _all: true },
@@ -234,6 +244,7 @@ async function installmentGroupSummaries(
       by: ["installmentGroupId"],
       where: {
         installmentGroupId: { in: groupIds },
+        tenantId,
         paidAt: null,
         canceledAt: null,
       },
@@ -270,9 +281,12 @@ async function installmentGroupSummaries(
   return result;
 }
 
-export async function getEntry(id: number): Promise<EntryDetailResult | null> {
-  const e = await prisma.financialEntry.findUnique({
-    where: { id },
+export async function getEntry(
+  id: number,
+  tenantId: string,
+): Promise<EntryDetailResult | null> {
+  const e = await prisma.financialEntry.findFirst({
+    where: { id, tenantId },
     include: relInclude,
   });
   if (!e) return null;
@@ -283,7 +297,7 @@ export async function getEntry(id: number): Promise<EntryDetailResult | null> {
   if (!e.installmentGroupId) return { entry, title: [entry] };
 
   const siblings = await prisma.financialEntry.findMany({
-    where: { installmentGroupId: e.installmentGroupId },
+    where: { installmentGroupId: e.installmentGroupId, tenantId },
     orderBy: { installmentNumber: "asc" },
     include: relInclude,
   });
@@ -300,12 +314,15 @@ export async function getEntry(id: number): Promise<EntryDetailResult | null> {
  */
 export async function createEntries(
   input: EntryCreateInput,
+  tenantId: string | null,
   userId?: number,
   db: FinanceDb = prisma,
 ): Promise<EntryDTO[]> {
   if (input.clientId) {
-    const client = await db.client.findUnique({
-      where: { id: input.clientId },
+    const client = await db.client.findFirst({
+      where: tenantId
+        ? { id: input.clientId, tenantId }
+        : { id: input.clientId },
       select: { id: true },
     });
     if (!client) throw new FinanceError("Cliente não encontrado", 404);
@@ -314,7 +331,9 @@ export async function createEntries(
     if (!input.clientId)
       throw new FinanceError("Informe o cliente para vincular o processo");
     const process = await db.process.findFirst({
-      where: { id: input.processId, clientId: input.clientId },
+      where: tenantId
+        ? { id: input.processId, clientId: input.clientId, tenantId }
+        : { id: input.processId, clientId: input.clientId },
       select: { id: true },
     });
     if (!process)
@@ -335,6 +354,7 @@ export async function createEntries(
     notes: input.notes ?? null,
     clientId: input.clientId ?? null,
     processId: input.processId ?? null,
+    tenantId,
     createdById: userId ?? null,
   };
 
@@ -386,10 +406,13 @@ export async function createEntries(
 
 export async function updateEntry(
   id: number,
+  tenantId: string,
   input: EntryUpdateInput,
   actorId?: number,
 ): Promise<EntryDTO> {
-  const existing = await prisma.financialEntry.findUnique({ where: { id } });
+  const existing = await prisma.financialEntry.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) throw new FinanceError("Lançamento não encontrado", 404);
   const targetClientId = input.clientId ?? existing.clientId;
   // Receita sempre precisa de cliente vinculado (regra preservada). Despesa
@@ -397,8 +420,8 @@ export async function updateEntry(
   if (existing.type === "receita" && !targetClientId)
     throw new FinanceError("Vincule um cliente ao lançamento");
   if (targetClientId) {
-    const client = await prisma.client.findUnique({
-      where: { id: targetClientId },
+    const client = await prisma.client.findFirst({
+      where: { id: targetClientId, tenantId },
       select: { id: true },
     });
     if (!client) throw new FinanceError("Cliente não encontrado", 404);
@@ -409,7 +432,7 @@ export async function updateEntry(
     if (!targetClientId)
       throw new FinanceError("Informe o cliente para vincular o processo");
     const process = await prisma.process.findFirst({
-      where: { id: targetProcessId, clientId: targetClientId },
+      where: { id: targetProcessId, clientId: targetClientId, tenantId },
       select: { id: true },
     });
     if (!process)
@@ -471,9 +494,13 @@ export async function updateEntry(
   return toEntryDTO(e);
 }
 
-export async function deleteEntry(id: number, actorId?: number): Promise<void> {
-  const entry = await prisma.financialEntry.findUnique({
-    where: { id },
+export async function deleteEntry(
+  id: number,
+  tenantId: string,
+  actorId?: number,
+): Promise<void> {
+  const entry = await prisma.financialEntry.findFirst({
+    where: { id, tenantId },
     include: { agreementInstallment: { select: { agreementId: true } } },
   });
   if (!entry) throw new FinanceError("Lançamento não encontrado", 404);
@@ -512,7 +539,7 @@ export async function deleteEntry(id: number, actorId?: number): Promise<void> {
     // parte do próprio DELETE) e o registro pago é preservado — a
     // transação inteira desfaz o que já tiver sido feito (audit incluído).
     const { count } = await tx.financialEntry.deleteMany({
-      where: { id, paidAt: null },
+      where: { id, tenantId, paidAt: null },
     });
     if (count === 0) {
       throw new FinanceError(
@@ -524,15 +551,21 @@ export async function deleteEntry(id: number, actorId?: number): Promise<void> {
 }
 
 /** Exclui o título inteiro (todas as parcelas do grupo) ou o lançamento avulso. */
-export async function deleteTitle(id: number, actorId?: number): Promise<void> {
-  const e = await prisma.financialEntry.findUnique({
-    where: { id },
+export async function deleteTitle(
+  id: number,
+  tenantId: string,
+  actorId?: number,
+): Promise<void> {
+  const e = await prisma.financialEntry.findFirst({
+    where: { id, tenantId },
     select: { installmentGroupId: true, clientId: true },
   });
   if (!e) throw new FinanceError("Lançamento não encontrado", 404);
   if (e?.installmentGroupId) {
     const agreementCount = await prisma.agreementInstallment.count({
-      where: { financialEntry: { installmentGroupId: e.installmentGroupId } },
+      where: {
+        financialEntry: { installmentGroupId: e.installmentGroupId, tenantId },
+      },
     });
     if (agreementCount)
       throw new FinanceError(
@@ -544,6 +577,7 @@ export async function deleteTitle(id: number, actorId?: number): Promise<void> {
     const paidCount = await prisma.financialEntry.count({
       where: {
         installmentGroupId: e.installmentGroupId,
+        tenantId,
         paidAt: { not: null },
       },
     });
@@ -571,10 +605,14 @@ export async function deleteTitle(id: number, actorId?: number): Promise<void> {
       // tinham sido apagadas nesta mesma chamada: nunca fica exclusão
       // parcial do título.
       const totalCount = await tx.financialEntry.count({
-        where: { installmentGroupId: e.installmentGroupId },
+        where: { installmentGroupId: e.installmentGroupId, tenantId },
       });
       const { count: deletedCount } = await tx.financialEntry.deleteMany({
-        where: { installmentGroupId: e.installmentGroupId, paidAt: null },
+        where: {
+          installmentGroupId: e.installmentGroupId,
+          tenantId,
+          paidAt: null,
+        },
       });
       if (deletedCount < totalCount) {
         throw new FinanceError(
@@ -584,7 +622,7 @@ export async function deleteTitle(id: number, actorId?: number): Promise<void> {
       }
     });
   } else {
-    await deleteEntry(id, actorId);
+    await deleteEntry(id, tenantId, actorId);
   }
 }
 

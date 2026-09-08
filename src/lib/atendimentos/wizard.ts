@@ -158,7 +158,9 @@ export async function runAttendanceWizard(
       } catch (error) {
         throw toWizardError(error, "honorários");
       }
-      await createEntries(entryData, userId, tx);
+      // Fase 1.2: wizard ainda não migrado para tenant context — `null`
+      // preserva o comportamento atual.
+      await createEntries(entryData, null, userId, tx);
     }
 
     // ---- 4) Atendimento ----

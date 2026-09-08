@@ -62,18 +62,24 @@ if (!client) return 404;
 if (!isOwnerInScope(scope, client.responsibleLawyerId, scopeCtx)) return 403;
 ```
 
-## 3. Matriz — models revalidados (Fase 1.2G)
+## 3. Matriz — models revalidados (Fase 1.2G, atualizada 1.2B)
 
-Reconfirma a classificação de `MODELO_DE_DADOS_ATUAL.md` (Fase 1) para os 4 domínios da Onda MT-1, agora com a estratégia de filtro REAL aplicada:
+Reconfirma a classificação de `MODELO_DE_DADOS_ATUAL.md` (Fase 1) para os 8 domínios das Ondas MT-1+MT-2, agora com a estratégia de filtro REAL aplicada. **Correção desta rodada**: `Agreement`, `Contract` e `FinancialEntry` são TENANT DIRETO (têm `tenantId` próprio desde a Fase 1.1) — versão anterior deste documento os listava incorretamente como HERDA; só `GeneratedDocument` é HERDA de verdade (não tem coluna própria).
 
-| Model                                                                                                                | Tipo          | tenantId direto? | Relação pai                          | Estratégia de filtro nesta fase                                                                 |
-| -------------------------------------------------------------------------------------------------------------------- | ------------- | ---------------- | ------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `Client`                                                                                                             | TENANT DIRETO | Sim              | —                                    | `where: { tenantId, ...scopeWhere }`; get/update/delete por `findFirst({ id, tenantId })`       |
-| `Attendance`                                                                                                         | TENANT DIRETO | Sim              | —                                    | Idem Client. CREATE valida `clientId`/`processId` do mesmo tenant (cross-tenant via relação)    |
-| `Process`                                                                                                            | TENANT DIRETO | Sim              | —                                    | Idem Client. CREATE valida `clientId` do mesmo tenant                                           |
-| `Lead`                                                                                                               | TENANT DIRETO | Sim              | —                                    | `where: { tenantId, ...scopeWhere }` direto na rota (sem repository próprio de listagem)        |
-| `LeadNote`                                                                                                           | HERDA         | Não              | `Lead.tenantId`                      | Isolado via `Lead` já buscado com `tenantId` antes de criar a nota — nunca ganha coluna própria |
-| `Deadline`, `Hearing`, `GeneratedDocument`, `Agreement`, `Contract`, `FinancialEntry` (ligados a `Process`/`Client`) | HERDA         | Não              | `Process.tenantId`/`Client.tenantId` | **Fora desta onda** — rotas ainda não migradas, ver seção 5                                     |
+| Model                                       | Tipo          | tenantId direto? | Relação pai                                       | Estratégia de filtro                                                                                 |
+| ------------------------------------------- | ------------- | ---------------- | ------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `Client`                                    | TENANT DIRETO | Sim              | —                                                 | `where: { tenantId, ...scopeWhere }`; get/update/delete por `findFirst({ id, tenantId })`            |
+| `Attendance`                                | TENANT DIRETO | Sim              | —                                                 | Idem Client. CREATE valida `clientId`/`processId` do mesmo tenant                                    |
+| `Process`                                   | TENANT DIRETO | Sim              | —                                                 | Idem Client. CREATE valida `clientId` do mesmo tenant                                                |
+| `Lead`                                      | TENANT DIRETO | Sim              | —                                                 | `where: { tenantId, ...scopeWhere }` direto na rota                                                  |
+| `FinancialEntry`                            | TENANT DIRETO | Sim              | —                                                 | Idem Client. Aggregates (`computeSummary`, `installmentGroupSummaries`) também filtrados             |
+| `Agreement`                                 | TENANT DIRETO | Sim              | —                                                 | Idem Client. CREATE valida `clientId` do mesmo tenant; totais (`buildTotalsWhere`) filtrados         |
+| `Contract`                                  | TENANT DIRETO | Sim              | —                                                 | Idem Client. `signContract` valida `clientId` do mesmo tenant                                        |
+| `DocumentTemplate`                          | TENANT DIRETO | Sim              | —                                                 | Idem Client                                                                                          |
+| `AgreementInstallment`                      | HERDA         | Não              | `Agreement.tenantId`                              | `findFirst({ id, agreementId, agreement: { tenantId } })`                                            |
+| `LeadNote`                                  | HERDA         | Não              | `Lead.tenantId`                                   | Isolado via `Lead` já buscado com `tenantId` antes de criar a nota                                   |
+| `GeneratedDocument`                         | HERDA         | Não              | `Client.tenantId` (obrigatório em todo documento) | `where: { client: { tenantId } }` — `clientId` nunca é nulo, então sempre há um `Client` para herdar |
+| `Deadline`, `Hearing` (ligados a `Process`) | HERDA         | Não              | `Process.tenantId`                                | **Fora do escopo (MT-3)** — rotas ainda não migradas                                                 |
 
 ## 4. Cross-tenant via relação (Fase 1.2O/1.2P) — o que foi implementado
 
@@ -91,13 +97,15 @@ if (!client) throw new NotFoundError("Cliente não encontrado"); // nunca "clien
 
 Mensagem de erro sempre genérica ("não encontrado"), nunca "pertence a outro tenant" — mesmo princípio de não confirmar existência cross-tenant (Fase 1.2Q).
 
-## 5. O que fica para as próximas ondas (não implementado nesta fase)
+## 5. Ondas — status (atualizado Fase 1.2B)
 
-| Onda             | Domínios                                                                          | Status                                                                                                                                                                  |
-| ---------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| MT-1 (esta fase) | Clients, Processes (CRUD principal), Attendances, CRM/Leads                       | ✅ Implementado + testado                                                                                                                                               |
-| MT-2             | Financial, Agreements, Contracts, Documents                                       | Pendente                                                                                                                                                                |
-| MT-3             | Agenda, Appointments, Deadlines, Hearings, Reminders, LegalActions                | Pendente                                                                                                                                                                |
-| MT-4             | Configurações, Integrações, Importações/Exportações (`src/lib/dados/adapters/**`) | Pendente — inclui o gap documentado em `FASE_1_2_EXECUCAO.md` (bulk import/export e o wizard de atendimento ainda chamam os repositories migrados com `tenantId: null`) |
+| Onda | Domínios                                                                                                 | Status                                                                                        |
+| ---- | -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| MT-1 | Clients, Processes (CRUD principal), Attendances, CRM/Leads                                              | ✅ Implementado + testado                                                                     |
+| MT-2 | Financial, Agreements, Contracts, Documents (+ modelos)                                                  | ✅ Implementado + testado                                                                     |
+| MT-3 | Agenda, Appointments, Deadlines, Hearings, Reminders, LegalActions                                       | Pendente                                                                                      |
+| MT-4 | Configurações, Integrações, Importações/Exportações (`src/lib/dados/adapters/**`), wizard de atendimento | Pendente — inclui o inventário completo de `tenantId: null` em `FASE_1_2_EXECUCAO.md` seção 6 |
 
-`getProcessOwner`, `protocolProcess`-internals e as sub-rotas de `processos/[id]/{prazos,audiencias,honorarios,parceiros,sucumbencia}` continuam sem tenant — são domínio de MT-2/MT-3, não tocadas aqui para manter a onda pequena e testável.
+**Descoberto na Onda MT-2, ainda não coberto por nenhuma onda formal** — camada de relatório/dashboard financeiro (`dashboard/repository.ts`, `dashboard/executive-repository.ts`, `rentabilidade/repository.ts`, `parceiros/repository.ts`, `processos/fee-repository.ts`): lê `FinancialEntry`/`Agreement` sem filtro de tenant. Recomendação registrada em `FASE_1_2_EXECUCAO.md` seção 10: primeira prioridade da próxima rodada, antes de MT-3.
+
+`getProcessOwner`, `protocolProcess`-internals e as sub-rotas de `processos/[id]/{prazos,audiencias,honorarios,parceiros,sucumbencia}` continuam sem tenant — honorários/parceiros são financeiro (extensão de MT-2), prazos/audiências são MT-3.

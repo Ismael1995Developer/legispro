@@ -47,7 +47,45 @@ O código desta fase depende de `TenantMembership` existir no banco. **Hoje só 
 | `/api/painel/processos/[id]`            | DELETE | Sim          | `processes:DELETE`   | `isOwnerInScope`                            | ✅     |
 | `/api/painel/processos/[id]/protocolar` | POST   | Sim          | `processes:EDIT`     | `isOwnerInScope`                            | ✅     |
 
-**Total**: 20 handlers HTTP em 11 arquivos de rota migrados, de 118 rotas do painel (~9%) — Onda MT-1 completa conforme planejado; MT-2/MT-3/MT-4 pendentes (ver `TENANT_CONTEXT.md`, seção 5).
+**Total Onda MT-1**: 20 handlers HTTP em 11 arquivos de rota migrados, de 118 rotas do painel (~9%).
+
+## 4.1 Matriz de rotas migradas (Onda MT-2 — Financial/Agreements/Contracts/Documents)
+
+| Rota                                            | Método           | Tenant-aware | RBAC                                            | Escopo conectado                                             | Status |
+| ----------------------------------------------- | ---------------- | ------------ | ----------------------------------------------- | ------------------------------------------------------------ | ------ |
+| `/api/painel/financeiro`                        | GET              | Sim          | `finance:VIEW`                                  | — (Financeiro nunca teve escopo — fora de escopo desta fase) | ✅     |
+| `/api/painel/financeiro`                        | POST             | Sim          | `finance:CREATE`                                | — (+ valida `clientId`/`processId` mesmo tenant)             | ✅     |
+| `/api/painel/financeiro/[id]`                   | GET              | Sim          | `finance:VIEW`                                  | —                                                            | ✅     |
+| `/api/painel/financeiro/[id]`                   | PATCH            | Sim          | `finance:EDIT`                                  | — (+ valida `clientId`/`processId` mesmo tenant)             | ✅     |
+| `/api/painel/financeiro/[id]`                   | DELETE           | Sim          | `finance:DELETE`                                | —                                                            | ✅     |
+| `/api/painel/acordos`                           | GET              | Sim          | `agreements:VIEW`                               | `agreementScopeWhere` (já existia)                           | ✅     |
+| `/api/painel/acordos`                           | POST             | Sim          | `agreements:CREATE`                             | — (+ valida `clientId` mesmo tenant)                         | ✅     |
+| `/api/painel/acordos/[id]`                      | GET/PATCH/DELETE | Sim          | `agreements:VIEW/EDIT/DELETE`                   | `isOwnerInScope`                                             | ✅     |
+| `/api/painel/acordos/[id]/cancelar`             | POST             | Sim          | `agreements:EDIT`                               | `isOwnerInScope`                                             | ✅     |
+| `/api/painel/acordos/[id]/parcelas/[parcelaId]` | PATCH            | Sim          | `agreements:EDIT`                               | `isOwnerInScope` (via acordo pai)                            | ✅     |
+| `/api/painel/contratos`                         | GET              | Sim          | `contracts:VIEW`                                | `contractScopeWhere` (já existia)                            | ✅     |
+| `/api/painel/contratos`                         | POST             | Sim          | `contracts:CREATE`                              | — (+ valida `clientId` mesmo tenant)                         | ✅     |
+| `/api/painel/contratos/[id]`                    | GET/PATCH        | Sim          | `contracts:VIEW/EDIT`                           | `isOwnerInScope`                                             | ✅     |
+| `/api/painel/documentos`                        | GET              | Sim          | `documents:VIEW`                                | `documentScopeWhere` (já existia, herda de Process)          | ✅     |
+| `/api/painel/documentos`                        | POST             | Sim          | `documents:CREATE`                              | — (+ valida template/cliente/processo mesmo tenant)          | ✅     |
+| `/api/painel/documentos/[id]`                   | GET/DELETE       | Sim          | `documents:VIEW/DELETE`                         | `isOwnerInScope` (herdado do Processo)                       | ✅     |
+| `/api/painel/documentos/modelos`                | GET/POST         | Sim          | `documents:VIEW/CREATE`                         | —                                                            | ✅     |
+| `/api/painel/documentos/modelos/[id]`           | GET/PATCH/DELETE | Sim          | `documents:VIEW/EDIT` + `requireAdmin` (DELETE) | —                                                            | ✅     |
+| `/api/painel/documentos/modelos/[id]/duplicar`  | POST             | Sim          | `documents:CREATE`                              | —                                                            | ✅     |
+
+**Total Onda MT-2**: 24 handlers HTTP em 11 arquivos de rota migrados.
+
+**Total acumulado (MT-1+MT-2)**: 44 handlers HTTP em 22 arquivos de rota, de 118 rotas do painel (~19%) — MT-3/MT-4 pendentes (ver `TENANT_CONTEXT.md`, seção 5).
+
+### Regra financeira preservada (explícita nesta fase)
+
+Nenhum cálculo, valor, regra de parcelamento/baixa, rentabilidade ou tipo `Decimal` foi alterado — só isolamento de tenant foi adicionado. `finance-repository.ts`, `acordos/repository.ts` e `contracts/repository.ts` tiveram exclusivamente: parâmetro `tenantId` novo, filtro em `where`, validação cross-tenant em relações (`clientId`/`processId`) — a lógica de `computeEntryStatus`, `generateInstallments`, `officeRevenueAmount`, `computeAgreementStatus`/`computeAgreementAggregateStatus`, BUG-006 (delete condicional atômico) e BUG-013 (transação única) permanece byte-a-byte a mesma.
+
+### Aggregates — o que ficou tenant-safe nesta fase e o que NÃO foi tocado
+
+`computeSummary` (resumo de caixa do Financeiro) e `installmentGroupSummaries` (agrupamento de parcelas) agora sempre recebem `tenantId` e o incluem em toda `aggregate`/`groupBy`/`count` — antes vazariam soma cross-tenant. `listAgreements`/`buildTotalsWhere` (indicadores de Acordos) idem.
+
+**NÃO tocado nesta fase** (gap novo, descoberto durante o mapeamento, registrado explicitamente — nenhum destes é rota migrada, nenhum foi lido em detalhe): `src/lib/dashboard/repository.ts`, `src/lib/dashboard/executive-repository.ts`, `src/lib/rentabilidade/repository.ts` (1395 linhas), `src/lib/parceiros/repository.ts`, `src/lib/processos/fee-repository.ts` — todos consultam `FinancialEntry`/`Agreement` diretamente para montar dashboards/relatórios/rentabilidade, fora do escopo desta rodada (que cobriu CRUD, não a camada de relatório). **Risco explícito**: com um segundo tenant real, esses relatórios veriam dados de todos os tenants misturados. Ver seção 10.
 
 ## 5. Query safety — pontos que passaram a filtrar por tenantId
 
@@ -62,38 +100,63 @@ Todo `findMany`/`findFirst`/`count`/`create`/`update`/`delete` dos 4 domínios m
 **Padrão de update/delete**: verifica posse (`findFirst({ id, tenantId })`) antes, só então opera por `id` puro (sem TOCTOU — mesma requisição, sem concorrência entre check e ato).
 **Padrão de create**: `tenantId` sempre do `TenantContext` resolvido no servidor, nunca do DTO/body — os schemas Zod dos 4 domínios nem declaram o campo, então um `tenantId` malicioso no body já seria descartado no `safeParse` mesmo antes de chegar ao repository.
 
-## 6. Gap explícito e documentado — chamadores NÃO migrados
+## 6. Inventário completo de `tenantId: null` (Fase 1.2B — busca exaustiva)
 
-Dois pontos continuam chamando os repositories migrados com `tenantId: null` (comportamento IDÊNTICO ao anterior, sem filtro) — decisão deliberada de não misturar a Onda MT-1 com a Onda MT-4:
+Toda ocorrência de `tenantId: null` no repositório, classificada conforme pedido — `LEGACY MIGRATION` (rota real, ainda não migrada, migrar antes de um 2º tenant), `TEST ONLY` (nunca roda em produção/request path), `GLOBAL RESOURCE` (não se aplica — nenhuma ocorrência é global) ou `BUG` (nenhuma encontrada):
 
-- `src/lib/atendimentos/wizard.ts` (`runAttendanceWizard`) — cria Client/Process/Attendance numa transação, chamado por `/api/painel/atendimentos/wizard`.
-- `src/lib/dados/adapters/client-adapter.ts` e `process-adapter.ts` — importação/exportação em massa (Configurações).
+| Arquivo                                                    | Chamada                                                           | Classificação    | Motivo                                                                                                                               |
+| ---------------------------------------------------------- | ----------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `src/lib/atendimentos/wizard.ts:127,145,163,179`           | `createClient`/`createProcess`/`createEntries`/`createAttendance` | LEGACY MIGRATION | Wizard de atendimento (`/api/painel/atendimentos/wizard`) — rota real, ainda não migrada (Onda MT-4)                                 |
+| `src/lib/dados/adapters/client-adapter.ts` (5 chamadas)    | `create`/`update`/`getById`/`countDependents`/`remove`            | LEGACY MIGRATION | Importação/exportação em massa (Configurações) — Onda MT-4                                                                           |
+| `src/lib/dados/adapters/process-adapter.ts` (5 chamadas)   | idem                                                              | LEGACY MIGRATION | idem                                                                                                                                 |
+| `src/lib/dados/adapters/agreement-adapter.ts` (4 chamadas) | idem                                                              | LEGACY MIGRATION | idem                                                                                                                                 |
+| `prisma/seed-demo.ts:920,939`                              | `createAgreement`/`updateAgreementInstallment`                    | TEST ONLY        | Script de seed de demonstração local — nunca importado pela aplicação, nunca roda em produção, não é acionável por nenhuma rota HTTP |
 
-**Risco**: nenhum hoje (single-tenant). **Precisa ser resolvido antes de um segundo tenant existir de verdade** — registrado como pendência de MT-4.
+**Zero ocorrências classificadas como BUG** — todo `tenantId: null` encontrado é uma decisão deliberada e documentada de não misturar a onda MT-1/MT-2 com o trabalho de MT-4 (wizard + importação/exportação), nunca um esquecimento. **Nenhuma rota migrada nesta fase (MT-1 ou MT-2) passa `null` em nenhum caminho de execução normal** — a busca acima é exaustiva (`grep` por `null,`/`, null)` em todo `src/`+`prisma/`, revisado um por um).
+
+**Risco**: nenhum hoje (single-tenant). **Precisa ser resolvido antes de um segundo tenant existir de verdade.**
 
 ## 7. Testes
 
-- **Antes desta fase**: 651 + 5 (skip fora do paralelo) = 656.
-- **Depois**: 696 passam + 17 pulados fora do paralelo = 713 (656 + 45 mocados novos + 12 reais novos).
-- **Novos testes mocados** (rodam sempre, sem DB): `scope-filters.test.ts` (+6, `clientScopeWhere`/`attendanceScopeWhere`), `context.test.ts` (16, novo), `switch-tenant/route.test.ts` (5, novo), `clientes/route.test.ts` (+2), `atendimentos/route.test.ts` (+2), `crm/route.test.ts` (+2), `crm/[id]/route.test.ts` (+1), `crm/[id]/notes/route.test.ts` (+1), `processos/route.test.ts` (3, novo), `processos/[id]/route.test.ts` (7, novo).
-- **Novos testes reais contra o paralelo** (auto-skip fora dele): `mt1-cross-tenant.integration.test.ts` (12, novo) — Client GET/UPDATE/DELETE cross-tenant, Process CREATE cross-tenant via relação (`clientId` de outro tenant), Attendance CREATE cross-tenant via relação (`clientId` E `processId`), Lead isolamento direto.
-- **Ajustados** (quebrados pela mudança de assinatura, corrigidos sem perder cobertura): `atendimentos/repository.test.ts`, `atendimentos/wizard.test.ts`.
+- **Antes da Onda MT-1**: 651 + 5 (skip fora do paralelo) = 656.
+- **Depois da Onda MT-1**: 696 + 17 = 713.
+- **Depois da Onda MT-2 (Fase 1.2B)**: 705 + 29 = 734 (+9 mocados, +12 reais MT-2, +5 reais TENANT_ADMIN — ver abaixo).
+- **Novos testes mocados MT-2**: `acordos/repository.test.ts` (+1), `acordos/route.test.ts` (+2), `acordos/[id]/route.test.ts` (+1), `contratos/route.test.ts` (+1), `contratos/[id]/route.test.ts` (+1), `financeiro/route.test.ts` (+2, incl. `Fase 1.2O` cross-tenant via relação), `financeiro/finance-repository.test.ts` (+2), `documentos/[id]/route.test.ts` (+1).
+- **Novos testes reais contra o paralelo**: `mt2-cross-tenant.integration.test.ts` (12, novo) — FinancialEntry/Agreement/Contract/Document GET/UPDATE/DELETE/CREATE cross-tenant; `tenant-admin-real.integration.test.ts` (5, novo) — fecha o gap "TENANT_ADMIN real" (seção 8).
+- **Ajustados**: `contracts/repository.test.ts` (sem mudança de cobertura, só confirmado que não testa `signContract`/`getContract` diretamente), `atendimentos/wizard.test.ts` (assinatura de `createEntries`).
 
-## 8. Cross-tenant — resultados (Etapas 1.2N/1.2O)
+## 8. Cross-tenant — resultados (Etapas 1.2N/1.2O, MT-1 + MT-2)
 
-Rodado contra o banco paralelo (`mt1-cross-tenant.integration.test.ts`, 12/12 PASS):
+Onda MT-1 (`mt1-cross-tenant.integration.test.ts`, 12/12 PASS):
 
 | Verificação                                                                  | Resultado                                 |
 | ---------------------------------------------------------------------------- | ----------------------------------------- |
 | READ cross-tenant (Client/Process/Attendance/Lead)                           | PASS — sempre `null`/404, nunca vaza dado |
 | UPDATE cross-tenant (Client)                                                 | PASS — `NotFoundError`, nunca escreve     |
 | DELETE cross-tenant (Client)                                                 | PASS — `NotFoundError`, nunca apaga       |
-| CREATE cross-tenant via relação (Process→Client de outro tenant)             | PASS — bloqueado antes de criar           |
-| CREATE cross-tenant via relação (Attendance→Client de outro tenant)          | PASS — bloqueado antes de criar           |
-| CREATE cross-tenant via relação (Attendance→Process de outro tenant)         | PASS — bloqueado antes de criar           |
+| CREATE cross-tenant via relação (Process→Client, Attendance→Client/Process)  | PASS — bloqueado antes de criar           |
 | Tenant com 2 memberships: cookie de outro usuário não é aceito sem pertencer | PASS (`context.test.ts`)                  |
 
-**TENANT_ADMIN cross-tenant**: não testado com um ADMIN legado real (exigiria backfill de um segundo tenant com usuário ADMIN próprio no paralelo) — mas a prova estrutural (seção 3 acima: `resolveTenantContext` nunca depende de RBAC) cobre a garantia de que um ADMIN nunca resolve tenant ao qual não pertence, independente do bypass de permissão.
+Onda MT-2 (`mt2-cross-tenant.integration.test.ts`, 12/12 PASS):
+
+| Verificação                                                                                                    | Resultado                                           |
+| -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| READ cross-tenant (FinancialEntry/Agreement/Contract/DocumentTemplate/GeneratedDocument)                       | PASS — sempre `null`, nunca vaza dado               |
+| UPDATE cross-tenant (FinancialEntry)                                                                           | PASS — `FinanceError`, nunca escreve                |
+| DELETE cross-tenant (FinancialEntry/Agreement)                                                                 | PASS — `FinanceError`/`AgreementError`, nunca apaga |
+| CREATE cross-tenant via relação (FinancialEntry/Agreement/Contract/GeneratedDocument → Client de outro tenant) | PASS — bloqueado antes de criar                     |
+
+**TENANT_ADMIN cross-tenant — gap FECHADO nesta rodada** (`tenant-admin-real.integration.test.ts`, 5/5 PASS): criado um usuário `role: "ADMIN"` (bypass legado de RBAC) com `TenantMembership` **só** no Tenant B sintético. Provado com dados reais do tenant Karine (pré-existentes do backfill da Fase 1.1) que esse ADMIN:
+
+```
+✓ resolveTenantContext resolve para o SEU tenant (B), nunca Karine.
+✓ Enxerga Client do próprio tenant (B) normalmente.
+✓ NÃO enxerga Client de Karine (null), mesmo sendo ADMIN.
+✓ NÃO enxerga FinancialEntry de Karine (null), mesmo sendo ADMIN.
+✓ NÃO enxerga Agreement de Karine (null), mesmo sendo ADMIN.
+```
+
+Isso substitui a prova só estrutural da rodada anterior por uma prova empírica: o bypass de RBAC do ADMIN legado nunca alcança dados de um tenant ao qual ele não pertence.
 
 ## 9. Validação da base principal
 
@@ -101,9 +164,10 @@ Ver relatório final da conversa para os resultados exatos (typecheck/lint/prett
 
 ## 10. Riscos e pendências explícitas para a próxima fase
 
-1. **Não implantar em produção sem a migration+backfill da Fase 1.1 rodarem lá primeiro** (seção 2) — maior risco desta fase.
-2. **Ondas MT-2/MT-3/MT-4 pendentes** — Financial/Agreements/Contracts/Documents, Agenda/Deadlines/Hearings/Reminders/LegalActions, Configurações/Integrações/Importações continuam exatamente como antes desta fase (sem tenant).
-3. **`wizard.ts` e `dados/adapters/**`** chamam os repositories migrados com `tenantId: null` — funcional hoje, precisa migrar antes de um segundo tenant real (seção 6).
-4. **`getProcessOwner`, `protocolProcess`, sub-rotas de `processos/[id]/{prazos,audiencias,honorarios,parceiros,sucumbencia}`** não tocadas — ficam para MT-2/MT-3.
-5. **PLATFORM_ADMIN** projetado (`isPlatformAdmin`) mas não usado em nenhuma rota — sem UI/fluxo de suporte entre tenants ainda.
-6. **`karine_pg_dev`** (dev local) segue parado desde a Fase 1.1, dado intacto, aguardando o usuário liberar a porta 5432 — sem mudança nesta fase.
+1. **Não implantar em produção sem a migration+backfill da Fase 1.1 rodarem lá primeiro** (seção 2) — maior risco de todas as fases, ainda de pé.
+2. **Camada de relatório/dashboard financeiro NÃO é tenant-safe** (descoberta desta rodada, seção 4.1): `dashboard/repository.ts`, `dashboard/executive-repository.ts`, `rentabilidade/repository.ts` (1395 linhas), `parceiros/repository.ts`, `processos/fee-repository.ts` consultam `FinancialEntry`/`Agreement` sem filtro de tenant. **Não são rotas CRUD** (são leitura agregada) — decisão explícita de não misturar com esta rodada para não arriscar alterar cálculo de rentabilidade sem tempo de revisão adequado. **Recomendação: primeira prioridade da próxima rodada**, antes de MT-3, porque expõe dado financeiro agregado.
+3. **Ondas MT-3/MT-4 pendentes** — Agenda/Deadlines/Hearings/Reminders/LegalActions, Configurações/Integrações/Importações continuam exatamente como antes desta fase (sem tenant). Cron jobs, webhooks e APIs públicas (booking/CRM tracking) também não foram mapeados nesta rodada.
+4. **`wizard.ts` e `dados/adapters/**`** chamam os repositories migrados com `tenantId: null` — inventariado exaustivamente (seção 6), funcional hoje, precisa migrar antes de um segundo tenant real.
+5. **`getProcessOwner`, `protocolProcess`-internals, sub-rotas de `processos/[id]/{prazos,audiencias,honorarios,parceiros,sucumbencia}`** não tocadas — ficam para MT-3 (Deadlines/Hearings) e MT-2-continuação (honorários/parceiros são financeiro).
+6. **PLATFORM_ADMIN** projetado (`isPlatformAdmin`) mas não usado em nenhuma rota — sem UI/fluxo de suporte entre tenants ainda. Não implementar impersonation/session support nesta fase seguinte a menos que vire necessidade real — manter como hook mínimo.
+7. **`karine_pg_dev`** (dev local) segue parado desde a Fase 1.1, dado intacto, aguardando o usuário liberar a porta 5432 — sem mudança nesta fase.

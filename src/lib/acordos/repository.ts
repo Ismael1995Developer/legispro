@@ -312,9 +312,10 @@ function resolvePeriodRange(filters: AgreementFilters): {
 function buildTotalsWhere(
   filters: AgreementFilters,
   range: { gte: Date; lt: Date },
+  tenantId: string,
   scopeWhere?: Prisma.AgreementWhereInput,
 ): Prisma.AgreementInstallmentWhereInput {
-  const agreement: Prisma.AgreementWhereInput = { ...scopeWhere };
+  const agreement: Prisma.AgreementWhereInput = { tenantId, ...scopeWhere };
   if (filters.clientId) agreement.clientId = filters.clientId;
   if (filters.processId) agreement.processId = filters.processId;
   return {
@@ -325,11 +326,16 @@ function buildTotalsWhere(
 
 export async function listAgreements(
   filters: AgreementFilters,
+  tenantId: string,
   scopeWhere?: Prisma.AgreementWhereInput,
 ): Promise<AgreementListResult> {
-  const where = { ...buildAgreementWhere(filters), ...scopeWhere };
+  const where = {
+    ...buildAgreementWhere(filters),
+    tenantId,
+    ...scopeWhere,
+  };
   const period = resolvePeriodRange(filters);
-  const totalsWhere = buildTotalsWhere(filters, period, scopeWhere);
+  const totalsWhere = buildTotalsWhere(filters, period, tenantId, scopeWhere);
   const [agreements, values] = await Promise.all([
     prisma.agreement.findMany({
       where,
@@ -415,12 +421,22 @@ export async function listAgreements(
   };
 }
 
-async function assertRelations(clientId: number, processId?: number | null) {
-  const client = await prisma.client.findUnique({ where: { id: clientId } });
+/** Fase 1.2O: cliente/processo precisam pertencer ao MESMO tenant — FK
+ * sozinha garante só que existem, nunca que são do mesmo escritório. */
+async function assertRelations(
+  clientId: number,
+  tenantId: string | null,
+  processId?: number | null,
+) {
+  const client = await prisma.client.findFirst({
+    where: tenantId ? { id: clientId, tenantId } : { id: clientId },
+  });
   if (!client) throw new AgreementError("Cliente não encontrado", 404);
   if (processId) {
     const process = await prisma.process.findFirst({
-      where: { id: processId, clientId },
+      where: tenantId
+        ? { id: processId, clientId, tenantId }
+        : { id: processId, clientId },
       select: { id: true },
     });
     if (!process)
@@ -467,9 +483,10 @@ async function createAgreementWithUniqueNumber(
 
 export async function createAgreement(
   input: AgreementCreateInput,
+  tenantId: string | null,
   actorId: number,
 ): Promise<AgreementDTO> {
-  await assertRelations(input.clientId, input.processId);
+  await assertRelations(input.clientId, tenantId, input.processId);
   const groupId = randomUUID();
 
   // Todo acordo novo nasce como receita — regra de negócio aplicada aqui,
@@ -480,6 +497,7 @@ export async function createAgreement(
     responsibleId: input.responsibleId ?? null,
     type: "receita",
     notes: input.notes ?? null,
+    tenantId,
     createdById: actorId,
   });
 
@@ -522,6 +540,7 @@ export async function createAgreement(
             installmentGroupId: groupId,
             installmentNumber: number,
             installmentTotal: total,
+            tenantId,
             createdById: actorId,
           },
         });
@@ -576,14 +595,17 @@ export async function createAgreement(
     throw error;
   }
 
-  const result = await getAgreement(agreement.id);
+  const result = await getAgreement(agreement.id, tenantId);
   if (!result) throw new AgreementError("Acordo não encontrado", 404);
   return result;
 }
 
-export async function getAgreement(id: number): Promise<AgreementDTO | null> {
-  const agreement = await prisma.agreement.findUnique({
-    where: { id },
+export async function getAgreement(
+  id: number,
+  tenantId: string | null,
+): Promise<AgreementDTO | null> {
+  const agreement = await prisma.agreement.findFirst({
+    where: tenantId ? { id, tenantId } : { id },
     include: {
       client: { select: { name: true, company: true } },
       process: { select: { processNumber: true } },
@@ -615,12 +637,15 @@ export async function getAgreement(id: number): Promise<AgreementDTO | null> {
 
 export async function updateAgreement(
   id: number,
+  tenantId: string | null,
   input: AgreementUpdateInput,
   actorId: number,
 ): Promise<AgreementDTO> {
-  const existing = await prisma.agreement.findUnique({ where: { id } });
+  const existing = await prisma.agreement.findFirst({
+    where: tenantId ? { id, tenantId } : { id },
+  });
   if (!existing) throw new AgreementError("Acordo não encontrado", 404);
-  await assertRelations(existing.clientId, input.processId);
+  await assertRelations(existing.clientId, tenantId, input.processId);
 
   await prisma.$transaction(async (tx) => {
     await tx.agreement.update({ where: { id }, data: input });
@@ -642,7 +667,7 @@ export async function updateAgreement(
     );
   });
 
-  const result = await getAgreement(id);
+  const result = await getAgreement(id, tenantId);
   if (!result) throw new AgreementError("Acordo não encontrado", 404);
   return result;
 }
@@ -650,11 +675,16 @@ export async function updateAgreement(
 export async function updateAgreementInstallment(
   agreementId: number,
   installmentId: number,
+  tenantId: string | null,
   input: AgreementInstallmentUpdateInput,
   actorId: number,
 ): Promise<AgreementInstallmentDTO> {
   const row = await prisma.agreementInstallment.findFirst({
-    where: { id: installmentId, agreementId },
+    where: {
+      id: installmentId,
+      agreementId,
+      ...(tenantId ? { agreement: { tenantId } } : {}),
+    },
     include: installmentInclude,
   });
   if (!row) throw new AgreementError("Parcela não encontrada", 404);
@@ -819,10 +849,11 @@ export async function updateAgreementInstallment(
 
 export async function deleteAgreement(
   id: number,
+  tenantId: string | null,
   actorId: number,
 ): Promise<void> {
-  const agreement = await prisma.agreement.findUnique({
-    where: { id },
+  const agreement = await prisma.agreement.findFirst({
+    where: tenantId ? { id, tenantId } : { id },
     include: {
       installments: {
         include: { financialEntry: { select: { id: true, paidAt: true } } },
@@ -884,11 +915,12 @@ export async function deleteAgreement(
  * lançamento (`cancelReason`) e no AuditLog (ator + data). */
 export async function cancelAgreement(
   id: number,
+  tenantId: string,
   reason: string,
   actorId: number,
 ): Promise<AgreementDTO> {
-  const agreement = await prisma.agreement.findUnique({
-    where: { id },
+  const agreement = await prisma.agreement.findFirst({
+    where: { id, tenantId },
     include: { installments: { include: { financialEntry: true } } },
   });
   if (!agreement) throw new AgreementError("Acordo não encontrado", 404);
@@ -931,7 +963,7 @@ export async function cancelAgreement(
     );
   });
 
-  const result = await getAgreement(id);
+  const result = await getAgreement(id, tenantId);
   if (!result) throw new AgreementError("Acordo não encontrado", 404);
   return result;
 }
