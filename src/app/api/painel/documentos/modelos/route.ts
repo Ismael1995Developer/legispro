@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   listTemplates,
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/documentos/modelos — lista de modelos (filtros + paginação). */
 export async function GET(req: NextRequest) {
   try {
-    await requireAuth();
+    await requirePermission("documents", "VIEW");
     const { searchParams } = new URL(req.url);
 
     const q = searchParams.get("q")?.trim() || undefined;
@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/painel/documentos/modelos — cria um modelo. */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("documents", "CREATE");
     const body = await req.json();
 
     const parsed = createTemplateSchema.safeParse(body);

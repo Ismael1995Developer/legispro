@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import {
+  documentScopeWhere,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import {
   listGeneratedDocs,
@@ -14,7 +19,7 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/documentos — documentos gerados (filtros + paginação). */
 export async function GET(req: NextRequest) {
   try {
-    await requirePermission("documents", "VIEW");
+    const { user, scope } = await requirePermission("documents", "VIEW");
     const { searchParams } = new URL(req.url);
 
     const clientId = Number(searchParams.get("clientId")) || undefined;
@@ -25,7 +30,15 @@ export async function GET(req: NextRequest) {
       : undefined;
     const page = Math.max(1, Number(searchParams.get("page")) || 1);
 
-    const result = await listGeneratedDocs({ clientId, processId, type, page });
+    const ctx: ScopeContext = {
+      userId: user.id,
+      departmentPeerIds:
+        scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [],
+    };
+    const result = await listGeneratedDocs(
+      { clientId, processId, type, page },
+      documentScopeWhere(scope, ctx),
+    );
     return NextResponse.json(result);
   } catch (error) {
     return handleApiError(error);

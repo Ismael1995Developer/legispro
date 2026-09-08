@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import {
+  isOwnerInScope,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { LEAD_STATUSES } from "@/lib/crm/types";
 
@@ -9,10 +14,21 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ id: string }> };
 
+async function buildScopeContext(
+  userId: number,
+  scope: string,
+): Promise<ScopeContext> {
+  return {
+    userId,
+    departmentPeerIds:
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(userId) : [],
+  };
+}
+
 /** GET /api/painel/crm/[id] — lead completo + linha do tempo + anotações. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("crm", "VIEW");
     const { id } = await params;
 
     const lead = await prisma.lead.findUnique({
@@ -31,6 +47,13 @@ export async function GET(_req: NextRequest, { params }: Params) {
       return NextResponse.json(
         { error: "Lead não encontrado." },
         { status: 404 },
+      );
+    }
+    const ctx = await buildScopeContext(user.id, scope);
+    if (!isOwnerInScope(scope, lead.assignedToId, ctx)) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este lead." },
+        { status: 403 },
       );
     }
 
@@ -63,8 +86,27 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** PATCH /api/painel/crm/[id] — atualiza status e/ou responsável. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("crm", "EDIT");
     const { id } = await params;
+
+    const existing = await prisma.lead.findUnique({
+      where: { id: Number(id) },
+      select: { assignedToId: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Lead não encontrado." },
+        { status: 404 },
+      );
+    }
+    const ctx = await buildScopeContext(user.id, scope);
+    if (!isOwnerInScope(scope, existing.assignedToId, ctx)) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este lead." },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json().catch(() => ({}));
 
     const data: { status?: string; assignedToId?: number | null } = {};

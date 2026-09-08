@@ -50,10 +50,11 @@ function toDocDTO(d: DocWithRels): GeneratedDocDTO {
 
 export async function listGeneratedDocs(
   filters: GeneratedDocListFilters,
+  scopeWhere?: Prisma.GeneratedDocumentWhereInput,
 ): Promise<GeneratedDocListResult> {
   const page = Math.max(1, filters.page ?? 1);
 
-  const where: Prisma.GeneratedDocumentWhereInput = {};
+  const where: Prisma.GeneratedDocumentWhereInput = { ...scopeWhere };
   if (filters.clientId) where.clientId = filters.clientId;
   if (filters.processId) where.processId = filters.processId;
   if (filters.type) where.type = filters.type;
@@ -85,6 +86,23 @@ export async function getGeneratedDoc(
     include: relInclude,
   });
   return d ? toDocDTO(d) : null;
+}
+
+/**
+ * Só o necessário para o escopo RBAC herdar do Processo pai (Rodada RBAC
+ * AÇÃO+ESCOPO — "Documentos devem preferencialmente HERDAR acesso do
+ * recurso pai"). Consulta separada e enxuta (não reaproveita `relInclude`)
+ * porque o DTO público não precisa expor `responsibleLawyerId`.
+ */
+export async function getGeneratedDocOwner(
+  id: number,
+): Promise<{ processResponsibleLawyerId: number | null } | null> {
+  const d = await prisma.generatedDocument.findUnique({
+    where: { id },
+    select: { process: { select: { responsibleLawyerId: true } } },
+  });
+  if (!d) return null;
+  return { processResponsibleLawyerId: d.process?.responsibleLawyerId ?? null };
 }
 
 /**

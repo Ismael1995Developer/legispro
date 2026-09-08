@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
-import { cancelAgreement } from "@/lib/acordos/repository";
+import { cancelAgreement, getAgreement } from "@/lib/acordos/repository";
 import { cancelAgreementSchema } from "@/lib/acordos/validation";
 
 export const runtime = "nodejs";
@@ -14,8 +16,30 @@ type Params = { params: Promise<{ id: string }> };
  * parcelas já pagas são preservadas. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const { user } = await requirePermission("agreements", "EDIT");
+    const { user, scope } = await requirePermission("agreements", "EDIT");
     const id = parsePositiveId((await params).id, "Acordo");
+
+    const existing = await getAgreement(id);
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Acordo não encontrado" },
+        { status: 404 },
+      );
+    }
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    if (
+      !isOwnerInScope(scope, existing.responsibleId, {
+        userId: user.id,
+        departmentPeerIds,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este acordo." },
+        { status: 403 },
+      );
+    }
+
     const parsed = cancelAgreementSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   listAttendances,
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/atendimentos — lista de atendimentos (filtros + paginação). */
 export async function GET(req: NextRequest) {
   try {
-    await requireAuth();
+    await requirePermission("attendances", "VIEW");
     const { searchParams } = new URL(req.url);
     const clientId = Number(searchParams.get("clientId")) || undefined;
     const area = searchParams.get("area")?.trim() || undefined;
@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/painel/atendimentos — registra um atendimento (consulta). */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("attendances", "CREATE");
     const body = await req.json();
 
     const parsed = createAttendanceSchema.safeParse(body);

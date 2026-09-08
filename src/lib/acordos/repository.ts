@@ -312,8 +312,9 @@ function resolvePeriodRange(filters: AgreementFilters): {
 function buildTotalsWhere(
   filters: AgreementFilters,
   range: { gte: Date; lt: Date },
+  scopeWhere?: Prisma.AgreementWhereInput,
 ): Prisma.AgreementInstallmentWhereInput {
-  const agreement: Prisma.AgreementWhereInput = {};
+  const agreement: Prisma.AgreementWhereInput = { ...scopeWhere };
   if (filters.clientId) agreement.clientId = filters.clientId;
   if (filters.processId) agreement.processId = filters.processId;
   return {
@@ -324,10 +325,11 @@ function buildTotalsWhere(
 
 export async function listAgreements(
   filters: AgreementFilters,
+  scopeWhere?: Prisma.AgreementWhereInput,
 ): Promise<AgreementListResult> {
-  const where = buildAgreementWhere(filters);
+  const where = { ...buildAgreementWhere(filters), ...scopeWhere };
   const period = resolvePeriodRange(filters);
-  const totalsWhere = buildTotalsWhere(filters, period);
+  const totalsWhere = buildTotalsWhere(filters, period, scopeWhere);
   const [agreements, values] = await Promise.all([
     prisma.agreement.findMany({
       where,

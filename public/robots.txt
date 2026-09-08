@@ -1,6 +1,7 @@
 # *
 User-agent: *
 Allow: /
+Disallow: /painel/
 Disallow: /dashboard/
 Disallow: /login
 Disallow: /erp

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth, requireAdmin } from "@/lib/auth";
+import { requireAdmin, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   getTemplate,
@@ -16,7 +16,7 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/documentos/modelos/[id] — um modelo. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    await requirePermission("documents", "VIEW");
     const { id } = await params;
     const template = await getTemplate(Number(id));
     if (!template) {
@@ -34,7 +34,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** PATCH /api/painel/documentos/modelos/[id] — edita (inclui ativar/desativar). */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    await requirePermission("documents", "EDIT");
     const { id } = await params;
     const body = await req.json();
 

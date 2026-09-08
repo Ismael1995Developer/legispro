@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import { handleApiError } from "@/lib/api";
 import {
   countReminders,
@@ -14,6 +15,7 @@ import {
   createReminderSchema,
   reminderFiltersSchema,
 } from "@/lib/reminders/validation";
+import type { ReminderFilters } from "@/lib/reminders/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,7 +30,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   try {
-    const user = await requireStaff();
+    const { user, scope } = await requirePermission("reminders", "VIEW");
     const url = new URL(req.url);
     const mode = url.searchParams.get("mode");
 
@@ -64,7 +66,21 @@ export async function GET(req: NextRequest) {
         { status: 400 },
       );
     }
-    return NextResponse.json({ reminders: await listReminders(parsed.data) });
+
+    // Escopo (Rodada RBAC AÇÃO+ESCOPO): fora do modo "meu" (mode=count/
+    // popup/overdue/mine/resolved, já auto-restritos ao usuário logado
+    // acima), esta listagem geral aceitava `assignedUserId` livre do
+    // cliente — quem tivesse `reminders:VIEW` conseguia ver a lista de
+    // QUALQUER usuário, mesmo com escopo ASSIGNED/DEPARTMENT configurado no
+    // cargo. Escopo não-ALL agora SUBSTITUI (nunca mescla) o filtro pedido.
+    const filters: ReminderFilters = { ...parsed.data };
+    if (scope === "ASSIGNED" || scope === "SELF") {
+      filters.assignedUserId = user.id;
+    } else if (scope === "DEPARTMENT") {
+      filters.assignedUserId = await getDepartmentPeerIds(user.id);
+    }
+
+    return NextResponse.json({ reminders: await listReminders(filters) });
   } catch (error) {
     return handleApiError(error);
   }
@@ -72,7 +88,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("reminders", "CREATE");
     const parsed = createReminderSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

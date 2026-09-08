@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { agreementScopeWhere } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { createAgreement, listAgreements } from "@/lib/acordos/repository";
 import {
@@ -12,7 +14,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    await requirePermission("agreements", "VIEW");
+    const { user, scope } = await requirePermission("agreements", "VIEW");
     const raw = Object.fromEntries(new URL(req.url).searchParams.entries());
     const parsed = agreementFiltersSchema.safeParse(raw);
     if (!parsed.success) {
@@ -21,7 +23,14 @@ export async function GET(req: NextRequest) {
         { status: 400 },
       );
     }
-    return NextResponse.json(await listAgreements(parsed.data));
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    return NextResponse.json(
+      await listAgreements(
+        parsed.data,
+        agreementScopeWhere(scope, { userId: user.id, departmentPeerIds }),
+      ),
+    );
   } catch (error) {
     return handleApiError(error);
   }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateLawyer } from "@/lib/parceiros/repository";
 import { updateLawyerSchema } from "@/lib/parceiros/validation";
@@ -12,7 +12,7 @@ type Params = { params: Promise<{ id: string }> };
 /** PATCH /api/painel/advogados-parceiros/[id] — edita ou desativa o cadastro. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("partners", "EDIT");
     const id = parsePositiveId((await params).id, "Advogado parceiro");
     const parsed = updateLawyerSchema.safeParse(await req.json());
     if (!parsed.success) {

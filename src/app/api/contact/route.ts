@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { requireAdmin } from "@/lib/auth";
+import { handleApiError } from "@/lib/api";
 
 function escapeHtml(input: string) {
   return input
@@ -467,8 +469,21 @@ OAB/RS 137.760
   }
 }
 
-// Endpoint para verificar status da API
+/**
+ * Diagnóstico de configuração SMTP (BUG-026) — antes era público, expondo
+ * a postura de configuração (quais variáveis estão setadas, `nodeEnv`) a
+ * qualquer um sem autenticação. Nenhum VALOR de segredo era devolvido, mas
+ * mesmo a informação booleana ("SMTP configurado? é produção?") é
+ * reconhecimento útil para um atacante mirar o e-mail do escritório — não
+ * deveria ser público. Restrito a ADMIN, preservando o uso como ferramenta
+ * de diagnóstico operacional.
+ */
 export async function GET() {
+  try {
+    await requireAdmin();
+  } catch (error) {
+    return handleApiError(error);
+  }
   const passwordConfigured = !!(
     process.env.SMTP_PASSWORD?.trim() || process.env.SMTP_PASS?.trim()
   );

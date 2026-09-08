@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   createPartnerLawyer,
@@ -17,7 +17,7 @@ type Params = { params: Promise<{ id: string }> };
  * (honorários brutos / participação dos parceiros / honorários líquidos). */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireStaff();
+    await requirePermission("processes", "VIEW");
     const processId = parsePositiveId((await params).id, "Processo");
     const [partners, summary] = await Promise.all([
       listPartnerLawyers(processId),
@@ -32,7 +32,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** POST /api/painel/processos/[id]/parceiros — vincula um advogado parceiro. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("processes", "EDIT");
     const processId = parsePositiveId((await params).id, "Processo");
     const parsed = createPartnerLawyerSchema.safeParse(await req.json());
     if (!parsed.success) {

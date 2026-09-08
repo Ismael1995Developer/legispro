@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import {
+  legalActionScopeWhere,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { createLegalAction, listLegalActions } from "@/lib/acoes/repository";
 import {
@@ -12,7 +17,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    await requireStaff();
+    const { user, scope } = await requirePermission("actions", "VIEW");
     const raw = Object.fromEntries(new URL(req.url).searchParams.entries());
     const parsed = legalActionFiltersSchema.safeParse(raw);
     if (!parsed.success) {
@@ -21,7 +26,14 @@ export async function GET(req: NextRequest) {
         { status: 400 },
       );
     }
-    return NextResponse.json(await listLegalActions(parsed.data));
+    const ctx: ScopeContext = {
+      userId: user.id,
+      departmentPeerIds:
+        scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [],
+    };
+    return NextResponse.json(
+      await listLegalActions(parsed.data, legalActionScopeWhere(scope, ctx)),
+    );
   } catch (error) {
     return handleApiError(error);
   }
@@ -29,7 +41,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("actions", "CREATE");
     const parsed = createLegalActionSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

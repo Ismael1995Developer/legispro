@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { createAgendaEventSchema } from "@/lib/agenda/agenda-event-validation";
 import { createAgendaEvent } from "@/lib/agenda/agenda-event-repository";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("agenda", "CREATE");
 
     const parsed = createAgendaEventSchema.safeParse(await req.json());
     if (!parsed.success) {

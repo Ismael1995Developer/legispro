@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   getSuccumbencyFee,
@@ -15,7 +15,7 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/processos/[id]/sucumbencia — previsão/definição atual. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireStaff();
+    await requirePermission("processes", "VIEW");
     const processId = parsePositiveId((await params).id, "Processo");
     const fee = await getSuccumbencyFee(processId);
     return NextResponse.json({ fee });
@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
  * (registro único por processo). */
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("processes", "EDIT");
     const processId = parsePositiveId((await params).id, "Processo");
     const parsed = succumbencyFeeSchema.safeParse(await req.json());
     if (!parsed.success) {

@@ -6,7 +6,20 @@ vi.mock("nodemailer", () => ({
   default: { createTransport: vi.fn(() => ({ sendMail: sendMailMock })) },
 }));
 
-const { POST } = await import("./route");
+const authMock = vi.hoisted(() => {
+  class FakeAuthError extends Error {
+    status: number;
+    constructor(message: string, status = 401) {
+      super(message);
+      this.status = status;
+    }
+  }
+  return { requireAdmin: vi.fn(), AuthError: FakeAuthError };
+});
+vi.mock("@/lib/auth", () => authMock);
+const { AuthError: FakeAuthError } = authMock;
+
+const { GET, POST } = await import("./route");
 
 let ipCounter = 0;
 function makeRequest(body: Record<string, unknown> = {}, ip?: string) {
@@ -81,5 +94,40 @@ describe("POST /api/contact", () => {
     expect(json.error).toBe("INTERNAL_ERROR");
     expect(JSON.stringify(json)).not.toContain("ETIMEDOUT");
     expect(JSON.stringify(json)).not.toContain("secreto123");
+  });
+});
+
+describe("GET /api/contact — diagnóstico restrito a ADMIN (BUG-026)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.SMTP_HOST = "smtp.test.com";
+    process.env.SMTP_USER = "contato@teste.com";
+    process.env.SMTP_PASS = "senha-teste";
+    process.env.EMAIL_ADMIN = "contato@teste.com";
+  });
+
+  it("401 quando não autenticado — antes era público, sem nenhuma checagem", async () => {
+    authMock.requireAdmin.mockRejectedValue(
+      new FakeAuthError("Não autenticado", 401),
+    );
+    const res = await GET();
+    expect(res.status).toBe(401);
+  });
+
+  it("403 quando autenticado mas não é ADMIN", async () => {
+    authMock.requireAdmin.mockRejectedValue(
+      new FakeAuthError("Acesso restrito a administradores", 403),
+    );
+    const res = await GET();
+    expect(res.status).toBe(403);
+  });
+
+  it("200 para ADMIN — continua útil como diagnóstico, só booleanos, nenhum valor de segredo", async () => {
+    authMock.requireAdmin.mockResolvedValue({ id: 1, role: "ADMIN" });
+    const res = await GET();
+    const json = await res.json();
+    expect(res.status).toBe(200);
+    expect(json.smtpConfigured).toBe(true);
+    expect(JSON.stringify(json)).not.toContain("senha-teste");
   });
 });

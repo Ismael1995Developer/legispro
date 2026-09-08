@@ -43,7 +43,9 @@ export interface EntityReminderDTO {
 }
 
 export interface ReminderFilters {
-  assignedUserId?: number;
+  /** Array = escopo DEPARTMENT (RBAC) — "assignedUserId IN (pares do
+   * departamento)"; número único = escopo ASSIGNED/SELF ou filtro manual. */
+  assignedUserId?: number | number[];
   status?: ReminderStatus;
   /** Só os vencidos e não resolvidos (ignora `status`/`active` quando presente). */
   overdue?: boolean;

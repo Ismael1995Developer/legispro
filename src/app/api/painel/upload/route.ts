@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
-import { requireAuth } from "@/lib/auth";
+import { requireStaff } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -20,9 +20,21 @@ const ALLOWED = new Map<string, string>([
 // Diretório de uploads (volume em produção). Relativo ao cwd do processo.
 const UPLOAD_DIR = process.env.BLOG_UPLOAD_DIR || "public/uploads";
 
+/**
+ * Rodada RBAC AÇÃO+ESCOPO — upload de imagem genérico, usado antes de saber
+ * o destino final (blog, e possivelmente outros módulos) — sem recurso de
+ * catálogo próprio, então não dá pra checar `<recurso>:CREATE` aqui. Subiu
+ * de `requireAuth()` (qualquer conta autenticada, inclusive sem NENHUM
+ * cargo/permissão) para `requireStaff()` — a "permissão mínima coerente"
+ * pedida pelo prompt: fecha acesso de fora da equipe interna, sem inventar
+ * uma permissão de catálogo pra um recurso que não é bem uma entidade de
+ * negócio. A autorização definitiva já é revalidada no destino: associar a
+ * imagem a um Post exige `articles:CREATE/EDIT` (rotas de blog), por
+ * exemplo — este endpoint só grava o arquivo, não associa a nada sozinho.
+ */
 export async function POST(req: NextRequest) {
   try {
-    await requireAuth();
+    await requireStaff();
 
     const form = await req.formData();
     const file = form.get("file");

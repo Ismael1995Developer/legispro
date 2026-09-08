@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   deletePartnerLawyer,
@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string; partnerId: string }> };
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("processes", "EDIT");
     const values = await params;
     const processId = parsePositiveId(values.id, "Processo");
     const partnerId = parsePositiveId(values.partnerId, "Advogado parceiro");
@@ -39,7 +39,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("processes", "EDIT");
     const values = await params;
     const processId = parsePositiveId(values.id, "Processo");
     const partnerId = parsePositiveId(values.partnerId, "Advogado parceiro");

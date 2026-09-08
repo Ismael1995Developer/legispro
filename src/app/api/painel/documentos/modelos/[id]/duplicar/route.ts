@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   getTemplate,
@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 /** POST /api/painel/documentos/modelos/[id]/duplicar — duplica um modelo. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireAuth();
+    const { user } = await requirePermission("documents", "CREATE");
     const { id } = await params;
 
     const original = await getTemplate(Number(id));

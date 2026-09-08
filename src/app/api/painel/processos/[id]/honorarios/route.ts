@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   createFeeConfiguration,
@@ -15,7 +15,7 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/processos/[id]/honorarios — lista as configurações. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireStaff();
+    await requirePermission("processes", "VIEW");
     const processId = parsePositiveId((await params).id, "Processo");
     const fees = await listFeeConfigurations(processId);
     return NextResponse.json({ fees });
@@ -28,7 +28,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
  * (percentual/fixo/recorrente); mais de uma linha permite combinar. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("processes", "EDIT");
     const processId = parsePositiveId((await params).id, "Processo");
     const parsed = createFeeConfigurationSchema.safeParse(await req.json());
     if (!parsed.success) {

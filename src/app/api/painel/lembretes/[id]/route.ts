@@ -1,5 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { resolveReminder, snoozeReminder } from "@/lib/reminders/repository";
 import { snoozeReminderSchema } from "@/lib/reminders/validation";
@@ -12,8 +15,33 @@ type Params = { params: Promise<{ id: string }> };
 /** Corpo `{ action: "resolve" }` ou `{ action: "snooze", snoozedUntil }`. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireStaff();
+    const { user, scope } = await requirePermission("reminders", "EDIT");
     const id = parsePositiveId((await params).id, "Lembrete");
+
+    const existing = await prisma.entityReminder.findUnique({
+      where: { id },
+      select: { assignedUserId: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Lembrete não encontrado." },
+        { status: 404 },
+      );
+    }
+    const departmentPeerIds =
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
+    if (
+      !isOwnerInScope(scope, existing.assignedUserId, {
+        userId: user.id,
+        departmentPeerIds,
+      })
+    ) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este lembrete." },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json();
 
     if (body?.action === "resolve") {

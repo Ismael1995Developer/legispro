@@ -100,7 +100,11 @@ function buildWhere(
   now: Date,
 ): Prisma.EntityReminderWhereInput {
   const where: Prisma.EntityReminderWhereInput = {};
-  if (filters.assignedUserId) where.assignedUserId = filters.assignedUserId;
+  if (Array.isArray(filters.assignedUserId)) {
+    where.assignedUserId = { in: filters.assignedUserId };
+  } else if (filters.assignedUserId) {
+    where.assignedUserId = filters.assignedUserId;
+  }
   if (filters.targetType) where.targetType = filters.targetType;
   if (filters.targetId) where.targetId = filters.targetId;
   if (filters.overdue) {

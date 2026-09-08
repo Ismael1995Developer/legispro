@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { markRemindersShown } from "@/lib/reminders/repository";
 
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * Nunca resolve: "visto" ≠ "resolvido" (Épico 16). */
 export async function POST(req: NextRequest) {
   try {
-    await requireStaff();
+    await requirePermission("reminders", "VIEW");
     const body = await req.json();
     const ids = Array.isArray(body?.ids)
       ? body.ids.filter(

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import {
+  isOwnerInScope,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { LAWYER_CONFIG } from "@/config/lawyer";
 import {
@@ -29,6 +34,17 @@ function escapeHtml(input: string) {
 function formatDateBR(isoDate: string) {
   const [y, m, d] = isoDate.split("-");
   return y && m && d ? `${d}/${m}/${y}` : isoDate;
+}
+
+async function buildScopeContext(
+  userId: number,
+  scope: string,
+): Promise<ScopeContext> {
+  return {
+    userId,
+    departmentPeerIds:
+      scope === "DEPARTMENT" ? await getDepartmentPeerIds(userId) : [],
+  };
 }
 
 interface BookingRecord {
@@ -127,9 +143,32 @@ async function notifyClientConfirmation(
  */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("appointments", "EDIT");
     const { id } = await params;
     const numId = Number(id);
+
+    // Escopo (Rodada RBAC AÇÃO+ESCOPO): `Booking.lawyerId` é o "responsável"
+    // real do agendamento (mesmo campo que a página pública resolve no
+    // BUG-004) — checado ANTES de qualquer mutação, igual ao padrão já
+    // usado em processos/[id]/route.ts.
+    const existing = await prisma.booking.findUnique({
+      where: { id: numId },
+      select: { lawyerId: true, status: true, googleEventId: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Agendamento não encontrado." },
+        { status: 404 },
+      );
+    }
+    const ctx = await buildScopeContext(user.id, scope);
+    if (!isOwnerInScope(scope, existing.lawyerId, ctx)) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este agendamento." },
+        { status: 403 },
+      );
+    }
+
     const body = await req.json();
 
     const data: {
@@ -181,10 +220,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
     }
 
-    const prev = await prisma.booking.findUnique({
-      where: { id: numId },
-      select: { status: true, googleEventId: true },
-    });
+    const prev = existing;
 
     const booking = await prisma.booking.update({
       where: { id: numId },
@@ -226,12 +262,38 @@ export async function PATCH(req: NextRequest, { params }: Params) {
   }
 }
 
-/** Exclui um agendamento (e o respectivo evento do Google Agenda). */
+/**
+ * Exclui um agendamento (e o respectivo evento do Google Agenda).
+ *
+ * Rodada RBAC AÇÃO+ESCOPO: `appointments:DELETE` foi adicionado ao catálogo
+ * (antes não existia — a rota ficava em `requireAuth`, sem ação nem escopo).
+ * Migrado para `requirePermission` + `isOwnerInScope` sobre `lawyerId`, mesmo
+ * padrão do PATCH acima.
+ */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("appointments", "DELETE");
     const { id } = await params;
     const numId = Number(id);
+
+    const existing = await prisma.booking.findUnique({
+      where: { id: numId },
+      select: { lawyerId: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Agendamento não encontrado." },
+        { status: 404 },
+      );
+    }
+    const ctx = await buildScopeContext(user.id, scope);
+    if (!isOwnerInScope(scope, existing.lawyerId, ctx)) {
+      return NextResponse.json(
+        { error: "Você não tem permissão sobre este agendamento." },
+        { status: 403 },
+      );
+    }
+
     // Remove o evento do Google antes de apagar (best-effort).
     try {
       await removeBookingEvent(numId);

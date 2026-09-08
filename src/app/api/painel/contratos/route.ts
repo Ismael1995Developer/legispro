@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import {
+  contractScopeWhere,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import {
   signContract,
@@ -12,13 +17,21 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
-    await requireStaff();
+    const { user, scope } = await requirePermission("contracts", "VIEW");
     const clientId = Number(new URL(req.url).searchParams.get("clientId"));
     if (!Number.isInteger(clientId) || clientId <= 0) {
       return NextResponse.json({ error: "Informe clientId" }, { status: 400 });
     }
+    const ctx: ScopeContext = {
+      userId: user.id,
+      departmentPeerIds:
+        scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [],
+    };
     return NextResponse.json({
-      contracts: await listContractsByClient(clientId),
+      contracts: await listContractsByClient(
+        clientId,
+        contractScopeWhere(scope, ctx),
+      ),
     });
   } catch (error) {
     return handleApiError(error);
@@ -29,7 +42,7 @@ export async function GET(req: NextRequest) {
  * inicial" + Pré-processo + Lembrete (transacional, ver signContract). */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("contracts", "CREATE");
     const parsed = signContractSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

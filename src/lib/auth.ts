@@ -186,6 +186,30 @@ export async function requireAdmin() {
   return user;
 }
 
+/**
+ * BUG-009 (continuação): `mustChangePassword` só bloqueava a NAVEGAÇÃO por
+ * página (gate no layout do painel) — uma chamada direta à API (curl/
+ * Postman/token roubado com senha temporária) continuava funcionando
+ * normalmente. Fecha esse buraco nos dois guards "de negócio"
+ * (`requireStaff`/`requirePermission`), não em `requireAuth()` puro: assim,
+ * a própria rota de troca de senha (`/api/painel/perfil/senha`, que só usa
+ * `requireAuth()`) continua acessível para o usuário conseguir sair dessa
+ * condição — sem precisar de uma allowlist de rotas exceptuadas espalhada
+ * pelo código. Rotas que hoje só chamam `requireAuth()` diretamente (perfil,
+ * dashboard, catálogos de leitura) não são afetadas por esta mudança —
+ * registrado como lacuna residual menor em docs/FASE_2_CORRECOES.md, já que
+ * fechar 100% exigiria decidir uma allowlist explícita para TODA rota do
+ * painel, uma decisão de produto maior do que o necessário para esta rodada.
+ */
+function requireNoPendingPasswordChange(user: CurrentUser): void {
+  if (user.mustChangePassword) {
+    throw new AuthError(
+      "Troque sua senha antes de continuar usando o sistema.",
+      403,
+    );
+  }
+}
+
 /** Cargos cujo template não representa equipe operacional interna — não
  * passam em `requireStaff()` mesmo com um cargo atribuído. */
 const NON_STAFF_JOB_ROLES = new Set(["Cliente", "Editor do Blog"]);
@@ -202,6 +226,7 @@ const NON_STAFF_JOB_ROLES = new Set(["Cliente", "Editor do Blog"]);
  */
 export async function requireStaff() {
   const user = await requireAuth();
+  requireNoPendingPasswordChange(user);
   const legacyStaff = user.role === "ADMIN" || user.role === "LAWYER";
   const newSystemStaff =
     Boolean(user.jobRoleName) && !NON_STAFF_JOB_ROLES.has(user.jobRoleName!);
@@ -237,6 +262,7 @@ export async function requirePermission(
   action: PermissionAction,
 ): Promise<{ user: CurrentUser; scope: PermissionScope }> {
   const user = await requireAuth();
+  requireNoPendingPasswordChange(user);
   if (user.role === "ADMIN") return { user, scope: "ALL" };
 
   const permissions = await getEffectivePermissions(user.id);

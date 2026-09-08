@@ -72,6 +72,11 @@ module.exports = {
   // O arquivo manual não contém diretivas inválidas como Content-Signal
   generateIndexSitemap: false,
   exclude: [
+    // BUG-025: prefixo real do painel administrativo (as entradas abaixo,
+    // /dashboard, /login, /erp, são de uma estrutura de rotas anterior que
+    // não existe mais — mantidas para não perder o registro histórico, mas
+    // /painel/* é quem efetivamente precisa ficar de fora do sitemap hoje).
+    "/painel/*",
     "/dashboard/*",
     "/login",
     "/erp",
@@ -95,6 +100,7 @@ module.exports = {
         userAgent: "*",
         allow: "/",
         disallow: [
+          "/painel/",
           "/dashboard/",
           "/login",
           "/erp",

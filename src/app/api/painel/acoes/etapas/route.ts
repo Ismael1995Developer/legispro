@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin, requireStaff } from "@/lib/auth";
+import { requireAdmin, requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import {
   createLegalActionStage,
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await requireStaff();
+    await requirePermission("actions", "VIEW");
     return NextResponse.json({ stages: await listLegalActionStages() });
   } catch (error) {
     return handleApiError(error);

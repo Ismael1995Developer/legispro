@@ -123,8 +123,9 @@ function buildWhere(filters: LegalActionFilters): Prisma.LegalActionWhereInput {
 
 export async function listLegalActions(
   filters: LegalActionFilters,
+  scopeWhere?: Prisma.LegalActionWhereInput,
 ): Promise<LegalActionListResult> {
-  const where = buildWhere(filters);
+  const where = { ...buildWhere(filters), ...scopeWhere };
   const pageSize = filters.view === "kanban" ? KANBAN_LIMIT : PAGE_SIZE;
   const [total, actions, stages] = await Promise.all([
     prisma.legalAction.count({ where }),

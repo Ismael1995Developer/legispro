@@ -29,6 +29,8 @@ const {
   verifyToken,
   getCurrentUser,
   requireStaff,
+  requirePermission,
+  requireAuth,
 } = await import("./auth");
 
 describe("assertCanGrant — anti-escalada (Épico 50)", () => {
@@ -238,5 +240,86 @@ describe("getCurrentUser/requireStaff — BUG-010 (cargo inativo não deve mante
     });
 
     await expect(requireStaff()).resolves.toBeDefined();
+  });
+});
+
+describe("requireStaff/requirePermission — BUG-009 (continuação): mustChangePassword bloqueia chamada direta de API", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
+  });
+
+  function mockSession(userId: number) {
+    const token = signToken({ userId, email: "u@x.com", role: "AUTHOR" });
+    cookieStoreMock.get.mockReturnValue({ value: token });
+  }
+
+  const baseUserRow = {
+    id: 1,
+    name: "Fulano",
+    email: "u@x.com",
+    role: "AUTHOR",
+    bio: null,
+    avatar: null,
+    status: "ACTIVE",
+    roleId: 10,
+    managerId: null,
+    primaryDepartmentId: null,
+    sessionsInvalidatedAt: null,
+    primaryDepartment: null,
+    jobRole: { name: "Secretaria", isActive: true },
+  };
+
+  it("mustChangePassword=true: requireStaff() bloqueia com 403, antes chamada direta à API funcionava normalmente", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      mustChangePassword: true,
+    });
+
+    await expect(requireStaff()).rejects.toThrow(AuthError);
+    await expect(requireStaff()).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("mustChangePassword=true: requirePermission() bloqueia ANTES de sequer consultar o motor de permissões (fail-fast, nem ADMIN escapa)", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      role: "ADMIN",
+      mustChangePassword: true,
+    });
+
+    await expect(requirePermission("clients", "VIEW")).rejects.toThrow(
+      AuthError,
+    );
+    expect(repoMock.getEffectivePermissions).not.toHaveBeenCalled();
+  });
+
+  it("mustChangePassword=false: requireStaff()/requirePermission() passam normalmente (sem regressão)", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      mustChangePassword: false,
+    });
+    repoMock.getEffectivePermissions.mockResolvedValue(
+      new Map([["clients:view", { scope: "ALL", isOverride: false }]]),
+    );
+
+    await expect(requireStaff()).resolves.toBeDefined();
+    await expect(requirePermission("clients", "VIEW")).resolves.toMatchObject({
+      scope: "ALL",
+    });
+  });
+
+  it("mustChangePassword=true: requireAuth() puro NÃO bloqueia — é o que mantém /api/painel/perfil/senha acessível para o usuário conseguir trocar a senha", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      mustChangePassword: true,
+    });
+
+    await expect(requireAuth()).resolves.toMatchObject({
+      mustChangePassword: true,
+    });
   });
 });

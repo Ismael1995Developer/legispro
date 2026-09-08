@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { createLawyer, listLawyers } from "@/lib/parceiros/repository";
 import { createLawyerSchema } from "@/lib/parceiros/validation";
@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 /** GET /api/painel/advogados-parceiros — busca advogados parceiros ativos. */
 export async function GET(req: NextRequest) {
   try {
-    await requireStaff();
+    await requirePermission("partners", "VIEW");
     const { searchParams } = new URL(req.url);
     const q = searchParams.get("q")?.trim() || undefined;
     const includeInactive = searchParams.get("includeInactive") === "1";
@@ -24,7 +24,7 @@ export async function GET(req: NextRequest) {
 /** POST /api/painel/advogados-parceiros — cadastra um advogado parceiro. */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireStaff();
+    const { user } = await requirePermission("partners", "CREATE");
     const parsed = createLawyerSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

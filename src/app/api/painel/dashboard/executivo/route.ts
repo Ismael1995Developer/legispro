@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireStaff } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { getExecutiveDashboard } from "@/lib/dashboard/executive-repository";
 import { executivePeriodQuerySchema } from "@/lib/dashboard/validation";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * filtro global de período (?kind=month|quarter|year&year=&month=&quarter=). */
 export async function GET(req: NextRequest) {
   try {
-    await requireStaff();
+    await requirePermission("dashboard", "VIEW");
     const raw = Object.fromEntries(new URL(req.url).searchParams.entries());
     const parsed = executivePeriodQuerySchema.safeParse(raw);
     if (!parsed.success) {

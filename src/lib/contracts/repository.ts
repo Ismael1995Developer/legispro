@@ -224,9 +224,10 @@ export async function getContract(id: number): Promise<ContractDTO | null> {
 
 export async function listContractsByClient(
   clientId: number,
+  scopeWhere?: Prisma.ContractWhereInput,
 ): Promise<ContractDTO[]> {
   const rows = await prisma.contract.findMany({
-    where: { clientId },
+    where: { clientId, ...scopeWhere },
     include: contractInclude,
     orderBy: { signedAt: "desc" },
   });

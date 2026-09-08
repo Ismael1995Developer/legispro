@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { requireAuth } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import {
+  leadScopeWhere,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -12,7 +17,7 @@ const PAGE_SIZE = 20;
 /** GET /api/painel/crm — lista paginada de leads com filtros + estatísticas. */
 export async function GET(req: NextRequest) {
   try {
-    await requireAuth();
+    const { user, scope } = await requirePermission("crm", "VIEW");
 
     const { searchParams } = new URL(req.url);
     const temperature = searchParams.get("temperature") || undefined;
@@ -45,6 +50,21 @@ export async function GET(req: NextRequest) {
       ];
     }
 
+    // Escopo (Rodada RBAC AÇÃO+ESCOPO): filtra na própria query — nunca
+    // busca tudo pra esconder depois no frontend.
+    const ctx: ScopeContext = {
+      userId: user.id,
+      departmentPeerIds:
+        scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [],
+    };
+    const scoped = leadScopeWhere(scope, ctx);
+    if (scoped) Object.assign(where, scoped);
+
+    const statsWhere: Prisma.LeadWhereInput = includeBots
+      ? {}
+      : { isBot: false };
+    if (scoped) Object.assign(statsWhere, scoped);
+
     const [total, rows, tempGroups] = await Promise.all([
       prisma.lead.count({ where }),
       prisma.lead.findMany({
@@ -72,7 +92,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.lead.groupBy({
         by: ["temperature"],
-        where: includeBots ? {} : { isBot: false },
+        where: statsWhere,
         _count: true,
       }),
     ]);
