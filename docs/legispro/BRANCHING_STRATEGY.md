@@ -4,10 +4,10 @@
 
 ## Branches hoje
 
-| Branch | Papel |
-| --- | --- |
-| `main` | Base estável do produto. Reflete o histórico completo herdado de `website-jur-dico-karine` até `5d7b05e` (Fase 1.2C — relatórios financeiros tenant-safe). Não recebe commit direto de trabalho estrutural novo a partir de agora. |
-| `feat/legispro-saas-foundation` | Onde a transformação SaaS (multi-tenancy, Entitlements, billing, rebranding) continua a partir de agora. Criada no mesmo commit de `main` (`5d7b05e`) — as duas divergem só a partir daqui. |
+| Branch                          | Papel                                                                                                                                                                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main`                          | Base estável do produto. Reflete o histórico completo herdado de `website-jur-dico-karine` até `5d7b05e` (Fase 1.2C — relatórios financeiros tenant-safe). Não recebe commit direto de trabalho estrutural novo a partir de agora. |
+| `feat/legispro-saas-foundation` | Onde a transformação SaaS (multi-tenancy, Entitlements, billing, rebranding) continua a partir de agora. Criada no mesmo commit de `main` (`5d7b05e`) — as duas divergem só a partir daqui.                                        |
 
 ## Regra
 
