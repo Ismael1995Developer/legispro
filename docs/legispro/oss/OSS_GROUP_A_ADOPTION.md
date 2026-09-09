@@ -72,6 +72,53 @@ Todas as 9 bibliotecas desta fase são **server-only** (uploads, logging, TOTP, 
 
 Nenhuma das 9 bibliotecas tem noção de tenant — são utilitários genéricos. A responsabilidade de preservar `tenantId`/RBAC/`TenantMembership` é 100% da camada de integração que vamos escrever (loggers recebem `tenantId` como campo estruturado, filas devem carregar `tenantId` em cada item, templates de e-mail recebem dados já resolvidos no contexto do tenant correto). Testes de isolamento cross-tenant cobrem essa integração, não a biblioteca em si (seção OSS-A8).
 
+## OSS-A8 — Verificação de isolamento multi-tenant
+
+Revisão de cada arquivo tocado nesta fase (`git diff 9488c16..HEAD --stat`)
+contra o modelo de tenant existente (`Tenant`/`TenantMembership`,
+`prisma/schema.prisma:102`) e o guard `requireStaff()`/`requireAuth()`
+(`src/lib/auth.ts`):
+
+- **`src/lib/uploads/file-type-guard.ts`** + rota
+  `src/app/api/painel/upload/route.ts`: a rota já exigia
+  `requireStaff()` antes desta fase — **não alterado**. A mudança desta
+  fase troca só a fonte da extensão gravada (bytes reais em vez do
+  `Content-Type` do browser); não introduz nem remove nenhum filtro por
+  tenant. O arquivo salvo já não carregava `tenantId` antes (é um upload
+  genérico, associado a uma entidade tenant-aware só depois, no destino —
+  ver comentário na própria rota) — nenhuma regressão possível aqui porque
+  nenhum caminho de dado por tenant foi tocado.
+- **`src/lib/logging/logger.ts`**: `createLogger(context)` aceita
+  `context: LogContext` livre — quem chamar decide os campos (`route`,
+  `userId`, `tenantId` etc.). Não lê nem infere tenant sozinho, então não
+  há como vazar de um tenant para outro através do logger; o único uso
+  real desta fase (`src/lib/api.ts`, `handleApiError`) não inclui
+  `tenantId` ainda (fora de escopo popular isso agora — nenhuma rota foi
+  migrada para passar contexto de tenant ao logger nesta fase).
+- **`src/lib/email/*`**: templates (`user-invite.tsx`/`reminder.tsx`) e
+  `sendTemplatedEmail` recebem só os dados já resolvidos pelo chamador
+  (nome, e-mail, URL) — nunca consultam o banco, nunca resolvem tenant
+  sozinhos. Isolamento é responsabilidade de quem monta os `props`, não
+  do template (documentado no comentário de `user-invite.tsx`).
+- **`src/lib/runtime/queue.ts` / `retry.ts`**: genéricos, sem noção de
+  tenant — operam sobre a função (`fn`) que o chamador passa; qualquer
+  dado de tenant que `fn` fechar sobre (closure) continua isolado da
+  mesma forma que estaria sem a fila/retry no meio.
+- **`src/lib/auth/totp/*`**: a credencial TOTP é escopada por `userId`
+  (`@unique` no schema proposto, § arquitetura), no mesmo nível que
+  `User.passwordHash` — **não** por tenant, deliberadamente: `User` é a
+  identidade de login (compartilhada entre os tenants de quem tem
+  múltiplas `TenantMembership`), então 2FA protege o login, não um
+  tenant específico — mesma escolha que já existe para senha. Nenhuma
+  função do serviço aceita ou deriva `tenantId`; `TotpPersistencePort`
+  também não. Não há caminho de dado cross-tenant possível porque não há
+  dado de tenant nenhum neste módulo.
+
+**Conclusão**: nenhum caminho cross-tenant foi criado ou alterado nesta
+fase. Nenhum dos 9 pacotes do Grupo A tem noção de tenant — permanece
+responsabilidade da camada de integração (não da biblioteca) preservar o
+escopo, como já registrado na seção "Impacto multi-tenant" acima.
+
 ## Grupo B — candidatos de produtividade (SOMENTE REGISTRO, NÃO INSTALAR NESTA FASE)
 
 | Pacote               | Uso pretendido                                                                                                                                    |
