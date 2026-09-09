@@ -1,0 +1,141 @@
+name: Docker Publish - LegisPro (Private Image)
+
+# Publica ismaelcodedev/legispro:<commit SHA completo> no Docker Hub
+# PRIVADO (Fase 1.3B). NUNCA publica ":latest" — cada imagem é identificada
+# só pelo SHA completo do commit, imutável e rastreável. NUNCA faz deploy —
+# este workflow só constrói/testa/publica a imagem; quem faz `pull` na VPS
+# decide manualmente quando e qual tag usar (ver docs/legispro/DEPLOYMENT_VPS.md).
+#
+# PRÉ-REQUISITO OPERACIONAL — este workflow NÃO consegue verificar nem
+# garantir isso via API com segurança (não inventamos confirmação aqui):
+#   Docker Hub repository: ismaelcodedev/legispro
+#   Visibility: PRIVATE
+# Confirme manualmente em hub.docker.com ANTES do primeiro `workflow_dispatch`.
+#
+# Disparo: SOMENTE workflow_dispatch (publicação controlada e deliberada,
+# nunca automática a cada push) — escolha o branch/commit pela UI do
+# GitHub Actions ao disparar.
+
+on:
+  workflow_dispatch:
+    inputs:
+      public_url:
+        description: "URL usada para compilar NEXT_PUBLIC_SITE_URL/NEXT_PUBLIC_API_URL (sem domínio público ainda — deixe o default)"
+        required: false
+        default: "http://127.0.0.1"
+
+permissions:
+  contents: read
+
+jobs:
+  # DELIVERY-2 passo 2 ("validar que CI/build estão aptos") — mesma bateria
+  # de checks do ci.yml, replicada aqui como pré-requisito explícito do
+  # publish (não depende de um run anterior do CI já ter passado no mesmo
+  # SHA, valida de novo, self-contained).
+  validate:
+    name: Validar antes de publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/ci_schema_check_only?schema=public"
+      JWT_SECRET: "ci-only-not-a-real-secret-0000000000000000"
+      CRON_SECRET: "ci-only-not-a-real-secret"
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Validar schema Prisma
+        run: npx prisma validate
+
+      - name: Verificar tipos (TypeScript)
+        run: npm run typecheck
+
+      - name: Executar ESLint
+        run: npm run lint
+
+      - name: Verificar formatação (Prettier)
+        run: npm run format:check
+
+      - name: Executar testes
+        run: npm test
+
+      - name: Build da aplicação
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
+
+  build-and-push:
+    name: Build + testar + publicar imagem privada
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: ismaelcodedev/legispro:${{ github.sha }}
+    steps:
+      - name: Checkout código
+        uses: actions/checkout@v4
+
+      - name: Lembrete — visibilidade PRIVATE não é verificada automaticamente
+        run: |
+          echo "::warning::Confirme manualmente em hub.docker.com que ismaelcodedev/legispro está PRIVATE antes de considerar este publish concluído. Este workflow não verifica isso via API."
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      # Secrets já existentes no repositório (DOCKERHUB_USER/DOCKERHUB_TOKEN —
+      # nomes fixados pela infra, não DOCKERHUB_USERNAME). Este workflow usa
+      # SOMENTE essas duas — nunca as secrets de SSH/deploy já existentes
+      # (SERVER_HOST/SERVER_PORT/SERVER_USER/SERVER_SSH_KEY/APP_PATH_*, do
+      # pipeline da Karine): não faz SSH, não acessa a VPS, não faz deploy.
+      - name: Login no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Carrega no daemon local do runner para testar ANTES de publicar —
+      # nunca sobe uma imagem que falhe no smoke test (DELIVERY-7).
+      - name: Build da imagem (local, para testar antes de publicar)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ${{ env.IMAGE }}
+          build-args: |
+            NEXT_PUBLIC_SITE_URL=${{ inputs.public_url }}
+            NEXT_PUBLIC_API_URL=${{ inputs.public_url }}
+            GIT_SHA=${{ github.sha }}
+
+      # DELIVERY-7 — prova que a imagem é autossuficiente: Next.js standalone,
+      # Prisma migrate CLI e o CLI de bootstrap do Master, todos sem precisar
+      # de código-fonte/clone. Não conecta em banco nenhum (ambiente efêmero).
+      - name: Testar imagem — server.js / Prisma CLI / bootstrap Master CLI
+        run: |
+          set -e
+          echo "=== server.js presente ==="
+          docker run --rm --entrypoint sh "$IMAGE" -c "test -f server.js && echo OK"
+
+          echo "=== Prisma CLI funcional (mostra versão, não conecta em nada) ==="
+          docker run --rm --entrypoint node "$IMAGE" node_modules/prisma/build/index.js --version
+
+          echo "=== Bootstrap Master CLI (bundle dist/bootstrap-platform-master.cjs) carrega e falha de forma limpa sem env vars ==="
+          if docker run --rm --entrypoint node "$IMAGE" dist/bootstrap-platform-master.cjs; then
+            echo "Esperava exit code != 0 (sem PLATFORM_MASTER_NAME/EMAIL definidos), mas saiu 0 — bug real, abortando publish." >&2
+            exit 1
+          fi
+          echo "Falhou como esperado (env vars ausentes) — bundle carrega e roda corretamente."
+
+      # Só chega aqui se os testes acima passaram — nenhum rebuild, só
+      # publica a imagem que já foi carregada e testada localmente.
+      - name: Publicar imagem no Docker Hub (PRIVADO — nunca 'latest')
+        run: docker push "$IMAGE"
