@@ -30,6 +30,9 @@ export interface BaseLayoutProps {
 export function BaseLayout({ previewText, children }: BaseLayoutProps) {
   return (
     <html lang="pt-BR">
+      {/* eslint-disable-next-line @next/next/no-head-element -- não é uma
+      página Next.js: isto vira um e-mail HTML autônomo via render() (OSS-A4),
+      `next/head` não se aplica aqui. */}
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
