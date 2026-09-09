@@ -1,0 +1,56 @@
+# Contexto de build do Dockerfile (Fase 1.3A/DEPLOY-6).
+#
+# ACHADO: este arquivo não existia até esta fase — o builder faz `COPY . .`
+# (linha do Dockerfile), então SEM isto, .env/.git/node_modules locais
+# entrariam inteiros no contexto de build e potencialmente numa layer da
+# imagem. Nunca publicar uma imagem sem este arquivo presente.
+
+# Segredos — NUNCA podem entrar numa layer da imagem
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# Controle de versão — não tem função dentro da imagem, só nunca vazar
+.git
+.gitignore
+
+# Dependências — reinstaladas do zero no stage `deps` via `npm ci`;
+# mandar o node_modules local é lento e pode divergir do lockfile
+node_modules
+npm-debug.log*
+
+# Build outputs locais — o builder gera os dele de novo
+.next
+out
+build
+dist
+
+# Testes/cobertura — não usados no runtime da imagem
+coverage
+*.lcov
+.nyc_output
+
+# Editor/OS
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+*.swp
+
+# Logs/temp
+logs
+*.log
+tmp
+temp
+
+# Documentação — não necessária dentro da imagem
+docs
+*.md
+!README.md
+
+# Compose/deploy — usados FORA da imagem (na VPS), nunca dentro dela
+docker-compose*.yml
+deploy

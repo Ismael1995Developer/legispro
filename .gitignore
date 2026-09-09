@@ -152,8 +152,9 @@ coverage/
 tmp/
 temp/
 
-# Docker
-.dockerignore
+# Docker — .dockerignore PRECISA ser versionado (Fase 1.3A/DEPLOY-6): sem
+# ele no clone da VPS, o build local não tem como excluir .env/.git/secrets
+# do contexto/layers da imagem. Ficar de fora do git derrotaria o propósito.
 
 # PM2
 ecosystem.config.js
@@ -228,6 +229,9 @@ scripts/*
 # Scripts do `make check`/`make ship`
 !scripts/check-all.sh
 !scripts/ship.sh
+# Bootstrap explícito do Platform Master (Fase 1.3A) — nunca roda no boot,
+# só via `npx tsx scripts/bootstrap-platform-master.ts`; ver DEPLOYMENT_VPS.md
+!scripts/bootstrap-platform-master.ts
 # Scripts de migração LegisPro (Fase 1.1) — mesmo artefato que rodará contra
 # produção quando o cutover for autorizado (ver docs/legispro/MIGRACAO_KARINE.md);
 # não geram dado sensível no repo, só código, e têm trava de segurança própria

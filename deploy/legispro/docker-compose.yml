@@ -1,0 +1,178 @@
+# Runtime ISOLADO do LegisPro — primeiro ambiente na VPS (Fase 1.3A).
+#
+# Completamente separado da Karine: nomes, rede, volumes e banco próprios.
+# NENHUMA referência a website_karine/karine_postgres/karine_pg_data/
+# karine_blog_uploads/npm_default/admin.karinepaulinoadvocacia.com.br —
+# ver docs/legispro/DEPLOYMENT_VPS.md para a leitura completa (arquitetura,
+# pré-requisitos, primeira inicialização, rollback, acesso via SSH tunnel).
+#
+# Uso (na VPS, a partir da raiz do repo `legispro`):
+#   cp deploy/legispro/.env.example deploy/legispro/.env   # preencher os segredos
+#   docker compose -f deploy/legispro/docker-compose.yml build
+#   docker compose -f deploy/legispro/docker-compose.yml run --rm migrate
+#   # só prossiga se o passo acima terminou com exit code 0 — ver DEPLOY-2
+#   docker compose -f deploy/legispro/docker-compose.yml up -d legispro_app
+#
+# `.env` fica em deploy/legispro/.env (Compose carrega automaticamente por
+# estar na mesma pasta do arquivo) — NUNCA versionado (ver .gitignore).
+
+name: legispro
+
+services:
+  # === Aplicação ===
+  legispro_app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        # NEXT_PUBLIC_* são compilados DENTRO do bundle (Next.js) — mudar
+        # depois exige rebuild da imagem, não só reiniciar o container. Sem
+        # domínio público ainda (acesso só via SSH tunnel — ver doc), fica
+        # um placeholder local até a Fase de domínio acontecer.
+        NEXT_PUBLIC_SITE_URL: "${LEGISPRO_PUBLIC_URL:-http://127.0.0.1}"
+        NEXT_PUBLIC_API_URL: "${LEGISPRO_PUBLIC_URL:-http://127.0.0.1}"
+    image: legispro-app:local
+    container_name: legispro_app
+    restart: unless-stopped
+
+    # Substitui TODO o entrypoint/CMD da imagem (docker-entrypoint.sh, que é
+    # o fluxo da Karine — migrate automático + seed do blog + purge do
+    # Cloudflare). O LegisPro faz SOMENTE o necessário para subir o server —
+    # ver DEPLOY-3. Migration é uma etapa manual separada (serviço `migrate`
+    # abaixo), nunca automática no boot.
+    entrypoint: ["node", "server.js"]
+
+    depends_on:
+      legispro_postgres:
+        condition: service_healthy
+      # Nenhuma dependência automática do serviço `migrate` aqui de
+      # propósito — rodar a migration antes do `up` é uma decisão do
+      # operador (ou da IA da VPS), nunca implícita (ver DEPLOY-2).
+
+    environment:
+      NODE_ENV: "production"
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      NEXT_TELEMETRY_DISABLED: "1"
+
+      DATABASE_URL: "postgresql://${LEGISPRO_DB_USER:-legispro}:${LEGISPRO_DB_PASSWORD:?defina LEGISPRO_DB_PASSWORD em deploy/legispro/.env}@legispro_postgres:5432/${LEGISPRO_DB_NAME:-legispro}?schema=public"
+      JWT_SECRET: "${JWT_SECRET:?defina JWT_SECRET em deploy/legispro/.env — o boot falha sem isto}"
+      CRON_SECRET: "${CRON_SECRET:-}"
+
+      # Sem estas duas: as rotas SMTP silenciosamente não enviam e-mail
+      # (não bloqueia o boot) — preencher quando o SMTP do ambiente existir.
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-465}"
+      SMTP_SECURE: "${SMTP_SECURE:-true}"
+      SMTP_USER: "${SMTP_USER:-}"
+      SMTP_PASS: "${SMTP_PASS:-}"
+      EMAIL_FROM: "${EMAIL_FROM:-}"
+      EMAIL_FROM_NAME: "${EMAIL_FROM_NAME:-}"
+      EMAIL_ADMIN: "${EMAIL_ADMIN:-}"
+
+      # Allowlist do Platform Admin — NUNCA uma flag no banco (isMaster/
+      # isSuperAdmin/role=SUPER_ADMIN não existem). O id vem da saída de
+      # `scripts/bootstrap-platform-master.ts` (PLATFORM_MASTER_USER_ID) —
+      # ver DEPLOY-4 e docs/legispro/DEPLOYMENT_VPS.md.
+      PLATFORM_ADMIN_USER_IDS: "${PLATFORM_ADMIN_USER_IDS:-}"
+
+      BLOG_UPLOAD_DIR: "public/uploads"
+      IMPORT_STORAGE_DIR: "var/imports"
+
+      # Sem Cloudflare neste primeiro ambiente (sem domínio público ainda) —
+      # nunca definido aqui de propósito, então o purge (que só existe no
+      # docker-entrypoint.sh da Karine, nem sequer usado por este serviço)
+      # fica permanentemente desativado por falta das duas variáveis.
+
+    volumes:
+      - legispro_uploads:/app/public/uploads
+      - legispro_import_files:/app/var/imports
+
+    # Só acessível de dentro da VPS (127.0.0.1) — nunca exposto à internet
+    # neste primeiro ambiente. A porta do HOST é escolhida pela infra depois
+    # de inventariar o que já está em uso; nunca fixar aqui um valor que
+    # colida com a Karine ou outro serviço.
+    ports:
+      - "${LEGISPRO_BIND_ADDRESS:-127.0.0.1}:${LEGISPRO_HOST_PORT:?defina LEGISPRO_HOST_PORT em deploy/legispro/.env (porta livre escolhida pela infra)}:3000"
+
+    networks:
+      - legispro_internal
+
+    mem_limit: 512m
+    cpus: 0.75
+
+    # Endpoint dedicado (src/app/api/health) — nunca expõe DATABASE_URL,
+    # versão de dependência, segredo ou stack trace (ver DEPLOY-7).
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "wget -qO- http://127.0.0.1:3000/api/health >/dev/null || exit 1"
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 20s
+
+  # === Migration — operação EXPLÍCITA, nunca automática ===
+  # Uso:  docker compose -f deploy/legispro/docker-compose.yml run --rm migrate
+  # Nunca sobe com `up` (nenhum outro serviço depende dele, não tem
+  # restart:) — se `prisma migrate deploy` falhar, o processo termina com
+  # exit code != 0 e o operador NÃO deve prosseguir para o `up` do app
+  # (ver DEPLOY-2 e o roteiro em docs/legispro/DEPLOYMENT_VPS.md).
+  migrate:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_SITE_URL: "${LEGISPRO_PUBLIC_URL:-http://127.0.0.1}"
+        NEXT_PUBLIC_API_URL: "${LEGISPRO_PUBLIC_URL:-http://127.0.0.1}"
+    image: legispro-app:local
+    container_name: legispro_migrate
+    entrypoint: ["node", "node_modules/prisma/build/index.js"]
+    command: ["migrate", "deploy"]
+    environment:
+      DATABASE_URL: "postgresql://${LEGISPRO_DB_USER:-legispro}:${LEGISPRO_DB_PASSWORD:?defina LEGISPRO_DB_PASSWORD em deploy/legispro/.env}@legispro_postgres:5432/${LEGISPRO_DB_NAME:-legispro}?schema=public"
+    networks:
+      - legispro_internal
+    depends_on:
+      legispro_postgres:
+        condition: service_healthy
+
+  # === Banco de dados ===
+  legispro_postgres:
+    image: postgres:16-alpine
+    container_name: legispro_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "${LEGISPRO_DB_USER:-legispro}"
+      POSTGRES_PASSWORD: "${LEGISPRO_DB_PASSWORD:?defina LEGISPRO_DB_PASSWORD em deploy/legispro/.env}"
+      POSTGRES_DB: "${LEGISPRO_DB_NAME:-legispro}"
+    volumes:
+      - legispro_pg_data:/var/lib/postgresql/data
+    # NUNCA publicar porta (nunca "5432:5432" nem qualquer host:5432) — o
+    # Postgres só existe dentro de `legispro_internal`, alcançável apenas
+    # por outros containers deste compose via o nome do serviço.
+    networks:
+      - legispro_internal
+    mem_limit: 512m
+    healthcheck:
+      test:
+        - "CMD-SHELL"
+        - "pg_isready -U ${LEGISPRO_DB_USER:-legispro} -d ${LEGISPRO_DB_NAME:-legispro}"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+networks:
+  # Rede bridge normal (NÃO internal:true — o app precisa de saída para
+  # Google/Meta/SMTP quando essas integrações forem habilitadas). O
+  # isolamento do Postgres vem de nunca publicar a porta dele, não da rede
+  # em si. Nunca a mesma rede da Karine (npm_default) — este ambiente não
+  # tem Nginx Proxy Manager na frente ainda.
+  legispro_internal:
+    name: legispro_internal
+
+volumes:
+  legispro_pg_data:
+  legispro_uploads:
+  legispro_import_files:

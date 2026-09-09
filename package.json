@@ -54,7 +54,8 @@
     "db:seed-demo": "tsx prisma/seed-demo.ts",
     "db:seed-rbac": "tsx prisma/seed-rbac.ts",
     "db:import": "tsx prisma/import-real-data.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "platform:bootstrap-master": "tsx scripts/bootstrap-platform-master.ts"
   },
   "dependencies": {
     "@axe-core/react": "^4.10.2",
