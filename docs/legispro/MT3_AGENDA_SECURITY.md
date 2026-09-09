@@ -58,9 +58,11 @@ Como em fases anteriores, vários pontos usavam `findUnique({ id })`/`update({ w
 
 `src/lib/agenda/notify.ts` envia para `OFFICE_EMAIL` (`src/lib/email/mailer.ts`, variável de ambiente) + destinatários extras (responsável/participantes, resolvidos de `User`, que é global por design — vinculado a tenant via `TenantMembership`, não por FK direta). O CONTEÚDO da notificação já é 100% tenant-safe (deriva de Deadline/Hearing/AgendaEvent/Booking já corrigidos nesta fase) — o gap é só o destinatário fixo "escritório", que hoje é um único e-mail de variável de ambiente, não uma configuração por tenant. Mesma categoria de gap que o Google Agenda (config ainda global, dado já tenant-safe) — documentado aqui, não corrigido, mesma justificativa de escopo.
 
-### Relação AgendaEvent/LegalAction → GeneratedDocument (documentos anexados)
+### Relação AgendaEvent/LegalAction → GeneratedDocument (documentos anexados) — ✅ Resolvido na Fase 1.2G
 
-`createLegalAction`/`updateLegalAction` fazem `documents: { connect: input.documentIds... } }` sem validar que cada `GeneratedDocument` pertence ao mesmo tenant — `GeneratedDocument.clientId`/`processId` são AMBOS opcionais no schema, então nem sempre dá pra derivar o tenant do documento de forma simples. Fora do escopo desta fase (Documentos foi MT-2); registrado aqui como pendência para quando o módulo de Documentos for revisitado.
+~~`createLegalAction`/`updateLegalAction` fazem `documents: { connect: input.documentIds... } }` sem validar que cada `GeneratedDocument` pertence ao mesmo tenant — `GeneratedDocument.clientId`/`processId` são AMBOS opcionais no schema, então nem sempre dá pra derivar o tenant do documento de forma simples. Fora do escopo desta fase (Documentos foi MT-2); registrado aqui como pendência para quando o módulo de Documentos for revisitado.~~
+
+Fechado na Fase 1.2G — ver `FINAL_MULTITENANCY_AUDIT.md` seção "Fase 1.2G". `GeneratedDocument.clientId` **é obrigatório em todo documento gerado pelo fluxo real** (`generateDocument` sempre exige `input.clientId`, mesmo a coluna do schema sendo nullable — ver `document-repository.ts`), então o tenant sempre é derivável via `client: { tenantId }`. `assertRelations` em `acoes/repository.ts` agora valida todos os `documentIds` contra essa relação antes de qualquer `connect`/`set` (quantidade encontrada tem que bater exatamente com a quantidade de ids únicos recebidos — bloqueio total, nunca parcial), e a própria leitura (`actionInclude`/`buildActionInclude`) filtra `documents` por `client: { tenantId }`, protegendo também contra uma relação cross-tenant já gravada no banco por dado legado.
 
 ## `tenantId: null` — busca exaustiva no domínio MT-3
 

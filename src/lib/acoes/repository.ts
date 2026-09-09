@@ -30,17 +30,29 @@ export class LegalActionError extends Error {
   }
 }
 
-const actionInclude = {
-  client: { select: { name: true, company: true } },
-  process: { select: { processNumber: true } },
-  responsible: { select: { name: true } },
-  stage: true,
-  checklist: { orderBy: { position: "asc" as const } },
-  documents: { select: { id: true, title: true } },
-} satisfies Prisma.LegalActionInclude;
+/**
+ * Fase 1.2G (Achado 3) — `documents` é filtrado por `client: { tenantId }`
+ * mesmo na LEITURA: GeneratedDocument é tenant-herdado (não tem coluna
+ * própria, ver document-repository.ts), então uma relação cross-tenant já
+ * gravada no banco (dado legado/inconsistente) não pode aparecer só porque a
+ * escrita agora valida — a proteção não pode depender só do write novo.
+ */
+function buildActionInclude(tenantId: string) {
+  return {
+    client: { select: { name: true, company: true } },
+    process: { select: { processNumber: true } },
+    responsible: { select: { name: true } },
+    stage: true,
+    checklist: { orderBy: { position: "asc" as const } },
+    documents: {
+      where: { client: { tenantId } },
+      select: { id: true, title: true },
+    },
+  } satisfies Prisma.LegalActionInclude;
+}
 
 type ActionWithRelations = Prisma.LegalActionGetPayload<{
-  include: typeof actionInclude;
+  include: ReturnType<typeof buildActionInclude>;
 }>;
 
 function stageDTO(stage: ActionWithRelations["stage"]): LegalActionStageDTO {
@@ -135,7 +147,7 @@ export async function listLegalActions(
     prisma.legalAction.count({ where }),
     prisma.legalAction.findMany({
       where,
-      include: actionInclude,
+      include: buildActionInclude(tenantId),
       orderBy: [{ stage: { sortOrder: "asc" } }, { dueDate: "asc" }],
       skip: filters.view === "list" ? (filters.page - 1) * pageSize : 0,
       take: pageSize,
@@ -159,6 +171,8 @@ async function assertRelations(
   clientId: number,
   processId?: number | null,
   stageId?: number | null,
+  responsibleId?: number | null,
+  documentIds?: number[],
 ) {
   const client = await prisma.client.findFirst({
     where: { id: clientId, tenantId },
@@ -182,6 +196,40 @@ async function assertRelations(
     });
     if (!stage) throw new LegalActionError("Etapa inválida", 400);
   }
+  // Fase 1.2G (Achado 2) — responsável precisa ter membership ATIVA no
+  // tenant corrente; não basta existir como User (nunca confiar em
+  // clientId/processId/UI para inferir isolamento de um relacionamento
+  // independente).
+  if (responsibleId) {
+    const membership = await prisma.tenantMembership.findFirst({
+      where: { userId: responsibleId, tenantId, active: true },
+      select: { id: true },
+    });
+    if (!membership)
+      throw new LegalActionError(
+        "O responsável selecionado não pertence a este tenant",
+        400,
+      );
+  }
+  // Fase 1.2G (Achado 1) — GeneratedDocument é tenant-herdado via `client`
+  // (não tem coluna própria de tenantId), então a checagem precisa passar
+  // pela relação `client: { tenantId }`. A quantidade encontrada tem que
+  // bater exatamente com a quantidade de ids ÚNICOS recebidos — qualquer
+  // documentId inexistente OU de outro tenant bloqueia a operação inteira
+  // (nunca aceitar parcialmente).
+  if (documentIds && documentIds.length) {
+    const uniqueIds = [...new Set(documentIds)];
+    const found = await prisma.generatedDocument.findMany({
+      where: { id: { in: uniqueIds }, client: { tenantId } },
+      select: { id: true },
+    });
+    if (found.length !== uniqueIds.length) {
+      throw new LegalActionError(
+        "Um ou mais documentos informados não foram encontrados",
+        404,
+      );
+    }
+  }
 }
 
 export async function getLegalAction(
@@ -191,7 +239,7 @@ export async function getLegalAction(
   const action = await prisma.legalAction.findFirst({
     where: { id, tenantId },
     include: {
-      ...actionInclude,
+      ...buildActionInclude(tenantId),
       stageHistory: {
         orderBy: { createdAt: "desc" },
         include: {
@@ -230,7 +278,14 @@ export async function createLegalAction(
   }
   if (!stageId)
     throw new LegalActionError("A etapa inicial do Kanban não foi configurada");
-  await assertRelations(tenantId, input.clientId, input.processId, stageId);
+  await assertRelations(
+    tenantId,
+    input.clientId,
+    input.processId,
+    stageId,
+    input.responsibleId,
+    input.documentIds,
+  );
 
   const id = await prisma.$transaction(async (tx) => {
     const action = await tx.legalAction.create({
@@ -296,7 +351,14 @@ export async function updateLegalAction(
   const clientId = input.clientId ?? existing.clientId;
   const processId =
     input.processId === undefined ? existing.processId : input.processId;
-  await assertRelations(tenantId, clientId, processId);
+  await assertRelations(
+    tenantId,
+    clientId,
+    processId,
+    undefined,
+    input.responsibleId,
+    input.documentIds,
+  );
 
   await prisma.$transaction(async (tx) => {
     const data: Prisma.LegalActionUpdateInput = {
