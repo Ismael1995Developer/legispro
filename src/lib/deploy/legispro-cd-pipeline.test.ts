@@ -118,14 +118,16 @@ describe("Fase 1.3C — docker-promote-stable.yml (promoção sem rebuild)", () 
     expect(dockerPromoteStable).toContain("/check-runs");
   });
 
-  it("exclui o próprio check-run do gate de CI (evita paradoxo de autorreferência)", () => {
-    // Regressão: sem isso, o job nunca vê seu próprio check-run como
-    // "completed" (ele está rodando), então o gate falharia sempre.
-    expect(dockerPromoteStable).toContain("SELF_JOB_IDS");
-    expect(dockerPromoteStable).toMatch(
-      /actions\/runs\/\$\{GITHUB_RUN_ID\}\/jobs/,
-    );
-    expect(dockerPromoteStable).toMatch(/inside\(\$self\)/);
+  it("exclui os próprios check-runs (execução atual E tentativas anteriores) do gate de CI", () => {
+    // Regressão: sem isso, (a) a execução atual sempre aparece como
+    // "in_progress" enquanto roda, e (b) uma tentativa anterior que falhou
+    // (por este mesmo motivo, ou qualquer outro) deixa um check-run
+    // "failure" permanentemente associado ao SHA — ambos bloqueiam a
+    // promoção para sempre (paradoxo de autorreferência). Filtrar só pela
+    // execução atual (ex.: GITHUB_RUN_ID) não basta — precisa ser pelo nome
+    // do job, fixo em toda execução deste workflow.
+    expect(dockerPromoteStable).toContain('SELF_NAME="Validar e promover');
+    expect(dockerPromoteStable).toMatch(/select\(\.name != \$self\)/);
   });
 
   it("registra TARGET_SHA/TARGET_DIGEST/MIGRATION_STATUS no log, sem imprimir secrets", () => {
