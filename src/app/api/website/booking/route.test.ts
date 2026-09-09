@@ -19,6 +19,17 @@ vi.mock("@/lib/crm/lead-repository", () => ({
   linkLeadConversion: vi.fn().mockResolvedValue(undefined),
 }));
 
+const TENANT = { tenantId: "t1", tenantSlug: "t1" };
+vi.mock("@/lib/tenant/public-resolution", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/lib/tenant/public-resolution")
+  >("@/lib/tenant/public-resolution");
+  return {
+    ...actual,
+    resolvePublicTenant: vi.fn().mockResolvedValue(TENANT),
+  };
+});
+
 const sendMailMock = vi.hoisted(() => vi.fn().mockResolvedValue({}));
 vi.mock("nodemailer", () => ({
   default: { createTransport: vi.fn(() => ({ sendMail: sendMailMock })) },
@@ -91,7 +102,12 @@ describe("POST /api/website/booking", () => {
     expect(res.status).toBe(201);
 
     expect(prismaMock.user.findFirst).toHaveBeenCalledWith({
-      where: { id: REAL_LAWYER.id, active: true, bookable: true },
+      where: {
+        id: REAL_LAWYER.id,
+        active: true,
+        bookable: true,
+        tenantMemberships: { some: { tenantId: "t1", active: true } },
+      },
       select: { id: true, name: true, email: true },
     });
 

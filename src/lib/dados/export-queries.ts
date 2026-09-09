@@ -23,12 +23,26 @@ export interface ExportFilters {
   ids?: number[];
 }
 
+/**
+ * Fase 1.2E (MT-4) — `tenantId` obrigatório em toda consulta de exportação:
+ * filtrado ANTES de buscar os IDs, nunca depois de já ter lido linhas de
+ * outro tenant. `filters.ids` (exportação de uma seleção específica na tela)
+ * também precisa ser interseccionado com o tenant — um id escolhido na UI
+ * de outro tenant NUNCA é confiável por si só.
+ */
 export async function findClientIdsForExport(
   filters: ExportFilters,
+  tenantId: string,
 ): Promise<number[]> {
-  if (filters.ids?.length) return filters.ids;
+  if (filters.ids?.length) {
+    const rows = await prisma.client.findMany({
+      where: { id: { in: filters.ids }, tenantId },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
 
-  const where: Prisma.ClientWhereInput = {};
+  const where: Prisma.ClientWhereInput = { tenantId };
   if (filters.type === "PF" || filters.type === "PJ") where.type = filters.type;
   if (filters.status === "active") where.isActive = true;
   if (filters.status === "inactive") where.isActive = false;
@@ -57,10 +71,17 @@ export async function findClientIdsForExport(
 
 export async function findProcessIdsForExport(
   filters: ExportFilters,
+  tenantId: string,
 ): Promise<number[]> {
-  if (filters.ids?.length) return filters.ids;
+  if (filters.ids?.length) {
+    const rows = await prisma.process.findMany({
+      where: { id: { in: filters.ids }, tenantId },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
 
-  const where: Prisma.ProcessWhereInput = {};
+  const where: Prisma.ProcessWhereInput = { tenantId };
   if (filters.area) where.area = filters.area;
   if (filters.status) where.status = filters.status;
   if (filters.clientId) where.clientId = filters.clientId;
@@ -87,10 +108,17 @@ export async function findProcessIdsForExport(
 
 export async function findAgreementIdsForExport(
   filters: ExportFilters,
+  tenantId: string,
 ): Promise<number[]> {
-  if (filters.ids?.length) return filters.ids;
+  if (filters.ids?.length) {
+    const rows = await prisma.agreement.findMany({
+      where: { id: { in: filters.ids }, tenantId },
+      select: { id: true },
+    });
+    return rows.map((r) => r.id);
+  }
 
-  const where: Prisma.AgreementWhereInput = {};
+  const where: Prisma.AgreementWhereInput = { tenantId };
   if (filters.type === "receita" || filters.type === "despesa")
     where.type = filters.type;
   if (filters.clientId) where.clientId = filters.clientId;

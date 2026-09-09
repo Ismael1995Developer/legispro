@@ -448,7 +448,10 @@ export const clientAdapter: EntityAdapter<
     },
   ],
 
-  async resolveIdentity(row: MappedRow): Promise<IdentityResolution> {
+  async resolveIdentity(
+    row: MappedRow,
+    tenantId: string,
+  ): Promise<IdentityResolution> {
     const id = parseIntCell(row.id) ?? null;
     const externalCode = parseTextCell(row.externalCode) ?? null;
     const cpf = parseDigitsCell(row.cpf);
@@ -458,19 +461,20 @@ export const clientAdapter: EntityAdapter<
       providedId: id,
       externalCode,
       lookupById: (lookupId) =>
-        prisma.client.findUnique({
-          where: { id: lookupId },
+        prisma.client.findFirst({
+          where: { id: lookupId, tenantId },
           select: { id: true },
         }),
       lookupByExternalCode: (code) =>
         prisma.client.findMany({
-          where: { externalCode: code },
+          where: { externalCode: code, tenantId },
           select: { id: true },
         }),
       lookupByNaturalKey: () => {
         if (!cpf && !cnpj) return Promise.resolve([]);
         return prisma.client.findMany({
           where: {
+            tenantId,
             OR: [...(cpf ? [{ cpf }] : []), ...(cnpj ? [{ cnpj }] : [])],
           },
           select: { id: true },
@@ -540,34 +544,35 @@ export const clientAdapter: EntityAdapter<
     );
   },
 
-  // Fase 1.2: importação/exportação em massa ainda não migrada para tenant
-  // context (fora do escopo da onda MT-1, é a onda MT-4) — `null` preserva o
-  // comportamento atual, registrado em docs/legispro/FASE_1_2_EXECUCAO.md.
-  async create(input, actorId) {
+  async create(input, tenantId, actorId) {
     return createClient(
       input as unknown as Parameters<typeof createClient>[0],
-      null,
+      tenantId,
       actorId,
     );
   },
 
-  async update(id, input, actorId) {
+  async update(id, tenantId, input, actorId) {
     // client-repository não audita update internamente (só Acordos fazem
     // isso hoje) — a auditoria IMPORT_UPDATE é gravada pelo row-processor.
     void actorId;
-    return updateClient(id, null, input as Parameters<typeof updateClient>[2]);
+    return updateClient(
+      id,
+      tenantId,
+      input as Parameters<typeof updateClient>[2],
+    );
   },
 
-  async getById(id) {
-    return getClient(id, null);
+  async getById(id, tenantId) {
+    return getClient(id, tenantId);
   },
 
-  async countDependents(id) {
-    return countClientDependents(id, null);
+  async countDependents(id, tenantId) {
+    return countClientDependents(id, tenantId);
   },
 
-  async remove(id, actorId) {
-    await deleteClient(id, null, actorId);
+  async remove(id, tenantId, actorId) {
+    await deleteClient(id, tenantId, actorId);
   },
 
   toExportRow(record: ClientDTO): Record<string, unknown> {

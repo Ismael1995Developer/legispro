@@ -4,14 +4,16 @@
 
 ## Resumo
 
-| Onda                                                                                              | Rotas (arquivos) | Handlers HTTP | Status                          |
-| ------------------------------------------------------------------------------------------------- | ---------------- | ------------- | ------------------------------- |
-| MT-1 — Clients/Attendances/Processes/CRM                                                          | 11               | 20            | ✅ Concluída (Fase 1.2)         |
-| MT-2 — Financial/Agreements/Contracts/Documents                                                   | 11               | 24            | ✅ Concluída (Fase 1.2B)        |
-| 1.2C — Honorários/Sucumbência/Parceiros + Camada de relatório (dashboard/rentabilidade/marketing) | 25               | 33            | ✅ Concluída (Fase 1.2C)        |
-| MT-3 — Agenda/Appointments/Deadlines/Hearings/Reminders/LegalActions/Kanban/cron                  | 15 + 1 cron      | 29            | ✅ Concluída (Fase 1.2D)        |
-| MT-4 — Configurações/Integrações/Import/Export/wizard                                             | —                | —             | Pendente                        |
-| **Total migrado**                                                                                 | **63**           | **106**       | **~53% de 118 rotas do painel** |
+| Onda                                                                                              | Rotas (arquivos) | Handlers HTTP | Status                                  |
+| ------------------------------------------------------------------------------------------------- | ---------------- | ------------- | --------------------------------------- |
+| MT-1 — Clients/Attendances/Processes/CRM                                                          | 11               | 20            | ✅ Concluída (Fase 1.2)                 |
+| MT-2 — Financial/Agreements/Contracts/Documents                                                   | 11               | 24            | ✅ Concluída (Fase 1.2B)                |
+| 1.2C — Honorários/Sucumbência/Parceiros + Camada de relatório (dashboard/rentabilidade/marketing) | 25               | 33            | ✅ Concluída (Fase 1.2C)                |
+| MT-3 — Agenda/Appointments/Deadlines/Hearings/Reminders/LegalActions/Kanban/cron                  | 15 + 1 cron      | 29            | ✅ Concluída (Fase 1.2D)                |
+| MT-4 — Configurações/Integrações/Import/Export/wizard/Usuários-Cargos-Departamentos/APIs públicas | ~35              | ~50           | ✅ Concluída (Fase 1.2E)                |
+| **Total migrado**                                                                                 | **~98**          | **~156**      | **100% das rotas de negócio do painel** |
+
+Detalhe completo da Onda MT-4 (achados, IDORs corrigidos, gap estrutural documentado) em `MT4_INTEGRATIONS_SECURITY.md`; estratégia das rotas públicas (sem sessão) em `PUBLIC_TENANT_RESOLUTION.md`.
 
 ## Matriz completa — rotas migradas
 
@@ -88,8 +90,10 @@
 | Reminders        | `/api/painel/lembretes/marcar-visto`                                | POST             | ✅                                  | —                                       | —                              | —                                  | MT-3 |
 | Reminders (cron) | `/api/cron/agenda-reminders`                                        | POST             | ✅ (itera tenants ACTIVE)           | N/A (sem sessão)                        | antes global, agora por tenant | ✅ (integration)                   | MT-3 |
 
-## Pendente por onda (rotas NÃO migradas)
+## MT-4 — o que foi migrado (Fase 1.2E)
 
-**MT-4** (Configurações/Integrações/Import-Export): `/api/painel/configuracoes/**`, `/api/painel/dados/**` (`src/lib/dados/adapters/**`), `/api/painel/atendimentos/wizard` (`src/lib/atendimentos/wizard.ts`), `/api/painel/integracoes/**`, `/api/painel/usuarios/**`, `/api/painel/departamentos/**`, `/api/painel/cargos/**`.
+`/api/painel/dados/**` (20 rotas — import/export em massa, `src/lib/dados/adapters/**`), `/api/painel/atendimentos/wizard` (`src/lib/atendimentos/wizard.ts`), `/api/painel/integracoes/google/**` (4 rotas) + `/api/painel/integracoes/djen` + `/api/painel/publicacoes`, `/api/painel/usuarios/**` (6 rotas), `/api/painel/departamentos/**`, `/api/painel/cargos/**`, `/api/painel/config/opcoes/**`, `/api/painel/tags/**`, `/api/painel/partes-contrarias`, `/api/painel/advogados`, `/api/painel/usuarios/basico`, `/api/website/booking`, `/api/website/availability`, `/api/lawyers`, `/api/crm/track`. Detalhe completo (achados, IDORs corrigidos) em `MT4_INTEGRATIONS_SECURITY.md`.
 
-**Não mapeadas ainda** (fora do escopo de MT-1/MT-2/1.2C/MT-3, mapeamento pendente): cron `crm-retention`, syncs de Meta/Google, webhooks, APIs públicas do site (`booking`, CRM tracking, `lawyers`). A conexão do Google Agenda em si (credenciais OAuth em `Setting`) continua GLOBAL, não por tenant — ver `MT3_AGENDA_SECURITY.md`, gap documentado deliberadamente fora de escopo desta fase.
+**Classificados N/A ou fora do escopo desta rotina de migração** (não é pendência, é classificação): `/api/website/bookings`, `/api/specializations`, `/api/geolocation` (100% mock/proxy externo, nunca tocam o banco); `/api/painel/integracoes/meta/**` (GLOBAL PLATFORM por decisão — credenciais em env var, uma conexão para toda a instalação, ver `MT4_INTEGRATIONS_SECURITY.md` seção 6); `/api/painel/upload` (só grava arquivo, sem vínculo de tenant; único consumidor é o blog, que é conteúdo global).
+
+**Ainda pendente** (fora do escopo desta fase, não mapeado): cron `crm-retention` — não auditado nesta rodada, recomendação para a auditoria final antes de um segundo tenant real. Nenhum endpoint de webhook existe no código hoje.

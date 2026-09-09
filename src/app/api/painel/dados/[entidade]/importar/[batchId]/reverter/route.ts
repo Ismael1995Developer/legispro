@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { rollbackBatch } from "@/lib/dados/rollback";
 import {
@@ -21,10 +22,15 @@ type Params = { params: Promise<{ entidade: string; batchId: string }> };
 export async function POST(_req: NextRequest, { params }: Params) {
   try {
     const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
     const batchId = parseBatchId(batchIdParam);
-    const batch = await requireBatchForEntity(batchId, entityType);
+    const batch = await requireBatchForEntity(
+      batchId,
+      entityType,
+      tenant.tenantId,
+    );
 
     if (!["COMPLETED", "COMPLETED_WITH_ERRORS"].includes(batch.status)) {
       return NextResponse.json(
@@ -33,7 +39,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
       );
     }
 
-    const results = await rollbackBatch(batchId, user.id);
+    const results = await rollbackBatch(batchId, tenant.tenantId, user.id);
     return NextResponse.json({ results });
   } catch (error) {
     return handleApiError(error);

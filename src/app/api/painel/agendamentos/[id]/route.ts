@@ -241,17 +241,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       const becameConfirmed =
         prev?.status !== "CONFIRMADO" && booking.status === "CONFIRMADO";
       if (booking.status === "CANCELADO") {
-        await removeBookingEvent(numId);
+        await removeBookingEvent(numId, tenant.tenantId);
         await prisma.booking.update({
           where: { id: numId },
           data: { googleEventId: null },
         });
       } else if (becameConfirmed) {
         // Confirmou agora → cria o evento + avisa o escritório.
-        await pushAndNotifyBooking(numId);
+        await pushAndNotifyBooking(numId, tenant.tenantId);
       } else if (booking.status === "CONFIRMADO" && booking.googleEventId) {
         // Já confirmado e mudou data/hora → atualiza sem duplicar.
-        await syncBooking(numId);
+        await syncBooking(numId, tenant.tenantId);
       }
     } catch (syncError) {
       console.error(
@@ -303,7 +303,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
     // Remove o evento do Google antes de apagar (best-effort).
     try {
-      await removeBookingEvent(numId);
+      await removeBookingEvent(numId, tenant.tenantId);
     } catch (syncError) {
       console.error("Falha ao remover evento do Google:", syncError);
     }

@@ -69,6 +69,7 @@ function summaryFor(category: string, title: string): string {
 /** Cria/atualiza o evento no Google de forma best-effort. Nunca lança. */
 async function pushToGoogle(
   calendarInput: CalendarEventInput,
+  tenantId: string,
   existingEventId: string | null,
   wantMeet: boolean,
 ): Promise<{
@@ -83,13 +84,17 @@ async function pushToGoogle(
     let meetLink: string | null = null;
 
     if (!existingEventId && wantMeet) {
-      const result = await createStandaloneEvent(calendarInput);
+      const result = await createStandaloneEvent(calendarInput, tenantId);
       if (result) {
         googleEventId = result.id;
         meetLink = result.meetLink;
       }
     } else {
-      googleEventId = await upsertCalendarEvent(calendarInput, existingEventId);
+      googleEventId = await upsertCalendarEvent(
+        calendarInput,
+        tenantId,
+        existingEventId,
+      );
     }
 
     if (!googleEventId) {
@@ -102,7 +107,7 @@ async function pushToGoogle(
       };
     }
 
-    const status = await getGoogleStatus();
+    const status = await getGoogleStatus(tenantId);
     return {
       googleEventId,
       googleCalendarId: status.calendarId,
@@ -197,6 +202,7 @@ export async function createAgendaEvent(
   };
   const sync = await pushToGoogle(
     calendarInput,
+    tenantId,
     null,
     online && input.createMeet,
   );
@@ -274,7 +280,12 @@ export async function updateAgendaEvent(
     end,
     allDay: input.allDay,
   };
-  const sync = await pushToGoogle(calendarInput, existing.googleEventId, false);
+  const sync = await pushToGoogle(
+    calendarInput,
+    tenantId,
+    existing.googleEventId,
+    false,
+  );
 
   const result = await prisma.agendaEvent.update({
     where: { id },
@@ -331,7 +342,9 @@ export async function deleteAgendaEvent(
   });
   if (!existing) return false;
   if (existing.googleEventId) {
-    await deleteCalendarEvent(existing.googleEventId).catch(() => false);
+    await deleteCalendarEvent(existing.googleEventId, tenantId).catch(
+      () => false,
+    );
   }
   await cancelReminders("agendaEvent", id);
   await prisma.agendaEvent.delete({ where: { id } });

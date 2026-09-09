@@ -15,7 +15,7 @@ export async function GET(req: NextRequest) {
       Number(new URL(req.url).searchParams.get("clientId")) || undefined;
     const [items, google] = await Promise.all([
       getAgenda(tenant.tenantId, clientId),
-      getGoogleStatus(),
+      getGoogleStatus(tenant.tenantId),
     ]);
     return NextResponse.json({ items, google });
   } catch (error) {

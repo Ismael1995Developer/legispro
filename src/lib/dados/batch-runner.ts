@@ -59,6 +59,7 @@ function tallyExecution(counts: ExecutionCounts, status: RowStatus): void {
 /** Etapa 3-5 do assistente: lê o arquivo, aplica o mapeamento e roda cada linha em dry-run. */
 export async function runValidation(
   batchId: number,
+  tenantId: string,
   pendingIdentities?: Set<string>,
 ): Promise<void> {
   await prisma.dataImportBatch.update({
@@ -104,6 +105,7 @@ export async function runValidation(
         rowNumber: parsedRow.rowNumber,
         mode: batch.mode as ImportMode,
         emptyCellPolicy: batch.emptyCellPolicy as EmptyCellPolicy,
+        tenantId,
         actorId: batch.userId ?? 0,
         batchId,
         dryRun: true,
@@ -178,6 +180,7 @@ async function isCanceled(batchId: number): Promise<boolean> {
 /** Etapa 6-7 do assistente: reprocessa cada `DataImportRow` já validado, agora gravando de verdade. */
 export async function runExecution(
   batchId: number,
+  tenantId: string,
   actorId: number,
 ): Promise<void> {
   const batch = await prisma.dataImportBatch.findUniqueOrThrow({
@@ -243,6 +246,7 @@ export async function runExecution(
       rowNumber: row.rowNumber,
       mode: batch.mode as ImportMode,
       emptyCellPolicy: batch.emptyCellPolicy as EmptyCellPolicy,
+      tenantId,
       actorId,
       batchId,
       dryRun: false,

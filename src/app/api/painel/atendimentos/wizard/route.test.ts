@@ -3,19 +3,21 @@ import { NextRequest } from "next/server";
 
 /** BUG-013 — a rota não pode virar atalho: exige a mesma permissão que o
  * endpoint individual de cada módulo já exige, conforme o que o payload
- * pede para criar (cliente novo / processo / lançamento financeiro). */
+ * pede para criar (cliente novo / processo / lançamento financeiro).
+ *
+ * Fase 1.2E (MT-4) — migrado para `requireTenantPermission`, mesmo padrão
+ * de `processos/[id]/route.test.ts`. */
 
-const authMock = vi.hoisted(() => {
-  class FakeAuthError extends Error {
-    status: number;
-    constructor(message: string, status = 401) {
-      super(message);
-      this.status = status;
-    }
+const tenantMock = vi.hoisted(() => ({ requireTenantPermission: vi.fn() }));
+vi.mock("@/lib/tenant/context", () => tenantMock);
+
+class FakeAuthError extends Error {
+  status: number;
+  constructor(message: string, status = 401) {
+    super(message);
+    this.status = status;
   }
-  return { requirePermission: vi.fn(), AuthError: FakeAuthError };
-});
-vi.mock("@/lib/auth", () => authMock);
+}
 
 const wizardMock = vi.hoisted(() => ({
   runAttendanceWizard: vi.fn(),
@@ -33,6 +35,18 @@ vi.mock("@/lib/atendimentos/wizard", () => wizardMock);
 
 const { POST } = await import("./route");
 
+const TENANT = {
+  tenantId: "t1",
+  tenantSlug: "t1",
+  tenantName: "Tenant 1",
+  membershipId: "m1",
+  membershipRole: "owner",
+};
+
+function ctx(userId: number, scope: string) {
+  return { user: { id: userId }, scope, tenant: TENANT };
+}
+
 function makeRequest(body: unknown) {
   return new NextRequest("http://localhost/api/painel/atendimentos/wizard", {
     method: "POST",
@@ -44,10 +58,7 @@ function makeRequest(body: unknown) {
 describe("POST /api/painel/atendimentos/wizard — BUG-013 (permissões)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 9 },
-      scope: "ALL",
-    });
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(9, "ALL"));
   });
 
   it("exige attendances:CREATE sempre", async () => {
@@ -62,9 +73,14 @@ describe("POST /api/painel/atendimentos/wizard — BUG-013 (permissões)", () =>
         attendance: { area: "civil" },
       }),
     );
-    expect(authMock.requirePermission).toHaveBeenCalledWith(
+    expect(tenantMock.requireTenantPermission).toHaveBeenCalledWith(
       "attendances",
       "CREATE",
+    );
+    expect(wizardMock.runAttendanceWizard).toHaveBeenCalledWith(
+      expect.anything(),
+      "t1",
+      9,
     );
   });
 
@@ -80,7 +96,7 @@ describe("POST /api/painel/atendimentos/wizard — BUG-013 (permissões)", () =>
         attendance: { area: "civil" },
       }),
     );
-    expect(authMock.requirePermission).toHaveBeenCalledWith(
+    expect(tenantMock.requireTenantPermission).toHaveBeenCalledWith(
       "clients",
       "CREATE",
     );
@@ -98,19 +114,21 @@ describe("POST /api/painel/atendimentos/wizard — BUG-013 (permissões)", () =>
         attendance: { area: "civil" },
       }),
     );
-    expect(authMock.requirePermission).not.toHaveBeenCalledWith(
+    expect(tenantMock.requireTenantPermission).not.toHaveBeenCalledWith(
       "clients",
       "CREATE",
     );
   });
 
   it("com processo no payload: exige processes:CREATE; sem falta essa permissão, 403 e nunca chama o wizard", async () => {
-    authMock.requirePermission.mockImplementation(async (resource: string) => {
-      if (resource === "processes") {
-        throw new authMock.AuthError("Acesso negado", 403);
-      }
-      return { user: { id: 9 }, scope: "ALL" };
-    });
+    tenantMock.requireTenantPermission.mockImplementation(
+      async (resource: string) => {
+        if (resource === "processes") {
+          throw new FakeAuthError("Acesso negado", 403);
+        }
+        return ctx(9, "ALL");
+      },
+    );
 
     const res = await POST(
       makeRequest({

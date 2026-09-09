@@ -6,6 +6,13 @@
 import { prisma } from "@/lib/prisma";
 import { slugifyOption, type OptionDTO } from "./options";
 
+export class OptionNotFoundError extends Error {
+  status = 404;
+  constructor(message = "Opção não encontrada.") {
+    super(message);
+  }
+}
+
 function toDTO(o: {
   id: number;
   kind: string;
@@ -26,30 +33,34 @@ function toDTO(o: {
 
 export async function listOptions(
   kind: string,
+  tenantId: string,
   opts: { activeOnly?: boolean } = {},
 ): Promise<OptionDTO[]> {
   const rows = await prisma.systemOption.findMany({
-    where: { kind, ...(opts.activeOnly ? { active: true } : {}) },
+    where: { kind, tenantId, ...(opts.activeOnly ? { active: true } : {}) },
     orderBy: [{ sortOrder: "asc" }, { label: "asc" }],
   });
   return rows.map(toDTO);
 }
 
-export async function createOption(input: {
-  kind: string;
-  label: string;
-  value?: string;
-}): Promise<OptionDTO> {
+export async function createOption(
+  input: {
+    kind: string;
+    label: string;
+    value?: string;
+  },
+  tenantId: string,
+): Promise<OptionDTO> {
   const value = (input.value?.trim() || slugifyOption(input.label)).slice(
     0,
     50,
   );
   const max = await prisma.systemOption.aggregate({
-    where: { kind: input.kind },
+    where: { kind: input.kind, tenantId },
     _max: { sortOrder: true },
   });
   const existingOption = await prisma.systemOption.findFirst({
-    where: { kind: input.kind, value },
+    where: { kind: input.kind, value, tenantId },
   });
   const created = existingOption
     ? await prisma.systemOption.update({
@@ -58,6 +69,7 @@ export async function createOption(input: {
       })
     : await prisma.systemOption.create({
         data: {
+          tenantId,
           kind: input.kind,
           value,
           label: input.label.trim(),
@@ -69,8 +81,14 @@ export async function createOption(input: {
 
 export async function updateOption(
   id: number,
+  tenantId: string,
   data: { label?: string; active?: boolean; sortOrder?: number },
 ): Promise<OptionDTO> {
+  const owned = await prisma.systemOption.findFirst({
+    where: { id, tenantId },
+    select: { id: true },
+  });
+  if (!owned) throw new OptionNotFoundError();
   const updated = await prisma.systemOption.update({
     where: { id },
     data: {
@@ -82,6 +100,9 @@ export async function updateOption(
   return toDTO(updated);
 }
 
-export async function deleteOption(id: number): Promise<void> {
-  await prisma.systemOption.delete({ where: { id } });
+export async function deleteOption(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  await prisma.systemOption.deleteMany({ where: { id, tenantId } });
 }

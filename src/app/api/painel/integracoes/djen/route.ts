@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { getConfiguredOab, DJEN_KEYS } from "@/lib/djen/client";
 import { setSetting, deleteSetting } from "@/lib/integracoes/settings";
@@ -11,8 +12,9 @@ export const dynamic = "force-dynamic";
 /** GET — OAB usada na busca DJEN (configurada ou padrão do escritório). */
 export async function GET() {
   try {
-    await requireAdmin();
-    return NextResponse.json(await getConfiguredOab());
+    const user = await requireAdmin();
+    const tenant = await resolveTenantContext(user.id);
+    return NextResponse.json(await getConfiguredOab(tenant.tenantId));
   } catch (error) {
     return handleApiError(error);
   }
@@ -26,7 +28,8 @@ const schema = z.object({
 /** PATCH — define (ou limpa) a OAB da busca DJEN (admin). */
 export async function PATCH(req: NextRequest) {
   try {
-    await requireAdmin();
+    const user = await requireAdmin();
+    const tenant = await resolveTenantContext(user.id);
     const parsed = schema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
@@ -34,13 +37,17 @@ export async function PATCH(req: NextRequest) {
     const numero = parsed.data.numero.replace(/\D/g, "");
     if (!numero) {
       // Vazio = volta a usar a OAB do escritório.
-      await deleteSetting(DJEN_KEYS.numero);
-      await deleteSetting(DJEN_KEYS.uf);
+      await deleteSetting(DJEN_KEYS.numero, tenant.tenantId);
+      await deleteSetting(DJEN_KEYS.uf, tenant.tenantId);
     } else {
-      await setSetting(DJEN_KEYS.numero, numero);
-      await setSetting(DJEN_KEYS.uf, (parsed.data.uf || "RS").toUpperCase());
+      await setSetting(DJEN_KEYS.numero, numero, tenant.tenantId);
+      await setSetting(
+        DJEN_KEYS.uf,
+        (parsed.data.uf || "RS").toUpperCase(),
+        tenant.tenantId,
+      );
     }
-    return NextResponse.json(await getConfiguredOab());
+    return NextResponse.json(await getConfiguredOab(tenant.tenantId));
   } catch (error) {
     return handleApiError(error);
   }

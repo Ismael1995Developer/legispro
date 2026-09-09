@@ -60,7 +60,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     // Espelha no Google Agenda + avisa o escritório (best-effort).
     try {
-      await pushAndNotifyHearing(hearing.id);
+      await pushAndNotifyHearing(hearing.id, tenant.tenantId);
     } catch (syncError) {
       console.error(
         "Audiência criada, mas falha ao sincronizar/avisar:",

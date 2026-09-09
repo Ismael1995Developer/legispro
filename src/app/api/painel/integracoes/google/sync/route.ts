@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { isGoogleConnected } from "@/lib/integracoes/google";
 import { syncAllToGoogle } from "@/lib/agenda/google-sync";
@@ -13,14 +14,15 @@ export const dynamic = "force-dynamic";
  */
 export async function POST() {
   try {
-    await requireAdmin();
-    if (!(await isGoogleConnected())) {
+    const user = await requireAdmin();
+    const tenant = await resolveTenantContext(user.id);
+    if (!(await isGoogleConnected(tenant.tenantId))) {
       return NextResponse.json(
         { error: "Google Agenda não conectado." },
         { status: 400 },
       );
     }
-    const result = await syncAllToGoogle();
+    const result = await syncAllToGoogle(tenant.tenantId);
     return NextResponse.json({
       ...result,
       created: result.created + result.updated, // compat: total sincronizado

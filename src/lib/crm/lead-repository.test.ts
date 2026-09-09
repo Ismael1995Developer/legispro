@@ -3,7 +3,7 @@ import type { TrackRequest } from "./types";
 
 const prismaMock = vi.hoisted(() => ({
   lead: {
-    findUnique: vi.fn(),
+    findFirst: vi.fn(),
     create: vi.fn(async (_args: { data: Record<string, unknown> }) => ({
       id: 0,
     })),
@@ -61,7 +61,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
   });
 
   it("Evento 1 (Instagram, lead novo) → firstSource e lastSource ficam INSTAGRAM", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce(null); // lead novo
+    prismaMock.lead.findFirst.mockResolvedValueOnce(null); // lead novo
 
     await ingestLead({
       request: baseRequest({
@@ -72,6 +72,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
       }),
       isBot: false,
       botScore: 0,
+      tenantId: "t1",
     });
 
     const createData = prismaMock.lead.create.mock.calls[0][0].data;
@@ -83,7 +84,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
   });
 
   it("Evento 2 (Google, lead existente) → lastSource vira GOOGLE_ADS; update principal nunca toca em source/lastSource", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce({
+    prismaMock.lead.findFirst.mockResolvedValueOnce({
       id: 1,
       consentAt: null,
     });
@@ -94,6 +95,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
       }),
       isBot: false,
       botScore: 0,
+      tenantId: "t1",
     });
 
     expect(prismaMock.lead.update).toHaveBeenCalledTimes(2); // principal + lastSource
@@ -107,7 +109,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
   });
 
   it("Evento 3 (WhatsApp, lead existente) → lastSource vira WHATSAPP", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce({
+    prismaMock.lead.findFirst.mockResolvedValueOnce({
       id: 1,
       consentAt: null,
     });
@@ -118,6 +120,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
       }),
       isBot: false,
       botScore: 0,
+      tenantId: "t1",
     });
 
     const lastSourceCalls = lastSourceUpdateCalls();
@@ -126,7 +129,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
   });
 
   it("pageview passivo sem toque novo NÃO atualiza lastSource (Épico 33 — não é 'todo pageview')", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce({
+    prismaMock.lead.findFirst.mockResolvedValueOnce({
       id: 1,
       consentAt: null,
     });
@@ -135,6 +138,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
       request: baseRequest({ source: "passive", currentTouch: undefined }),
       isBot: false,
       botScore: 0,
+      tenantId: "t1",
     });
 
     expect(prismaMock.lead.update).toHaveBeenCalledTimes(1); // só o principal
@@ -142,7 +146,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
   });
 
   it("pageview passivo MESMO com UTM não atualiza lastSource (só evento qualificado conta)", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce({
+    prismaMock.lead.findFirst.mockResolvedValueOnce({
       id: 1,
       consentAt: null,
     });
@@ -154,6 +158,7 @@ describe("ingestLead — first touch / last touch reais (Épico 29/30/54)", () =
       }),
       isBot: false,
       botScore: 0,
+      tenantId: "t1",
     });
 
     expect(lastSourceUpdateCalls()).toHaveLength(0);
@@ -167,12 +172,13 @@ describe("ingestLead — Conversions API (evento 'Lead')", () => {
   });
 
   it("lead novo + consentimento de marketing + não-bot → dispara evento Lead", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce(null);
+    prismaMock.lead.findFirst.mockResolvedValueOnce(null);
 
     await ingestLead({
       request: baseRequest({ marketingConsent: true }),
       isBot: false,
       botScore: 0,
+      tenantId: "t1",
     });
 
     expect(sendCapiEventMock).toHaveBeenCalledTimes(1);
@@ -183,31 +189,33 @@ describe("ingestLead — Conversions API (evento 'Lead')", () => {
   });
 
   it("sem consentimento de marketing → NÃO dispara (mesmo lead novo, não-bot)", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce(null);
+    prismaMock.lead.findFirst.mockResolvedValueOnce(null);
 
     await ingestLead({
       request: baseRequest({ marketingConsent: false }),
       isBot: false,
       botScore: 0,
+      tenantId: "t1",
     });
 
     expect(sendCapiEventMock).not.toHaveBeenCalled();
   });
 
   it("lead marcado como bot → NÃO dispara, mesmo com consentimento", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce(null);
+    prismaMock.lead.findFirst.mockResolvedValueOnce(null);
 
     await ingestLead({
       request: baseRequest({ marketingConsent: true }),
       isBot: true,
       botScore: 90,
+      tenantId: "t1",
     });
 
     expect(sendCapiEventMock).not.toHaveBeenCalled();
   });
 
   it("update de lead já existente NUNCA dispara o evento Lead de novo (só na criação)", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce({
+    prismaMock.lead.findFirst.mockResolvedValueOnce({
       id: 7,
       consentAt: null,
     });
@@ -216,6 +224,7 @@ describe("ingestLead — Conversions API (evento 'Lead')", () => {
       request: baseRequest({ marketingConsent: true }),
       isBot: false,
       botScore: 0,
+      tenantId: "t1",
     });
 
     expect(sendCapiEventMock).not.toHaveBeenCalled();
@@ -228,7 +237,7 @@ describe("linkLeadConversion — Conversions API (evento 'Schedule')", () => {
   });
 
   it("lead com consentimento de marketing + não-bot → dispara evento Schedule", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce({
+    prismaMock.lead.findFirst.mockResolvedValueOnce({
       id: 3,
       name: "Ana Souza",
       email: "ana@example.com",
@@ -243,6 +252,7 @@ describe("linkLeadConversion — Conversions API (evento 'Schedule')", () => {
       trackingCode: "abc",
       email: "ana@example.com",
       bookingId: 55,
+      tenantId: "t1",
     });
 
     expect(sendCapiEventMock).toHaveBeenCalledTimes(1);
@@ -253,7 +263,7 @@ describe("linkLeadConversion — Conversions API (evento 'Schedule')", () => {
   });
 
   it("lead bot ou sem consentimento de marketing → NÃO dispara Schedule", async () => {
-    prismaMock.lead.findUnique.mockResolvedValueOnce({
+    prismaMock.lead.findFirst.mockResolvedValueOnce({
       id: 4,
       name: "Bot Suspeito",
       email: "bot@example.com",
@@ -268,6 +278,7 @@ describe("linkLeadConversion — Conversions API (evento 'Schedule')", () => {
       trackingCode: "xyz",
       email: "bot@example.com",
       bookingId: 56,
+      tenantId: "t1",
     });
 
     expect(sendCapiEventMock).not.toHaveBeenCalled();

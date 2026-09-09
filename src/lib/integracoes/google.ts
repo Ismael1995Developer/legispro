@@ -28,6 +28,10 @@ interface GoogleOAuthState {
   purpose: "google_calendar_oauth";
   userId: number;
   role: string;
+  /** Fase 1.2E (MT-4) — tenant ATIVO no momento em que o admin iniciou o
+   * "Conectar" (nunca lido de volta da resposta do Google, que não sabe
+   * nada sobre tenants — só o que assinamos aqui e verificamos no retorno). */
+  tenantId: string;
 }
 
 export interface GoogleCalendarEvent {
@@ -62,15 +66,18 @@ export interface GoogleStatus {
   lastSyncError: string | null;
 }
 
-export async function getGoogleStatus(): Promise<GoogleStatus> {
-  const s = await getSettings([
-    GOOGLE_KEYS.clientId,
-    GOOGLE_KEYS.clientSecret,
-    GOOGLE_KEYS.refreshToken,
-    GOOGLE_KEYS.calendarId,
-    GOOGLE_KEYS.lastSyncedAt,
-    GOOGLE_KEYS.lastSyncError,
-  ]);
+export async function getGoogleStatus(tenantId: string): Promise<GoogleStatus> {
+  const s = await getSettings(
+    [
+      GOOGLE_KEYS.clientId,
+      GOOGLE_KEYS.clientSecret,
+      GOOGLE_KEYS.refreshToken,
+      GOOGLE_KEYS.calendarId,
+      GOOGLE_KEYS.lastSyncedAt,
+      GOOGLE_KEYS.lastSyncError,
+    ],
+    tenantId,
+  );
   return {
     configured: Boolean(s[GOOGLE_KEYS.clientId] && s[GOOGLE_KEYS.clientSecret]),
     connected: Boolean(s[GOOGLE_KEYS.refreshToken]),
@@ -81,48 +88,70 @@ export async function getGoogleStatus(): Promise<GoogleStatus> {
 }
 
 /** Registra o resultado da última leitura de eventos do Google (best-effort). */
-async function recordReadSync(error: string | null): Promise<void> {
+async function recordReadSync(
+  tenantId: string,
+  error: string | null,
+): Promise<void> {
   try {
-    await setSetting(GOOGLE_KEYS.lastSyncedAt, new Date().toISOString());
-    await setSetting(GOOGLE_KEYS.lastSyncError, error ?? "");
+    await setSetting(
+      GOOGLE_KEYS.lastSyncedAt,
+      new Date().toISOString(),
+      tenantId,
+    );
+    await setSetting(GOOGLE_KEYS.lastSyncError, error ?? "", tenantId);
   } catch {
     // Nunca deixa o registro de status derrubar a leitura em si.
   }
 }
 
 /** URL de consentimento do Google (com acesso offline p/ refresh token). */
-export function signGoogleOAuthState(user: {
-  id: number;
-  role: string;
-}): string {
+export function signGoogleOAuthState(
+  user: { id: number; role: string },
+  tenantId: string,
+): string {
   return jwt.sign(
     {
       purpose: "google_calendar_oauth",
       userId: user.id,
       role: user.role,
+      tenantId,
     } satisfies GoogleOAuthState,
     getJwtSecret(),
     { expiresIn: GOOGLE_OAUTH_STATE_MAX_AGE },
   );
 }
 
-export function verifyGoogleOAuthState(state: string | null): boolean {
-  if (!state) return false;
+export type GoogleOAuthStateResult =
+  | { ok: true; tenantId: string }
+  | { ok: false };
+
+export function verifyGoogleOAuthState(
+  state: string | null,
+): GoogleOAuthStateResult {
+  if (!state) return { ok: false };
   // Fora do try, mesmo motivo de verifyToken em auth.ts: JWT_SECRET ausente
   // deve estourar alto, não virar silenciosamente "state inválido".
   const secret = getJwtSecret();
   try {
     const payload = jwt.verify(state, secret) as Partial<GoogleOAuthState>;
-    return (
-      payload.purpose === "google_calendar_oauth" && payload.role === "ADMIN"
-    );
+    if (
+      payload.purpose !== "google_calendar_oauth" ||
+      payload.role !== "ADMIN" ||
+      !payload.tenantId
+    ) {
+      return { ok: false };
+    }
+    return { ok: true, tenantId: payload.tenantId };
   } catch {
-    return false;
+    return { ok: false };
   }
 }
 
-export async function buildAuthUrl(state?: string): Promise<string | null> {
-  const s = await getSettings([GOOGLE_KEYS.clientId]);
+export async function buildAuthUrl(
+  tenantId: string,
+  state?: string,
+): Promise<string | null> {
+  const s = await getSettings([GOOGLE_KEYS.clientId], tenantId);
   const clientId = s[GOOGLE_KEYS.clientId];
   if (!clientId) return null;
   const params = new URLSearchParams({
@@ -138,8 +167,14 @@ export async function buildAuthUrl(state?: string): Promise<string | null> {
 }
 
 /** Troca o `code` por tokens e persiste o refresh token. */
-export async function exchangeCode(code: string): Promise<boolean> {
-  const s = await getSettings([GOOGLE_KEYS.clientId, GOOGLE_KEYS.clientSecret]);
+export async function exchangeCode(
+  code: string,
+  tenantId: string,
+): Promise<boolean> {
+  const s = await getSettings(
+    [GOOGLE_KEYS.clientId, GOOGLE_KEYS.clientSecret],
+    tenantId,
+  );
   const clientId = s[GOOGLE_KEYS.clientId];
   const clientSecret = s[GOOGLE_KEYS.clientSecret]
     ? decryptSecret(s[GOOGLE_KEYS.clientSecret])
@@ -160,17 +195,20 @@ export async function exchangeCode(code: string): Promise<boolean> {
   if (!res.ok) return false;
   const data = (await res.json()) as { refresh_token?: string };
   if (!data.refresh_token) return false;
-  await setSetting(GOOGLE_KEYS.refreshToken, encryptSecret(data.refresh_token));
+  await setSetting(
+    GOOGLE_KEYS.refreshToken,
+    encryptSecret(data.refresh_token),
+    tenantId,
+  );
   return true;
 }
 
 /** Obtém um access token novo a partir do refresh token salvo. */
-async function getAccessToken(): Promise<string | null> {
-  const s = await getSettings([
-    GOOGLE_KEYS.clientId,
-    GOOGLE_KEYS.clientSecret,
-    GOOGLE_KEYS.refreshToken,
-  ]);
+async function getAccessToken(tenantId: string): Promise<string | null> {
+  const s = await getSettings(
+    [GOOGLE_KEYS.clientId, GOOGLE_KEYS.clientSecret, GOOGLE_KEYS.refreshToken],
+    tenantId,
+  );
   if (
     !s[GOOGLE_KEYS.clientId] ||
     !s[GOOGLE_KEYS.clientSecret] ||
@@ -241,16 +279,16 @@ function mapGoogleEvent(
 const MAX_PAGES = 10;
 const PAGE_SIZE = "250";
 
-export async function getUpcomingGoogleEvents(): Promise<
-  GoogleCalendarEvent[]
-> {
-  const accessToken = await getAccessToken();
+export async function getUpcomingGoogleEvents(
+  tenantId: string,
+): Promise<GoogleCalendarEvent[]> {
+  const accessToken = await getAccessToken(tenantId);
   if (!accessToken) {
-    await recordReadSync("Google Agenda não conectado.");
+    await recordReadSync(tenantId, "Google Agenda não conectado.");
     return [];
   }
 
-  const { calendarId } = await getGoogleStatus();
+  const { calendarId } = await getGoogleStatus(tenantId);
   const events: GoogleCalendarEvent[] = [];
   let pageToken: string | undefined;
 
@@ -272,6 +310,7 @@ export async function getUpcomingGoogleEvents(): Promise<
       );
       if (!res.ok) {
         await recordReadSync(
+          tenantId,
           `Falha ao ler eventos do Google (HTTP ${res.status}).`,
         );
         return events;
@@ -286,10 +325,11 @@ export async function getUpcomingGoogleEvents(): Promise<
       if (!data.nextPageToken) break;
       pageToken = data.nextPageToken;
     }
-    await recordReadSync(null);
+    await recordReadSync(tenantId, null);
     return events;
   } catch (err) {
     await recordReadSync(
+      tenantId,
       err instanceof Error ? err.message : "Falha ao ler eventos do Google.",
     );
     return events;
@@ -297,8 +337,8 @@ export async function getUpcomingGoogleEvents(): Promise<
 }
 
 /** True se o Google Agenda está conectado (há refresh token válido). */
-export async function isGoogleConnected(): Promise<boolean> {
-  return (await getAccessToken()) !== null;
+export async function isGoogleConnected(tenantId: string): Promise<boolean> {
+  return (await getAccessToken(tenantId)) !== null;
 }
 
 export interface CalendarEventInput {
@@ -362,12 +402,13 @@ function buildEventBody(input: CalendarEventInput) {
  */
 export async function upsertCalendarEvent(
   input: CalendarEventInput,
+  tenantId: string,
   existingEventId?: string | null,
 ): Promise<string | null> {
-  const accessToken = await getAccessToken();
+  const accessToken = await getAccessToken(tenantId);
   if (!accessToken) return null;
 
-  const { calendarId } = await getGoogleStatus();
+  const { calendarId } = await getGoogleStatus(tenantId);
   const headers = {
     Authorization: `Bearer ${accessToken}`,
     "Content-Type": "application/json",
@@ -404,11 +445,12 @@ export async function upsertCalendarEvent(
  */
 export async function createStandaloneEvent(
   input: CalendarEventInput,
+  tenantId: string,
 ): Promise<{ id: string; meetLink: string | null } | null> {
-  const accessToken = await getAccessToken();
+  const accessToken = await getAccessToken(tenantId);
   if (!accessToken) return null;
 
-  const { calendarId } = await getGoogleStatus();
+  const { calendarId } = await getGoogleStatus(tenantId);
   const wantMeet = Boolean(input.createMeet) && !input.allDay;
   const body: Record<string, unknown> = buildEventBody(input);
   if (wantMeet) {
@@ -450,11 +492,14 @@ export async function createStandaloneEvent(
 }
 
 /** Remove um evento do Google Agenda. Trata 404/410 como sucesso (já sumiu). */
-export async function deleteCalendarEvent(eventId: string): Promise<boolean> {
-  const accessToken = await getAccessToken();
+export async function deleteCalendarEvent(
+  eventId: string,
+  tenantId: string,
+): Promise<boolean> {
+  const accessToken = await getAccessToken(tenantId);
   if (!accessToken) return false;
 
-  const { calendarId } = await getGoogleStatus();
+  const { calendarId } = await getGoogleStatus(tenantId);
   const res = await fetch(
     `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
       calendarId,

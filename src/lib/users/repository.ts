@@ -29,6 +29,28 @@ export class UserRepositoryError extends Error {
   }
 }
 
+/**
+ * Fase 1.2E (MT-4) — `User` não é TENANT DIRETO (vínculo é via
+ * `TenantMembership`, para permitir — em tese — um usuário em mais de um
+ * tenant). Sem esta checagem, um TenantAdmin com `users:MANAGE` conseguia
+ * ver/editar/excluir/resetar senha/revogar sessões de QUALQUER usuário de
+ * QUALQUER outro tenant só sabendo o `id` — o achado mais grave desta fase.
+ * Nunca `findUnique({ id })` cru a partir daqui: sempre confirma a
+ * membership ativa no tenant do admin ANTES de tocar no usuário-alvo.
+ */
+async function assertUserInTenant(
+  userId: number,
+  tenantId: string,
+): Promise<void> {
+  const membership = await prisma.tenantMembership.findFirst({
+    where: { userId, tenantId, active: true },
+    select: { id: true },
+  });
+  if (!membership) {
+    throw new UserRepositoryError("Usuário não encontrado.", 404);
+  }
+}
+
 /** Deriva o `role` legado a partir do NOME do cargo novo — cargos
  * customizados (fora dos 8 semeados) caem no nível menos privilegiado
  * (AUTHOR); `requireStaff()` já foi ampliado para não depender só disso. */
@@ -77,8 +99,9 @@ function toListDTO(row: ListRow): UserListItemDTO {
   };
 }
 
-export async function listUsers(): Promise<UserListItemDTO[]> {
+export async function listUsers(tenantId: string): Promise<UserListItemDTO[]> {
   const rows = await prisma.user.findMany({
+    where: { tenantMemberships: { some: { tenantId, active: true } } },
     select: listSelect,
     orderBy: { createdAt: "asc" },
   });
@@ -114,9 +137,12 @@ export async function getPendingItemsSummary(
   return { actions, processes, deadlines, hearings, agreements, attendances };
 }
 
-export async function getUserDetail(id: number): Promise<UserDetailDTO | null> {
-  const user = await prisma.user.findUnique({
-    where: { id },
+export async function getUserDetail(
+  id: number,
+  tenantId: string,
+): Promise<UserDetailDTO | null> {
+  const user = await prisma.user.findFirst({
+    where: { id, tenantMemberships: { some: { tenantId, active: true } } },
     select: {
       id: true,
       name: true,
@@ -279,6 +305,7 @@ async function syncUserPermissionOverrides(
 export async function createUser(
   input: CreateUserInput,
   actorId: number,
+  tenantId: string,
 ): Promise<{ userId: number; tempPassword: string | null }> {
   const exists = await prisma.user.findUnique({
     where: { email: input.email.toLowerCase() },
@@ -286,9 +313,15 @@ export async function createUser(
   if (exists)
     throw new UserRepositoryError("Já existe um usuário com este e-mail.", 409);
 
+  // Nunca atribuir um cargo (template de permissões) de OUTRO tenant.
   const jobRole = input.jobRoleId
-    ? await prisma.role.findUnique({ where: { id: input.jobRoleId } })
+    ? await prisma.role.findFirst({
+        where: { id: input.jobRoleId, tenantId },
+      })
     : null;
+  if (input.jobRoleId && !jobRole) {
+    throw new UserRepositoryError("Cargo não encontrado.", 400);
+  }
   const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
 
   const usesTempPassword = !input.password;
@@ -324,6 +357,14 @@ export async function createUser(
         mustChangePassword: usesTempPassword || input.status === "INVITED",
       },
       select: { id: true },
+    });
+
+    // Fase 1.2E (MT-4) — todo usuário criado pelo painel precisa nascer
+    // MEMBRO do tenant de quem o criou; sem isso, o usuário novo não
+    // conseguiria acessar nada tenant-aware (nenhum `requireTenantPermission`
+    // resolveria um tenant ativo para ele).
+    await tx.tenantMembership.create({
+      data: { tenantId, userId: user.id, role: "member", active: true },
     });
 
     if (input.additionalDepartmentIds.length > 0) {
@@ -369,7 +410,9 @@ export async function updateUser(
   input: UpdateUserInput,
   actorId: number,
   actorRole: string,
+  tenantId: string,
 ): Promise<void> {
+  await assertUserInTenant(id, tenantId);
   const existing = await prisma.user.findUnique({ where: { id } });
   if (!existing) throw new UserRepositoryError("Usuário não encontrado.", 404);
 
@@ -392,9 +435,15 @@ export async function updateUser(
     );
   }
 
+  // Nunca atribuir um cargo (template de permissões) de OUTRO tenant.
   const jobRole = input.jobRoleId
-    ? await prisma.role.findUnique({ where: { id: input.jobRoleId } })
+    ? await prisma.role.findFirst({
+        where: { id: input.jobRoleId, tenantId },
+      })
     : null;
+  if (input.jobRoleId && !jobRole) {
+    throw new UserRepositoryError("Cargo não encontrado.", 400);
+  }
   if (isSelf && jobRole?.name !== "Administrador" && actorRole === "ADMIN") {
     throw new UserRepositoryError(
       "Você não pode rebaixar o seu próprio cargo.",
@@ -517,7 +566,9 @@ export async function updateUser(
 export async function resetUserPassword(
   id: number,
   actorId: number,
+  tenantId: string,
 ): Promise<string> {
+  await assertUserInTenant(id, tenantId);
   const tempPassword = generateTempPassword();
   const passwordHash = await hashPassword(tempPassword);
   // BUG-022: update + audit na mesma transação.
@@ -593,7 +644,9 @@ export async function changeOwnPassword(
 export async function revokeUserSessions(
   id: number,
   actorId: number,
+  tenantId: string,
 ): Promise<void> {
+  await assertUserInTenant(id, tenantId);
   // BUG-022: update + audit na mesma transação.
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
@@ -662,8 +715,10 @@ export async function getCascadeContentSummary(
 export async function deleteUser(
   id: number,
   actorId: number,
+  tenantId: string,
   transferContentToUserId?: number,
 ): Promise<void> {
+  await assertUserInTenant(id, tenantId);
   const user = await prisma.user.findUnique({
     where: { id },
     select: {
@@ -716,6 +771,9 @@ export async function deleteUser(
         400,
       );
     }
+    // Nunca transfere conteúdo (artigos, anotações de CRM) para um usuário
+    // de OUTRO tenant, mesmo que ativo.
+    await assertUserInTenant(transferContentToUserId, tenantId);
     const target = await prisma.user.findUnique({
       where: { id: transferContentToUserId },
       select: { id: true, status: true },
@@ -799,6 +857,7 @@ export async function transferResponsibilities(
   toUserId: number,
   items: Array<keyof typeof TRANSFERABLE>,
   actorId: number,
+  tenantId: string,
 ): Promise<Record<string, number>> {
   if (fromUserId === toUserId) {
     throw new UserRepositoryError(
@@ -806,6 +865,10 @@ export async function transferResponsibilities(
       400,
     );
   }
+  // Os dois lados da transferência precisam ser deste tenant — nunca move
+  // a responsabilidade de um processo/prazo/etc. para um usuário de fora.
+  await assertUserInTenant(fromUserId, tenantId);
+  await assertUserInTenant(toUserId, tenantId);
   const target = await prisma.user.findUnique({ where: { id: toUserId } });
   if (!target || target.status !== "ACTIVE") {
     throw new UserRepositoryError(
@@ -818,6 +881,16 @@ export async function transferResponsibilities(
   await prisma.$transaction(async (tx) => {
     for (const item of items) {
       const { model, field } = TRANSFERABLE[item];
+      // Fase 1.2E (MT-4) — `tenantId` direto no `attendance`/`booking`-like
+      // models já não se aplica aqui (nenhum dos 6 é polimórfico), mas os
+      // dois com relação indireta (deadline/hearing → process) e os diretos
+      // (legalAction/process/agreement/attendance) filtram por tenant do
+      // mesmo jeito: nunca reatribuir por `[field]: fromUserId` sozinho, que
+      // bateria em QUALQUER tenant onde o mesmo id de usuário existisse.
+      const where: Record<string, unknown> =
+        model === "deadline" || model === "hearing"
+          ? { [field]: fromUserId, process: { tenantId } }
+          : { [field]: fromUserId, tenantId };
       const updateResult = await (
         tx[model] as unknown as {
           updateMany: (args: {
@@ -826,7 +899,7 @@ export async function transferResponsibilities(
           }) => Promise<{ count: number }>;
         }
       ).updateMany({
-        where: { [field]: fromUserId },
+        where,
         data: { [field]: toUserId },
       });
       result[item] = updateResult.count;

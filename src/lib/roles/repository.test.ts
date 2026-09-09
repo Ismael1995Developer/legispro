@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const prismaMock = vi.hoisted(() => ({
   role: {
-    findUnique: vi.fn(),
     findFirst: vi.fn(),
     findMany: vi.fn(),
     create: vi.fn(),
@@ -38,14 +37,26 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 import { createRole, deleteRole, updateRole, RoleError } from "./repository";
 import type { UpdateRoleInput } from "./validation";
 
+const TENANT = "t1";
+
 const baseInput: UpdateRoleInput = {
   name: "Administrador",
   description: undefined,
   permissions: [],
 };
 
+/**
+ * Fase 1.2E (MT-4) — `getRole()` (chamado no fim de createRole/updateRole)
+ * passou a usar `role.findFirst` (antes era `findUnique`) — MESMO mock que a
+ * checagem de posse (`existing`) e a de nome duplicado (`conflict`) agora
+ * usam. Por isso cada teste que chega até o fim precisa enfileirar os
+ * valores de `findFirst` NA ORDEM EXATA em que a função os consome: 1)
+ * existing/posse, 2) conflict (nome duplicado, normalmente null), 3) getRole
+ * final. Esta função só cobre o passo 3 — os passos 1/2 são enfileirados
+ * explicitamente em cada teste, na ordem certa.
+ */
 function mockGetRoleReturn(overrides: Record<string, unknown> = {}) {
-  prismaMock.role.findUnique.mockResolvedValueOnce({
+  prismaMock.role.findFirst.mockResolvedValueOnce({
     id: 1,
     name: "Administrador",
     description: null,
@@ -62,19 +73,19 @@ function mockGetRoleReturn(overrides: Record<string, unknown> = {}) {
 describe("updateRole — proteção do último cargo com users:manage (Épico 12)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    prismaMock.role.findFirst.mockResolvedValue(null); // sem conflito de nome
+    prismaMock.role.findFirst.mockResolvedValue(null); // default: sem conflito de nome
     prismaMock.rolePermission.deleteMany.mockResolvedValue({ count: 0 });
     prismaMock.auditLog.create.mockResolvedValue({});
     prismaMock.userPermissionOverride.findMany.mockResolvedValue([]);
   });
 
   it("bloqueia remover users:manage do último cargo ativo que concede essa permissão", async () => {
-    prismaMock.role.findUnique.mockResolvedValueOnce({
+    prismaMock.role.findFirst.mockResolvedValueOnce({
       id: 1,
       name: "Administrador",
       isSystem: true,
       isActive: true,
-    });
+    }); // existing (posse) — conflict cai no blanket null default
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([]); // nenhum outro cargo concede
     // BUG-011: mesmo com zero cargos concedendo, ainda é preciso checar
@@ -83,13 +94,13 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     prismaMock.user.findMany.mockResolvedValue([{ id: 20, roleId: 2 }]);
 
     await expect(
-      updateRole(1, { ...baseInput, permissions: [] }, 10),
+      updateRole(1, { ...baseInput, permissions: [] }, 10, TENANT),
     ).rejects.toThrow(RoleError);
     expect(prismaMock.role.update).not.toHaveBeenCalled();
   });
 
   it("bloqueia desativar o último cargo ativo que concede users:manage", async () => {
-    prismaMock.role.findUnique.mockResolvedValueOnce({
+    prismaMock.role.findFirst.mockResolvedValueOnce({
       id: 1,
       name: "Administrador",
       isSystem: true,
@@ -108,36 +119,44 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
           permissions: [{ resource: "users", action: "MANAGE", scope: "ALL" }],
         },
         10,
+        TENANT,
       ),
     ).rejects.toThrow(RoleError);
     expect(prismaMock.role.update).not.toHaveBeenCalled();
   });
 
   it("permite remover users:manage quando outro cargo ativo já concede", async () => {
-    prismaMock.role.findUnique.mockResolvedValueOnce({
+    prismaMock.role.findFirst.mockResolvedValueOnce({
       id: 1,
       name: "Administrador",
       isSystem: true,
       isActive: true,
-    });
+    }); // existing
+    prismaMock.role.findFirst.mockResolvedValueOnce(null); // conflict
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([{ id: 2 }]); // outro cargo ativo
     prismaMock.user.findMany.mockResolvedValue([{ id: 30, roleId: 2 }]); // usuário ativo nele
     prismaMock.role.update.mockResolvedValue({});
-    mockGetRoleReturn();
+    mockGetRoleReturn(); // getRole final
 
-    const result = await updateRole(1, { ...baseInput, permissions: [] }, 10);
+    const result = await updateRole(
+      1,
+      { ...baseInput, permissions: [] },
+      10,
+      TENANT,
+    );
     expect(result.id).toBe(1);
     expect(prismaMock.role.update).toHaveBeenCalledTimes(1);
   });
 
   it("BUG-011: não bloqueia quando o cargo perde users:manage mas alguém tem ALLOW pessoal (override cobre a lacuna)", async () => {
-    prismaMock.role.findUnique.mockResolvedValueOnce({
+    prismaMock.role.findFirst.mockResolvedValueOnce({
       id: 1,
       name: "Administrador",
       isSystem: true,
       isActive: true,
-    });
+    }); // existing
+    prismaMock.role.findFirst.mockResolvedValueOnce(null); // conflict
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([]); // nenhum OUTRO cargo concede...
     prismaMock.user.findMany.mockResolvedValue([{ id: 40, roleId: 3 }]);
@@ -147,21 +166,27 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     prismaMock.role.update.mockResolvedValue({});
     mockGetRoleReturn();
 
-    const result = await updateRole(1, { ...baseInput, permissions: [] }, 10);
+    const result = await updateRole(
+      1,
+      { ...baseInput, permissions: [] },
+      10,
+      TENANT,
+    );
     expect(result.id).toBe(1);
     expect(prismaMock.role.update).toHaveBeenCalledTimes(1);
   });
 
   it("não bloqueia edição comum de cargo que nunca teve users:manage", async () => {
-    prismaMock.role.findUnique.mockResolvedValueOnce({
+    prismaMock.role.findFirst.mockResolvedValueOnce({
       id: 3,
       name: "Secretaria",
       isSystem: true,
       isActive: true,
-    });
+    }); // existing
+    prismaMock.role.findFirst.mockResolvedValueOnce(null); // conflict
     prismaMock.rolePermission.findFirst.mockResolvedValue(null); // nunca teve
     prismaMock.role.update.mockResolvedValue({});
-    prismaMock.role.findUnique.mockResolvedValueOnce({
+    prismaMock.role.findFirst.mockResolvedValueOnce({
       id: 3,
       name: "Secretaria",
       description: "Nova descrição",
@@ -171,12 +196,13 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
       updatedAt: new Date(),
       permissions: [],
       _count: { users: 0 },
-    });
+    }); // getRole final
 
     const result = await updateRole(
       3,
       { name: "Secretaria", description: "Nova descrição", permissions: [] },
       10,
+      TENANT,
     );
     expect(result.id).toBe(3);
     expect(prismaMock.role.findMany).not.toHaveBeenCalled(); // guard nem chegou a consultar
@@ -192,14 +218,21 @@ describe("createRole/updateRole/deleteRole — BUG-021/022 (atomicidade)", () =>
   });
 
   it("createRole: role.create, sincronização de permissões e audit acontecem dentro de UMA ÚNICA $transaction", async () => {
-    // checagem de nome duplicado agora é role.findFirst (compound unique
-    // [tenantId, name], Fase 1.1) — já mockado como null no beforeEach.
+    // checagem de nome duplicado é role.findFirst (compound unique
+    // [tenantId, name], Fase 1.1) — enfileirada explicitamente como null
+    // (1ª chamada); o blanket default do beforeEach não serve aqui porque
+    // `mockGetRoleReturn` abaixo já enfileira um valor para a 2ª chamada
+    // ANTES de `createRole` rodar, e a fila do once() é consumida na ordem
+    // em que os valores foram enfileirados, não na ordem "lógica" das
+    // chamadas dentro da função.
+    prismaMock.role.findFirst.mockResolvedValueOnce(null);
     prismaMock.role.create.mockResolvedValue({ id: 5, name: "Financeiro" });
-    mockGetRoleReturn({ id: 5, name: "Financeiro" }); // getRole() final
+    mockGetRoleReturn({ id: 5, name: "Financeiro" }); // getRole() final (2ª chamada)
 
     await createRole(
       { name: "Financeiro", description: undefined, permissions: [] },
       10,
+      TENANT,
     );
 
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
@@ -216,20 +249,22 @@ describe("createRole/updateRole/deleteRole — BUG-021/022 (atomicidade)", () =>
   });
 
   it("updateRole: role.update, sincronização e audit na mesma $transaction", async () => {
-    prismaMock.role.findUnique.mockResolvedValueOnce({
+    prismaMock.role.findFirst.mockResolvedValueOnce({
       id: 1,
       name: "Secretaria",
       isSystem: false,
       isActive: true,
-    });
+    }); // existing
+    prismaMock.role.findFirst.mockResolvedValueOnce(null); // conflict
     prismaMock.rolePermission.findFirst.mockResolvedValue(null); // nunca teve users:manage
     prismaMock.role.update.mockResolvedValue({});
-    mockGetRoleReturn({ id: 1, name: "Secretaria" });
+    mockGetRoleReturn({ id: 1, name: "Secretaria" }); // getRole final
 
     await updateRole(
       1,
       { name: "Secretaria", description: undefined, permissions: [] },
       10,
+      TENANT,
     );
 
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
@@ -238,7 +273,7 @@ describe("createRole/updateRole/deleteRole — BUG-021/022 (atomicidade)", () =>
   });
 
   it("deleteRole: delete e audit na mesma $transaction", async () => {
-    prismaMock.role.findUnique.mockResolvedValueOnce({
+    prismaMock.role.findFirst.mockResolvedValueOnce({
       id: 7,
       name: "Cargo Teste",
       isSystem: false,
@@ -246,7 +281,7 @@ describe("createRole/updateRole/deleteRole — BUG-021/022 (atomicidade)", () =>
     });
     prismaMock.role.delete.mockResolvedValue({});
 
-    await deleteRole(7, 10);
+    await deleteRole(7, 10, TENANT);
 
     expect(prismaMock.$transaction).toHaveBeenCalledTimes(1);
     expect(prismaMock.role.delete).toHaveBeenCalledWith({ where: { id: 7 } });

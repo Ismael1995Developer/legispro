@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { getAdapter } from "@/lib/dados/adapters";
 import { getImportBatch } from "@/lib/dados/repository";
@@ -20,11 +21,12 @@ type Params = { params: Promise<{ entidade: string; batchId: string }> };
 /** GET /api/painel/dados/[entidade]/importar/[batchId]/relatorio — resumo do resultado, em .xlsx. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireImportAccess();
+    const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
     const batchId = parseBatchId(batchIdParam);
-    await requireBatchForEntity(batchId, entityType);
+    await requireBatchForEntity(batchId, entityType, tenant.tenantId);
     getAdapter(entityType); // garante que a entidade é válida
 
     const batch = await getImportBatch(batchId);

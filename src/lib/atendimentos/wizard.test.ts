@@ -6,9 +6,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * testes provam a substituição: tudo dentro de UMA `$transaction`, cliente/
  * processo resolvidos no servidor e injetados (nunca confiados ao payload),
  * e qualquer falha aborta tudo.
+ *
+ * Fase 1.2E (MT-4) — wizard migrado para tenant context: `tenantId`
+ * obrigatório (segundo parâmetro), cliente EXISTENTE buscado via
+ * `findFirst({ id, tenantId })` (antes `findUnique({ id })` cru).
  */
 
-const clientMock = vi.hoisted(() => ({ findUnique: vi.fn() }));
+const TENANT = "t1";
+
+const clientMock = vi.hoisted(() => ({ findFirst: vi.fn() }));
 const $transaction = vi.hoisted(() =>
   vi.fn(async (cb: (tx: unknown) => unknown) => cb({ client: clientMock })),
 );
@@ -44,7 +50,7 @@ function validPayload(overrides: Record<string, unknown> = {}) {
 describe("runAttendanceWizard — BUG-013", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("cliente novo + processo + honorários + atendimento: tudo dentro de UMA $transaction, na ordem certa, com ids injetados", async () => {
+  it("cliente novo + processo + honorários + atendimento: tudo dentro de UMA $transaction, na ordem certa, com ids e tenantId injetados", async () => {
     createClient.mockResolvedValue({ id: 100 });
     createProcess.mockResolvedValue({ id: 200 });
     createEntries.mockResolvedValue([{ id: 1 }]);
@@ -63,6 +69,7 @@ describe("runAttendanceWizard — BUG-013", () => {
           dueDate: "2026-10-10",
         },
       }),
+      TENANT,
       9,
     );
 
@@ -73,52 +80,61 @@ describe("runAttendanceWizard — BUG-013", () => {
       attendanceId: 300,
     });
 
+    expect(createClient).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "Cliente Teste" }),
+      TENANT,
+      9,
+      expect.anything(),
+    );
     // Processo recebeu o clientId RESOLVIDO pelo servidor, não algo vindo
-    // pronto do payload (nem existia no payload). Fase 1.2: `tenantId` é
-    // `null` aqui — wizard ainda não migrado para tenant context (pendência
-    // registrada em docs/legispro/FASE_1_2_EXECUCAO.md).
+    // pronto do payload (nem existia no payload) — e o tenantId ativo.
     expect(createProcess).toHaveBeenCalledWith(
       expect.objectContaining({ clientId: 100 }),
-      null,
+      TENANT,
       9,
       expect.anything(),
     );
-    // Honorários recebeu clientId E processId injetados. Fase 1.2:
-    // `tenantId` é `null` — wizard ainda não migrado para tenant context.
+    // Honorários recebeu clientId E processId injetados, mais o tenantId.
     expect(createEntries).toHaveBeenCalledWith(
       expect.objectContaining({ clientId: 100, processId: 200 }),
-      null,
+      TENANT,
       9,
       expect.anything(),
     );
-    // Atendimento recebeu os dois também.
+    // Atendimento recebeu os dois também, mais o tenantId.
     expect(createAttendance).toHaveBeenCalledWith(
       expect.objectContaining({ clientId: 100, processId: 200 }),
-      null,
+      TENANT,
       9,
       expect.anything(),
     );
   });
 
-  it("cliente EXISTENTE: não chama createClient, só valida que existe", async () => {
-    clientMock.findUnique.mockResolvedValue({ id: 55 });
+  it("cliente EXISTENTE: não chama createClient, busca filtrado por tenant, só valida que existe", async () => {
+    clientMock.findFirst.mockResolvedValue({ id: 55 });
     createAttendance.mockResolvedValue({ id: 1 });
 
     const result = await runAttendanceWizard(
       validPayload({ client: { mode: "existing", id: 55 } }),
+      TENANT,
       9,
     );
 
     expect(createClient).not.toHaveBeenCalled();
+    expect(clientMock.findFirst).toHaveBeenCalledWith({
+      where: { id: 55, tenantId: TENANT },
+      select: { id: true },
+    });
     expect(result.clientId).toBe(55);
   });
 
-  it("cliente existente que não existe de verdade no banco: rejeita, nunca cria o atendimento", async () => {
-    clientMock.findUnique.mockResolvedValue(null);
+  it("cliente existente de OUTRO tenant (ou que não existe): rejeita, nunca cria o atendimento (anti-IDOR)", async () => {
+    clientMock.findFirst.mockResolvedValue(null);
 
     await expect(
       runAttendanceWizard(
         validPayload({ client: { mode: "existing", id: 999 } }),
+        TENANT,
         9,
       ),
     ).rejects.toThrow(AttendanceWizardError);
@@ -132,6 +148,7 @@ describe("runAttendanceWizard — BUG-013", () => {
     await expect(
       runAttendanceWizard(
         validPayload({ process: { processNumber: "invalido" } }),
+        TENANT,
         9,
       ),
     ).rejects.toThrow();
@@ -144,12 +161,14 @@ describe("runAttendanceWizard — BUG-013", () => {
     createClient.mockResolvedValue({ id: 100 });
     createAttendance.mockRejectedValue(new Error("Falha ao registrar"));
 
-    await expect(runAttendanceWizard(validPayload(), 9)).rejects.toThrow();
+    await expect(
+      runAttendanceWizard(validPayload(), TENANT, 9),
+    ).rejects.toThrow();
   });
 
   it("payload sem 'attendance' é rejeitado antes mesmo de abrir a transação", async () => {
     await expect(
-      runAttendanceWizard({ client: { mode: "existing", id: 1 } }, 9),
+      runAttendanceWizard({ client: { mode: "existing", id: 1 } }, TENANT, 9),
     ).rejects.toThrow(AttendanceWizardError);
     expect($transaction).not.toHaveBeenCalled();
   });
@@ -158,6 +177,7 @@ describe("runAttendanceWizard — BUG-013", () => {
     await expect(
       runAttendanceWizard(
         validPayload({ client: { mode: "new", data: { type: "PF" } } }), // falta 'name'
+        TENANT,
         9,
       ),
     ).rejects.toMatchObject({ status: 400 });

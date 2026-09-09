@@ -47,8 +47,8 @@ export interface OabConfig {
 }
 
 /** OAB usada na busca: a configurada nas Configurações ou, na falta, a do escritório. */
-export async function getConfiguredOab(): Promise<OabConfig> {
-  const s = await getSettings([DJEN_KEYS.numero, DJEN_KEYS.uf]);
+export async function getConfiguredOab(tenantId: string): Promise<OabConfig> {
+  const s = await getSettings([DJEN_KEYS.numero, DJEN_KEYS.uf], tenantId);
   const numero = (s[DJEN_KEYS.numero] ?? "").replace(/\D/g, "");
   if (numero) {
     return {
@@ -96,8 +96,11 @@ interface RawItem {
  * Busca as publicações/intimações mais recentes da OAB. Não lança — retorna
  * lista vazia em caso de falha.
  */
-export async function fetchPublicacoes(limit = 15): Promise<Publicacao[]> {
-  const { numero, uf } = await getConfiguredOab();
+export async function fetchPublicacoes(
+  tenantId: string,
+  limit = 15,
+): Promise<Publicacao[]> {
+  const { numero, uf } = await getConfiguredOab(tenantId);
   if (!numero) return [];
   const url = `${BASE}?numeroOab=${numero}&ufOab=${uf}&itensPorPagina=${limit}&pagina=1`;
   try {

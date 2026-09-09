@@ -70,9 +70,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     // Só audiências "agendada" ficam no Google; as demais saem. Reagendou → atualiza.
     try {
       if (hearing.status === "agendada") {
-        await syncHearing(Number(audienciaId));
+        await syncHearing(Number(audienciaId), tenant.tenantId);
       } else {
-        await removeHearingEvent(Number(audienciaId));
+        await removeHearingEvent(Number(audienciaId), tenant.tenantId);
       }
     } catch (syncError) {
       console.error(
@@ -122,7 +122,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     }
 
     try {
-      await removeHearingEvent(Number(audienciaId));
+      await removeHearingEvent(Number(audienciaId), tenant.tenantId);
     } catch (syncError) {
       console.error("Falha ao remover evento do Google:", syncError);
     }

@@ -140,7 +140,13 @@ export interface HistoryEntry {
  * merge-then-slice — volume esperado é baixo (escritório único), não
  * justifica um cursor composto entre as duas tabelas.
  */
+/**
+ * GAP CONHECIDO (mesma razão de `requireBatchForEntity` em route-helpers.ts):
+ * `DataImportBatch`/`DataExportBatch` não têm `tenantId` próprio ainda —
+ * mitigação interina via membership do criador (`userId`) no tenant.
+ */
 export async function listHistory(
+  tenantId: string,
   opts: { page?: number; pageSize?: number } = {},
 ): Promise<{
   items: HistoryEntry[];
@@ -151,20 +157,25 @@ export async function listHistory(
   const page = Math.max(1, opts.page ?? 1);
   const pageSize = opts.pageSize ?? HISTORY_PAGE_SIZE;
   const take = page * pageSize;
+  const createdByTenantMember: Prisma.DataImportBatchWhereInput["user"] = {
+    tenantMemberships: { some: { tenantId, active: true } },
+  };
 
   const [imports, exportsRows, importTotal, exportTotal] = await Promise.all([
     prisma.dataImportBatch.findMany({
+      where: { user: createdByTenantMember },
       orderBy: { createdAt: "desc" },
       take,
       include: { user: { select: { name: true } } },
     }),
     prisma.dataExportBatch.findMany({
+      where: { user: createdByTenantMember },
       orderBy: { createdAt: "desc" },
       take,
       include: { user: { select: { name: true } } },
     }),
-    prisma.dataImportBatch.count(),
-    prisma.dataExportBatch.count(),
+    prisma.dataImportBatch.count({ where: { user: createdByTenantMember } }),
+    prisma.dataExportBatch.count({ where: { user: createdByTenantMember } }),
   ]);
 
   const merged: HistoryEntry[] = [

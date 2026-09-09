@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { runValidation } from "@/lib/dados/batch-runner";
 import { getImportBatch } from "@/lib/dados/repository";
@@ -26,11 +27,16 @@ type Params = { params: Promise<{ entidade: string; batchId: string }> };
  */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    await requireImportAccess();
+    const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
     const batchId = parseBatchId(batchIdParam);
-    const batch = await requireBatchForEntity(batchId, entityType);
+    const batch = await requireBatchForEntity(
+      batchId,
+      entityType,
+      tenant.tenantId,
+    );
 
     const body = mapearBodySchema.parse(await req.json());
     if (
@@ -58,13 +64,13 @@ export async function POST(req: NextRequest, { params }: Params) {
     const runsSync =
       batch.totalRows <= SYNC_ROW_LIMIT[entityType as EntityKind];
     if (runsSync) {
-      await runValidation(batchId);
+      await runValidation(batchId, tenant.tenantId);
     } else {
       await prisma.dataImportBatch.update({
         where: { id: batchId },
         data: { status: "VALIDATING" },
       });
-      after(() => runValidation(batchId));
+      after(() => runValidation(batchId, tenant.tenantId));
     }
 
     const updated = await getImportBatch(batchId);

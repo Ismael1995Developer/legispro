@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import {
   runAttendanceWizard,
@@ -18,7 +18,10 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: NextRequest) {
   try {
-    const { user } = await requirePermission("attendances", "CREATE");
+    const { user, tenant } = await requireTenantPermission(
+      "attendances",
+      "CREATE",
+    );
     const body = await req.json();
 
     // O wizard não é um atalho: exige a MESMA permissão que o endpoint
@@ -32,24 +35,24 @@ export async function POST(req: NextRequest) {
       ((body as Record<string, unknown>).client as Record<string, unknown>)
         .mode === "new"
     ) {
-      await requirePermission("clients", "CREATE");
+      await requireTenantPermission("clients", "CREATE");
     }
     if (
       body &&
       typeof body === "object" &&
       (body as Record<string, unknown>).process
     ) {
-      await requirePermission("processes", "CREATE");
+      await requireTenantPermission("processes", "CREATE");
     }
     if (
       body &&
       typeof body === "object" &&
       (body as Record<string, unknown>).financialEntry
     ) {
-      await requirePermission("finance", "CREATE");
+      await requireTenantPermission("finance", "CREATE");
     }
 
-    const result = await runAttendanceWizard(body, user.id);
+    const result = await runAttendanceWizard(body, tenant.tenantId, user.id);
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     if (error instanceof AttendanceWizardError) {

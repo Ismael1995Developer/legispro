@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError, ApiInputError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { getGroupBatches, runGroupValidation } from "@/lib/dados/full-import";
@@ -30,9 +31,10 @@ const bodySchema = z.object({
  */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    await requireImportAccess();
+    const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { groupId } = await params;
-    const batches = await getGroupBatches(groupId);
+    const batches = await getGroupBatches(groupId, tenant.tenantId);
     if (batches.length !== 3) {
       return NextResponse.json(
         { error: "Importação completa não encontrada." },
@@ -74,16 +76,16 @@ export async function POST(req: NextRequest, { params }: Params) {
       (b) => b.totalRows <= SYNC_ROW_LIMIT[b.entityType as EntityKind],
     );
     if (runsSync) {
-      await runGroupValidation(groupId);
+      await runGroupValidation(groupId, tenant.tenantId);
     } else {
       await prisma.dataImportBatch.updateMany({
         where: { groupId },
         data: { status: "VALIDATING" },
       });
-      after(() => runGroupValidation(groupId));
+      after(() => runGroupValidation(groupId, tenant.tenantId));
     }
 
-    const updated = await getGroupBatches(groupId);
+    const updated = await getGroupBatches(groupId, tenant.tenantId);
     return NextResponse.json({ groupId, batches: updated, async: !runsSync });
   } catch (error) {
     return handleApiError(error);

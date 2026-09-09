@@ -41,6 +41,7 @@ const MAX_DAYS_AHEAD = 90;
  */
 export async function getBookedSlots(
   date: string,
+  tenantId: string,
   lawyerId?: number,
 ): Promise<string[]> {
   if (!lawyerId) return [];
@@ -48,6 +49,7 @@ export async function getBookedSlots(
     where: {
       preferredDate: date,
       lawyerId,
+      tenantId,
       status: { in: ["NOVO", "CONFIRMADO"] },
     },
     select: { preferredTime: true },

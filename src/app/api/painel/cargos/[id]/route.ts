@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertCanGrantAll, requirePermission } from "@/lib/auth";
+import { assertCanGrantAll } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateRoleSchema } from "@/lib/roles/validation";
 import { deleteRole, getRole, updateRole } from "@/lib/roles/repository";
@@ -11,9 +12,9 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requirePermission("roles", "VIEW");
+    const { tenant } = await requireTenantPermission("roles", "VIEW");
     const { id } = await params;
-    const role = await getRole(parsePositiveId(id));
+    const role = await getRole(parsePositiveId(id), tenant.tenantId);
     if (!role) {
       return NextResponse.json(
         { error: "Cargo não encontrado." },
@@ -28,7 +29,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const { user } = await requirePermission("roles", "MANAGE");
+    const { user, tenant } = await requireTenantPermission("roles", "MANAGE");
     const { id } = await params;
     const numId = parsePositiveId(id);
     const body = await req.json();
@@ -42,7 +43,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
     await assertCanGrantAll(user.id, user.role, parsed.data.permissions);
 
-    const role = await updateRole(numId, parsed.data, user.id);
+    const role = await updateRole(numId, parsed.data, user.id, tenant.tenantId);
     return NextResponse.json({ role });
   } catch (error) {
     return handleApiError(error);
@@ -51,9 +52,9 @@ export async function PUT(req: NextRequest, { params }: Params) {
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const { user } = await requirePermission("roles", "MANAGE");
+    const { user, tenant } = await requireTenantPermission("roles", "MANAGE");
     const { id } = await params;
-    await deleteRole(parsePositiveId(id), user.id);
+    await deleteRole(parsePositiveId(id), user.id, tenant.tenantId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

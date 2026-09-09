@@ -64,7 +64,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     // Espelha no Google Agenda + avisa o escritório (best-effort).
     try {
-      await pushAndNotifyDeadline(deadline.id);
+      await pushAndNotifyDeadline(deadline.id, tenant.tenantId);
     } catch (syncError) {
       console.error(
         "Prazo criado, mas falha ao sincronizar/avisar:",

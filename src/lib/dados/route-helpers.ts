@@ -36,15 +36,41 @@ export function xlsxResponse(buffer: Buffer, fileName: string): NextResponse {
   });
 }
 
-/** Carrega o lote e garante que pertence à entidade da rota (evita um /clientes/importar/7 ler um lote de Processos). */
+/**
+ * Carrega o lote e garante que pertence à entidade da rota (evita um
+ * /clientes/importar/7 ler um lote de Processos).
+ *
+ * GAP CONHECIDO (Fase 1.2E — MT-4, documentado em
+ * docs/legispro/MT4_INTEGRATIONS_SECURITY.md): `DataImportBatch` ainda não
+ * tem coluna `tenantId` própria (schema pré-multi-tenant, fora do escopo de
+ * migração desta fase). Mitigação interina — nunca definitiva: só aceita o
+ * lote se quem o CRIOU (`userId`) for membro ativo do tenant da requisição.
+ * Isso bloqueia o caso comum (usuários de tenants diferentes, sem membership
+ * compartilhada) mas não é uma garantia completa: um usuário que pertence a
+ * mais de um tenant continua enxergando os próprios lotes em qualquer um
+ * deles. Correção definitiva exige a migração documentada.
+ */
 export async function requireBatchForEntity(
   batchId: number,
   entityType: EntityKind,
+  tenantId: string,
 ) {
   const batch = await prisma.dataImportBatch.findUnique({
     where: { id: batchId },
+    include: {
+      user: {
+        select: { tenantMemberships: { where: { tenantId, active: true } } },
+      },
+    },
   });
-  if (!batch || batch.entityType !== entityType) {
+  if (
+    !batch ||
+    batch.entityType !== entityType ||
+    // `userId`/`user` são nullable no schema — sem criador identificável não
+    // há como confirmar o tenant, então falha fechado (nunca assume posse).
+    !batch.user ||
+    batch.user.tenantMemberships.length === 0
+  ) {
     throw new DadosNotFoundError("Lote de importação não encontrado.");
   }
   return batch;

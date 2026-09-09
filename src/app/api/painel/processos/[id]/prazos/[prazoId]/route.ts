@@ -71,9 +71,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     // Prazo concluído sai do Google; senão, atualiza o evento sem duplicar.
     try {
       if (deadline.completedAt) {
-        await removeDeadlineEvent(Number(prazoId));
+        await removeDeadlineEvent(Number(prazoId), tenant.tenantId);
       } else {
-        await syncDeadline(Number(prazoId));
+        await syncDeadline(Number(prazoId), tenant.tenantId);
       }
     } catch (syncError) {
       console.error("Prazo atualizado, mas falha ao sincronizar:", syncError);
@@ -121,7 +121,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
     // Remove o evento do Google antes de apagar (usa o googleEventId da linha).
     try {
-      await removeDeadlineEvent(Number(prazoId));
+      await removeDeadlineEvent(Number(prazoId), tenant.tenantId);
     } catch (syncError) {
       console.error("Falha ao remover evento do Google:", syncError);
     }

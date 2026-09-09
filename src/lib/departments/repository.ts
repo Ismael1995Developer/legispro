@@ -46,8 +46,11 @@ function toDTO(row: DepartmentWithRelations): DepartmentDTO {
   };
 }
 
-export async function listDepartments(): Promise<DepartmentDTO[]> {
+export async function listDepartments(
+  tenantId: string,
+): Promise<DepartmentDTO[]> {
   const rows = await prisma.department.findMany({
+    where: { tenantId },
     include,
     orderBy: { name: "asc" },
   });
@@ -55,27 +58,34 @@ export async function listDepartments(): Promise<DepartmentDTO[]> {
 }
 
 /** Só departamentos ativos — para selects de formulário. */
-export async function listActiveDepartmentOptions(): Promise<
-  { id: number; name: string }[]
-> {
+export async function listActiveDepartmentOptions(
+  tenantId: string,
+): Promise<{ id: number; name: string }[]> {
   return prisma.department.findMany({
-    where: { isActive: true },
+    where: { isActive: true, tenantId },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
 }
 
-export async function getDepartment(id: number): Promise<DepartmentDTO | null> {
-  const row = await prisma.department.findUnique({ where: { id }, include });
+export async function getDepartment(
+  id: number,
+  tenantId: string,
+): Promise<DepartmentDTO | null> {
+  const row = await prisma.department.findFirst({
+    where: { id, tenantId },
+    include,
+  });
   return row ? toDTO(row) : null;
 }
 
 export async function createDepartment(
   input: CreateDepartmentInput,
   actorId: number,
+  tenantId: string,
 ): Promise<DepartmentDTO> {
   const existing = await prisma.department.findFirst({
-    where: { OR: [{ name: input.name }, { code: input.code }] },
+    where: { tenantId, OR: [{ name: input.name }, { code: input.code }] },
   });
   if (existing) {
     throw new DepartmentError(
@@ -88,6 +98,7 @@ export async function createDepartment(
   const row = await prisma.$transaction(async (tx) => {
     const created = await tx.department.create({
       data: {
+        tenantId,
         name: input.name,
         code: input.code,
         description: input.description ?? null,
@@ -116,13 +127,17 @@ export async function updateDepartment(
   id: number,
   input: UpdateDepartmentInput,
   actorId: number,
+  tenantId: string,
 ): Promise<DepartmentDTO> {
-  const existing = await prisma.department.findUnique({ where: { id } });
+  const existing = await prisma.department.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) throw new DepartmentError("Departamento não encontrado.", 404);
 
   const conflict = await prisma.department.findFirst({
     where: {
       id: { not: id },
+      tenantId,
       OR: [{ name: input.name }, { code: input.code }],
     },
   });
@@ -182,9 +197,10 @@ export async function updateDepartment(
 export async function deleteDepartment(
   id: number,
   actorId: number,
+  tenantId: string,
 ): Promise<void> {
-  const department = await prisma.department.findUnique({
-    where: { id },
+  const department = await prisma.department.findFirst({
+    where: { id, tenantId },
     include,
   });
   if (!department)

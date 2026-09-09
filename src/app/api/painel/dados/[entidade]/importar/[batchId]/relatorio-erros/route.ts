@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { getAdapter } from "@/lib/dados/adapters";
 import { prisma } from "@/lib/prisma";
@@ -20,11 +21,12 @@ type Params = { params: Promise<{ entidade: string; batchId: string }> };
 /** GET /api/painel/dados/[entidade]/importar/[batchId]/relatorio-erros — só as linhas com erro, mesmas colunas do modelo. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requireImportAccess();
+    const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
     const batchId = parseBatchId(batchIdParam);
-    await requireBatchForEntity(batchId, entityType);
+    await requireBatchForEntity(batchId, entityType, tenant.tenantId);
     const adapter = getAdapter(entityType as EntityKind);
 
     const rows = await prisma.dataImportRow.findMany({

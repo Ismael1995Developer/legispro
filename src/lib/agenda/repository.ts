@@ -124,10 +124,11 @@ function bookingIso(dateYmd: string, timeHm: string): string {
  * como em `FinancialEntry`; Booking/AgendaEvent via `tenantId` direto) —
  * nunca buscar global e filtrar depois em JS.
  *
- * `getUpcomingGoogleEvents()` continua GLOBAL (uma única conexão Google
- * Agenda compartilhada, ainda não é por tenant — ver
- * `docs/legispro/MT3_AGENDA_SECURITY.md`, gap documentado e fora do escopo
- * desta fase por instrução explícita: não reconstruir a integração OAuth).
+ * Fase 1.2E (MT-4) — `getUpcomingGoogleEvents(tenantId)` agora também é por
+ * tenant: a conexão Google Agenda (credenciais/refresh token) passou a
+ * viver em `Setting` com `tenantId`, fechando o gap documentado em
+ * `docs/legispro/MT3_AGENDA_SECURITY.md` (ver `MT4_INTEGRATIONS_SECURITY.md`
+ * para o antes/depois completo).
  */
 export async function getAgenda(
   tenantId: string,
@@ -204,7 +205,7 @@ export async function getAgenda(
       take: 100,
       include: agendaEventInclude,
     }),
-    getUpcomingGoogleEvents(),
+    getUpcomingGoogleEvents(tenantId),
   ]);
 
   // Tudo que O SISTEMA já publicou no Google (prazo/audiência/agendamento/
@@ -224,7 +225,7 @@ export async function getAgenda(
       .filter((s) => s.googleEventId)
       .map((s) => [s.googleEventId as string, s]),
   );
-  const { calendarId } = await getGoogleStatus();
+  const { calendarId } = await getGoogleStatus(tenantId);
 
   // allSettled: uma falha pontual ao gravar uma sombra não pode derrubar a
   // agenda inteira — o evento cai no fallback "google_event" abaixo.

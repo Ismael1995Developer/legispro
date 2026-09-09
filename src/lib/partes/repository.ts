@@ -54,20 +54,24 @@ function toDTO(p: AdverseParty): AdversePartyDTO {
   };
 }
 
-/** Busca partes por nome ou documento (para o combobox). */
+/** Busca partes por nome ou documento (para o combobox) — só deste tenant. */
 export async function listAdverseParties(
+  tenantId: string,
   q?: string,
 ): Promise<AdversePartyDTO[]> {
   const term = q?.trim();
   const rows = await prisma.adverseParty.findMany({
-    where: term
-      ? {
-          OR: [
-            { name: { contains: term, mode: "insensitive" } },
-            { document: { contains: term.replace(/\D/g, "") } },
-          ],
-        }
-      : undefined,
+    where: {
+      tenantId,
+      ...(term
+        ? {
+            OR: [
+              { name: { contains: term, mode: "insensitive" } },
+              { document: { contains: term.replace(/\D/g, "") } },
+            ],
+          }
+        : {}),
+    },
     orderBy: { name: "asc" },
     take: 20,
   });
@@ -76,9 +80,11 @@ export async function listAdverseParties(
 
 export async function createAdverseParty(
   input: AdversePartyCreateInput,
+  tenantId: string,
 ): Promise<AdversePartyDTO> {
   const created = await prisma.adverseParty.create({
     data: {
+      tenantId,
       type: input.type,
       name: input.name,
       document: input.document ?? null,

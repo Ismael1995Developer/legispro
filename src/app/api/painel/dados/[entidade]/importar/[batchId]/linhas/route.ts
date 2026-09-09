@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { listImportRows } from "@/lib/dados/repository";
 import {
@@ -17,11 +18,12 @@ type Params = { params: Promise<{ entidade: string; batchId: string }> };
 /** GET /api/painel/dados/[entidade]/importar/[batchId]/linhas — pré-visualização/resultado paginado por linha. */
 export async function GET(req: NextRequest, { params }: Params) {
   try {
-    await requireImportAccess();
+    const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
     const batchId = parseBatchId(batchIdParam);
-    await requireBatchForEntity(batchId, entityType);
+    await requireBatchForEntity(batchId, entityType, tenant.tenantId);
 
     const { searchParams } = new URL(req.url);
     const page = Math.max(1, Number(searchParams.get("page")) || 1);

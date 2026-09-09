@@ -59,22 +59,23 @@ describe("getBookedSlots — BUG-012 (não é mais mock, lê o banco de verdade)
   beforeEach(() => vi.clearAllMocks());
 
   it("sem lawyerId, não consulta o banco e devolve vazio (não dá pra checar sem saber de quem)", async () => {
-    const result = await getBookedSlots("2026-09-14");
+    const result = await getBookedSlots("2026-09-14", "t1");
     expect(result).toEqual([]);
     expect(booking.findMany).not.toHaveBeenCalled();
   });
 
-  it("consulta só bookings NOVO/CONFIRMADO do advogado e da data pedidos", async () => {
+  it("consulta só bookings NOVO/CONFIRMADO do advogado, tenant e data pedidos", async () => {
     booking.findMany.mockResolvedValue([
       { preferredTime: "09:00" },
       { preferredTime: "14:30" },
     ]);
-    const result = await getBookedSlots("2026-09-14", 7);
+    const result = await getBookedSlots("2026-09-14", "t1", 7);
     expect(result).toEqual(["09:00", "14:30"]);
     expect(booking.findMany).toHaveBeenCalledWith({
       where: {
         preferredDate: "2026-09-14",
         lawyerId: 7,
+        tenantId: "t1",
         status: { in: ["NOVO", "CONFIRMADO"] },
       },
       select: { preferredTime: true },
