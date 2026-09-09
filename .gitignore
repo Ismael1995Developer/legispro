@@ -116,8 +116,11 @@ logs
 *.sqlite
 *.db
 
-# Uploads
-uploads/
+# Uploads — arquivos enviados em runtime (nunca versionados). Escopado a
+# public/uploads especificamente (não um `uploads/` genérico) porque um
+# padrão sem caminho casaria com qualquer diretório chamado "uploads" no
+# repo, inclusive código-fonte como src/lib/uploads/.
+public/uploads/
 temp/
 
 # Arquivos privados da importação/exportação em massa (Configurações) — têm
