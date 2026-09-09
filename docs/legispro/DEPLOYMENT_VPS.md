@@ -51,7 +51,7 @@ Sem Nginx Proxy Manager, sem Cloudflare, sem domínio público, sem Watchtower �
 
 **Na VPS**: só Docker Engine + Docker Compose v2 (`docker compose version`) e credenciais para autenticar no Docker Hub (`docker login`, para o `pull` de um repositório privado funcionar). Nada de Git, Node, npm — não são necessários.
 
-**No GitHub**: dois secrets do repositório (Settings → Secrets and variables → Actions) — `DOCKERHUB_USERNAME` e `DOCKERHUB_TOKEN` (um access token do Docker Hub com escopo de push, não a senha da conta). Nunca hardcoded em lugar nenhum, nunca impressos em log.
+**No GitHub**: já existem os secrets do repositório (Settings → Secrets and variables → Actions) — `DOCKERHUB_USER` e `DOCKERHUB_TOKEN` (um access token do Docker Hub com escopo de push, não a senha da conta). Nunca hardcoded em lugar nenhum, nunca impressos em log. `docker-publish.yml` usa SOMENTE esses dois — nunca as secrets de SSH/deploy que também já existem no repositório (`SERVER_HOST`/`SERVER_PORT`/`SERVER_USER`/`SERVER_SSH_KEY`/`APP_PATH_*`, do pipeline pull-based da Karine): este workflow não faz SSH, não acessa a VPS, não faz deploy — só testa/builda/publica a imagem.
 
 **No Docker Hub** — PRÉ-REQUISITO OPERACIONAL que este documento e o workflow NÃO conseguem verificar/garantir via API com segurança (não inventamos confirmação):
 
@@ -287,8 +287,10 @@ cp .env.example .env
 # LEGISPRO_HOST_PORT (porta livre escolhida pela infra),
 # PLATFORM_MASTER_NAME/EMAIL, LEGISPRO_SECRETS_DIR=/opt/legispro/secrets
 
-# 4. Login no Docker Hub (repositório privado)
-docker login -u <DOCKERHUB_USERNAME>
+# 4. Login no Docker Hub (repositório privado) — login MANUAL do operador
+#    na VPS, sem relação com os secrets DOCKERHUB_USER/DOCKERHUB_TOKEN do
+#    GitHub Actions (esses só existem no workflow de publicação, seção 3)
+docker login -u <usuário do Docker Hub>
 # (senha/token pedido interativamente — nunca em texto puro num script)
 
 # 5. Pull da imagem (nunca build)

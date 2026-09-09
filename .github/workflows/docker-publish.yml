@@ -91,10 +91,15 @@ jobs:
       - name: Setup Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # Secrets já existentes no repositório (DOCKERHUB_USER/DOCKERHUB_TOKEN —
+      # nomes fixados pela infra, não DOCKERHUB_USERNAME). Este workflow usa
+      # SOMENTE essas duas — nunca as secrets de SSH/deploy já existentes
+      # (SERVER_HOST/SERVER_PORT/SERVER_USER/SERVER_SSH_KEY/APP_PATH_*, do
+      # pipeline da Karine): não faz SSH, não acessa a VPS, não faz deploy.
       - name: Login no Docker Hub
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ secrets.DOCKERHUB_USER }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       # Carrega no daemon local do runner para testar ANTES de publicar —
