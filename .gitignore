@@ -116,8 +116,11 @@ logs
 *.sqlite
 *.db
 
-# Uploads
-uploads/
+# Uploads — arquivos enviados em runtime (nunca versionados). Escopado a
+# public/uploads especificamente (não um `uploads/` genérico) porque um
+# padrão sem caminho casaria com qualquer diretório chamado "uploads" no
+# repo, inclusive código-fonte como src/lib/uploads/.
+public/uploads/
 temp/
 
 # Arquivos privados da importação/exportação em massa (Configurações) — têm
@@ -247,3 +250,13 @@ modules/*
 
 # MCP local (caminhos absolutos desta maquina — nao versionar)
 .mcp.json
+
+# Skill de dev-tool do Claude Code (UI/UX Pro Max, ver
+# docs/legispro/oss/UI_UX_PRO_MAX_ADOPTION.md) — CONS-03: provado
+# reproduzível byte-a-byte (dois installs independentes, mesmo SHA-256 em
+# todos os 172 arquivos) a partir só da versão pinada do instalador, então
+# não versiona ~88 mil linhas geradas/vendoradas no repo. Reproduzir com:
+#   npx -y ui-ux-pro-max-cli@2.15.0 init --ai claude
+# Nunca consumido por src/, build ou CI — perder o diretório localmente só
+# significa rodar o comando acima de novo.
+.claude/skills/

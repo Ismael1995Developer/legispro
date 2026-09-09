@@ -98,7 +98,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
+          # Exclui os check-runs deste PRÓPRIO job pelo nome (fixo em toda
+          # execução deste workflow — a execução atual E qualquer tentativa
+          # anterior contra o mesmo TARGET_SHA). Sem isso o gate nunca
+          # passaria de forma confiável: a execução atual aparece como
+          # "in_progress" enquanto roda, e qualquer tentativa anterior que
+          # tenha falhado (ex.: por este mesmo motivo, antes desta correção)
+          # deixa um check-run "failure" permanentemente associado ao SHA,
+          # bloqueando promoções futuras para sempre (paradoxo de
+          # autorreferência — nem GITHUB_RUN_ID resolve isso sozinho, só
+          # exclui a execução atual, não tentativas passadas).
+          SELF_NAME="Validar e promover SHA para stable (sem rebuild)"
           RUNS_JSON="$(gh api "repos/${{ github.repository }}/commits/${TARGET_SHA}/check-runs" --jq '.check_runs')"
+          RUNS_JSON="$(echo "$RUNS_JSON" | jq --arg self "$SELF_NAME" '[.[] | select(.name != $self)]')"
           TOTAL="$(echo "$RUNS_JSON" | jq 'length')"
           if [ "$TOTAL" -eq 0 ]; then
             echo "::error::Nenhum check-run encontrado para ${TARGET_SHA} — este commit nunca rodou CI? Nenhuma promoção foi feita."
