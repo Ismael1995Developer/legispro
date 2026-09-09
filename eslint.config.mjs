@@ -39,6 +39,13 @@ const eslintConfig = [
       "*.config.ts",
       "scripts/**",
       "next-env.d.ts",
+      // Skill de dev-tool do Claude Code (UI/UX Pro Max) — não versionado
+      // (CONS-03, docs/legispro/adr/ADR-0001-ui-ux-pro-max-devtool-strategy.md),
+      // mas presente em disco para quem instalou localmente via
+      // `npx ui-ux-pro-max-cli init`. Nunca código do produto — sem isto,
+      // `npm run lint` local falha com erros de um pacote de terceiros que
+      // o CI (checkout limpo, sem o diretório gitignored) nunca vê.
+      ".claude/**",
     ],
   },
 ];
