@@ -60,7 +60,7 @@ export const defaultMetadata: Metadata = {
   authors: [
     {
       name: "Dra. Karine Paulino",
-      url: "https://karinepaulinoadvocacia.com.br",
+      url: env.SITE_URL,
     },
   ],
   creator: "Dra. Karine Paulino",

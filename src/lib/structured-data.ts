@@ -1,3 +1,9 @@
+import { env } from "@/config/env";
+
+// URL base do domínio publicado — respeita NEXT_PUBLIC_SITE_URL (ver
+// src/config/env.ts); nunca a Karine hardcoded fora do fallback de dev.
+const SITE_URL = env.SITE_URL;
+
 // Structured Data para SEO avançado
 export interface StructuredDataProps {
   type:
@@ -16,15 +22,14 @@ export interface StructuredDataProps {
 export const organizationData = {
   "@context": "https://schema.org",
   "@type": "LegalService",
-  "@id": "https://karinepaulinoadvocacia.com.br/#organization",
+  "@id": `${SITE_URL}/#organization`,
   name: "Dra. Karine Paulino - Advogada",
   alternateName: "Karine Paulino Advocacia",
   description:
     "Escritório de advocacia especializado em Direito do Trabalho, Família e Criminal em Caxias do Sul-RS. OAB/RS 137.760. Atendimento presencial e online.",
-  url: "https://karinepaulinoadvocacia.com.br",
-  logo: "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
-  image:
-    "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
+  url: `${SITE_URL}`,
+  logo: `${SITE_URL}/images/logo-tranparente-e-circular.webp`,
+  image: `${SITE_URL}/images/logo-tranparente-e-circular.webp`,
   telephone: "+55-54-99214-3922",
   email: "advkarinecorreia@gmail.com",
   address: {
@@ -165,15 +170,14 @@ export const organizationData = {
 export const localBusinessWithReviews = {
   "@context": "https://schema.org",
   "@type": "LegalService",
-  "@id": "https://karinepaulinoadvocacia.com.br/#business",
+  "@id": `${SITE_URL}/#business`,
   name: "Dra. Karine Paulino - Advogada",
   alternateName: "Escritório Dra. Karine Paulino",
   description:
     "Advocacia atuante em Direito do Trabalho, Família e Criminal. Atendimento personalizado e soluções jurídicas eficazes.",
-  url: "https://karinepaulinoadvocacia.com.br",
-  logo: "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
-  image:
-    "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
+  url: `${SITE_URL}`,
+  logo: `${SITE_URL}/images/logo-tranparente-e-circular.webp`,
+  image: `${SITE_URL}/images/foto-karine-home-page.webp`,
   telephone: "+55-54-99214-3922",
   email: "advkarinecorreia@gmail.com",
   address: {
@@ -288,7 +292,7 @@ export const localBusinessWithReviews = {
 export const personData = {
   "@context": "https://schema.org",
   "@type": "Person",
-  "@id": "https://karinepaulinoadvocacia.com.br/#person",
+  "@id": `${SITE_URL}/#person`,
   name: "Dra. Karine Paulino",
   alternateName: "Karine Paulino",
   givenName: "Karine",
@@ -297,8 +301,8 @@ export const personData = {
   jobTitle: "Advogada",
   description:
     "Advogada atuante em Direito do Trabalho, Família e Criminal. OAB/RS 137.760",
-  url: "https://karinepaulinoadvocacia.com.br",
-  image: "https://karinepaulinoadvocacia.com.br/images/logokarinepaulino.svg",
+  url: `${SITE_URL}`,
+  image: `${SITE_URL}/images/logokarinepaulino.svg`,
   telephone: "+55-54-99214-3922",
   email: "advkarinecorreia@gmail.com",
   address: {
@@ -408,7 +412,7 @@ export const generateArticleData = ({
     name: "Dra. Karine Paulino - Advogada",
     logo: {
       "@type": "ImageObject",
-      url: "https://karinepaulinoadvocacia.com.br/images/logokarinepaulino.svg",
+      url: `${SITE_URL}/images/logokarinepaulino.svg`,
     },
   },
   datePublished,
@@ -466,12 +470,12 @@ export const generateServiceData = ({
 export const localBusinessData = {
   "@context": "https://schema.org",
   "@type": "LegalService",
-  "@id": "https://karinepaulinoadvocacia.com.br/#business",
+  "@id": `${SITE_URL}/#business`,
   name: "Dra. Karine Paulino - Advogada",
-  image: "https://karinepaulinoadvocacia.com.br/images/logokarinepaulino.svg",
+  image: `${SITE_URL}/images/logokarinepaulino.svg`,
   telephone: "+55-54-99214-3922",
   email: "advkarinecorreia@gmail.com",
-  url: "https://karinepaulinoadvocacia.com.br",
+  url: `${SITE_URL}`,
   address: {
     "@type": "PostalAddress",
     streetAddress: "Rua Marquês do Herval, 1439 - Sala 303 - Centro",
@@ -513,19 +517,18 @@ export const localBusinessData = {
 export const websiteData = {
   "@context": "https://schema.org",
   "@type": "WebSite",
-  "@id": "https://karinepaulinoadvocacia.com.br/#website",
-  url: "https://karinepaulinoadvocacia.com.br",
+  "@id": `${SITE_URL}/#website`,
+  url: `${SITE_URL}`,
   name: "Dra. Karine Paulino - Advogada",
   description: "Advocacia atuante em Direito do Trabalho, Família e Criminal",
   publisher: {
-    "@id": "https://karinepaulinoadvocacia.com.br/#organization",
+    "@id": `${SITE_URL}/#organization`,
   },
   potentialAction: {
     "@type": "SearchAction",
     target: {
       "@type": "EntryPoint",
-      urlTemplate:
-        "https://karinepaulinoadvocacia.com.br/blog?q={search_term_string}",
+      urlTemplate: `${SITE_URL}/blog?q={search_term_string}`,
     },
     "query-input": "required name=search_term_string",
   },

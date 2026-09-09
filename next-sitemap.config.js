@@ -2,6 +2,12 @@
 const fs = require("fs");
 const path = require("path");
 
+// Mesmo padrão de fallback de src/config/env.ts — este arquivo roda em
+// Node puro no postbuild (fora do bundle Next.js), então lê process.env
+// diretamente em vez de importar o módulo TS.
+const SITE_URL =
+  process.env.NEXT_PUBLIC_SITE_URL || "https://karinepaulinoadvocacia.com.br";
+
 // Função para obter imagens de uma página
 function getPageImages(pagePath) {
   const images = [];
@@ -9,7 +15,7 @@ function getPageImages(pagePath) {
   // Imagens padrão do site
   const defaultImages = [
     {
-      loc: "https://karinepaulinoadvocacia.com.br/images/social-share-1200x630.webp",
+      loc: `${SITE_URL}/images/social-share-1200x630.webp`,
       title: "Dra. Karine Paulino - Advogada",
       caption: "Dra. Karine Paulino - Advogada Caxias do Sul",
     },
@@ -18,25 +24,25 @@ function getPageImages(pagePath) {
   // Imagens específicas por tipo de página
   if (pagePath === "/") {
     images.push({
-      loc: "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
+      loc: `${SITE_URL}/images/foto-karine-home-page.webp`,
       title: "Dra. Karine Paulino",
       caption: "Dra. Karine Paulino - Advogada",
     });
   } else if (pagePath.startsWith("/servicos/trabalho")) {
     images.push({
-      loc: "https://karinepaulinoadvocacia.com.br/images/social-trabalhista-1200x630.webp",
+      loc: `${SITE_URL}/images/social-trabalhista-1200x630.webp`,
       title: "Direito do Trabalho",
       caption: "Direito do Trabalho - Dra. Karine Paulino",
     });
   } else if (pagePath.startsWith("/servicos/familia")) {
     images.push({
-      loc: "https://karinepaulinoadvocacia.com.br/images/social-familia-1200x630.webp",
+      loc: `${SITE_URL}/images/social-familia-1200x630.webp`,
       title: "Direito de Família",
       caption: "Direito de Família - Dra. Karine Paulino",
     });
   } else if (pagePath.startsWith("/servicos/criminal")) {
     images.push({
-      loc: "https://karinepaulinoadvocacia.com.br/images/social-criminal-1200x630.webp",
+      loc: `${SITE_URL}/images/social-criminal-1200x630.webp`,
       title: "Direito Criminal",
       caption: "Direito Criminal - Dra. Karine Paulino",
     });
@@ -67,7 +73,7 @@ function getLastMod(pagePath) {
 }
 
 module.exports = {
-  siteUrl: "https://karinepaulinoadvocacia.com.br",
+  siteUrl: `${SITE_URL}`,
   generateRobotsTxt: false, // Desabilitado para usar o arquivo manual (public/robots.txt)
   // O arquivo manual não contém diretivas inválidas como Content-Signal
   generateIndexSitemap: false,
@@ -120,7 +126,7 @@ module.exports = {
         ],
       },
     ],
-    additionalSitemaps: ["https://karinepaulinoadvocacia.com.br/sitemap.xml"],
+    additionalSitemaps: [`${SITE_URL}/sitemap.xml`],
     // Não adicionar diretivas customizadas que não são padrão robots.txt
     // A diretiva "Content-Signal" não é padrão e causa erro de validação
   },

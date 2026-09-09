@@ -29,7 +29,7 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 
 # Desabilitar telemetria do Next.js durante build
-ENV NEXT_TELEMETRY_DISABLED 1
+ENV NEXT_TELEMETRY_DISABLED=1
 
 # Build args para variáveis NEXT_PUBLIC_* (precisam existir no build do Next)
 ARG NEXT_PUBLIC_SITE_URL
@@ -63,8 +63,8 @@ ARG GIT_SHA=unknown
 LABEL org.opencontainers.image.revision=$GIT_SHA \
       org.opencontainers.image.source="https://github.com/Ismael1995Developer/legispro"
 
-ENV NODE_ENV production
-ENV NEXT_TELEMETRY_DISABLED 1
+ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 
 # curl: usado pelo docker-entrypoint.sh para purgar o cache do Cloudflare no boot
 RUN apk add --no-cache curl
@@ -122,8 +122,8 @@ USER nextjs
 
 EXPOSE 3000
 
-ENV PORT 3000
-ENV HOSTNAME "0.0.0.0"
+ENV PORT=3000
+ENV HOSTNAME="0.0.0.0"
 # DATABASE_URL (PostgreSQL) é fornecido pelo docker-compose em runtime.
 
 # migrate deploy + seed + start

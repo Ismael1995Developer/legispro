@@ -11,18 +11,22 @@ import path from "node:path";
 
 const repoRoot = path.resolve(__dirname, "../../..");
 
-const dockerPublish = readFileSync(
-  path.join(repoRoot, ".github/workflows/docker-publish.yml"),
-  "utf-8",
+// \r\n -> \n: o Windows (core.autocrlf) normaliza esses arquivos para CRLF
+// no working tree dependendo de qual comando de git tocou neles por último
+// — as regexes abaixo assumem LF, então isso teria que ser refeito em cada
+// arquivo lido, então centralizamos aqui.
+function readNormalized(relativePath: string): string {
+  return readFileSync(path.join(repoRoot, relativePath), "utf-8").replace(
+    /\r\n/g,
+    "\n",
+  );
+}
+
+const dockerPublish = readNormalized(".github/workflows/docker-publish.yml");
+const dockerPromoteStable = readNormalized(
+  ".github/workflows/docker-promote-stable.yml",
 );
-const dockerPromoteStable = readFileSync(
-  path.join(repoRoot, ".github/workflows/docker-promote-stable.yml"),
-  "utf-8",
-);
-const dockerCompose = readFileSync(
-  path.join(repoRoot, "deploy/legispro/docker-compose.yml"),
-  "utf-8",
-);
+const dockerCompose = readNormalized("deploy/legispro/docker-compose.yml");
 
 /** Extrai o bloco de um serviço do docker-compose.yml (services: indentado 2 espaços). */
 function extractServiceBlock(compose: string, serviceName: string): string {
@@ -259,7 +263,7 @@ describe("Fase 1.3C — higiene geral dos workflows/compose", () => {
 });
 
 describe("Fase 1.3C — Dockerfile (rastreabilidade OCI)", () => {
-  const dockerfile = readFileSync(path.join(repoRoot, "Dockerfile"), "utf-8");
+  const dockerfile = readNormalized("Dockerfile");
 
   it("grava o commit SHA como label OCI revision, a partir de um build-arg", () => {
     expect(dockerfile).toMatch(/ARG GIT_SHA=unknown/);

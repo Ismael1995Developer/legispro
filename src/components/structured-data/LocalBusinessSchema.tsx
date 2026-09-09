@@ -1,3 +1,5 @@
+import { env } from "@/config/env";
+
 interface LocalBusinessSchemaProps {
   cidade: string;
   cidadeSlug: string;
@@ -26,14 +28,13 @@ export default function LocalBusinessSchema({
   const schema = {
     "@context": "https://schema.org",
     "@type": "Attorney",
-    "@id": `https://karinepaulinoadvocacia.com.br/atuacao/${cidadeSlug}#attorney`,
+    "@id": `${env.SITE_URL}/atuacao/${cidadeSlug}#attorney`,
     name: "Dra. Karine Paulino - Advogada Trabalhista",
     alternateName: "Karine Paulino Advogada",
     description: `Advogada atuante em Direito do Trabalho em ${cidade}. OAB/RS 137.760. Atendimento presencial e online.`,
-    url: `https://karinepaulinoadvocacia.com.br/atuacao/${cidadeSlug}`,
-    image:
-      "https://karinepaulinoadvocacia.com.br/images/foto-karine-home-page.webp",
-    logo: "https://karinepaulinoadvocacia.com.br/images/logo-tranparente-e-circular.webp",
+    url: `${env.SITE_URL}/atuacao/${cidadeSlug}`,
+    image: `${env.SITE_URL}/images/foto-karine-home-page.webp`,
+    logo: `${env.SITE_URL}/images/logo-tranparente-e-circular.webp`,
     email: "advkarinecorreia@gmail.com",
     telephone: "+55-54-99214-3922",
     priceRange: "$$",
