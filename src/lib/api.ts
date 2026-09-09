@@ -1,5 +1,14 @@
 import { NextResponse } from "next/server";
 import { AuthError } from "@/lib/auth";
+import { createLogger } from "@/lib/logging/logger";
+
+// OSS-A3 — ponto único e bem definido de adoção do logger estruturado:
+// só o ramo de erro genuinamente inesperado (nem AuthError, nem erro de
+// domínio com status conhecido) — os outros dois ramos já respondem com
+// status apropriado, sem precisar de log de servidor. Redaction (camada
+// dupla, ver src/lib/logging) cobre qualquer campo sensível que por acaso
+// esteja no objeto de erro.
+const apiLogger = createLogger({ route: "handleApiError" });
 
 export class ApiInputError extends Error {
   status = 400;
@@ -28,7 +37,7 @@ export function handleApiError(error: unknown): NextResponse {
       return NextResponse.json({ error: error.message }, { status });
     }
   }
-  console.error("[API]", error);
+  apiLogger.error("Erro não tratado em API route", { err: error });
   return NextResponse.json(
     { error: "Erro interno do servidor" },
     { status: 500 },
