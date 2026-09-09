@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import crypto from "node:crypto";
 import { InMemoryTotpPersistence } from "./in-memory-persistence.test-support";
 import { generateTotpTokenForTests } from "./secret";
 import type { TotpPersistencePort } from "./types";
@@ -25,7 +26,9 @@ describe("totp/service (fundação — sem Prisma real)", () => {
   let persistence: TotpPersistencePort;
 
   beforeEach(() => {
-    process.env.TOTP_ENCRYPTION_KEY = "test-totp-key-nao-use-em-producao";
+    // Base64 canônico de 32 bytes — único formato aceito desde a correção
+    // do review (Codex, PR #9); ver src/lib/auth/totp/crypto.ts.
+    process.env.TOTP_ENCRYPTION_KEY = crypto.randomBytes(32).toString("base64");
     persistence = new InMemoryTotpPersistence();
   });
   afterEach(() => {

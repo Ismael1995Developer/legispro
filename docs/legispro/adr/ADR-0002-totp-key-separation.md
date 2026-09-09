@@ -25,3 +25,20 @@ Custo aceito (uma env var nova) julgado correto porque **não existe nenhum segr
 - **Ganho**: `TOTP_ENCRYPTION_KEY` pode rotacionar sem afetar sessões ativas nem os segredos do Google, e vice-versa — compartimentalização real, não só nominal (`KEY_INFO` distinto sozinho não bastava, porque a ENTRADA continuava sendo o mesmo segredo).
 - **Custo**: uma variável de ambiente a mais para operar quando/se 2FA for ativado (documentada em `.env.example` com instrução de geração — `openssl rand -base64 32`).
 - **Não decidido aqui**: rotação de `integracoes/crypto.ts` (segredos do Google) para o mesmo padrão de chave dedicada — fora do escopo desta revisão, que era especificamente sobre TOTP; fica registrado como candidato a uma ADR futura se o mesmo raciocínio for considerado necessário lá.
+
+## Revisão 1 — validação de força mínima (PR #7, mesma consolidação — superada pela Revisão 2)
+
+A versão original desta correção validava só a **presença** de `TOTP_ENCRYPTION_KEY`, não sua **força** — um valor curto (ex.: `"abc"`) passaria despercebido. Corrigido então para exigir mínimo de **32 bytes** (`Buffer.byteLength(secret, "utf8")`, nunca `.length`). `TOTP_ENCRYPTION_KEY_FILE` passou a ser documentado explicitamente em `.env.example` como a forma preferencial em produção.
+
+## Revisão 2 — Base64 canônico de 32 bytes, sem scrypt (Codex review, PR #9 — P2)
+
+A Revisão 1 ainda tinha um problema real, identificado pelo Codex review: **contar bytes não garante entropia**. `"á".repeat(16)` ocupa exatamente 32 bytes em UTF-8 (cada `"á"` é 2 bytes) mas é um único caractere repetido — entropia real de poucos bits, não os 256 que uma chave AES-256 deveria ter. `scryptSync` não resolve isso: é um KDF, não uma fonte de entropia — alimentado com uma entrada previsível, produz uma saída igualmente previsível (mais cara de calcular, não mais forte).
+
+**Decisão revisada**: `TOTP_ENCRYPTION_KEY` deixa de ser "uma string de N bytes" e passa a ser, estritamente, **32 bytes aleatórios codificados em Base64 canônico** — o formato exato de `openssl rand -base64 32`, nunca uma senha/frase humana. A validação:
+
+1. Rejeita qualquer caractere fora do alfabeto Base64 padrão antes de tentar decodificar.
+2. Decodifica e **recodifica**, comparando com o valor original (round-trip) — pega o caso clássico de padding não-canônico que `Buffer.from(x, "base64")` do Node tolera silenciosamente (`"AB=="` decodifica para o mesmo byte que `"AA=="`, só esta última é a forma canônica com bits de padding zerados).
+3. Exige `decoded.length === 32` — não "pelo menos".
+4. Usa os 32 bytes decodificados **diretamente** como chave AES-256-GCM — `scryptSync` foi **removido** do caminho TOTP. Como a entrada agora é genuinamente aleatória (não mais texto de comprimento variável precisando ser normalizado), a etapa de derivação deixou de ter função. Sem custo de migração: não existe segredo TOTP real cifrado em produção (2FA nunca ativado), então não há ciphertext no formato antigo a preservar.
+
+AES-256-GCM, IV aleatório de 12 bytes, `authTag`, prefixo `enc:v1:` — inalterados. Mensagem de erro nunca inclui o valor rejeitado (só o formato exigido). Trim aplicado só nas bordas do valor lido (cobre newline final de secret file), nunca em espaço interno — que já reprovaria a checagem de alfabeto de qualquer forma.

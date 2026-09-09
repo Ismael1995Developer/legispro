@@ -82,9 +82,11 @@ acoplamento que a tabela dedicada evita.
 
 ## 3. Segredo em repouso — `src/lib/auth/totp/crypto.ts`
 
-AES-256-GCM, chave de 32 bytes derivada via `scryptSync` de um segredo
-**dedicado**, `TOTP_ENCRYPTION_KEY` (arquivo preferido via
-`TOTP_ENCRYPTION_KEY_FILE`, mesmo padrão de leitura de `JWT_SECRET`).
+AES-256-GCM, chave de exatamente 32 bytes lida diretamente (sem derivação —
+ver revisão abaixo) de um segredo **dedicado**, `TOTP_ENCRYPTION_KEY`
+(arquivo preferido via `TOTP_ENCRYPTION_KEY_FILE`, mesmo padrão de leitura
+de `JWT_SECRET`). O segredo precisa ser Base64 canônico de exatamente 32
+bytes aleatórios (`openssl rand -base64 32`) — não uma senha/frase humana.
 
 > **Revisão CONS-02 (consolidação, corrigida após a fundação original).**
 > A primeira versão desta função derivava a chave do `JWT_SECRET` já
@@ -117,6 +119,36 @@ Duas diferenças deliberadas em relação a `integracoes/crypto.ts`:
    devolver o valor cru como se fosse um segredo válido. Fail-closed é a
    escolha certa aqui: um bug que gravasse o segredo sem cifrar nunca
    passaria despercebido tratando-o como válido.
+
+> **Revisão da revisão, primeira rodada (PR #7, mesma consolidação —
+> superada pela rodada seguinte).** `TOTP_ENCRYPTION_KEY` era validado só
+> quanto à presença, não à força. Corrigido então para exigir mínimo de 32
+> **bytes** (`Buffer.byteLength`, não `.length`) — mas essa correção ainda
+> tinha um problema: contar bytes não garante entropia. `"á".repeat(16)`
+> ocupa exatamente 32 bytes em UTF-8 e passaria nessa checagem, apesar de
+> ser um único caractere repetido — entropia real de poucos bits, não 256.
+>
+> **Revisão da revisão, segunda rodada (Codex review, PR #9 — P2).**
+> `scryptSync` não fabrica entropia que não existe na entrada: alimentado
+> com um segredo previsível, produz uma chave derivada igualmente
+> previsível. Corrigido substituindo toda a política: `TOTP_ENCRYPTION_KEY`
+> deixa de ser "uma string de N bytes" e passa a ser, estritamente, **32
+> bytes aleatórios codificados em Base64 canônico** — o formato de
+> `openssl rand -base64 32`, nunca uma senha/frase. `decodeCanonicalBase64Key()`
+> decodifica e **recodifica**, comparando com o valor original — pega tanto
+> caractere fora do alfabeto Base64 quanto o caso clássico de padding
+> não-canônico que `Buffer.from()` tolera silenciosamente (ex.: `"AB=="`
+> decodifica pro mesmo byte que `"AA=="`, só esta última é a forma
+> canônica). Como a entrada agora É genuinamente 32 bytes aleatórios (não
+> mais texto de comprimento variável),`scryptSync` foi **removido** deste
+> caminho — os 32 bytes decodificados são usados diretamente como chave
+> AES-256-GCM. Sem custo de migração: não existe segredo TOTP real cifrado
+> em produção (2FA nunca foi ativado), então não há ciphertext antigo desse
+> formato a preservar. Mensagem de erro nunca inclui o valor rejeitado.
+> `TOTP_ENCRYPTION_KEY_FILE` continua preferencial em produção (mesmo
+> raciocínio de `JWT_SECRET_FILE` — o valor de um arquivo não aparece em
+> `docker inspect`/`ps`); só espaço em branco nas bordas (ex.: newline final
+> de secret file) é removido antes de validar — nunca espaço interno.
 
 Módulo **não reaproveita** `integracoes/crypto.ts` como dependência
 compartilhada — decisão deliberada de manter a área de autenticação
