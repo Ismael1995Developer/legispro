@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -13,9 +14,15 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   try {
-    await requireAuth();
+    const user = await requireAuth();
+    const tenant = await resolveTenantContext(user.id);
     const users = await prisma.user.findMany({
-      where: { active: true },
+      where: {
+        active: true,
+        tenantMemberships: {
+          some: { tenantId: tenant.tenantId, active: true },
+        },
+      },
       orderBy: { name: "asc" },
       select: { id: true, name: true, email: true, avatar: true },
     });

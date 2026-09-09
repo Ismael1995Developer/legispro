@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { prisma } from "@/lib/prisma";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
@@ -17,8 +17,8 @@ export const dynamic = "force-dynamic";
  * PATCH abaixo. */
 export async function GET() {
   try {
-    await requirePermission("agenda", "VIEW");
-    const items = await getKanbanItems();
+    const { tenant } = await requireTenantPermission("agenda", "VIEW");
+    const items = await getKanbanItems(tenant.tenantId);
     return NextResponse.json({ items });
   } catch (error) {
     return handleApiError(error);
@@ -46,35 +46,39 @@ const KIND_RESOURCE = {
   agenda_event: "agenda",
 } as const;
 
+/** Fase 1.2D (MT-3) — `tenantId` obrigatório: antes fazia `findUnique({ id })`
+ * cru, vazando existência/responsável de itens de outro tenant mesmo que o
+ * `moveKanbanItem` (tenant-safe) bloqueasse a mutação em seguida. */
 async function fetchResponsibleId(
   kind: keyof typeof KIND_RESOURCE,
   id: number,
+  tenantId: string,
 ): Promise<number | null | undefined> {
   switch (kind) {
     case "prazo": {
-      const row = await prisma.deadline.findUnique({
-        where: { id },
+      const row = await prisma.deadline.findFirst({
+        where: { id, process: { tenantId } },
         select: { responsibleId: true },
       });
       return row?.responsibleId;
     }
     case "audiencia": {
-      const row = await prisma.hearing.findUnique({
-        where: { id },
+      const row = await prisma.hearing.findFirst({
+        where: { id, process: { tenantId } },
         select: { responsibleId: true },
       });
       return row?.responsibleId;
     }
     case "agendamento": {
-      const row = await prisma.booking.findUnique({
-        where: { id },
+      const row = await prisma.booking.findFirst({
+        where: { id, tenantId },
         select: { lawyerId: true },
       });
       return row?.lawyerId;
     }
     case "agenda_event": {
-      const row = await prisma.agendaEvent.findUnique({
-        where: { id },
+      const row = await prisma.agendaEvent.findFirst({
+        where: { id, tenantId },
         select: { responsibleId: true },
       });
       return row?.responsibleId;
@@ -92,9 +96,12 @@ export async function PATCH(req: NextRequest) {
     const { kind, id, status } = parsed.data;
     const resource = KIND_RESOURCE[kind];
 
-    const { user, scope } = await requirePermission(resource, "EDIT");
+    const { user, scope, tenant } = await requireTenantPermission(
+      resource,
+      "EDIT",
+    );
 
-    const responsibleId = await fetchResponsibleId(kind, id);
+    const responsibleId = await fetchResponsibleId(kind, id, tenant.tenantId);
     if (responsibleId === undefined) {
       return NextResponse.json(
         { error: "Item não encontrado." },
@@ -115,7 +122,7 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const result = await moveKanbanItem(kind, id, status);
+    const result = await moveKanbanItem(kind, id, tenant.tenantId, status);
     if (!result.ok) {
       return NextResponse.json(
         { error: result.error ?? "Não foi possível mover o card." },

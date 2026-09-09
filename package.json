@@ -1,5 +1,5 @@
 {
-  "name": "adv-juridico-erp",
+  "name": "legispro",
   "version": "3.0.0",
   "private": true,
   "prisma": {
@@ -8,10 +8,10 @@
   "author": {
     "name": "José Ismael Correia",
     "email": "ismael1995internacional@gmail.com",
-    "url": "https://personal-portfolio-topaz-eight.vercel.app/"
+    "url": "https://www.leadforgedigital.com.br"
   },
-  "license": "ISC",
-  "description": "Site de advocacia da Dra. Karine Paulino",
+  "license": "UNLICENSED",
+  "description": "LegisPro — SaaS jurídico multi-tenant da LeadForge Digital",
   "keywords": [
     "advogada",
     "advocacia",
@@ -54,7 +54,9 @@
     "db:seed-demo": "tsx prisma/seed-demo.ts",
     "db:seed-rbac": "tsx prisma/seed-rbac.ts",
     "db:import": "tsx prisma/import-real-data.ts",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "platform:bootstrap-master": "tsx scripts/bootstrap-platform-master.ts",
+    "build:bootstrap": "esbuild scripts/bootstrap-platform-master.ts --bundle --platform=node --format=cjs --outfile=dist/bootstrap-platform-master.cjs --external:@prisma/client --external:bcryptjs"
   },
   "dependencies": {
     "@axe-core/react": "^4.10.2",
@@ -124,6 +126,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "autoprefixer": "^10.4.21",
+    "esbuild": "^0.25.10",
     "eslint": "^9",
     "eslint-config-next": "15.5.3",
     "eslint-config-prettier": "^10.1.8",

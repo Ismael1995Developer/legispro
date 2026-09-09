@@ -8,6 +8,10 @@ import {
   isDateAvailable,
   getBookedSlots,
 } from "@/lib/booking/availability";
+import {
+  resolvePublicTenant,
+  PublicTenantResolutionError,
+} from "@/lib/tenant/public-resolution";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -94,6 +98,8 @@ interface BookingPayload {
 
 export async function POST(request: NextRequest) {
   try {
+    const tenant = await resolvePublicTenant(request);
+
     if (isRateLimited(getClientIp(request))) {
       return NextResponse.json(
         { success: false, message: "Muitas solicitações. Tente mais tarde." },
@@ -153,8 +159,18 @@ export async function POST(request: NextRequest) {
     // Nunca confiar em nome/e-mail vindos do payload: um cliente da API
     // poderia informar seu próprio e-mail como "advogado" e receber, de
     // volta, CPF/telefone/descrição do caso de outra pessoa.
+    // Fase 1.2E (MT-4) — também precisa ser MEMBRO do tenant deste site:
+    // sem isso, o visitante de um tenant poderia agendar com um advogado de
+    // outro escritório (IDOR entre tenants).
     const lawyer = await prisma.user.findFirst({
-      where: { id: lawyerId!, active: true, bookable: true },
+      where: {
+        id: lawyerId!,
+        active: true,
+        bookable: true,
+        tenantMemberships: {
+          some: { tenantId: tenant.tenantId, active: true },
+        },
+      },
       select: { id: true, name: true, email: true },
     });
     if (!lawyer) {
@@ -173,7 +189,7 @@ export async function POST(request: NextRequest) {
     // (não elimina: não há constraint única no banco para isso, mudança de
     // schema fora do escopo desta correção) a janela de double booking entre
     // duas solicitações quase simultâneas para o mesmo advogado/horário.
-    const bookedSlots = await getBookedSlots(date, lawyer.id);
+    const bookedSlots = await getBookedSlots(date, tenant.tenantId, lawyer.id);
     if (bookedSlots.includes(time)) {
       return NextResponse.json(
         {
@@ -189,6 +205,7 @@ export async function POST(request: NextRequest) {
     // ---- 1) Persiste o agendamento (antes do e-mail: nunca perder dado) ----
     const booking = await prisma.booking.create({
       data: {
+        tenantId: tenant.tenantId,
         clientName: name,
         clientEmail: email,
         clientPhone: phone,
@@ -217,6 +234,7 @@ export async function POST(request: NextRequest) {
         trackingCode: body.trackingCode,
         email,
         bookingId: booking.id,
+        tenantId: tenant.tenantId,
         ip: getClientIp(request),
         userAgent: request.headers.get("user-agent") ?? undefined,
       });
@@ -373,6 +391,16 @@ export async function POST(request: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
+    if (error instanceof PublicTenantResolutionError) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Site não encontrado.",
+          error: "UNKNOWN_SITE",
+        },
+        { status: error.status },
+      );
+    }
     // BUG-018: nunca devolver error.message a um cliente anônimo — só loga
     // no servidor. Mensagem genérica, sem detalhe de SMTP/config/banco.
     console.error("Erro na API de agendamento:", error);

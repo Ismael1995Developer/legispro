@@ -39,6 +39,7 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
     await createDepartment(
       { name: "Financeiro", code: "FIN", isActive: true },
       10,
+      "t1",
     );
 
     expect($transaction).toHaveBeenCalledTimes(1);
@@ -49,13 +50,13 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
   });
 
   it("updateDepartment: update e audit na mesma $transaction", async () => {
-    department.findUnique.mockResolvedValueOnce({
+    department.findFirst.mockResolvedValueOnce({
       id: 1,
       name: "Financeiro",
       isActive: true,
       managerId: null,
-    });
-    department.findFirst.mockResolvedValueOnce(null);
+    }); // existing (posse confirmada no tenant)
+    department.findFirst.mockResolvedValueOnce(null); // sem conflito de nome/código
     department.update.mockResolvedValueOnce({
       id: 1,
       name: "Financeiro 2",
@@ -71,6 +72,7 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
       1,
       { name: "Financeiro 2", code: "FIN", isActive: true },
       10,
+      "t1",
     );
 
     expect($transaction).toHaveBeenCalledTimes(1);
@@ -81,7 +83,7 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
   });
 
   it("deleteDepartment: audita DEPOIS do delete, dentro da mesma transação (sem audit fantasma)", async () => {
-    department.findUnique.mockResolvedValueOnce({
+    department.findFirst.mockResolvedValueOnce({
       id: 1,
       name: "Financeiro",
       code: "FIN",
@@ -89,7 +91,7 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
     });
     department.delete.mockResolvedValueOnce({});
 
-    await deleteDepartment(1, 10);
+    await deleteDepartment(1, 10, "t1");
 
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(department.delete).toHaveBeenCalledWith({ where: { id: 1 } });
@@ -99,14 +101,14 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
   });
 
   it("deleteDepartment: bloqueado se em uso — nem abre transação", async () => {
-    department.findUnique.mockResolvedValueOnce({
+    department.findFirst.mockResolvedValueOnce({
       id: 1,
       name: "Financeiro",
       code: "FIN",
       _count: { primaryUsers: 2, memberships: 0 },
     });
 
-    await expect(deleteDepartment(1, 10)).rejects.toThrow(/vinculado/);
+    await expect(deleteDepartment(1, 10, "t1")).rejects.toThrow(/vinculado/);
     expect($transaction).not.toHaveBeenCalled();
   });
 });

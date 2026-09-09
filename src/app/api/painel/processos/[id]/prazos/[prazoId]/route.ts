@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
@@ -19,10 +19,17 @@ type Params = { params: Promise<{ id: string; prazoId: string }> };
 /** PATCH /api/painel/processos/[id]/prazos/[prazoId] — edita ou conclui/reabre. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("deadlines", "EDIT");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "deadlines",
+      "EDIT",
+    );
     const { id, prazoId } = await params;
 
-    const existing = await getDeadlineOwner(Number(id), Number(prazoId));
+    const existing = await getDeadlineOwner(
+      Number(id),
+      tenant.tenantId,
+      Number(prazoId),
+    );
     if (!existing) {
       return NextResponse.json(
         { error: "Prazo não encontrado." },
@@ -55,6 +62,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     const deadline = await updateDeadline(
       Number(id),
+      tenant.tenantId,
       Number(prazoId),
       parsed.data,
       user.id,
@@ -63,9 +71,9 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     // Prazo concluído sai do Google; senão, atualiza o evento sem duplicar.
     try {
       if (deadline.completedAt) {
-        await removeDeadlineEvent(Number(prazoId));
+        await removeDeadlineEvent(Number(prazoId), tenant.tenantId);
       } else {
-        await syncDeadline(Number(prazoId));
+        await syncDeadline(Number(prazoId), tenant.tenantId);
       }
     } catch (syncError) {
       console.error("Prazo atualizado, mas falha ao sincronizar:", syncError);
@@ -80,10 +88,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 /** DELETE /api/painel/processos/[id]/prazos/[prazoId] — remove o prazo. */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("deadlines", "DELETE");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "deadlines",
+      "DELETE",
+    );
     const { id, prazoId } = await params;
 
-    const existing = await getDeadlineOwner(Number(id), Number(prazoId));
+    const existing = await getDeadlineOwner(
+      Number(id),
+      tenant.tenantId,
+      Number(prazoId),
+    );
     if (!existing) {
       return NextResponse.json(
         { error: "Prazo não encontrado." },
@@ -106,11 +121,11 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
 
     // Remove o evento do Google antes de apagar (usa o googleEventId da linha).
     try {
-      await removeDeadlineEvent(Number(prazoId));
+      await removeDeadlineEvent(Number(prazoId), tenant.tenantId);
     } catch (syncError) {
       console.error("Falha ao remover evento do Google:", syncError);
     }
-    await deleteDeadline(Number(id), Number(prazoId));
+    await deleteDeadline(Number(id), tenant.tenantId, Number(prazoId));
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

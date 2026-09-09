@@ -46,8 +46,9 @@ function toDTO(row: RoleWithRelations): RoleDTO {
   };
 }
 
-export async function listRoles(): Promise<RoleSummaryDTO[]> {
+export async function listRoles(tenantId: string): Promise<RoleSummaryDTO[]> {
   const rows = await prisma.role.findMany({
+    where: { tenantId },
     include: { _count: { select: { users: true } } },
     orderBy: [{ isSystem: "desc" }, { name: "asc" }],
   });
@@ -60,8 +61,11 @@ export async function listRoles(): Promise<RoleSummaryDTO[]> {
   }));
 }
 
-export async function getRole(id: number): Promise<RoleDTO | null> {
-  const row = await prisma.role.findUnique({ where: { id }, include });
+export async function getRole(
+  id: number,
+  tenantId: string,
+): Promise<RoleDTO | null> {
+  const row = await prisma.role.findFirst({ where: { id, tenantId }, include });
   return row ? toDTO(row) : null;
 }
 
@@ -122,9 +126,10 @@ async function syncPermissions(
 export async function createRole(
   input: CreateRoleInput,
   actorId: number,
+  tenantId: string,
 ): Promise<RoleDTO> {
   const existing = await prisma.role.findFirst({
-    where: { name: input.name },
+    where: { name: input.name, tenantId },
   });
   if (existing) throw new RoleError("Já existe um cargo com este nome.", 409);
 
@@ -134,6 +139,7 @@ export async function createRole(
   const roleId = await prisma.$transaction(async (tx) => {
     const role = await tx.role.create({
       data: {
+        tenantId,
         name: input.name,
         description: input.description ?? null,
         isActive: input.isActive ?? true,
@@ -155,7 +161,7 @@ export async function createRole(
     return role.id;
   });
 
-  const full = await getRole(roleId);
+  const full = await getRole(roleId, tenantId);
   if (!full) throw new RoleError("Falha ao criar cargo.", 500);
   return full;
 }
@@ -164,8 +170,9 @@ export async function updateRole(
   id: number,
   input: UpdateRoleInput,
   actorId: number,
+  tenantId: string,
 ): Promise<RoleDTO> {
-  const existing = await prisma.role.findUnique({ where: { id } });
+  const existing = await prisma.role.findFirst({ where: { id, tenantId } });
   if (!existing) throw new RoleError("Cargo não encontrado.", 404);
 
   // `deriveLegacyRole()` (users/repository.ts) mapeia ADMIN/LAWYER pelo NOME
@@ -180,7 +187,7 @@ export async function updateRole(
   }
 
   const conflict = await prisma.role.findFirst({
-    where: { id: { not: id }, name: input.name },
+    where: { id: { not: id }, name: input.name, tenantId },
   });
   if (conflict) throw new RoleError("Já existe um cargo com este nome.", 409);
 
@@ -202,7 +209,10 @@ export async function updateRole(
       },
     });
     if (existing.isActive && currentlyGrantsUsersManage) {
-      const remaining = await countActiveUsersManagersExcludingRole(id);
+      const remaining = await countActiveUsersManagersExcludingRole(
+        tenantId,
+        id,
+      );
       if (remaining < 1) {
         throw new RoleError(
           "Esta é a última fonte de acesso administrativo ativa (permissão de gerenciar usuários). Não é possível remover essa permissão ou desativar este cargo sem que outro cargo ativo já conceda `users:manage`.",
@@ -243,16 +253,20 @@ export async function updateRole(
     );
   });
 
-  const full = await getRole(id);
+  const full = await getRole(id, tenantId);
   if (!full) throw new RoleError("Falha ao atualizar cargo.", 500);
   return full;
 }
 
 /** Só cargos customizados (não-sistema) e sem usuário nenhum podem ser
  * excluídos de verdade (Épico 53) — o resto só desativa. */
-export async function deleteRole(id: number, actorId: number): Promise<void> {
-  const role = await prisma.role.findUnique({
-    where: { id },
+export async function deleteRole(
+  id: number,
+  actorId: number,
+  tenantId: string,
+): Promise<void> {
+  const role = await prisma.role.findFirst({
+    where: { id, tenantId },
     include: { _count: { select: { users: true } } },
   });
   if (!role) throw new RoleError("Cargo não encontrado.", 404);

@@ -116,7 +116,24 @@ function bookingIso(dateYmd: string, timeHm: string): string {
   return isNaN(d.getTime()) ? new Date(dateYmd).toISOString() : d.toISOString();
 }
 
-export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
+/**
+ * Fase 1.2D (MT-3) — `tenantId` obrigatório, sempre o PRIMEIRO parâmetro:
+ * cada fonte é filtrada pelo tenant ativo NA QUERY (Deadline/Hearing via
+ * `process: { tenantId }` — `processId` é obrigatório nos dois models, a
+ * relação nunca é opcional, então não há risco de excluir linha por engano
+ * como em `FinancialEntry`; Booking/AgendaEvent via `tenantId` direto) —
+ * nunca buscar global e filtrar depois em JS.
+ *
+ * Fase 1.2E (MT-4) — `getUpcomingGoogleEvents(tenantId)` agora também é por
+ * tenant: a conexão Google Agenda (credenciais/refresh token) passou a
+ * viver em `Setting` com `tenantId`, fechando o gap documentado em
+ * `docs/legispro/MT3_AGENDA_SECURITY.md` (ver `MT4_INTEGRATIONS_SECURITY.md`
+ * para o antes/depois completo).
+ */
+export async function getAgenda(
+  tenantId: string,
+  clientId?: number,
+): Promise<AgendaItem[]> {
   const now = new Date();
   const today = startOfToday(now);
   const todayKey = dateKeyInSaoPaulo(now);
@@ -130,7 +147,7 @@ export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
     googleEvents,
   ] = await Promise.all([
     prisma.deadline.findMany({
-      where: { completedAt: null },
+      where: { completedAt: null, process: { tenantId } },
       orderBy: { dueDate: "asc" },
       take: 100,
       include: {
@@ -139,7 +156,11 @@ export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
       },
     }),
     prisma.hearing.findMany({
-      where: { status: "agendada", date: { gte: today } },
+      where: {
+        status: "agendada",
+        date: { gte: today },
+        process: { tenantId },
+      },
       orderBy: { date: "asc" },
       take: 100,
       include: {
@@ -149,6 +170,7 @@ export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
     }),
     prisma.booking.findMany({
       where: {
+        tenantId,
         status: { in: ["NOVO", "CONFIRMADO"] },
         preferredDate: { gte: todayKey },
       },
@@ -158,6 +180,7 @@ export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
     // Eventos avulsos criados no próprio sistema (Reunião/Perícia/Outro).
     prisma.agendaEvent.findMany({
       where: {
+        tenantId,
         origin: "INTERNO",
         status: { notIn: ["CONCLUIDO", "CANCELADO"] },
         start: { gte: today },
@@ -173,6 +196,7 @@ export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
     // problema passageiro no Google faria eventos já importados sumirem.
     prisma.agendaEvent.findMany({
       where: {
+        tenantId,
         origin: "GOOGLE",
         status: { notIn: ["CONCLUIDO", "CANCELADO"] },
         start: { gte: today },
@@ -181,7 +205,7 @@ export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
       take: 100,
       include: agendaEventInclude,
     }),
-    getUpcomingGoogleEvents(),
+    getUpcomingGoogleEvents(tenantId),
   ]);
 
   // Tudo que O SISTEMA já publicou no Google (prazo/audiência/agendamento/
@@ -201,13 +225,18 @@ export async function getAgenda(clientId?: number): Promise<AgendaItem[]> {
       .filter((s) => s.googleEventId)
       .map((s) => [s.googleEventId as string, s]),
   );
-  const { calendarId } = await getGoogleStatus();
+  const { calendarId } = await getGoogleStatus(tenantId);
 
   // allSettled: uma falha pontual ao gravar uma sombra não pode derrubar a
   // agenda inteira — o evento cai no fallback "google_event" abaixo.
   const shadowOutcomes = await Promise.allSettled(
     externalGoogleEvents.map((event) =>
-      upsertGoogleShadow(event, calendarId, shadowByGoogleId.get(event.id)),
+      upsertGoogleShadow(
+        event,
+        calendarId,
+        shadowByGoogleId.get(event.id),
+        tenantId,
+      ),
     ),
   );
   const shadowedRows = shadowOutcomes

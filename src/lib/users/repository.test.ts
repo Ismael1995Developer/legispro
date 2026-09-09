@@ -9,13 +9,19 @@ const user = vi.hoisted(() => ({
 const role = vi.hoisted(() => ({ findFirst: vi.fn() }));
 const post = vi.hoisted(() => ({ count: vi.fn(), updateMany: vi.fn() }));
 const leadNote = vi.hoisted(() => ({ count: vi.fn(), updateMany: vi.fn() }));
+// Fase 1.2E (MT-4) — `assertUserInTenant` consulta isto antes de qualquer
+// operação; por padrão resolve "é membro" para não exigir em cada teste que
+// não é o foco (os testes de isolamento por tenant sobrescrevem para null).
+const tenantMembership = vi.hoisted(() => ({
+  findFirst: vi.fn().mockResolvedValue({ id: "m1" }),
+}));
 const $transaction = vi.hoisted(() =>
   vi.fn(async (cb: (tx: unknown) => unknown) =>
     cb({ user, role, post, leadNote }),
   ),
 );
 vi.mock("@/lib/prisma", () => ({
-  prisma: { user, role, post, leadNote, $transaction },
+  prisma: { user, role, post, leadNote, tenantMembership, $transaction },
 }));
 
 const recordAudit = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -88,7 +94,7 @@ describe("resetUserPassword / revokeUserSessions — BUG-022 (update + audit at�
 
   it("resetUserPassword: update e audit na mesma transação", async () => {
     user.update.mockResolvedValueOnce({});
-    await resetUserPassword(5, 10);
+    await resetUserPassword(5, 10, "t1");
 
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(user.update).toHaveBeenCalledWith(
@@ -102,13 +108,48 @@ describe("resetUserPassword / revokeUserSessions — BUG-022 (update + audit at�
 
   it("revokeUserSessions: update e audit na mesma transação", async () => {
     user.update.mockResolvedValueOnce({});
-    await revokeUserSessions(5, 10);
+    await revokeUserSessions(5, 10, "t1");
 
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "SESSIONS_REVOKED", entityId: 5 }),
       { user, role, post, leadNote },
     );
+  });
+});
+
+describe("isolamento por tenant (MT-4) — TenantAdmin A não administra User B", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("resetUserPassword rejeita um id de usuário que não é membro do tenant do admin — nunca troca a senha", async () => {
+    tenantMembership.findFirst.mockResolvedValueOnce(null); // não é membro de t1
+
+    await expect(resetUserPassword(5, 10, "t1")).rejects.toThrow(
+      UserRepositoryError,
+    );
+    expect(tenantMembership.findFirst).toHaveBeenCalledWith({
+      where: { userId: 5, tenantId: "t1", active: true },
+      select: { id: true },
+    });
+    expect(user.update).not.toHaveBeenCalled();
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("revokeUserSessions rejeita um id de usuário de outro tenant — nunca revoga", async () => {
+    tenantMembership.findFirst.mockResolvedValueOnce(null);
+
+    await expect(revokeUserSessions(5, 10, "t2")).rejects.toThrow(
+      UserRepositoryError,
+    );
+    expect(user.update).not.toHaveBeenCalled();
+  });
+
+  it("deleteUser rejeita um id de usuário de outro tenant — nunca chega a checar auto-exclusão nem abre transação", async () => {
+    tenantMembership.findFirst.mockResolvedValueOnce(null);
+
+    await expect(deleteUser(3, 10, "t2")).rejects.toThrow(UserRepositoryError);
+    expect(user.findUnique).not.toHaveBeenCalled();
+    expect($transaction).not.toHaveBeenCalled();
   });
 });
 
@@ -130,7 +171,7 @@ describe("deleteUser — BUG-022 (sem mais audit fantasma antes do delete)", () 
     });
     user.delete.mockResolvedValueOnce({});
 
-    await deleteUser(3, 10);
+    await deleteUser(3, 10, "t1");
 
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(user.delete).toHaveBeenCalledWith({ where: { id: 3 } });
@@ -161,7 +202,7 @@ describe("deleteUser — BUG-022 (sem mais audit fantasma antes do delete)", () 
       roleId: null,
     });
 
-    await expect(deleteUser(10, 10)).rejects.toThrow(UserRepositoryError);
+    await expect(deleteUser(10, 10, "t1")).rejects.toThrow(UserRepositoryError);
     expect($transaction).not.toHaveBeenCalled();
   });
 });

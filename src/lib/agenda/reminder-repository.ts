@@ -101,10 +101,15 @@ const processSel = {
 
 async function resolveReminder(
   r: Awaited<ReturnType<typeof loadDueReminders>>[number],
+  tenantId: string,
 ): Promise<ResolvedReminder | null> {
   if (r.deadlineId) {
-    const d = await prisma.deadline.findUnique({
-      where: { id: r.deadlineId },
+    // Defesa em profundidade (Fase 1.2D): `r` já vem só de reminders
+    // filtrados por tenant em `loadDueReminders`, mas o `where` explícito
+    // aqui garante que um refactor futuro no filtro acima não abra uma
+    // brecha silenciosa.
+    const d = await prisma.deadline.findFirst({
+      where: { id: r.deadlineId, process: { tenantId } },
       include: {
         process: processSel,
         responsible: { select: { email: true, name: true } },
@@ -122,8 +127,8 @@ async function resolveReminder(
     };
   }
   if (r.hearingId) {
-    const h = await prisma.hearing.findUnique({
-      where: { id: r.hearingId },
+    const h = await prisma.hearing.findFirst({
+      where: { id: r.hearingId, process: { tenantId } },
       include: {
         process: processSel,
         responsible: { select: { email: true, name: true } },
@@ -144,7 +149,9 @@ async function resolveReminder(
     };
   }
   if (r.bookingId) {
-    const b = await prisma.booking.findUnique({ where: { id: r.bookingId } });
+    const b = await prisma.booking.findFirst({
+      where: { id: r.bookingId, tenantId },
+    });
     if (!b) return null;
     const start = new Date(`${b.preferredDate}T${b.preferredTime}:00-03:00`);
     return {
@@ -159,8 +166,8 @@ async function resolveReminder(
     };
   }
   if (r.agendaEventId) {
-    const e = await prisma.agendaEvent.findUnique({
-      where: { id: r.agendaEventId },
+    const e = await prisma.agendaEvent.findFirst({
+      where: { id: r.agendaEventId, tenantId },
       include: {
         responsible: { select: { email: true, name: true } },
         participants: { select: { email: true, name: true } },
@@ -226,29 +233,46 @@ async function sendReminderEmail(
 const MAX_PER_RUN = 200;
 const MAX_ATTEMPTS = 3;
 
-function loadDueReminders() {
+/** Fase 1.2D (MT-3.5/3.11) — `Reminder` não tem `tenantId` próprio (é
+ * polimórfico: exatamente uma das 4 FKs opcionais está preenchida). Filtra
+ * via OR nas 4 relações — quando uma FK é null, o filtro relacional dela
+ * nunca casa, então só sobra o braço do OR correspondente ao parent real. */
+function loadDueReminders(tenantId: string) {
   return prisma.reminder.findMany({
-    where: { status: "PENDING", scheduledFor: { lte: new Date() } },
+    where: {
+      status: "PENDING",
+      scheduledFor: { lte: new Date() },
+      OR: [
+        { deadline: { process: { tenantId } } },
+        { hearing: { process: { tenantId } } },
+        { booking: { tenantId } },
+        { agendaEvent: { tenantId } },
+      ],
+    },
     orderBy: { scheduledFor: "asc" },
     take: MAX_PER_RUN,
   });
 }
 
 /** Varre lembretes vencidos e dispara e-mail (idempotente: já marca SENT antes
- * de seguir para o próximo, então rodar duas vezes seguidas não duplica). */
-export async function sweepDueReminders(): Promise<{
+ * de seguir para o próximo, então rodar duas vezes seguidas não duplica).
+ *
+ * PROIBIDO chamar sem tenantId (varreria todos os tenants juntos) — o cron
+ * (`/api/cron/agenda-reminders`) itera os tenants ativos e chama esta função
+ * uma vez por tenant, nunca uma varredura global. */
+export async function sweepDueReminders(tenantId: string): Promise<{
   sent: number;
   failed: number;
   skipped: number;
 }> {
-  const due = await loadDueReminders();
+  const due = await loadDueReminders(tenantId);
   const now = new Date();
   let sent = 0;
   let failed = 0;
   let skipped = 0;
 
   for (const r of due) {
-    const info = await resolveReminder(r);
+    const info = await resolveReminder(r, tenantId);
     if (
       !info ||
       !shouldSendReminder(

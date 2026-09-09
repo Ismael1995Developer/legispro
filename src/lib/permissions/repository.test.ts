@@ -81,7 +81,7 @@ describe("countActiveUsersManagers — BUG-011 (considera overrides individuais)
       { id: 1, roleId: null },
       { id: 2, roleId: 9 },
     ]);
-    const result = await countActiveUsersManagers();
+    const result = await countActiveUsersManagers("t1");
     expect(result).toBe(0);
   });
 
@@ -91,7 +91,7 @@ describe("countActiveUsersManagers — BUG-011 (considera overrides individuais)
       { id: 10, roleId: 1 },
       { id: 11, roleId: 1 },
     ]);
-    const result = await countActiveUsersManagers(5);
+    const result = await countActiveUsersManagers("t1", 5);
     expect(result).toBe(2);
     const [args] = prismaMock.user.findMany.mock.calls[0] as [
       { where: { status: string; id?: { not: number } } },
@@ -103,7 +103,7 @@ describe("countActiveUsersManagers — BUG-011 (considera overrides individuais)
   it("sem excludeUserId, não filtra por id", async () => {
     prismaMock.role.findMany.mockResolvedValue([{ id: 1 }]);
     prismaMock.user.findMany.mockResolvedValue([{ id: 10, roleId: 1 }]);
-    await countActiveUsersManagers();
+    await countActiveUsersManagers("t1");
     const [args] = prismaMock.user.findMany.mock.calls[0] as [
       { where: { id?: unknown } },
     ];
@@ -119,7 +119,7 @@ describe("countActiveUsersManagers — BUG-011 (considera overrides individuais)
     prismaMock.userPermissionOverride.findMany.mockResolvedValue([
       { userId: 11, effect: "DENY" }, // ...override pessoal tira
     ]);
-    const result = await countActiveUsersManagers();
+    const result = await countActiveUsersManagers("t1");
     expect(result).toBe(1); // só o 10 conta — o antigo `user.count` contaria 2
   });
 
@@ -131,8 +131,25 @@ describe("countActiveUsersManagers — BUG-011 (considera overrides individuais)
     prismaMock.userPermissionOverride.findMany.mockResolvedValue([
       { userId: 20, effect: "ALLOW" }, // ...mas o override pessoal concede
     ]);
-    const result = await countActiveUsersManagers();
+    const result = await countActiveUsersManagers("t1");
     expect(result).toBe(1); // o antigo `user.count` contaria 0 e bloquearia uma remoção válida
+  });
+
+  it("Fase 1.2F (AUD-5): a contagem é POR TENANT — nunca soma admins de outro tenant nem deixa outro tenant influenciar a decisão", async () => {
+    prismaMock.role.findMany.mockResolvedValue([{ id: 1 }]);
+    prismaMock.user.findMany.mockResolvedValue([{ id: 10, roleId: 1 }]);
+
+    await countActiveUsersManagers("tenant-a");
+
+    const [roleArgs] = prismaMock.role.findMany.mock.calls[0] as [
+      { where: { tenantId: string } },
+    ];
+    expect(roleArgs.where.tenantId).toBe("tenant-a");
+
+    const [userArgs] = prismaMock.user.findMany.mock.calls[0] as [
+      { where: { tenantMemberships: { some: { tenantId: string } } } },
+    ];
+    expect(userArgs.where.tenantMemberships.some.tenantId).toBe("tenant-a");
   });
 });
 

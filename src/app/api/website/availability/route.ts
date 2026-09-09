@@ -4,12 +4,17 @@ import {
   getBookedSlots,
   isDateAvailable,
 } from "@/lib/booking/availability";
+import {
+  resolvePublicTenant,
+  PublicTenantResolutionError,
+} from "@/lib/tenant/public-resolution";
 
 // Configuração para export dinâmico
 export const dynamic = "force-dynamic";
 
 export async function GET(request: NextRequest) {
   try {
+    const tenant = await resolvePublicTenant(request);
     const { searchParams } = new URL(request.url);
     const date = searchParams.get("date");
     const lawyerId = searchParams.get("lawyer_id");
@@ -65,6 +70,7 @@ export async function GET(request: NextRequest) {
     // Obter horários agendados
     const bookedSlots = await getBookedSlots(
       date,
+      tenant.tenantId,
       lawyerId ? parseInt(lawyerId, 10) : undefined,
     );
 
@@ -90,6 +96,16 @@ export async function GET(request: NextRequest) {
       { status: 200 },
     );
   } catch (error) {
+    if (error instanceof PublicTenantResolutionError) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Site não encontrado.",
+          error: { code: "UNKNOWN_SITE", details: "Domínio não reconhecido." },
+        },
+        { status: error.status },
+      );
+    }
     // BUG-018: nunca devolver error.message a um cliente anônimo — só loga
     // no servidor. Mensagem genérica, sem detalhe de banco/config.
     console.error("Erro na API de disponibilidade:", error);

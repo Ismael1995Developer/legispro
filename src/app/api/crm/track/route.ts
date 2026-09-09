@@ -12,6 +12,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { ingestLead } from "@/lib/crm/lead-repository";
 import { assessTrackRequest } from "@/lib/crm/bot-guard";
 import { requiresTurnstile, verifyTurnstile } from "@/lib/security/turnstile";
+import {
+  resolvePublicTenant,
+  PublicTenantResolutionError,
+} from "@/lib/tenant/public-resolution";
 import type {
   TrackClickEvent,
   TrackRequest,
@@ -155,6 +159,8 @@ function normalizeSnapshot(raw: unknown): TrackSnapshot | null {
 
 export async function POST(request: NextRequest) {
   try {
+    const tenant = await resolvePublicTenant(request);
+
     if (isRateLimited(getClientIp(request))) {
       return NextResponse.json(
         { ok: false, error: "RATE_LIMIT_EXCEEDED" },
@@ -225,6 +231,7 @@ export async function POST(request: NextRequest) {
       },
       isBot: assessment.isBot,
       botScore: assessment.botScore,
+      tenantId: tenant.tenantId,
       ip: getClientIp(request),
       userAgent: request.headers.get("user-agent") ?? undefined,
     });
@@ -235,6 +242,12 @@ export async function POST(request: NextRequest) {
       score: result.score,
     });
   } catch (error) {
+    if (error instanceof PublicTenantResolutionError) {
+      return NextResponse.json(
+        { ok: false, error: "UNKNOWN_SITE" },
+        { status: error.status },
+      );
+    }
     console.error("[crm/track] erro na ingestão:", error);
     return NextResponse.json({ ok: false, error: "INTERNAL" }, { status: 500 });
   }

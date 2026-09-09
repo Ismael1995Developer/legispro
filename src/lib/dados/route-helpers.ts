@@ -36,13 +36,28 @@ export function xlsxResponse(buffer: Buffer, fileName: string): NextResponse {
   });
 }
 
-/** Carrega o lote e garante que pertence à entidade da rota (evita um /clientes/importar/7 ler um lote de Processos). */
+/**
+ * Carrega o lote e garante que pertence à entidade da rota (evita um
+ * /clientes/importar/7 ler um lote de Processos).
+ *
+ * Fase 1.2F (AUD-4) — filtra pela coluna `tenantId` real do lote (já existia
+ * no schema desde a Fase 1.1). A MT-4 tinha usado uma mitigação interina via
+ * membership do criador (`userId`) — a auditoria final provou que ela tinha
+ * um furo real: um usuário MULTI-MEMBERSHIP (membro de dois tenants)
+ * enxergava o próprio lote em qualquer um dos dois, mesmo tendo criado o
+ * lote operando como o outro tenant. Lotes antigos (criados antes desta
+ * correção, com `tenantId: null`) ficam inacessíveis por qualquer tenant —
+ * comportamento correto (fail closed), não um bug: nunca existiu um jeito
+ * confiável de saber retroativamente qual era o tenant ativo naquele
+ * momento (ver docs/legispro/FINAL_MULTITENANCY_AUDIT.md).
+ */
 export async function requireBatchForEntity(
   batchId: number,
   entityType: EntityKind,
+  tenantId: string,
 ) {
-  const batch = await prisma.dataImportBatch.findUnique({
-    where: { id: batchId },
+  const batch = await prisma.dataImportBatch.findFirst({
+    where: { id: batchId, tenantId },
   });
   if (!batch || batch.entityType !== entityType) {
     throw new DadosNotFoundError("Lote de importação não encontrado.");

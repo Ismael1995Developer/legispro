@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { assertCanGrantAll, requirePermission } from "@/lib/auth";
+import { assertCanGrantAll } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateUserSchema } from "@/lib/users/validation";
 import {
@@ -17,9 +18,9 @@ type Params = { params: Promise<{ id: string }> };
 /** Detalhe completo: dados, organização, matriz de permissões resolvida, pendências. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requirePermission("users", "VIEW");
+    const { tenant } = await requireTenantPermission("users", "VIEW");
     const { id } = await params;
-    const detail = await getUserDetail(parsePositiveId(id));
+    const detail = await getUserDetail(parsePositiveId(id), tenant.tenantId);
     if (!detail) {
       return NextResponse.json(
         { error: "Usuário não encontrado." },
@@ -35,7 +36,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** Edita perfil, cargo, organização, status e permissões de um usuário. */
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const { user } = await requirePermission("users", "MANAGE");
+    const { user, tenant } = await requireTenantPermission("users", "MANAGE");
     const { id } = await params;
     const numId = parsePositiveId(id);
     const body = await req.json();
@@ -55,8 +56,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
       parsed.data.permissions.filter((g) => g.granted),
     );
 
-    await updateUser(numId, parsed.data, user.id, user.role);
-    const detail = await getUserDetail(numId);
+    await updateUser(numId, parsed.data, user.id, user.role, tenant.tenantId);
+    const detail = await getUserDetail(numId, tenant.tenantId);
     return NextResponse.json({ user: detail });
   } catch (error) {
     return handleApiError(error);
@@ -73,11 +74,11 @@ export async function PUT(req: NextRequest, { params }: Params) {
  */
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
-    const { user } = await requirePermission("users", "MANAGE");
+    const { user, tenant } = await requireTenantPermission("users", "MANAGE");
     const { id } = await params;
     const raw = req.nextUrl.searchParams.get("transferContentTo");
     const transferTo = raw ? parsePositiveId(raw) : undefined;
-    await deleteUser(parsePositiveId(id), user.id, transferTo);
+    await deleteUser(parsePositiveId(id), user.id, tenant.tenantId, transferTo);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof UserHasContentError) {

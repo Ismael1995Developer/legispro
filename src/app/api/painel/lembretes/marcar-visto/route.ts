@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { markRemindersShown } from "@/lib/reminders/repository";
 
@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
  * Nunca resolve: "visto" ≠ "resolvido" (Épico 16). */
 export async function POST(req: NextRequest) {
   try {
-    await requirePermission("reminders", "VIEW");
+    const { tenant } = await requireTenantPermission("reminders", "VIEW");
     const body = await req.json();
     const ids = Array.isArray(body?.ids)
       ? body.ids.filter(
@@ -19,7 +19,7 @@ export async function POST(req: NextRequest) {
             typeof id === "number" && Number.isInteger(id) && id > 0,
         )
       : [];
-    await markRemindersShown(ids);
+    await markRemindersShown(ids, tenant.tenantId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

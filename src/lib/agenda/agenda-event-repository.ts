@@ -21,6 +21,15 @@ import type {
   UpdateAgendaEventInput,
 } from "./agenda-event-validation";
 
+export class AgendaEventError extends Error {
+  constructor(
+    message: string,
+    public status = 404,
+  ) {
+    super(message);
+  }
+}
+
 const NOTICE_KIND: Record<string, AgendaEventNotice["kind"]> = {
   REUNIAO: "reuniao",
   PERICIA: "pericia",
@@ -60,6 +69,7 @@ function summaryFor(category: string, title: string): string {
 /** Cria/atualiza o evento no Google de forma best-effort. Nunca lança. */
 async function pushToGoogle(
   calendarInput: CalendarEventInput,
+  tenantId: string,
   existingEventId: string | null,
   wantMeet: boolean,
 ): Promise<{
@@ -74,13 +84,17 @@ async function pushToGoogle(
     let meetLink: string | null = null;
 
     if (!existingEventId && wantMeet) {
-      const result = await createStandaloneEvent(calendarInput);
+      const result = await createStandaloneEvent(calendarInput, tenantId);
       if (result) {
         googleEventId = result.id;
         meetLink = result.meetLink;
       }
     } else {
-      googleEventId = await upsertCalendarEvent(calendarInput, existingEventId);
+      googleEventId = await upsertCalendarEvent(
+        calendarInput,
+        tenantId,
+        existingEventId,
+      );
     }
 
     if (!googleEventId) {
@@ -93,7 +107,7 @@ async function pushToGoogle(
       };
     }
 
-    const status = await getGoogleStatus();
+    const status = await getGoogleStatus(tenantId);
     return {
       googleEventId,
       googleCalendarId: status.calendarId,
@@ -118,16 +132,42 @@ function whenLabel(start: Date, allDay: boolean): string {
     : start.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
+/** Fase 1.2D (MT-3) — `Client`/`Process` opcionais precisam do MESMO tenant
+ * quando informados; FK sozinha não garante isso. */
+async function assertSameTenantRelations(
+  tenantId: string,
+  clientId: number | null | undefined,
+  processId: number | null | undefined,
+): Promise<void> {
+  if (clientId) {
+    const client = await prisma.client.findFirst({
+      where: { id: clientId, tenantId },
+      select: { id: true },
+    });
+    if (!client) throw new AgendaEventError("Cliente não encontrado");
+  }
+  if (processId) {
+    const process = await prisma.process.findFirst({
+      where: { id: processId, tenantId },
+      select: { id: true },
+    });
+    if (!process) throw new AgendaEventError("Processo não encontrado");
+  }
+}
+
 export async function createAgendaEvent(
   input: CreateAgendaEventInput,
+  tenantId: string,
   createdById: number,
 ) {
+  await assertSameTenantRelations(tenantId, input.clientId, input.processId);
   const { start, end } = buildStartEnd(input);
   const online = input.modality === "online";
   const responsibleId = input.responsibleId ?? createdById;
 
   const created = await prisma.agendaEvent.create({
     data: {
+      tenantId,
       title: input.title,
       description: input.description || null,
       start,
@@ -162,6 +202,7 @@ export async function createAgendaEvent(
   };
   const sync = await pushToGoogle(
     calendarInput,
+    tenantId,
     null,
     online && input.createMeet,
   );
@@ -195,11 +236,15 @@ export async function createAgendaEvent(
 
 export async function updateAgendaEvent(
   id: number,
+  tenantId: string,
   input: UpdateAgendaEventInput,
 ) {
-  const existing = await prisma.agendaEvent.findUnique({ where: { id } });
+  const existing = await prisma.agendaEvent.findFirst({
+    where: { id, tenantId },
+  });
   if (!existing) return null;
 
+  await assertSameTenantRelations(tenantId, input.clientId, input.processId);
   const { start, end } = buildStartEnd(input);
   const online = input.modality === "online";
 
@@ -235,7 +280,12 @@ export async function updateAgendaEvent(
     end,
     allDay: input.allDay,
   };
-  const sync = await pushToGoogle(calendarInput, existing.googleEventId, false);
+  const sync = await pushToGoogle(
+    calendarInput,
+    tenantId,
+    existing.googleEventId,
+    false,
+  );
 
   const result = await prisma.agendaEvent.update({
     where: { id },
@@ -258,8 +308,20 @@ export async function updateAgendaEvent(
   return result;
 }
 
-/** Usada pelo Kanban (Fase 8) — move só o status, sem reenviar o formulário. */
-export async function updateAgendaEventStatus(id: number, status: string) {
+/** Usada pelo Kanban (Fase 8) — move só o status, sem reenviar o formulário.
+ * Fase 1.2D (MT-3) — `tenantId` obrigatório: antes fazia `update({ where:
+ * { id } })` cru, sem nem checar se o card existia, muito menos o tenant. */
+export async function updateAgendaEventStatus(
+  id: number,
+  tenantId: string,
+  status: string,
+) {
+  const existing = await prisma.agendaEvent.findFirst({
+    where: { id, tenantId },
+    select: { id: true },
+  });
+  if (!existing) throw new AgendaEventError("Evento não encontrado");
+
   const updated = await prisma.agendaEvent.update({
     where: { id },
     data: { status },
@@ -270,14 +332,19 @@ export async function updateAgendaEventStatus(id: number, status: string) {
   return updated;
 }
 
-export async function deleteAgendaEvent(id: number): Promise<boolean> {
-  const existing = await prisma.agendaEvent.findUnique({
-    where: { id },
+export async function deleteAgendaEvent(
+  id: number,
+  tenantId: string,
+): Promise<boolean> {
+  const existing = await prisma.agendaEvent.findFirst({
+    where: { id, tenantId },
     select: { googleEventId: true },
   });
   if (!existing) return false;
   if (existing.googleEventId) {
-    await deleteCalendarEvent(existing.googleEventId).catch(() => false);
+    await deleteCalendarEvent(existing.googleEventId, tenantId).catch(
+      () => false,
+    );
   }
   await cancelReminders("agendaEvent", id);
   await prisma.agendaEvent.delete({ where: { id } });

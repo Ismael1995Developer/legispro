@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import {
   isOwnerInScope,
@@ -38,13 +38,16 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, scope } = await requirePermission("agenda", "VIEW");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "agenda",
+      "VIEW",
+    );
     const id = parseId((await params).id);
     if (!id) {
       return NextResponse.json({ error: "Id inválido." }, { status: 400 });
     }
-    const event = await prisma.agendaEvent.findUnique({
-      where: { id },
+    const event = await prisma.agendaEvent.findFirst({
+      where: { id, tenantId: tenant.tenantId },
       include: {
         responsible: { select: { id: true, name: true, email: true } },
         participants: { select: { id: true, name: true, email: true } },
@@ -81,14 +84,17 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, scope } = await requirePermission("agenda", "EDIT");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "agenda",
+      "EDIT",
+    );
     const id = parseId((await params).id);
     if (!id) {
       return NextResponse.json({ error: "Id inválido." }, { status: 400 });
     }
 
-    const existing = await prisma.agendaEvent.findUnique({
-      where: { id },
+    const existing = await prisma.agendaEvent.findFirst({
+      where: { id, tenantId: tenant.tenantId },
       select: { responsibleId: true },
     });
     if (!existing) {
@@ -113,7 +119,7 @@ export async function PATCH(
       );
     }
 
-    const updated = await updateAgendaEvent(id, parsed.data);
+    const updated = await updateAgendaEvent(id, tenant.tenantId, parsed.data);
     if (!updated) {
       return NextResponse.json(
         { error: "Evento não encontrado." },
@@ -135,13 +141,16 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { user, scope } = await requirePermission("agenda", "DELETE");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "agenda",
+      "DELETE",
+    );
     const id = parseId((await params).id);
     if (!id) {
       return NextResponse.json({ error: "Id inválido." }, { status: 400 });
     }
-    const existing = await prisma.agendaEvent.findUnique({
-      where: { id },
+    const existing = await prisma.agendaEvent.findFirst({
+      where: { id, tenantId: tenant.tenantId },
       select: { responsibleId: true },
     });
     if (!existing) {
@@ -157,7 +166,7 @@ export async function DELETE(
         { status: 403 },
       );
     }
-    const ok = await deleteAgendaEvent(id);
+    const ok = await deleteAgendaEvent(id, tenant.tenantId);
     if (!ok) {
       return NextResponse.json(
         { error: "Evento não encontrado." },

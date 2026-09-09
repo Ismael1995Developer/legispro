@@ -1,24 +1,54 @@
-This is free and unencumbered software released into the public domain.
+Proprietary License
 
-Anyone is free to copy, modify, publish, use, compile, sell, or
-distribute this software, either in source code form or as a compiled
-binary, for any purpose, commercial or non-commercial, and by any
-means.
+Copyright (c) 2026 LeadForge Digital. All rights reserved.
 
-In jurisdictions that recognize copyright laws, the author or authors
-of this software dedicate any and all copyright interest in the
-software to the public domain. We make this dedication for the benefit
-of the public at large and to the detriment of our heirs and
-successors. We intend this dedication to be an overt act of
-relinquishment in perpetuity of all present and future rights to this
-software under copyright law.
+This software, including its source code, object code, documentation,
+design, and all associated materials (collectively, the "Software"), is
+the proprietary and confidential property of LeadForge Digital ("Licensor").
+The Software is protected by copyright laws and international treaty
+provisions.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
-EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
-OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
-ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-OTHER DEALINGS IN THE SOFTWARE.
+NO OPEN SOURCE LICENSE. The Software is NOT open source and is NOT
+licensed under any open source license (including, without limitation,
+the MIT, Apache, BSD, or GPL family of licenses). No rights are granted
+to the Software except as expressly set forth in a separate written
+commercial agreement executed by an authorized representative of
+LeadForge Digital.
 
-For more information, please refer to <https://unlicense.org>
+Without such an express written agreement, no permission is granted to
+any person to:
+
+  - copy, reproduce, or duplicate the Software, in whole or in part;
+  - modify, adapt, translate, or create derivative works based on the
+    Software;
+  - distribute, publish, sublicense, rent, lease, or lend the Software;
+  - sell or otherwise commercialize the Software or any portion of it;
+  - reverse engineer, decompile, or disassemble the Software, except to
+    the extent such restriction is prohibited by applicable law;
+  - remove, obscure, or alter any proprietary notice, label, or mark on
+    or in the Software;
+  - use the Software for any purpose, commercial or non-commercial,
+    outside the scope of an active, authorized subscription or license
+    granted by LeadForge Digital.
+
+UNAUTHORIZED USE PROHIBITED. Any use, reproduction, or distribution of
+the Software not expressly authorized under a written commercial
+agreement with LeadForge Digital is strictly prohibited and may result
+in civil and criminal penalties, and will be prosecuted to the maximum
+extent possible under applicable law.
+
+NO WARRANTY. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
+IN NO EVENT SHALL LEADFORGE DIGITAL BE LIABLE FOR ANY CLAIM, DAMAGES, OR
+OTHER LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE
+OR THE USE OR OTHER DEALINGS IN THE SOFTWARE, EXCEPT AS EXPRESSLY SET
+FORTH IN A SEPARATE WRITTEN COMMERCIAL AGREEMENT.
+
+THIRD-PARTY COMPONENTS. The Software may include components licensed
+under open source or other third-party licenses. Those components remain
+governed by their own respective licenses, which are not superseded or
+affected by this notice. See THIRD_PARTY_NOTICES.md for details.
+
+For licensing inquiries, commercial agreements, or permitted use of the
+Software, contact LeadForge Digital.

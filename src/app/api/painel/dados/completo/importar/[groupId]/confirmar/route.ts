@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { getGroupBatches, runGroupExecution } from "@/lib/dados/full-import";
@@ -21,8 +22,9 @@ type Params = { params: Promise<{ groupId: string }> };
 export async function POST(req: NextRequest, { params }: Params) {
   try {
     const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { groupId } = await params;
-    const batches = await getGroupBatches(groupId);
+    const batches = await getGroupBatches(groupId, tenant.tenantId);
     if (batches.length !== 3) {
       return NextResponse.json(
         { error: "Importação completa não encontrada." },
@@ -47,16 +49,23 @@ export async function POST(req: NextRequest, { params }: Params) {
       (b) => b.totalRows <= SYNC_ROW_LIMIT[b.entityType as EntityKind],
     );
     if (runsSync) {
-      await runGroupExecution(groupId, user.id, blockOnAnyError);
+      await runGroupExecution(
+        groupId,
+        tenant.tenantId,
+        user.id,
+        blockOnAnyError,
+      );
     } else {
       await prisma.dataImportBatch.updateMany({
         where: { groupId },
         data: { status: "PROCESSING", startedAt: new Date() },
       });
-      after(() => runGroupExecution(groupId, user.id, blockOnAnyError));
+      after(() =>
+        runGroupExecution(groupId, tenant.tenantId, user.id, blockOnAnyError),
+      );
     }
 
-    const updated = await getGroupBatches(groupId);
+    const updated = await getGroupBatches(groupId, tenant.tenantId);
     return NextResponse.json({ groupId, batches: updated, async: !runsSync });
   } catch (error) {
     return handleApiError(error);

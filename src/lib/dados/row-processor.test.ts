@@ -34,7 +34,7 @@ function makeFakeAdapter(initial: FakeRecord[] = []) {
     sheetName: "Fake",
     columns: [],
 
-    async resolveIdentity(row: MappedRow) {
+    async resolveIdentity(row: MappedRow, _tenantId: string) {
       if (row.id != null && row.id !== "") {
         const id = Number(row.id);
         const found = store.get(id);
@@ -103,7 +103,7 @@ function makeFakeAdapter(initial: FakeRecord[] = []) {
       );
     },
 
-    async create(input, _actorId) {
+    async create(input, _tenantId, _actorId) {
       if (createShouldThrow) throw new Error("Falha simulada no create");
       const record: FakeRecord = {
         id: nextId++,
@@ -116,7 +116,7 @@ function makeFakeAdapter(initial: FakeRecord[] = []) {
       return record;
     },
 
-    async update(id, input, _actorId) {
+    async update(id, _tenantId, input, _actorId) {
       const existing = store.get(id)!;
       const updated = { ...existing, ...input } as FakeRecord;
       store.set(id, updated);
@@ -124,13 +124,13 @@ function makeFakeAdapter(initial: FakeRecord[] = []) {
       return updated;
     },
 
-    async getById(id) {
+    async getById(id, _tenantId) {
       return store.get(id) ?? null;
     },
-    async countDependents() {
+    async countDependents(_id, _tenantId) {
       return 0;
     },
-    async remove(id) {
+    async remove(id, _tenantId, _actorId) {
       store.delete(id);
     },
     toExportRow(record) {
@@ -153,6 +153,7 @@ const baseParams = {
   rowNumber: 2,
   mode: "UPSERT" as const,
   emptyCellPolicy: "IGNORE" as const,
+  tenantId: "t1",
   actorId: 1,
   batchId: 100,
   dryRun: false,

@@ -94,6 +94,7 @@ async function processRowUnsafe(
     rowNumber,
     mode,
     emptyCellPolicy,
+    tenantId,
     actorId,
     batchId,
     pendingIdentities,
@@ -101,7 +102,7 @@ async function processRowUnsafe(
   // VALIDATE_ONLY nunca grava, mesmo se chamado por engano com dryRun=false.
   const dryRun = params.dryRun || mode === "VALIDATE_ONLY";
 
-  const identity = await adapter.resolveIdentity(row);
+  const identity = await adapter.resolveIdentity(row, tenantId);
 
   if (identity.status === "invalid_id") {
     return errorResult(
@@ -128,7 +129,7 @@ async function processRowUnsafe(
       );
     }
 
-    const validated = await adapter.buildCreateInput(row);
+    const validated = await adapter.buildCreateInput(row, tenantId);
     if (!validated.success) {
       const onlyPendingRelationship =
         validated.errors.length > 0 &&
@@ -172,7 +173,7 @@ async function processRowUnsafe(
       };
     }
 
-    const created = await adapter.create(validated.data, actorId);
+    const created = await adapter.create(validated.data, tenantId, actorId);
     const createdId = (created as { id: number }).id;
     await recordAudit({
       actorId,
@@ -209,7 +210,7 @@ async function processRowUnsafe(
     };
   }
 
-  const existing = await adapter.getById(identity.id);
+  const existing = await adapter.getById(identity.id, tenantId);
   if (!existing) {
     return errorResult(
       rowNumber,
@@ -222,6 +223,7 @@ async function processRowUnsafe(
     row,
     existing,
     emptyCellPolicy,
+    tenantId,
   );
   if (!validated.success) {
     return errorResult(
@@ -256,7 +258,7 @@ async function processRowUnsafe(
     };
   }
 
-  await adapter.update(identity.id, validated.data, actorId);
+  await adapter.update(identity.id, tenantId, validated.data, actorId);
   await recordAudit({
     actorId,
     action: "IMPORT_UPDATE",

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { getImportBatch, setBatchStatus } from "@/lib/dados/repository";
 import {
@@ -16,11 +17,16 @@ type Params = { params: Promise<{ entidade: string; batchId: string }> };
 /** POST /api/painel/dados/[entidade]/importar/[batchId]/cancelar — cancelamento cooperativo de um lote em segundo plano. */
 export async function POST(_req: NextRequest, { params }: Params) {
   try {
-    await requireImportAccess();
+    const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
     const batchId = parseBatchId(batchIdParam);
-    const batch = await requireBatchForEntity(batchId, entityType);
+    const batch = await requireBatchForEntity(
+      batchId,
+      entityType,
+      tenant.tenantId,
+    );
 
     if (
       batch.status !== "PROCESSING" &&
@@ -37,7 +43,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
     }
 
     await setBatchStatus(batchId, "CANCELED", { finishedAt: new Date() });
-    const updated = await getImportBatch(batchId);
+    const updated = await getImportBatch(batchId, tenant.tenantId);
     return NextResponse.json({ batch: updated });
   } catch (error) {
     return handleApiError(error);

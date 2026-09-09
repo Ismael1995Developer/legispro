@@ -76,6 +76,7 @@ function listSourceKey(source: ColumnListSource): string {
 /** Resolve, para o conjunto de colunas dado, cada lista auxiliar referenciada (sem repetir). */
 export async function buildAuxiliaryLists(
   allColumns: ColumnDef[],
+  tenantId: string,
 ): Promise<AuxList[]> {
   const seen = new Map<string, AuxList>();
 
@@ -86,7 +87,9 @@ export async function buildAuxiliaryLists(
     if (seen.has(key)) continue;
 
     if (source.kind === "systemOption") {
-      const rows = await listOptions(source.optionKind, { activeOnly: true });
+      const rows = await listOptions(source.optionKind, tenantId, {
+        activeOnly: true,
+      });
       const options =
         rows.length > 0
           ? rows.map((r) => ({ value: r.value, label: r.label }))
@@ -103,7 +106,10 @@ export async function buildAuxiliaryLists(
       seen.set(key, { key, title: col.header, options });
     } else if (source.kind === "userLookup") {
       const users = await prisma.user.findMany({
-        where: { active: true },
+        where: {
+          active: true,
+          tenantMemberships: { some: { tenantId, active: true } },
+        },
         select: { id: true, name: true },
         orderBy: { name: "asc" },
       });
@@ -401,10 +407,11 @@ export function writeEntitySheet(
 
 export async function buildTemplateWorkbook(
   adapter: EntityAdapter,
+  tenantId: string,
 ): Promise<ExcelJS.Workbook> {
   const workbook = newWorkbook();
   writeInstructionsSheet(workbook, [adapter]);
-  const auxLists = await buildAuxiliaryLists(adapter.columns);
+  const auxLists = await buildAuxiliaryLists(adapter.columns, tenantId);
   const auxRanges = writeAuxiliarySheet(workbook, auxLists);
   writeEntitySheet(workbook, adapter, { includeExampleRow: true, auxRanges });
   return workbook;
@@ -412,11 +419,12 @@ export async function buildTemplateWorkbook(
 
 export async function buildFullTemplateWorkbook(
   adapters: EntityAdapter[],
+  tenantId: string,
 ): Promise<ExcelJS.Workbook> {
   const workbook = newWorkbook();
   writeInstructionsSheet(workbook, adapters);
   const allColumns = adapters.flatMap((a) => a.columns);
-  const auxLists = await buildAuxiliaryLists(allColumns);
+  const auxLists = await buildAuxiliaryLists(allColumns, tenantId);
   const auxRanges = writeAuxiliarySheet(workbook, auxLists);
   for (const adapter of adapters) {
     writeEntitySheet(workbook, adapter, { includeExampleRow: true, auxRanges });
@@ -429,10 +437,11 @@ export async function buildFullTemplateWorkbook(
 export async function buildExportWorkbook(
   adapter: EntityAdapter,
   rows: Record<string, unknown>[],
+  tenantId: string,
 ): Promise<ExcelJS.Workbook> {
   const workbook = newWorkbook();
   writeInstructionsSheet(workbook, [adapter]);
-  const auxLists = await buildAuxiliaryLists(adapter.columns);
+  const auxLists = await buildAuxiliaryLists(adapter.columns, tenantId);
   const auxRanges = writeAuxiliarySheet(workbook, auxLists);
   writeEntitySheet(workbook, adapter, { rows, auxRanges });
   return workbook;
@@ -440,6 +449,7 @@ export async function buildExportWorkbook(
 
 export async function buildFullExportWorkbook(
   entries: { adapter: EntityAdapter; rows: Record<string, unknown>[] }[],
+  tenantId: string,
 ): Promise<ExcelJS.Workbook> {
   const workbook = newWorkbook();
   writeInstructionsSheet(
@@ -447,7 +457,7 @@ export async function buildFullExportWorkbook(
     entries.map((e) => e.adapter),
   );
   const allColumns = entries.flatMap((e) => e.adapter.columns);
-  const auxLists = await buildAuxiliaryLists(allColumns);
+  const auxLists = await buildAuxiliaryLists(allColumns, tenantId);
   const auxRanges = writeAuxiliarySheet(workbook, auxLists);
   for (const { adapter, rows } of entries) {
     writeEntitySheet(workbook, adapter, { rows, auxRanges });

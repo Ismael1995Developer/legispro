@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
@@ -15,11 +15,14 @@ type Params = { params: Promise<{ id: string }> };
 /** Corpo `{ action: "resolve" }` ou `{ action: "snooze", snoozedUntil }`. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { user, scope } = await requirePermission("reminders", "EDIT");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "reminders",
+      "EDIT",
+    );
     const id = parsePositiveId((await params).id, "Lembrete");
 
-    const existing = await prisma.entityReminder.findUnique({
-      where: { id },
+    const existing = await prisma.entityReminder.findFirst({
+      where: { id, tenantId: tenant.tenantId },
       select: { assignedUserId: true },
     });
     if (!existing) {
@@ -46,7 +49,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
     if (body?.action === "resolve") {
       return NextResponse.json({
-        reminder: await resolveReminder(id, user.id),
+        reminder: await resolveReminder(id, tenant.tenantId, user.id),
       });
     }
     if (body?.action === "snooze") {
@@ -58,7 +61,12 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         );
       }
       return NextResponse.json({
-        reminder: await snoozeReminder(id, parsed.data, user.id),
+        reminder: await snoozeReminder(
+          id,
+          tenant.tenantId,
+          parsed.data,
+          user.id,
+        ),
       });
     }
     return NextResponse.json(

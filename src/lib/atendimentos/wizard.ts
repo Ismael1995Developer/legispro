@@ -90,6 +90,7 @@ function toWizardError(error: unknown, step: string): AttendanceWizardError {
  */
 export async function runAttendanceWizard(
   rawInput: unknown,
+  tenantId: string,
   userId: number,
 ): Promise<AttendanceWizardResult> {
   const parsedRequest = wizardRequestSchema.safeParse(rawInput);
@@ -106,8 +107,11 @@ export async function runAttendanceWizard(
     // ---- 1) Cliente (existente ou novo) ----
     let clientId: number;
     if (input.client.mode === "existing") {
-      const existing = await tx.client.findUnique({
-        where: { id: input.client.id },
+      // Fase 1.2E (MT-4) — `findFirst({ id, tenantId })`, nunca
+      // `findUnique({ id })` cru: um `id` de outro tenant precisa virar 404,
+      // nunca deixar o wizard vincular o atendimento a um cliente alheio.
+      const existing = await tx.client.findFirst({
+        where: { id: input.client.id, tenantId },
         select: { id: true },
       });
       if (!existing) {
@@ -121,10 +125,7 @@ export async function runAttendanceWizard(
       } catch (error) {
         throw toWizardError(error, "cliente");
       }
-      // Fase 1.2: wizard ainda não migrado para tenant context (fora do
-      // escopo da onda MT-1) — `null` preserva o comportamento atual,
-      // registrado em docs/legispro/FASE_1_2_EXECUCAO.md.
-      const created = await createClient(clientData, null, userId, tx);
+      const created = await createClient(clientData, tenantId, userId, tx);
       clientId = created.id;
     }
 
@@ -140,9 +141,7 @@ export async function runAttendanceWizard(
       } catch (error) {
         throw toWizardError(error, "processo");
       }
-      // Fase 1.2: wizard ainda não migrado para tenant context — `null`
-      // preserva o comportamento atual.
-      const created = await createProcess(processData, null, userId, tx);
+      const created = await createProcess(processData, tenantId, userId, tx);
       processId = created.id;
     }
 
@@ -158,9 +157,7 @@ export async function runAttendanceWizard(
       } catch (error) {
         throw toWizardError(error, "honorários");
       }
-      // Fase 1.2: wizard ainda não migrado para tenant context — `null`
-      // preserva o comportamento atual.
-      await createEntries(entryData, null, userId, tx);
+      await createEntries(entryData, tenantId, userId, tx);
     }
 
     // ---- 4) Atendimento ----
@@ -174,9 +171,12 @@ export async function runAttendanceWizard(
     } catch (error) {
       throw toWizardError(error, "atendimento");
     }
-    // Fase 1.2: wizard ainda não migrado para tenant context (fora do
-    // escopo da onda MT-1) — `null` preserva o comportamento atual.
-    const attendance = await createAttendance(attendanceData, null, userId, tx);
+    const attendance = await createAttendance(
+      attendanceData,
+      tenantId,
+      userId,
+      tx,
+    );
 
     return { clientId, processId, attendanceId: attendance.id };
   });

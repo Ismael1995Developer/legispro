@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import { handleApiError } from "@/lib/api";
 import {
@@ -30,31 +30,34 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   try {
-    const { user, scope } = await requirePermission("reminders", "VIEW");
+    const { user, scope, tenant } = await requireTenantPermission(
+      "reminders",
+      "VIEW",
+    );
     const url = new URL(req.url);
     const mode = url.searchParams.get("mode");
 
     if (mode === "count") {
-      return NextResponse.json(await countReminders(user.id));
+      return NextResponse.json(await countReminders(tenant.tenantId, user.id));
     }
     if (mode === "popup") {
       return NextResponse.json({
-        reminders: await getRemindersNeedingPopup(user.id),
+        reminders: await getRemindersNeedingPopup(tenant.tenantId, user.id),
       });
     }
     if (mode === "overdue") {
       return NextResponse.json({
-        reminders: await getOverdueReminders(user.id),
+        reminders: await getOverdueReminders(tenant.tenantId, user.id),
       });
     }
     if (mode === "mine") {
       return NextResponse.json({
-        reminders: await getActiveReminders(user.id),
+        reminders: await getActiveReminders(tenant.tenantId, user.id),
       });
     }
     if (mode === "resolved") {
       return NextResponse.json({
-        reminders: await getResolvedReminders(user.id),
+        reminders: await getResolvedReminders(tenant.tenantId, user.id),
       });
     }
 
@@ -80,7 +83,9 @@ export async function GET(req: NextRequest) {
       filters.assignedUserId = await getDepartmentPeerIds(user.id);
     }
 
-    return NextResponse.json({ reminders: await listReminders(filters) });
+    return NextResponse.json({
+      reminders: await listReminders(tenant.tenantId, filters),
+    });
   } catch (error) {
     return handleApiError(error);
   }
@@ -88,7 +93,10 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const { user } = await requirePermission("reminders", "CREATE");
+    const { user, tenant } = await requireTenantPermission(
+      "reminders",
+      "CREATE",
+    );
     const parsed = createReminderSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(
@@ -96,7 +104,11 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     }
-    const reminder = await createReminder(parsed.data, user.id);
+    const reminder = await createReminder(
+      parsed.data,
+      tenant.tenantId,
+      user.id,
+    );
     return NextResponse.json({ reminder }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { getGroupBatches } from "@/lib/dados/full-import";
@@ -12,9 +13,10 @@ type Params = { params: Promise<{ groupId: string }> };
 /** POST /api/painel/dados/completo/importar/[groupId]/cancelar — cancela os sub-lotes ainda não terminais. */
 export async function POST(_req: NextRequest, { params }: Params) {
   try {
-    await requireImportAccess();
+    const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const { groupId } = await params;
-    const batches = await getGroupBatches(groupId);
+    const batches = await getGroupBatches(groupId, tenant.tenantId);
     if (batches.length === 0) {
       return NextResponse.json(
         { error: "Importação completa não encontrada." },
@@ -30,7 +32,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
       data: { status: "CANCELED", finishedAt: new Date() },
     });
 
-    const updated = await getGroupBatches(groupId);
+    const updated = await getGroupBatches(groupId, tenant.tenantId);
     return NextResponse.json({ groupId, batches: updated });
   } catch (error) {
     return handleApiError(error);

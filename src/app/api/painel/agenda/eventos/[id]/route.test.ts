@@ -2,25 +2,19 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
 /** Rodada RBAC AÇÃO+ESCOPO — GET/PATCH/DELETE de um evento de agenda agora
- * checam `isOwnerInScope` contra `AgendaEvent.responsibleId`. */
+ * checam `isOwnerInScope` contra `AgendaEvent.responsibleId`.
+ *
+ * Fase 1.2D (MT-3) — migrado para `requireTenantPermission`; a busca do
+ * evento agora é `findFirst({ id, tenantId })`, nunca `findUnique({ id })`. */
 
-const authMock = vi.hoisted(() => {
-  class FakeAuthError extends Error {
-    status: number;
-    constructor(message: string, status = 401) {
-      super(message);
-      this.status = status;
-    }
-  }
-  return { requirePermission: vi.fn(), AuthError: FakeAuthError };
-});
-vi.mock("@/lib/auth", () => authMock);
+const tenantMock = vi.hoisted(() => ({ requireTenantPermission: vi.fn() }));
+vi.mock("@/lib/tenant/context", () => tenantMock);
 
 const permRepoMock = vi.hoisted(() => ({ getDepartmentPeerIds: vi.fn() }));
 vi.mock("@/lib/permissions/repository", () => permRepoMock);
 
 const prismaMock = vi.hoisted(() => ({
-  agendaEvent: { findUnique: vi.fn() },
+  agendaEvent: { findFirst: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
@@ -33,26 +27,31 @@ vi.mock("@/lib/agenda/agenda-event-repository", () => repoMock);
 const { GET, PATCH, DELETE } = await import("./route");
 
 const params = { params: Promise.resolve({ id: "8" }) };
+const TENANT = {
+  tenantId: "t1",
+  tenantSlug: "t1",
+  tenantName: "Tenant 1",
+  membershipId: "m1",
+  membershipRole: "owner",
+};
+
+function ctx(userId: number, scope: string) {
+  return { user: { id: userId }, scope, tenant: TENANT };
+}
 
 describe("GET/PATCH/DELETE /api/painel/agenda/eventos/[id] — escopo", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("GET: escopo ASSIGNED, 403 quando o evento é de outro responsável", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 1 },
-      scope: "ASSIGNED",
-    });
-    prismaMock.agendaEvent.findUnique.mockResolvedValue({ responsibleId: 55 });
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(1, "ASSIGNED"));
+    prismaMock.agendaEvent.findFirst.mockResolvedValue({ responsibleId: 55 });
     const res = await GET(new NextRequest("http://localhost/x"), params);
     expect(res.status).toBe(403);
   });
 
   it("PATCH: escopo ASSIGNED, 403 quando o evento é de outro responsável — nunca atualiza", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 1 },
-      scope: "ASSIGNED",
-    });
-    prismaMock.agendaEvent.findUnique.mockResolvedValue({ responsibleId: 55 });
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(1, "ASSIGNED"));
+    prismaMock.agendaEvent.findFirst.mockResolvedValue({ responsibleId: 55 });
     const res = await PATCH(
       new NextRequest("http://localhost/x", {
         method: "PATCH",
@@ -66,14 +65,14 @@ describe("GET/PATCH/DELETE /api/painel/agenda/eventos/[id] — escopo", () => {
   });
 
   it("DELETE: escopo DEPARTMENT, passa quando o responsável está no mesmo departamento", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 1 },
-      scope: "DEPARTMENT",
-    });
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(1, "DEPARTMENT"));
     permRepoMock.getDepartmentPeerIds.mockResolvedValue([1, 55]);
-    prismaMock.agendaEvent.findUnique.mockResolvedValue({ responsibleId: 55 });
+    prismaMock.agendaEvent.findFirst.mockResolvedValue({ responsibleId: 55 });
     repoMock.deleteAgendaEvent.mockResolvedValue(true);
     const res = await DELETE(new NextRequest("http://localhost/x"), params);
     expect(res.status).toBe(200);
+    expect(prismaMock.agendaEvent.findFirst.mock.calls[0][0]).toMatchObject({
+      where: { id: 8, tenantId: "t1" },
+    });
   });
 });

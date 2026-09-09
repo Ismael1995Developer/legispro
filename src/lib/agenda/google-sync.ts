@@ -6,6 +6,13 @@
  * Uso restrito ao servidor. As funções de push são best-effort quando o Google
  * não está conectado (retornam null e não alteram o banco). As `pushAndNotify*`
  * também disparam o e-mail interno ao escritório.
+ *
+ * Fase 1.2E (MT-4) — `tenantId` obrigatório em toda função: fecha dois gaps
+ * ao mesmo tempo — (1) a credencial do Google Agenda agora é por tenant
+ * (`src/lib/integracoes/google.ts`), (2) os lookups de Deadline/Hearing/
+ * Booking por `id` cru eram um IDOR real (qualquer id de QUALQUER tenant
+ * conseguia disparar push/remoção no Google) — agora `findFirst` com o
+ * tenant confirmado antes de qualquer chamada à API do Google.
  */
 
 import { prisma } from "@/lib/prisma";
@@ -41,12 +48,13 @@ function combineDateTime(dateYmd: string, timeHm: string): Date {
 async function persist(
   model: "deadline" | "hearing" | "booking",
   id: number,
+  tenantId: string,
   eventId: string | null,
 ): Promise<void> {
   const data = eventId
     ? {
         googleEventId: eventId,
-        googleCalendarId: (await getGoogleStatus()).calendarId,
+        googleCalendarId: (await getGoogleStatus(tenantId)).calendarId,
         lastSyncedAt: new Date(),
         syncStatus: "OK",
         syncError: null,
@@ -56,6 +64,9 @@ async function persist(
         syncStatus: "ERRO",
         syncError: "Google Agenda não conectado ou falha ao sincronizar.",
       };
+  // A posse (tenant) já foi confirmada por quem chamou `persist` ao buscar o
+  // registro (findFirst com o tenant) — o update por `id` cru aqui é seguro
+  // pelo mesmo motivo de sempre: mesma requisição, sem TOCTOU.
   if (model === "deadline") {
     await prisma.deadline.update({ where: { id }, data });
   } else if (model === "hearing") {
@@ -135,26 +146,40 @@ function bookingEvent(b: BookingRow): CalendarEventInput {
 
 /* ------------------------------- Prazos ------------------------------ */
 
-export async function syncDeadline(id: number): Promise<string | null> {
-  const d = await prisma.deadline.findUnique({
-    where: { id },
+export async function syncDeadline(
+  id: number,
+  tenantId: string,
+): Promise<string | null> {
+  const d = await prisma.deadline.findFirst({
+    where: { id, process: { tenantId } },
     include: { process: processSel },
   });
   if (!d) return null;
-  const eventId = await upsertCalendarEvent(deadlineEvent(d), d.googleEventId);
-  await persist("deadline", id, eventId);
+  const eventId = await upsertCalendarEvent(
+    deadlineEvent(d),
+    tenantId,
+    d.googleEventId,
+  );
+  await persist("deadline", id, tenantId, eventId);
   return eventId;
 }
 
 /** Cria/atualiza o evento e avisa o escritório. Usado ao criar um prazo. */
-export async function pushAndNotifyDeadline(id: number): Promise<void> {
-  const d = await prisma.deadline.findUnique({
-    where: { id },
+export async function pushAndNotifyDeadline(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const d = await prisma.deadline.findFirst({
+    where: { id, process: { tenantId } },
     include: { process: processSel },
   });
   if (!d) return;
-  const eventId = await upsertCalendarEvent(deadlineEvent(d), d.googleEventId);
-  await persist("deadline", id, eventId);
+  const eventId = await upsertCalendarEvent(
+    deadlineEvent(d),
+    tenantId,
+    d.googleEventId,
+  );
+  await persist("deadline", id, tenantId, eventId);
   await notifyAgendaEvent({
     kind: "prazo",
     title: d.title,
@@ -165,39 +190,56 @@ export async function pushAndNotifyDeadline(id: number): Promise<void> {
   });
 }
 
-export async function removeDeadlineEvent(id: number): Promise<void> {
-  const d = await prisma.deadline.findUnique({
-    where: { id },
+export async function removeDeadlineEvent(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const d = await prisma.deadline.findFirst({
+    where: { id, process: { tenantId } },
     select: { googleEventId: true },
   });
-  if (d?.googleEventId) await deleteCalendarEvent(d.googleEventId);
+  if (d?.googleEventId) await deleteCalendarEvent(d.googleEventId, tenantId);
 }
 
 /* ----------------------------- Audiências ---------------------------- */
 
-export async function syncHearing(id: number): Promise<string | null> {
-  const h = await prisma.hearing.findUnique({
-    where: { id },
+export async function syncHearing(
+  id: number,
+  tenantId: string,
+): Promise<string | null> {
+  const h = await prisma.hearing.findFirst({
+    where: { id, process: { tenantId } },
     include: { process: processSel },
   });
   if (!h) return null;
-  const eventId = await upsertCalendarEvent(hearingEvent(h), h.googleEventId);
-  await persist("hearing", id, eventId);
+  const eventId = await upsertCalendarEvent(
+    hearingEvent(h),
+    tenantId,
+    h.googleEventId,
+  );
+  await persist("hearing", id, tenantId, eventId);
   return eventId;
 }
 
 /** Cria/atualiza o evento e avisa o escritório. Usado ao criar uma audiência. */
-export async function pushAndNotifyHearing(id: number): Promise<void> {
-  const h = await prisma.hearing.findUnique({
-    where: { id },
+export async function pushAndNotifyHearing(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const h = await prisma.hearing.findFirst({
+    where: { id, process: { tenantId } },
     include: {
       process: processSel,
       responsible: { select: { email: true } },
     },
   });
   if (!h) return;
-  const eventId = await upsertCalendarEvent(hearingEvent(h), h.googleEventId);
-  await persist("hearing", id, eventId);
+  const eventId = await upsertCalendarEvent(
+    hearingEvent(h),
+    tenantId,
+    h.googleEventId,
+  );
+  await persist("hearing", id, tenantId, eventId);
   await notifyAgendaEvent({
     kind: "audiencia",
     title: h.type,
@@ -210,30 +252,47 @@ export async function pushAndNotifyHearing(id: number): Promise<void> {
   });
 }
 
-export async function removeHearingEvent(id: number): Promise<void> {
-  const h = await prisma.hearing.findUnique({
-    where: { id },
+export async function removeHearingEvent(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const h = await prisma.hearing.findFirst({
+    where: { id, process: { tenantId } },
     select: { googleEventId: true },
   });
-  if (h?.googleEventId) await deleteCalendarEvent(h.googleEventId);
+  if (h?.googleEventId) await deleteCalendarEvent(h.googleEventId, tenantId);
 }
 
 /* --------------------------- Agendamentos ---------------------------- */
 
-export async function syncBooking(id: number): Promise<string | null> {
-  const b = await prisma.booking.findUnique({ where: { id } });
+export async function syncBooking(
+  id: number,
+  tenantId: string,
+): Promise<string | null> {
+  const b = await prisma.booking.findFirst({ where: { id, tenantId } });
   if (!b) return null;
-  const eventId = await upsertCalendarEvent(bookingEvent(b), b.googleEventId);
-  await persist("booking", id, eventId);
+  const eventId = await upsertCalendarEvent(
+    bookingEvent(b),
+    tenantId,
+    b.googleEventId,
+  );
+  await persist("booking", id, tenantId, eventId);
   return eventId;
 }
 
 /** Cria/atualiza o evento e avisa o escritório. Usado ao CONFIRMAR um agendamento. */
-export async function pushAndNotifyBooking(id: number): Promise<void> {
-  const b = await prisma.booking.findUnique({ where: { id } });
+export async function pushAndNotifyBooking(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const b = await prisma.booking.findFirst({ where: { id, tenantId } });
   if (!b) return;
-  const eventId = await upsertCalendarEvent(bookingEvent(b), b.googleEventId);
-  await persist("booking", id, eventId);
+  const eventId = await upsertCalendarEvent(
+    bookingEvent(b),
+    tenantId,
+    b.googleEventId,
+  );
+  await persist("booking", id, tenantId, eventId);
   await notifyAgendaEvent({
     kind: "agendamento",
     title: b.clientName,
@@ -244,21 +303,25 @@ export async function pushAndNotifyBooking(id: number): Promise<void> {
   });
 }
 
-export async function removeBookingEvent(id: number): Promise<void> {
-  const b = await prisma.booking.findUnique({
-    where: { id },
+export async function removeBookingEvent(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const b = await prisma.booking.findFirst({
+    where: { id, tenantId },
     select: { googleEventId: true },
   });
-  if (b?.googleEventId) await deleteCalendarEvent(b.googleEventId);
+  if (b?.googleEventId) await deleteCalendarEvent(b.googleEventId, tenantId);
 }
 
 /* ------------------------------ Batch -------------------------------- */
 
 /**
  * Sincroniza tudo que está em aberto (prazos não concluídos, audiências
- * agendadas e agendamentos confirmados). Idempotente. Retorna a contagem.
+ * agendadas e agendamentos confirmados) DE UM tenant. Idempotente. Retorna a
+ * contagem.
  */
-export async function syncAllToGoogle(): Promise<{
+export async function syncAllToGoogle(tenantId: string): Promise<{
   created: number;
   updated: number;
   failed: number;
@@ -269,17 +332,25 @@ export async function syncAllToGoogle(): Promise<{
 
   const [deadlines, hearings, bookings] = await Promise.all([
     prisma.deadline.findMany({
-      where: { completedAt: null, dueDate: { gte: today } },
+      where: {
+        completedAt: null,
+        dueDate: { gte: today },
+        process: { tenantId },
+      },
       select: { id: true, googleEventId: true },
       take: 250,
     }),
     prisma.hearing.findMany({
-      where: { status: "agendada", date: { gte: today } },
+      where: {
+        status: "agendada",
+        date: { gte: today },
+        process: { tenantId },
+      },
       select: { id: true, googleEventId: true },
       take: 250,
     }),
     prisma.booking.findMany({
-      where: { status: "CONFIRMADO" },
+      where: { status: "CONFIRMADO", tenantId },
       select: { id: true, googleEventId: true },
       take: 250,
     }),
@@ -291,11 +362,11 @@ export async function syncAllToGoogle(): Promise<{
 
   const run = async (
     rows: { id: number; googleEventId: string | null }[],
-    fn: (id: number) => Promise<string | null>,
+    fn: (id: number, tenantId: string) => Promise<string | null>,
   ) => {
     for (const row of rows) {
       const had = Boolean(row.googleEventId);
-      const eventId = await fn(row.id);
+      const eventId = await fn(row.id, tenantId);
       if (!eventId) failed++;
       else if (had) updated++;
       else created++;

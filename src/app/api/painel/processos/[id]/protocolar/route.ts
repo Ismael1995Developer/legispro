@@ -38,7 +38,12 @@ export async function POST(req: NextRequest, { params }: Params) {
 
     const body = await req.json().catch(() => ({}));
     const processNumber = String(body?.processNumber ?? "");
-    const process = await protocolProcess(id, processNumber, user.id);
+    const process = await protocolProcess(
+      id,
+      tenant.tenantId,
+      processNumber,
+      user.id,
+    );
     return NextResponse.json({ process });
   } catch (error) {
     return handleApiError(error);

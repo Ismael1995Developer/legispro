@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireExportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { getAdapter } from "@/lib/dados/adapters";
 import { buildExportWorkbook, workbookToBuffer } from "@/lib/dados/workbook";
@@ -28,6 +29,7 @@ const FINDERS: Record<EntityKind, typeof findClientIdsForExport> = {
 export async function POST(req: NextRequest, { params }: Params) {
   try {
     const user = await requireExportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const entityType = resolveEntityFromSlug(
       (await params).entidade,
     ) as EntityKind;
@@ -36,7 +38,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const raw = await req.json().catch(() => ({}));
     const filters = exportarBodySchema.parse(raw);
 
-    const ids = await FINDERS[entityType](filters);
+    const ids = await FINDERS[entityType](filters, tenant.tenantId);
     if (ids.length === 0) {
       return NextResponse.json(
         { error: "Nenhum registro encontrado com esses filtros." },
@@ -45,7 +47,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     const records = (
-      await Promise.all(ids.map((id) => adapter.getById(id)))
+      await Promise.all(ids.map((id) => adapter.getById(id, tenant.tenantId)))
     ).filter((r): r is NonNullable<typeof r> => r != null);
     const rows = records.map((r) => adapter.toExportRow(r));
 
@@ -58,7 +60,11 @@ export async function POST(req: NextRequest, { params }: Params) {
         }
       : adapter;
 
-    const workbook = await buildExportWorkbook(exportAdapter, rows);
+    const workbook = await buildExportWorkbook(
+      exportAdapter,
+      rows,
+      tenant.tenantId,
+    );
     const buffer = await workbookToBuffer(workbook);
     const fileName = `${adapter.sheetName.toLowerCase()}-exportado.xlsx`;
 
@@ -68,6 +74,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       filters,
       rowCount: rows.length,
       userId: user.id,
+      tenantId: tenant.tenantId,
     });
 
     return xlsxResponse(buffer, fileName);

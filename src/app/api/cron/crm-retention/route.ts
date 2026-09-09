@@ -7,7 +7,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { purgeOldLeads, DEFAULT_RETENTION_DAYS } from "@/lib/crm/retention";
+import {
+  purgeOldLeadsAllTenants,
+  DEFAULT_RETENTION_DAYS,
+} from "@/lib/crm/retention";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +34,7 @@ export async function POST(request: NextRequest) {
   try {
     const days =
       Number(process.env.CRM_RETENTION_DAYS?.trim()) || DEFAULT_RETENTION_DAYS;
-    const result = await purgeOldLeads(days);
+    const result = await purgeOldLeadsAllTenants(days);
     return NextResponse.json({ ok: true, ...result });
   } catch (error) {
     console.error("[cron/crm-retention] erro:", error);

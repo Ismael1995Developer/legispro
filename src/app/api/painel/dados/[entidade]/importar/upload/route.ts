@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { getAdapter } from "@/lib/dados/adapters";
 import {
@@ -35,6 +36,7 @@ type Params = { params: Promise<{ entidade: string }> };
 export async function POST(req: NextRequest, { params }: Params) {
   try {
     const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
     const entityType = resolveEntityFromSlug((await params).entidade);
     const adapter = getAdapter(entityType);
 
@@ -112,7 +114,11 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
 
     const fileHash = hashFile(buffer);
-    const recentSameHash = await findRecentImportByHash(entityType, fileHash);
+    const recentSameHash = await findRecentImportByHash(
+      entityType,
+      fileHash,
+      tenant.tenantId,
+    );
 
     const { storagePath } = await saveImportFile(buffer, file.name);
     const suggestedMapping = autoMapHeaders(parsed.headers, adapter.columns);
@@ -125,6 +131,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       fileHash,
       storagePath,
       userId: user.id,
+      tenantId: tenant.tenantId,
     });
     // Persistido já aqui para a rota de mapeamento decidir síncrono x
     // segundo plano sem precisar reabrir o arquivo.

@@ -218,24 +218,39 @@ export interface EntityAdapter<
   /** Blocos extras (além da lista de colunas) para a aba "Instruções". */
   instructions?: InstructionBlock[];
 
-  resolveIdentity(row: MappedRow): Promise<IdentityResolution>;
+  // Fase 1.2E (MT-4) — `tenantId` obrigatório em todo método que toca o
+  // banco: nunca opcional, para tornar impossível um adapter novo "esquecer"
+  // de filtrar por tenant (erro de compilação, não de runtime).
+  resolveIdentity(
+    row: MappedRow,
+    tenantId: string,
+  ): Promise<IdentityResolution>;
   // Assíncronos: Processo/Acordo resolvem o cliente (e o Acordo o processo)
   // por ID/código externo/documento via consulta ao banco como parte da
   // validação — não dá para ser síncrono.
-  buildCreateInput(row: MappedRow): Promise<ValidationResult<TCreate>>;
+  buildCreateInput(
+    row: MappedRow,
+    tenantId: string,
+  ): Promise<ValidationResult<TCreate>>;
   buildUpdateInput(
     row: MappedRow,
     existing: TRecord,
     policy: EmptyCellPolicy,
+    tenantId: string,
   ): Promise<ValidationResult<TUpdate>>;
   diffFields(existing: TRecord, input: TUpdate): FieldChange[];
 
-  create(input: TCreate, actorId: number): Promise<TRecord>;
-  update(id: number, input: TUpdate, actorId: number): Promise<TRecord>;
+  create(input: TCreate, tenantId: string, actorId: number): Promise<TRecord>;
+  update(
+    id: number,
+    tenantId: string,
+    input: TUpdate,
+    actorId: number,
+  ): Promise<TRecord>;
 
-  getById(id: number): Promise<TRecord | null>;
-  countDependents(id: number): Promise<number>;
-  remove(id: number, actorId: number): Promise<void>;
+  getById(id: number, tenantId: string): Promise<TRecord | null>;
+  countDependents(id: number, tenantId: string): Promise<number>;
+  remove(id: number, tenantId: string, actorId: number): Promise<void>;
 
   toExportRow(record: TRecord): Record<string, unknown>;
 }
@@ -250,6 +265,8 @@ export interface ProcessRowParams<
   rowNumber: number;
   mode: ImportMode;
   emptyCellPolicy: EmptyCellPolicy;
+  /** Sempre resolvido no servidor a partir do TenantContext — nunca do arquivo importado. */
+  tenantId: string;
   actorId: number;
   batchId: number;
   /** true = pré-visualização (não grava nada); false = execução real. */

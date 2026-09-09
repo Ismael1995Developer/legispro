@@ -107,11 +107,13 @@ async function countActiveUsersWithEffectivePermission(
   resource: string,
   action: string,
   roleIdsGranting: number[],
+  tenantId: string,
   excludeUserId?: number,
 ): Promise<number> {
   const users = await prisma.user.findMany({
     where: {
       status: "ACTIVE",
+      tenantMemberships: { some: { tenantId, active: true } },
       ...(excludeUserId ? { id: { not: excludeUserId } } : {}),
     },
     select: { id: true, roleId: true },
@@ -141,10 +143,12 @@ async function countActiveUsersWithEffectivePermission(
 }
 
 async function roleIdsGrantingUsersManage(
+  tenantId: string,
   excludeRoleId?: number,
 ): Promise<number[]> {
   const roles = await prisma.role.findMany({
     where: {
+      tenantId,
       isActive: true,
       ...(excludeRoleId ? { id: { not: excludeRoleId } } : {}),
       permissions: {
@@ -163,13 +167,15 @@ async function roleIdsGrantingUsersManage(
  * permissão também conta, e um override individual pode alterar o
  * resultado para mais ou para menos (BUG-011). */
 export async function countActiveUsersManagers(
+  tenantId: string,
   excludeUserId?: number,
 ): Promise<number> {
-  const roleIdsWithManage = await roleIdsGrantingUsersManage();
+  const roleIdsWithManage = await roleIdsGrantingUsersManage(tenantId);
   return countActiveUsersWithEffectivePermission(
     "users",
     "MANAGE",
     roleIdsWithManage,
+    tenantId,
     excludeUserId,
   );
 }
@@ -183,12 +189,17 @@ export async function countActiveUsersManagers(
  * contando normalmente (BUG-011) — só o TEMPLATE do cargo em edição é
  * ignorado. */
 export async function countActiveUsersManagersExcludingRole(
+  tenantId: string,
   excludeRoleId: number,
 ): Promise<number> {
-  const roleIdsWithManage = await roleIdsGrantingUsersManage(excludeRoleId);
+  const roleIdsWithManage = await roleIdsGrantingUsersManage(
+    tenantId,
+    excludeRoleId,
+  );
   return countActiveUsersWithEffectivePermission(
     "users",
     "MANAGE",
     roleIdsWithManage,
+    tenantId,
   );
 }

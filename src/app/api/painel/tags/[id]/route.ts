@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireStaff } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateTag } from "@/lib/tags/repository";
 import { updateTagSchema } from "@/lib/tags/validation";
@@ -13,6 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
     const user = await requireStaff();
+    const tenant = await resolveTenantContext(user.id);
     const id = parsePositiveId((await params).id, "Tag");
     const parsed = updateTagSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -21,7 +23,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 400 },
       );
     }
-    const tag = await updateTag(id, parsed.data, user.id);
+    const tag = await updateTag(id, parsed.data, tenant.tenantId, user.id);
     return NextResponse.json({ tag });
   } catch (error) {
     return handleApiError(error);

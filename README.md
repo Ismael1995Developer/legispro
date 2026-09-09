@@ -1,10 +1,14 @@
-# Website Jurídico — Dra. Karine Paulino
+# LegisPro
 
-Site institucional da advogada Dra. Karine Paulino, especializada em Direito do Trabalho, Família e Criminal em Caxias do Sul — RS.
+SaaS jurídico multi-tenant da **LeadForge Digital**.
 
 ## Sobre o Projeto
 
-Website desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e experiência do usuário. O site apresenta os serviços jurídicos, blog com artigos, e um painel administrativo completo para gestão de conteúdo.
+LegisPro é um produto proprietário da LeadForge Digital: uma plataforma SaaS multi-tenant para escritórios de advocacia, com isolamento de dados por tenant (`Tenant`/`TenantUnit`/`TenantMembership`) construído sobre uma base Next.js 15 + TypeScript + Prisma.
+
+O website institucional da Dra. Karine Paulino foi a origem e o piloto técnico do projeto — não é a identidade do produto. Parte do conteúdo abaixo ainda reflete essa origem (site único, não multi-tenant) e será atualizado à medida que a migração avança; ver `docs/legispro/` para o plano mestre e o histórico da separação.
+
+Desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e experiência do usuário. O site apresenta os serviços jurídicos, blog com artigos, e um painel administrativo completo para gestão de conteúdo.
 
 **Áreas de atuação:**
 
@@ -17,18 +21,18 @@ Website desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e 
 
 ## Tecnologias
 
-| Camada         | Tecnologia                                           |
-| -------------- | ---------------------------------------------------- |
-| Framework      | Next.js 15.5 (App Router)                            |
-| Linguagem      | TypeScript (strict)                                  |
-| Estilização    | Tailwind CSS                                         |
-| Banco de dados | Prisma 6 + PostgreSQL                                |
-| Autenticação   | JWT (httpOnly cookies) + bcrypt                      |
-| Formulários    | React Hook Form + Zod                                |
-| Email          | Nodemailer (SMTP)                                    |
-| Container      | Docker (output standalone)                           |
-| CI/CD          | GitHub Actions + Watchtower                          |
-| Registry       | Docker Hub (`ismaelcodedev/website-juridico-karine`) |
+| Camada         | Tecnologia                                     |
+| -------------- | ---------------------------------------------- |
+| Framework      | Next.js 15.5 (App Router)                      |
+| Linguagem      | TypeScript (strict)                            |
+| Estilização    | Tailwind CSS                                   |
+| Banco de dados | Prisma 6 + PostgreSQL                          |
+| Autenticação   | JWT (httpOnly cookies) + bcrypt                |
+| Formulários    | React Hook Form + Zod                          |
+| Email          | Nodemailer (SMTP)                              |
+| Container      | Docker (output standalone)                     |
+| CI/CD          | GitHub Actions + Watchtower                    |
+| Registry       | Docker Hub (`ismaelcodedev/legispro`, privado) |
 
 ## Estrutura do Projeto
 
@@ -94,25 +98,17 @@ Acessível em `/painel/login`. Funcionalidades:
 
 As credenciais de acesso são configuradas via variáveis de ambiente na VPS (não ficam no repositório).
 
-## CI/CD — Deploy na VPS
+## CI/CD — Delivery e deploy (Fase 1.3C)
 
-Fluxo **pull-based** via Watchtower (sem SSH do GitHub para a VPS):
+> A seção abaixo descreve o pipeline atual do LegisPro. É diferente do fluxo pull-based `:latest`/120s herdado da Karine (ainda documentado em `docs/infra/DEPLOY-CICD.md` para aquele projeto) — o LegisPro nunca publica `:latest`.
 
-```
-git push → GitHub Actions builda a imagem
-         → push para Docker Hub (:latest)
-         → Watchtower (rodando na VPS) detecta nova imagem a cada 120s
-         → faz pull + recria o container automaticamente
-```
+**CI / Delivery**: GitHub Actions + Docker Hub privado (`ismaelcodedev/legispro`). Cada build oficial (`.github/workflows/docker-publish.yml`, disparo manual) valida o código, builda e testa a imagem, e publica **somente** `ismaelcodedev/legispro:<commit SHA completo>` — nunca `:latest`, nunca `:stable` diretamente.
 
-O container precisa do label `com.centurylinklabs.watchtower.enable=true` no `docker-compose.yml` para ser gerenciado pelo Watchtower.
+**Versionamento**: SHA imutável (nunca sobrescrito) + tag `stable` de promoção manual. `stable` só muda quando `.github/workflows/docker-promote-stable.yml` é disparado deliberadamente para um SHA específico — sem rebuild, o mesmo digest é apenas retaggeado (`pull` → `tag` → `push`), com verificação automática de que o digest bate antes e depois.
 
-Para acompanhar o deploy na VPS:
+**Migrations**: sempre explícitas, nunca automáticas. Uma versão que precisa de migration exige rodá-la manualmente contra o SHA-alvo (`docker compose run --rm migrate`) **antes** de promovê-lo para `stable` — o próprio workflow de promoção exige o input `migration_status` (`NO_MIGRATION` ou `MIGRATION_ALREADY_APPLIED`) como gate.
 
-```bash
-docker logs watchtower --tail 20
-# Linha "Updated=1" confirma que o container foi atualizado
-```
+**CD**: Watchtower controlado por labels (`nickfedor/watchtower`, fork mantido de `containrrr/watchtower`, versão e digest pinados). Esta instância dedicada observa **somente** `legispro_app` (`com.centurylinklabs.watchtower.enable=true` + `com.centurylinklabs.watchtower.scope=legispro`) — nunca o Postgres, nunca `migrate`/`bootstrap_master` (não são serviços de longa duração). `legispro_app` sempre roda `ismaelcodedev/legispro:stable`; `migrate`/`bootstrap_master` sempre usam o SHA explícito escolhido pelo operador. ⚠️ Existe um pré-requisito operacional pendente antes do primeiro deploy real (conflito com o Watchtower global já usado pela Karine na mesma VPS) — ver aviso na seção 3C de [`docs/legispro/DEPLOYMENT_VPS.md`](docs/legispro/DEPLOYMENT_VPS.md).
 
 ## Performance e SEO
 

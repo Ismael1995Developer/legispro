@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { requireExportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import {
   agreementAdapter,
@@ -25,18 +26,27 @@ export const dynamic = "force-dynamic";
 export async function POST(_req: NextRequest) {
   try {
     const user = await requireExportAccess();
+    const tenant = await resolveTenantContext(user.id);
 
     const [clientIds, processIds, agreementIds] = await Promise.all([
-      findClientIdsForExport({}),
-      findProcessIdsForExport({}),
-      findAgreementIdsForExport({}),
+      findClientIdsForExport({}, tenant.tenantId),
+      findProcessIdsForExport({}, tenant.tenantId),
+      findAgreementIdsForExport({}, tenant.tenantId),
     ]);
 
     const [clientRecords, processRecords, agreementRecords] = await Promise.all(
       [
-        Promise.all(clientIds.map((id) => clientAdapter.getById(id))),
-        Promise.all(processIds.map((id) => processAdapter.getById(id))),
-        Promise.all(agreementIds.map((id) => agreementAdapter.getById(id))),
+        Promise.all(
+          clientIds.map((id) => clientAdapter.getById(id, tenant.tenantId)),
+        ),
+        Promise.all(
+          processIds.map((id) => processAdapter.getById(id, tenant.tenantId)),
+        ),
+        Promise.all(
+          agreementIds.map((id) =>
+            agreementAdapter.getById(id, tenant.tenantId),
+          ),
+        ),
       ],
     );
 
@@ -65,7 +75,7 @@ export async function POST(_req: NextRequest) {
       },
     ];
 
-    const workbook = await buildFullExportWorkbook(entries);
+    const workbook = await buildFullExportWorkbook(entries, tenant.tenantId);
     const buffer = await workbookToBuffer(workbook);
     const fileName = "base-completa-exportada.xlsx";
     const totalRows = entries.reduce((sum, e) => sum + e.rows.length, 0);
@@ -76,6 +86,7 @@ export async function POST(_req: NextRequest) {
       filters: {},
       rowCount: totalRows,
       userId: user.id,
+      tenantId: tenant.tenantId,
     });
 
     return xlsxResponse(buffer, fileName);

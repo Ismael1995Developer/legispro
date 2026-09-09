@@ -71,23 +71,37 @@ export interface RelatedReference {
   naturalKey?: string | null;
 }
 
+/**
+ * Fase 1.2E (MT-4) — `tenantId` obrigatório: uma referência cruzada (ex.:
+ * "Cliente ID" numa planilha de Processos) NUNCA pode resolver para um
+ * registro de outro tenant, mesmo que o ID/código externo/documento exista
+ * lá. Sem isso, importar um Processo com o ID de cliente de outro escritório
+ * vincularia o processo importado a um cliente alheio (IDOR).
+ */
 export async function resolveClientReference(
   ref: RelatedReference,
+  tenantId: string,
 ): Promise<IdentityResolution> {
   return resolveIdentity({
     providedId: ref.providedId,
     externalCode: ref.externalCode,
     lookupById: (id) =>
-      prisma.client.findUnique({ where: { id }, select: { id: true } }),
+      prisma.client.findFirst({
+        where: { id, tenantId },
+        select: { id: true },
+      }),
     lookupByExternalCode: (code) =>
       prisma.client.findMany({
-        where: { externalCode: code },
+        where: { externalCode: code, tenantId },
         select: { id: true },
       }),
     lookupByNaturalKey: () => {
       if (!ref.naturalKey) return Promise.resolve([]);
       return prisma.client.findMany({
-        where: { OR: [{ cpf: ref.naturalKey }, { cnpj: ref.naturalKey }] },
+        where: {
+          tenantId,
+          OR: [{ cpf: ref.naturalKey }, { cnpj: ref.naturalKey }],
+        },
         select: { id: true },
       });
     },
@@ -95,24 +109,28 @@ export async function resolveClientReference(
   });
 }
 
-/** Referência cruzada a um Processo (usada por Acordo). */
+/** Referência cruzada a um Processo (usada por Acordo) — mesma razão de `resolveClientReference` acima. */
 export async function resolveProcessReference(
   ref: RelatedReference,
+  tenantId: string,
 ): Promise<IdentityResolution> {
   return resolveIdentity({
     providedId: ref.providedId,
     externalCode: ref.externalCode,
     lookupById: (id) =>
-      prisma.process.findUnique({ where: { id }, select: { id: true } }),
+      prisma.process.findFirst({
+        where: { id, tenantId },
+        select: { id: true },
+      }),
     lookupByExternalCode: (code) =>
       prisma.process.findMany({
-        where: { externalCode: code },
+        where: { externalCode: code, tenantId },
         select: { id: true },
       }),
     lookupByNaturalKey: () => {
       if (!ref.naturalKey) return Promise.resolve([]);
       return prisma.process.findMany({
-        where: { processNumber: ref.naturalKey },
+        where: { processNumber: ref.naturalKey, tenantId },
         select: { id: true },
       });
     },

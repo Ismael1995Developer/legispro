@@ -12,8 +12,11 @@ import { ENTITY_KINDS, type EntityKind } from "./types";
 
 const PHASE_ORDER: EntityKind[] = ["Client", "Process", "Agreement"];
 
-export async function getGroupBatches(groupId: string) {
-  const batches = await prisma.dataImportBatch.findMany({ where: { groupId } });
+/** Fase 1.2F (AUD-4) — filtra pela coluna `tenantId` real (ver `requireBatchForEntity`). */
+export async function getGroupBatches(groupId: string, tenantId: string) {
+  const batches = await prisma.dataImportBatch.findMany({
+    where: { groupId, tenantId },
+  });
   return PHASE_ORDER.map((kind) =>
     batches.find((b) => b.entityType === kind),
   ).filter((b): b is NonNullable<typeof b> => Boolean(b));
@@ -25,12 +28,15 @@ export async function getGroupBatches(groupId: string) {
  * processada — assim a validação de Processos sabe reconhecer um Cliente
  * "que vai existir" antes de qualquer gravação real acontecer.
  */
-export async function runGroupValidation(groupId: string): Promise<void> {
-  const batches = await getGroupBatches(groupId);
+export async function runGroupValidation(
+  groupId: string,
+  tenantId: string,
+): Promise<void> {
+  const batches = await getGroupBatches(groupId, tenantId);
   const pending = new Set<string>();
 
   for (const batch of batches) {
-    await runValidation(batch.id, new Set(pending));
+    await runValidation(batch.id, tenantId, new Set(pending));
     const rows = await prisma.dataImportRow.findMany({
       where: { batchId: batch.id },
       select: { rawData: true },
@@ -50,14 +56,15 @@ export async function runGroupValidation(groupId: string): Promise<void> {
 
 export async function runGroupExecution(
   groupId: string,
+  tenantId: string,
   actorId: number,
   blockOnAnyError: boolean,
 ): Promise<void> {
-  const batches = await getGroupBatches(groupId);
+  const batches = await getGroupBatches(groupId, tenantId);
 
   if (blockOnAnyError && batches.some((b) => b.errorRows > 0)) {
     await prisma.dataImportBatch.updateMany({
-      where: { groupId },
+      where: { groupId, tenantId },
       data: {
         status: "CANCELED",
         errorMessage:
@@ -70,7 +77,7 @@ export async function runGroupExecution(
   }
 
   for (const batch of batches) {
-    await runExecution(batch.id, actorId);
+    await runExecution(batch.id, tenantId, actorId);
   }
 }
 

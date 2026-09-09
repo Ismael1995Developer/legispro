@@ -241,6 +241,7 @@ type ClientRefResult =
 async function resolveClientForRow(
   row: MappedRow,
   mode: "create" | "update",
+  tenantId: string,
 ): Promise<ClientRefResult> {
   const providedId = parseIntCell(row.clientId) ?? null;
   const externalCode = parseTextCell(row.clientExternalCode) ?? null;
@@ -250,11 +251,10 @@ async function resolveClientForRow(
     return { ok: "skip" };
   }
 
-  const resolution = await resolveClientReference({
-    providedId,
-    externalCode,
-    naturalKey,
-  });
+  const resolution = await resolveClientReference(
+    { providedId, externalCode, naturalKey },
+    tenantId,
+  );
   if (resolution.status === "found")
     return { ok: true, clientId: resolution.id };
   if (resolution.status === "invalid_id") {
@@ -286,10 +286,13 @@ async function resolveClientForRow(
   };
 }
 
-async function resolveAreaValue(raw: unknown): Promise<string | undefined> {
+async function resolveAreaValue(
+  raw: unknown,
+  tenantId: string,
+): Promise<string | undefined> {
   const text = parseTextCell(raw);
   if (text === undefined) return undefined;
-  const dbOptions = await listOptions("area", { activeOnly: true });
+  const dbOptions = await listOptions("area", tenantId, { activeOnly: true });
   const options =
     dbOptions.length > 0
       ? dbOptions.map((o) => ({ value: o.value, label: o.label }))
@@ -305,15 +308,29 @@ interface UserResolution {
   error?: string;
 }
 
-async function resolveResponsibleValue(raw: unknown): Promise<UserResolution> {
+async function resolveResponsibleValue(
+  raw: unknown,
+  tenantId: string,
+): Promise<UserResolution> {
   const text = parseTextCell(raw);
   if (text === undefined) return { value: undefined };
-  const direct = parseIntCell(raw);
-  if (direct !== undefined) return { value: direct };
+  // Fase 1.2E (MT-4) — só usuários MEMBROS deste tenant: sem isso, uma
+  // planilha poderia atribuir como responsável um advogado de outro
+  // escritório — seja por ID numérico direto, seja por nome coincidindo.
   const users = await prisma.user.findMany({
-    where: { active: true },
+    where: { active: true, tenantMemberships: { some: { tenantId } } },
     select: { id: true, name: true },
   });
+  const direct = parseIntCell(raw);
+  if (direct !== undefined) {
+    if (!users.some((u) => u.id === direct)) {
+      return {
+        value: undefined,
+        error: `Responsável com ID "${direct}" não encontrado entre os usuários ativos deste escritório.`,
+      };
+    }
+    return { value: direct };
+  }
   const match = resolveLabeledCell(
     raw,
     users.map((u) => ({ value: String(u.id), label: u.name })),
@@ -349,7 +366,10 @@ export const processAdapter: EntityAdapter<
     },
   ],
 
-  async resolveIdentity(row: MappedRow): Promise<IdentityResolution> {
+  async resolveIdentity(
+    row: MappedRow,
+    tenantId: string,
+  ): Promise<IdentityResolution> {
     const id = parseIntCell(row.id) ?? null;
     const externalCode = parseTextCell(row.externalCode) ?? null;
     const processNumber = parseDigitsCell(row.processNumber) ?? null;
@@ -358,19 +378,19 @@ export const processAdapter: EntityAdapter<
       providedId: id,
       externalCode,
       lookupById: (lookupId) =>
-        prisma.process.findUnique({
-          where: { id: lookupId },
+        prisma.process.findFirst({
+          where: { id: lookupId, tenantId },
           select: { id: true },
         }),
       lookupByExternalCode: (code) =>
         prisma.process.findMany({
-          where: { externalCode: code },
+          where: { externalCode: code, tenantId },
           select: { id: true },
         }),
       lookupByNaturalKey: () => {
         if (!processNumber) return Promise.resolve([]);
         return prisma.process.findMany({
-          where: { processNumber },
+          where: { processNumber, tenantId },
           select: { id: true },
         });
       },
@@ -378,14 +398,17 @@ export const processAdapter: EntityAdapter<
     });
   },
 
-  async buildCreateInput(row) {
+  async buildCreateInput(row, tenantId: string) {
     const errors: { field: string; message: string }[] = [];
 
-    const clientResult = await resolveClientForRow(row, "create");
+    const clientResult = await resolveClientForRow(row, "create", tenantId);
     if (clientResult.ok === false) errors.push(clientResult.error);
 
-    const area = await resolveAreaValue(row.area);
-    const responsible = await resolveResponsibleValue(row.responsibleLawyerId);
+    const area = await resolveAreaValue(row.area, tenantId);
+    const responsible = await resolveResponsibleValue(
+      row.responsibleLawyerId,
+      tenantId,
+    );
     if (responsible.error)
       errors.push({ field: "responsibleLawyerId", message: responsible.error });
 
@@ -424,7 +447,12 @@ export const processAdapter: EntityAdapter<
     };
   },
 
-  async buildUpdateInput(row, _existing, policy: EmptyCellPolicy) {
+  async buildUpdateInput(
+    row,
+    _existing,
+    policy: EmptyCellPolicy,
+    tenantId: string,
+  ) {
     const errors: { field: string; message: string }[] = [];
     const clearable = <T>(
       key: string,
@@ -433,16 +461,17 @@ export const processAdapter: EntityAdapter<
     const required = <T>(key: string, parse: (raw: unknown) => T | undefined) =>
       requiredCellValue(row, key, parse);
 
-    const clientResult = await resolveClientForRow(row, "update");
+    const clientResult = await resolveClientForRow(row, "update", tenantId);
     if (clientResult.ok === false) errors.push(clientResult.error);
 
     let area: string | undefined;
-    if ("area" in row) area = await resolveAreaValue(row.area);
+    if ("area" in row) area = await resolveAreaValue(row.area, tenantId);
 
     let responsibleId: number | null | undefined;
     if ("responsibleLawyerId" in row) {
       const responsible = await resolveResponsibleValue(
         row.responsibleLawyerId,
+        tenantId,
       );
       if (responsible.error)
         errors.push({
@@ -500,33 +529,35 @@ export const processAdapter: EntityAdapter<
     );
   },
 
-  // Fase 1.2: importação/exportação em massa ainda não migrada para tenant
-  // context (onda MT-4) — `null` preserva o comportamento atual.
-  async create(input, actorId) {
+  async create(input, tenantId, actorId) {
     const created = await createProcess(
       input as unknown as Parameters<typeof createProcess>[0],
-      null,
+      tenantId,
       actorId,
     );
-    return (await getProcessDetail(created.id, null))!;
+    return (await getProcessDetail(created.id, tenantId))!;
   },
 
-  async update(id, input, actorId) {
+  async update(id, tenantId, input, actorId) {
     void actorId;
-    await updateProcess(id, null, input as Parameters<typeof updateProcess>[2]);
-    return (await getProcessDetail(id, null))!;
+    await updateProcess(
+      id,
+      tenantId,
+      input as Parameters<typeof updateProcess>[2],
+    );
+    return (await getProcessDetail(id, tenantId))!;
   },
 
-  async getById(id) {
-    return getProcessDetail(id, null);
+  async getById(id, tenantId) {
+    return getProcessDetail(id, tenantId);
   },
 
-  async countDependents(id) {
-    return countProcessDependents(id, null);
+  async countDependents(id, tenantId) {
+    return countProcessDependents(id, tenantId);
   },
 
-  async remove(id, actorId) {
-    await deleteProcess(id, null, actorId);
+  async remove(id, tenantId, actorId) {
+    await deleteProcess(id, tenantId, actorId);
   },
 
   toExportRow(record: ProcessDetailDTO): Record<string, unknown> {

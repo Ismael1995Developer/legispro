@@ -101,13 +101,16 @@ export async function ingestLead(input: {
   request: TrackRequest;
   isBot: boolean;
   botScore: number;
+  /** Resolvido no servidor via `resolvePublicTenant` (domínio) — nunca do
+   * corpo da requisição, que não tem (nem deve ter) um campo tenantId. */
+  tenantId: string;
   /** IP/user-agent da requisição HTTP (não fazem parte do TrackRequest —
    * são observados pelo servidor, não reportados pelo cliente). Só usados
    * para melhorar o match dos eventos da Conversions API. */
   ip?: string;
   userAgent?: string;
 }): Promise<IngestResult> {
-  const { request, isBot, botScore, ip, userAgent } = input;
+  const { request, isBot, botScore, tenantId, ip, userAgent } = input;
   const { trackingCode, snapshot, declared, source } = request;
   const { visits, interactions, providedData } = snapshot;
 
@@ -136,8 +139,8 @@ export async function ingestLead(input: {
   const now = new Date();
   const lastSeenAt = new Date(snapshot.lastVisit || Date.now());
 
-  const existing = await prisma.lead.findUnique({
-    where: { trackingCode },
+  const existing = await prisma.lead.findFirst({
+    where: { trackingCode, tenantId },
     select: { id: true, consentAt: true },
   });
 
@@ -154,6 +157,7 @@ export async function ingestLead(input: {
     const created = await prisma.lead.create({
       data: {
         trackingCode,
+        tenantId,
         name,
         email,
         phone,
@@ -333,11 +337,15 @@ export async function linkLeadConversion(input: {
   trackingCode?: string | null;
   email?: string | null;
   bookingId: number;
+  /** Mesmo tenant do Booking sendo ligado — nunca liga um Lead de outro
+   * tenant a este agendamento, mesmo que trackingCode/e-mail coincidam. */
+  tenantId: string;
   ip?: string;
   userAgent?: string;
 }): Promise<void> {
   const trackingCode = input.trackingCode?.trim() || null;
   const email = input.email?.trim().toLowerCase() || null;
+  const tenantId = input.tenantId;
 
   const leadSelect = {
     id: true,
@@ -352,14 +360,14 @@ export async function linkLeadConversion(input: {
 
   const lead =
     (trackingCode
-      ? await prisma.lead.findUnique({
-          where: { trackingCode },
+      ? await prisma.lead.findFirst({
+          where: { trackingCode, tenantId },
           select: leadSelect,
         })
       : null) ??
     (email
       ? await prisma.lead.findFirst({
-          where: { email },
+          where: { email, tenantId },
           orderBy: { lastSeenAt: "desc" },
           select: leadSelect,
         })

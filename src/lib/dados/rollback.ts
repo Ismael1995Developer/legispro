@@ -23,6 +23,7 @@ export interface RollbackRowResult {
 
 export async function rollbackBatch(
   batchId: number,
+  tenantId: string,
   actorId: number,
 ): Promise<RollbackRowResult[]> {
   const batch = await prisma.dataImportBatch.findUniqueOrThrow({
@@ -48,7 +49,7 @@ export async function rollbackBatch(
       continue;
     }
     try {
-      const dependents = await adapter.countDependents(row.entityId);
+      const dependents = await adapter.countDependents(row.entityId, tenantId);
       if (dependents > 0) {
         results.push({
           rowNumber: row.rowNumber,
@@ -58,7 +59,7 @@ export async function rollbackBatch(
         });
         continue;
       }
-      await adapter.remove(row.entityId, actorId);
+      await adapter.remove(row.entityId, tenantId, actorId);
       await recordAudit({
         actorId,
         action: "IMPORT_ROLLBACK",

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requirePermission } from "@/lib/auth";
+import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateDepartmentSchema } from "@/lib/departments/validation";
 import {
@@ -15,9 +15,12 @@ type Params = { params: Promise<{ id: string }> };
 
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    await requirePermission("departments", "VIEW");
+    const { tenant } = await requireTenantPermission("departments", "VIEW");
     const { id } = await params;
-    const department = await getDepartment(parsePositiveId(id));
+    const department = await getDepartment(
+      parsePositiveId(id),
+      tenant.tenantId,
+    );
     if (!department) {
       return NextResponse.json(
         { error: "Departamento não encontrado." },
@@ -32,7 +35,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const { user } = await requirePermission("departments", "MANAGE");
+    const { user, tenant } = await requireTenantPermission(
+      "departments",
+      "MANAGE",
+    );
     const { id } = await params;
     const numId = parsePositiveId(id);
     const body = await req.json();
@@ -43,7 +49,12 @@ export async function PUT(req: NextRequest, { params }: Params) {
         { status: 400 },
       );
     }
-    const department = await updateDepartment(numId, parsed.data, user.id);
+    const department = await updateDepartment(
+      numId,
+      parsed.data,
+      user.id,
+      tenant.tenantId,
+    );
     return NextResponse.json({ department });
   } catch (error) {
     return handleApiError(error);
@@ -53,9 +64,12 @@ export async function PUT(req: NextRequest, { params }: Params) {
 /** Exclusão física (irreversível) — ver as guardas em `deleteDepartment()`. */
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const { user } = await requirePermission("departments", "MANAGE");
+    const { user, tenant } = await requireTenantPermission(
+      "departments",
+      "MANAGE",
+    );
     const { id } = await params;
-    await deleteDepartment(parsePositiveId(id), user.id);
+    await deleteDepartment(parsePositiveId(id), user.id, tenant.tenantId);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);
