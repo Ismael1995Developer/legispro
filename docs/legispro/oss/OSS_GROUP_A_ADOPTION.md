@@ -6,21 +6,30 @@ Auditoria exata das dependências do Grupo A antes de qualquer instalação. Cad
 
 ## Tabela
 
-| Biblioteca                  | Versão exata | Licença | Node mínimo                                | Módulo                    | Uso planejado                                                     | Risco       | Decisão                         |
-| --------------------------- | ------------ | ------- | ------------------------------------------ | ------------------------- | ----------------------------------------------------------------- | ----------- | ------------------------------- |
-| `file-type`                 | `21.3.4`     | MIT     | `>=20`                                     | ESM                       | Detectar tipo real do arquivo pelo binário em uploads             | Baixo       | ADOTAR                          |
-| `pino`                      | `10.3.1`     | MIT     | (nenhum declarado, compatível com Node 20) | CJS                       | Logger central estruturado, com redaction obrigatório             | Médio\*     | ADOTAR                          |
-| `otplib`                    | `13.5.0`     | MIT     | (nenhum declarado)                         | ESM (módulos `@otplib/*`) | Geração/verificação TOTP — só fundação, 2FA desligado             | Alto\*\*    | FUNDAÇÃO NESTA FASE, sem ativar |
-| `qrcode`                    | `1.5.4`      | MIT     | `>=10.13.0`                                | CJS                       | Gerar QR code do setup TOTP (data URL, server-side)               | Baixo       | ADOTAR (junto com otplib)       |
-| `@react-email/components`   | `1.0.12`     | MIT     | `>=20.0.0`                                 | ESM                       | Componentes de template de e-mail                                 | Baixo       | ADOTAR                          |
-| `@react-email/render`       | `2.1.0`      | MIT     | `>=20.0.0`                                 | ESM                       | Renderizar template React → HTML + texto puro                     | Baixo       | ADOTAR                          |
-| `react-email` (CLI/preview) | `6.9.5`      | MIT     | —                                          | —                         | Só devDependency, preview local dos templates — nunca em produção | Nenhum      | ADOTAR (dev only)               |
-| `p-queue`                   | `9.3.3`      | MIT     | `>=20`                                     | ESM                       | Limitar concorrência de operações externas (e-mail, docs, APIs)   | Baixo       | ADOTAR                          |
-| `p-retry`                   | `7.1.1`      | MIT     | `>=20`                                     | ESM                       | Retry com backoff só para erros transitórios classificados        | Médio\*\*\* | ADOTAR                          |
+| Biblioteca                  | Versão exata | Licença | Node mínimo                                | Módulo                    | Uso planejado                                                              | Risco       | Decisão                          |
+| --------------------------- | ------------ | ------- | ------------------------------------------ | ------------------------- | -------------------------------------------------------------------------- | ----------- | -------------------------------- |
+| `file-type`                 | `21.3.4`     | MIT     | `>=20`                                     | ESM                       | Detectar tipo real do arquivo pelo binário em uploads                      | Baixo       | ADOTAR                           |
+| `pino`                      | `10.3.1`     | MIT     | (nenhum declarado, compatível com Node 20) | CJS                       | Logger central estruturado, com redaction obrigatório                      | Médio\*     | ADOTAR                           |
+| `otplib`                    | `13.5.0`     | MIT     | (nenhum declarado)                         | ESM (módulos `@otplib/*`) | Geração/verificação TOTP — só fundação, 2FA desligado                      | Alto\*\*    | FUNDAÇÃO NESTA FASE, sem ativar  |
+| `qrcode`                    | `1.5.4`      | MIT     | `>=10.13.0`                                | CJS                       | Gerar QR code do setup TOTP (data URL, server-side)                        | Baixo       | ADOTAR (junto com otplib)        |
+| `@react-email/components`   | `1.0.12`     | MIT     | `>=20.0.0`                                 | ESM                       | ~~Componentes de template de e-mail~~                                      | —           | **DESCARTADA — ver nota abaixo** |
+| `@react-email/render`       | `2.1.0`      | MIT     | `>=20.0.0`                                 | ESM                       | Renderizar template React (JSX escrito à mão) → HTML + texto puro          | Baixo       | ADOTAR                           |
+| `react-email` (CLI/preview) | `6.9.5`      | MIT     | —                                          | —                         | Só devDependency, preview local dos templates — nunca importado em runtime | Nenhum      | ADOTAR (dev only)                |
+| `p-queue`                   | `9.3.3`      | MIT     | `>=20`                                     | ESM                       | Limitar concorrência de operações externas (e-mail, docs, APIs)            | Baixo       | ADOTAR                           |
+| `p-retry`                   | `7.1.1`      | MIT     | `>=20`                                     | ESM                       | Retry com backoff só para erros transitórios classificados                 | Médio\*\*\* | ADOTAR                           |
 
 \* Risco do pino é sobre vazamento de segredo/PII em log se a redaction não for aplicada — mitigado pela lista de redact obrigatória (seção OSS-A3).
 \*\* otplib/qrcode tratam segredo TOTP (dado sensível, precisa criptografia reversível, nunca plaintext em log) — por isso esta fase entrega só arquitetura/schema/services com testes, sem migration em produção e sem ativação.
 \*\*\* p-retry pode duplicar efeitos colaterais se aplicado a operação não-idempotente — mitigado pela lista explícita do que NUNCA pode ter retry automático (seção OSS-A6).
+
+### Nota — `@react-email/components` descartada durante a instalação
+
+A auditoria inicial (feita antes de instalar) marcou `@react-email/components@1.0.12` como ADOTAR. Ao rodar `npm install`, o próprio npm emitiu aviso de depreciação — **não era o aviso padrão de "versão antiga, suba para a nova"**; é o texto fixo que o npm usa para pacote removido/desconsiderado pelo mantenedor ("Package no longer supported. Contact Support..."). Investigação (registro npm cru + issue [resend/react-email#3556](https://github.com/resend/react-email/issues/3556)) revelou:
+
+- Todos os pacotes `@react-email/*` de componentes individuais (incluindo `@react-email/components`) foram descontinuados a favor de importar tudo do pacote unificado `react-email` (v6+).
+- **Mas** importar componentes de `react-email` em runtime tem um bug ativo, não corrigido: o entry point principal puxa `prismjs`, `marked` e `tailwindcss` para o bundle mesmo sem usar nenhum dos três — um caso relatado inflou o bundle de uma function serverless em ~80MB. Só existe uma PR em andamento (#3643), sem release confirmado.
+
+**Decisão final**: não instalar nenhum pacote de componentes prontos. Os templates desta fase são JSX escrito à mão (tabelas + estilo inline — o padrão real por trás de qualquer biblioteca de componentes de e-mail, dado que clientes de e-mail não suportam CSS moderno) renderizados só com `@react-email/render` (não depreciado, sem o bug de bundle). `react-email` continua como devDependency exclusivamente para o preview local (`email dev`), nunca importado pelo código da aplicação.
 
 ## Por que nenhuma foi descartada por licença
 
