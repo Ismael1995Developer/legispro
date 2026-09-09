@@ -43,6 +43,13 @@ RUN npx prisma generate
 # Build da aplicação com standalone
 RUN npm run build
 
+# Bundle do CLI de bootstrap do Platform Master (Fase 1.3B/DELIVERY-3) — um
+# único arquivo CJS em dist/, para o runner não precisar copiar a árvore
+# `src/` inteira (nem `scripts/`) só para rodar esse script uma vez. Prisma
+# Client/bcryptjs ficam `--external` (resolvidos do node_modules copiado
+# abaixo no runner, que já tem os dois).
+RUN npm run build:bootstrap
+
 # Imagem de produção, copiar todos os arquivos e executar next
 FROM base AS runner
 WORKDIR /app
@@ -76,9 +83,19 @@ COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 # Script de inicialização de dados (admin + posts)
 COPY --from=builder --chown=nextjs:nodejs /app/scripts/init-db.js ./scripts/init-db.js
-# Entrypoint
+# Entrypoint (fluxo Karine — não usado pelo compose do LegisPro, mantido
+# intocado para não quebrar o CMD default da imagem)
 COPY --from=builder --chown=nextjs:nodejs /app/docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x ./docker-entrypoint.sh
+
+# --- Runtime isolado do LegisPro (Fase 1.3B) ---
+# Bundle único do CLI de bootstrap do Platform Master — NUNCA a árvore
+# `src/`/`scripts/` inteira, só o artefato já compilado (ver DELIVERY-3).
+COPY --from=builder --chown=nextjs:nodejs /app/dist/bootstrap-platform-master.cjs ./dist/bootstrap-platform-master.cjs
+# Entrypoint mínimo (monta DATABASE_URL a partir de secret file, nunca
+# migra/semeia/faz bootstrap sozinho — ver o próprio arquivo)
+COPY --from=builder --chown=nextjs:nodejs /app/docker-entrypoint-legispro.sh ./docker-entrypoint-legispro.sh
+RUN chmod +x ./docker-entrypoint-legispro.sh
 
 # Diretório de uploads (montado como volume em produção)
 RUN mkdir -p /app/public/uploads \

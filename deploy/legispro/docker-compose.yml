@@ -1,4 +1,4 @@
-# Runtime ISOLADO do LegisPro — primeiro ambiente na VPS (Fase 1.3A).
+# Runtime ISOLADO do LegisPro — primeiro ambiente na VPS (Fase 1.3A/1.3B).
 #
 # Completamente separado da Karine: nomes, rede, volumes e banco próprios.
 # NENHUMA referência a website_karine/karine_postgres/karine_pg_data/
@@ -6,48 +6,55 @@
 # ver docs/legispro/DEPLOYMENT_VPS.md para a leitura completa (arquitetura,
 # pré-requisitos, primeira inicialização, rollback, acesso via SSH tunnel).
 #
-# Uso (na VPS, a partir da raiz do repo `legispro`):
-#   cp deploy/legispro/.env.example deploy/legispro/.env   # preencher os segredos
-#   docker compose -f deploy/legispro/docker-compose.yml build
-#   docker compose -f deploy/legispro/docker-compose.yml run --rm migrate
-#   # só prossiga se o passo acima terminou com exit code 0 — ver DEPLOY-2
-#   docker compose -f deploy/legispro/docker-compose.yml up -d legispro_app
+# Fase 1.3B — a VPS NUNCA constrói a imagem (nem clona o repositório): só
+# faz `pull` de uma tag imutável já publicada pelo GitHub Actions em
+# `ismaelcodedev/legispro` (Docker Hub PRIVADO — ver
+# .github/workflows/docker-publish.yml). Nenhum serviço abaixo tem `build:`.
 #
-# `.env` fica em deploy/legispro/.env (Compose carrega automaticamente por
-# estar na mesma pasta do arquivo) — NUNCA versionado (ver .gitignore).
+# Uso (na VPS, a partir de /opt/legispro/infra — sem working tree do repo):
+#   cp deploy/legispro/.env.example .env   # preencher LEGISPRO_IMAGE_TAG etc.
+#   # secrets reais em /opt/legispro/secrets/{database_password,jwt_secret,
+#   # platform_master_password} — NUNCA no .env, NUNCA no repositório.
+#   docker compose -f docker-compose.yml pull
+#   docker compose -f docker-compose.yml run --rm migrate
+#   # só prossiga se o passo acima terminou com exit code 0 — ver DEPLOY-2
+#   docker compose -f docker-compose.yml run --rm bootstrap_master   # 1x
+#   # copiar PLATFORM_MASTER_USER_ID impresso para PLATFORM_ADMIN_USER_IDS
+#   docker compose -f docker-compose.yml up -d legispro_app
+#
+# `.env` fica ao lado deste arquivo (Compose carrega automaticamente) —
+# NUNCA versionado (ver .gitignore). Contém só configuração não-sensível
+# (tag da imagem, porta, nomes); segredos de verdade são arquivos em
+# LEGISPRO_SECRETS_DIR, nunca valores neste .env.
 
 name: legispro
+
+x-legispro-image: &legispro-image
+  image: "${LEGISPRO_IMAGE_REPOSITORY:-ismaelcodedev/legispro}:${LEGISPRO_IMAGE_TAG:?defina LEGISPRO_IMAGE_TAG (tag imutável = commit SHA — nunca 'latest') em deploy/legispro/.env}"
+
+# Diretório protegido (mode 600 nos arquivos, fora do repositório) com os 3
+# secret files — nunca criados aqui, nunca com conteúdo no .env.example.
+x-legispro-secrets-mount: &legispro-secrets-mount "${LEGISPRO_SECRETS_DIR:-/opt/legispro/secrets}:/run/secrets:ro"
 
 services:
   # === Aplicação ===
   legispro_app:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
-      args:
-        # NEXT_PUBLIC_* são compilados DENTRO do bundle (Next.js) — mudar
-        # depois exige rebuild da imagem, não só reiniciar o container. Sem
-        # domínio público ainda (acesso só via SSH tunnel — ver doc), fica
-        # um placeholder local até a Fase de domínio acontecer.
-        NEXT_PUBLIC_SITE_URL: "${LEGISPRO_PUBLIC_URL:-http://127.0.0.1}"
-        NEXT_PUBLIC_API_URL: "${LEGISPRO_PUBLIC_URL:-http://127.0.0.1}"
-    image: legispro-app:local
+    <<: *legispro-image
     container_name: legispro_app
     restart: unless-stopped
 
-    # Substitui TODO o entrypoint/CMD da imagem (docker-entrypoint.sh, que é
-    # o fluxo da Karine — migrate automático + seed do blog + purge do
-    # Cloudflare). O LegisPro faz SOMENTE o necessário para subir o server —
-    # ver DEPLOY-3. Migration é uma etapa manual separada (serviço `migrate`
-    # abaixo), nunca automática no boot.
-    entrypoint: ["node", "server.js"]
+    # Entrypoint mínimo do LegisPro (monta DATABASE_URL a partir do secret
+    # file, nunca migra/semeia/faz bootstrap — ver o próprio arquivo e
+    # DEPLOY-3); `command:` é o único trabalho de verdade deste serviço.
+    entrypoint: ["/app/docker-entrypoint-legispro.sh"]
+    command: ["node", "server.js"]
 
     depends_on:
       legispro_postgres:
         condition: service_healthy
-      # Nenhuma dependência automática do serviço `migrate` aqui de
-      # propósito — rodar a migration antes do `up` é uma decisão do
-      # operador (ou da IA da VPS), nunca implícita (ver DEPLOY-2).
+      # Nenhuma dependência automática do serviço `migrate`/`bootstrap_master`
+      # aqui de propósito — rodar cada um é uma decisão do operador (ou da
+      # IA da VPS), nunca implícita (ver DEPLOY-2).
 
     environment:
       NODE_ENV: "production"
@@ -55,8 +62,18 @@ services:
       HOSTNAME: "0.0.0.0"
       NEXT_TELEMETRY_DISABLED: "1"
 
-      DATABASE_URL: "postgresql://${LEGISPRO_DB_USER:-legispro}:${LEGISPRO_DB_PASSWORD:?defina LEGISPRO_DB_PASSWORD em deploy/legispro/.env}@legispro_postgres:5432/${LEGISPRO_DB_NAME:-legispro}?schema=public"
-      JWT_SECRET: "${JWT_SECRET:?defina JWT_SECRET em deploy/legispro/.env — o boot falha sem isto}"
+      # Lidos pelo entrypoint (docker-entrypoint-legispro.sh) para montar
+      # DATABASE_URL em memória, sem nunca aparecer como valor literal em
+      # `docker inspect` (só o CAMINHO do arquivo aparece, nunca a senha).
+      LEGISPRO_DB_USER: "${LEGISPRO_DB_USER:-legispro}"
+      LEGISPRO_DB_NAME: "${LEGISPRO_DB_NAME:-legispro}"
+      LEGISPRO_DB_HOST: "legispro_postgres"
+      LEGISPRO_DB_PASSWORD_FILE: "/run/secrets/database_password"
+
+      # `getJwtSecret()` (src/lib/jwt-secret.ts) lê o arquivo diretamente —
+      # nenhum entrypoint precisa tocar nisso (ver SECURITY-2).
+      JWT_SECRET_FILE: "/run/secrets/jwt_secret"
+
       CRON_SECRET: "${CRON_SECRET:-}"
 
       # Sem estas duas: as rotas SMTP silenciosamente não enviam e-mail
@@ -72,8 +89,8 @@ services:
 
       # Allowlist do Platform Admin — NUNCA uma flag no banco (isMaster/
       # isSuperAdmin/role=SUPER_ADMIN não existem). O id vem da saída de
-      # `scripts/bootstrap-platform-master.ts` (PLATFORM_MASTER_USER_ID) —
-      # ver DEPLOY-4 e docs/legispro/DEPLOYMENT_VPS.md.
+      # `bootstrap_master` (PLATFORM_MASTER_USER_ID) — ver DEPLOY-4/6 e
+      # docs/legispro/DEPLOYMENT_VPS.md.
       PLATFORM_ADMIN_USER_IDS: "${PLATFORM_ADMIN_USER_IDS:-}"
 
       BLOG_UPLOAD_DIR: "public/uploads"
@@ -85,6 +102,7 @@ services:
       # fica permanentemente desativado por falta das duas variáveis.
 
     volumes:
+      - *legispro-secrets-mount
       - legispro_uploads:/app/public/uploads
       - legispro_import_files:/app/var/imports
 
@@ -119,18 +137,43 @@ services:
   # exit code != 0 e o operador NÃO deve prosseguir para o `up` do app
   # (ver DEPLOY-2 e o roteiro em docs/legispro/DEPLOYMENT_VPS.md).
   migrate:
-    build:
-      context: ../..
-      dockerfile: Dockerfile
-      args:
-        NEXT_PUBLIC_SITE_URL: "${LEGISPRO_PUBLIC_URL:-http://127.0.0.1}"
-        NEXT_PUBLIC_API_URL: "${LEGISPRO_PUBLIC_URL:-http://127.0.0.1}"
-    image: legispro-app:local
+    <<: *legispro-image
     container_name: legispro_migrate
-    entrypoint: ["node", "node_modules/prisma/build/index.js"]
-    command: ["migrate", "deploy"]
+    entrypoint: ["/app/docker-entrypoint-legispro.sh"]
+    command: ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
+    volumes: [*legispro-secrets-mount]
     environment:
-      DATABASE_URL: "postgresql://${LEGISPRO_DB_USER:-legispro}:${LEGISPRO_DB_PASSWORD:?defina LEGISPRO_DB_PASSWORD em deploy/legispro/.env}@legispro_postgres:5432/${LEGISPRO_DB_NAME:-legispro}?schema=public"
+      LEGISPRO_DB_USER: "${LEGISPRO_DB_USER:-legispro}"
+      LEGISPRO_DB_NAME: "${LEGISPRO_DB_NAME:-legispro}"
+      LEGISPRO_DB_HOST: "legispro_postgres"
+      LEGISPRO_DB_PASSWORD_FILE: "/run/secrets/database_password"
+    networks:
+      - legispro_internal
+    depends_on:
+      legispro_postgres:
+        condition: service_healthy
+
+  # === Bootstrap do Platform Master — one-shot, EXPLÍCITO (DELIVERY-4/6) ===
+  # Uso:  docker compose -f deploy/legispro/docker-compose.yml run --rm bootstrap_master
+  # Nunca sobe com `up -d` (sem `restart:`, nenhum outro serviço depende
+  # dele). Idempotente por e-mail — ver src/lib/platform/bootstrap-master.ts
+  # e MASTER_EXISTS/MASTER_EMAIL_CONFLICT em docs/legispro/DEPLOYMENT_VPS.md.
+  bootstrap_master:
+    <<: *legispro-image
+    container_name: legispro_bootstrap_master
+    entrypoint: ["/app/docker-entrypoint-legispro.sh"]
+    command: ["node", "dist/bootstrap-platform-master.cjs"]
+    volumes: [*legispro-secrets-mount]
+    environment:
+      LEGISPRO_DB_USER: "${LEGISPRO_DB_USER:-legispro}"
+      LEGISPRO_DB_NAME: "${LEGISPRO_DB_NAME:-legispro}"
+      LEGISPRO_DB_HOST: "legispro_postgres"
+      LEGISPRO_DB_PASSWORD_FILE: "/run/secrets/database_password"
+      # Nome/e-mail não são segredo — vêm do .env normalmente. A senha
+      # SEMPRE vem de arquivo (nunca inline aqui — ver SECURITY-2).
+      PLATFORM_MASTER_NAME: "${PLATFORM_MASTER_NAME:?defina PLATFORM_MASTER_NAME em deploy/legispro/.env}"
+      PLATFORM_MASTER_EMAIL: "${PLATFORM_MASTER_EMAIL:?defina PLATFORM_MASTER_EMAIL em deploy/legispro/.env}"
+      PLATFORM_MASTER_PASSWORD_FILE: "/run/secrets/platform_master_password"
     networks:
       - legispro_internal
     depends_on:
@@ -144,9 +187,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: "${LEGISPRO_DB_USER:-legispro}"
-      POSTGRES_PASSWORD: "${LEGISPRO_DB_PASSWORD:?defina LEGISPRO_DB_PASSWORD em deploy/legispro/.env}"
+      # Suporte nativo da imagem oficial do Postgres — lê a senha de um
+      # arquivo em vez de uma env var literal (SECURITY-2).
+      POSTGRES_PASSWORD_FILE: "/run/secrets/database_password"
       POSTGRES_DB: "${LEGISPRO_DB_NAME:-legispro}"
     volumes:
+      - *legispro-secrets-mount
       - legispro_pg_data:/var/lib/postgresql/data
     # NUNCA publicar porta (nunca "5432:5432" nem qualquer host:5432) — o
     # Postgres só existe dentro de `legispro_internal`, alcançável apenas

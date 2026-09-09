@@ -1,12 +1,12 @@
 /**
- * Fase 1.3A — bootstrap do Platform Master contra o banco paralelo real.
- * Mesmo padrão dos arquivos irmãos (`fase-1-2f-final-audit...`,
+ * Fase 1.3A/1.3B — bootstrap do Platform Master contra o banco paralelo
+ * real. Mesmo padrão dos arquivos irmãos (`fase-1-2f-final-audit...`,
  * `fase-1-2g-...`): `describe.skipIf` fora do paralelo.
  *
  *   DATABASE_URL="postgresql://legispro:legispro_paralelo_pw@localhost:5434/legispro_paralelo?schema=public" \
  *     npx vitest run src/lib/tenant/fase-1-3a-platform-master-bootstrap.integration.test.ts
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import {
@@ -16,14 +16,30 @@ import {
   PLATFORM_TENANT_NAME,
   PLATFORM_UNIT_NAME,
   PLATFORM_ADMIN_ROLE_NAME,
+  type BootstrapMasterResult,
 } from "@/lib/platform/bootstrap-master";
 import { allPermissionPairs } from "@/lib/permissions/catalog";
 
 const dbUrl = process.env.DATABASE_URL ?? "";
 const isParaleloDb = /legispro|paralelo/i.test(dbUrl);
 
+function assertCreated(
+  result: BootstrapMasterResult,
+): asserts result is { status: "MASTER_CREATED"; userId: number } {
+  if (result.status !== "MASTER_CREATED") {
+    throw new Error(`esperava MASTER_CREATED, recebeu ${result.status}`);
+  }
+}
+function assertExists(
+  result: BootstrapMasterResult,
+): asserts result is { status: "MASTER_EXISTS"; userId: number } {
+  if (result.status !== "MASTER_EXISTS") {
+    throw new Error(`esperava MASTER_EXISTS, recebeu ${result.status}`);
+  }
+}
+
 describe.skipIf(!isParaleloDb)(
-  "Fase 1.3A — bootstrapPlatformMaster (banco paralelo)",
+  "Fase 1.3A/1.3B — bootstrapPlatformMaster (banco paralelo)",
   () => {
     const prisma = new PrismaClient();
     const email = `master-1-3a-${Date.now()}@teste-audit.local`;
@@ -104,7 +120,7 @@ describe.skipIf(!isParaleloDb)(
         email,
         password: "senha-inicial-do-master-123",
       });
-      expect(result.status).toBe("MASTER_CREATED");
+      assertCreated(result);
       expect(typeof result.userId).toBe("number");
 
       const tenant = await prisma.tenant.findUnique({
@@ -172,7 +188,7 @@ describe.skipIf(!isParaleloDb)(
         password: "uma-senha-completamente-diferente-456",
       });
 
-      expect(result.status).toBe("MASTER_EXISTS");
+      assertExists(result);
       expect(result.userId).toBe(before.id);
 
       const after = await prisma.user.findUniqueOrThrow({ where: { email } });
@@ -208,6 +224,188 @@ describe.skipIf(!isParaleloDb)(
       expect(membershipCount).toBe(1);
       const userCount = await prisma.user.count({ where: { email } });
       expect(userCount).toBe(1);
+    });
+
+    describe("Fase 1.3B (SECURITY-1) — MASTER_EMAIL_CONFLICT: e-mail já usado por alguém que não é o Master de verdade", () => {
+      const OTHER_TENANT_ID = "aud3-other-tenant";
+      let conflictUserId: number | undefined;
+
+      afterEach(async () => {
+        if (conflictUserId) {
+          await prisma.tenantMembership.deleteMany({
+            where: { userId: conflictUserId },
+          });
+          await prisma.user
+            .delete({ where: { id: conflictUserId } })
+            .catch(() => {});
+          conflictUserId = undefined;
+        }
+      });
+
+      afterAll(async () => {
+        await prisma.tenant
+          .delete({ where: { id: OTHER_TENANT_ID } })
+          .catch(() => {});
+      });
+
+      it("usuário existe mas está em OUTRO tenant (nenhuma membership em leadforge-platform) → MASTER_EMAIL_CONFLICT", async () => {
+        await prisma.tenant.upsert({
+          where: { id: OTHER_TENANT_ID },
+          update: {},
+          create: {
+            id: OTHER_TENANT_ID,
+            slug: OTHER_TENANT_ID,
+            name: "Outro tenant (1.3B)",
+          },
+        });
+        const conflictEmail = `conflict-outro-tenant-${Date.now()}@teste-audit.local`;
+        const user = await prisma.user.create({
+          data: {
+            name: "Usuário de outro tenant",
+            email: conflictEmail,
+            passwordHash: "x",
+          },
+        });
+        conflictUserId = user.id;
+        await prisma.tenantMembership.create({
+          data: {
+            tenantId: OTHER_TENANT_ID,
+            userId: user.id,
+            role: "owner",
+            active: true,
+          },
+        });
+
+        const result = await bootstrapPlatformMaster(prisma, {
+          name: "Tentativa",
+          email: conflictEmail,
+          password: "qualquer-senha-123",
+        });
+        expect(result.status).toBe("MASTER_EMAIL_CONFLICT");
+        expect(result).not.toHaveProperty("userId");
+      });
+
+      it("usuário existe SEM nenhuma membership → MASTER_EMAIL_CONFLICT", async () => {
+        const conflictEmail = `conflict-sem-membership-${Date.now()}@teste-audit.local`;
+        const user = await prisma.user.create({
+          data: {
+            name: "Usuário sem membership",
+            email: conflictEmail,
+            passwordHash: "x",
+          },
+        });
+        conflictUserId = user.id;
+
+        const result = await bootstrapPlatformMaster(prisma, {
+          name: "Tentativa",
+          email: conflictEmail,
+          password: "qualquer-senha-123",
+        });
+        expect(result.status).toBe("MASTER_EMAIL_CONFLICT");
+        expect(result).not.toHaveProperty("userId");
+
+        // Nenhuma alteração automática: continua sem membership nenhuma.
+        const membershipCount = await prisma.tenantMembership.count({
+          where: { userId: user.id },
+        });
+        expect(membershipCount).toBe(0);
+      });
+
+      it("membership em leadforge-platform REVOGADA (active:false) → MASTER_EMAIL_CONFLICT", async () => {
+        const conflictEmail = `conflict-revogada-${Date.now()}@teste-audit.local`;
+        const user = await prisma.user.create({
+          data: {
+            name: "Usuário revogado",
+            email: conflictEmail,
+            passwordHash: "x",
+          },
+        });
+        conflictUserId = user.id;
+        await prisma.tenantMembership.create({
+          data: {
+            tenantId: PLATFORM_TENANT_ID,
+            userId: user.id,
+            role: "owner",
+            active: false,
+          },
+        });
+
+        const result = await bootstrapPlatformMaster(prisma, {
+          name: "Tentativa",
+          email: conflictEmail,
+          password: "qualquer-senha-123",
+        });
+        expect(result.status).toBe("MASTER_EMAIL_CONFLICT");
+        expect(result).not.toHaveProperty("userId");
+
+        // Nenhuma reativação automática.
+        const membership = await prisma.tenantMembership.findFirstOrThrow({
+          where: { userId: user.id, tenantId: PLATFORM_TENANT_ID },
+        });
+        expect(membership.active).toBe(false);
+      });
+
+      it("membership em leadforge-platform com role='member' (não owner) → MASTER_EMAIL_CONFLICT", async () => {
+        const conflictEmail = `conflict-member-${Date.now()}@teste-audit.local`;
+        const user = await prisma.user.create({
+          data: {
+            name: "Usuário member",
+            email: conflictEmail,
+            passwordHash: "x",
+          },
+        });
+        conflictUserId = user.id;
+        await prisma.tenantMembership.create({
+          data: {
+            tenantId: PLATFORM_TENANT_ID,
+            userId: user.id,
+            role: "member",
+            active: true,
+          },
+        });
+
+        const result = await bootstrapPlatformMaster(prisma, {
+          name: "Tentativa",
+          email: conflictEmail,
+          password: "qualquer-senha-123",
+        });
+        expect(result.status).toBe("MASTER_EMAIL_CONFLICT");
+        expect(result).not.toHaveProperty("userId");
+
+        // Nenhuma promoção automática a owner.
+        const membership = await prisma.tenantMembership.findFirstOrThrow({
+          where: { userId: user.id, tenantId: PLATFORM_TENANT_ID },
+        });
+        expect(membership.role).toBe("member");
+      });
+
+      it("membership em leadforge-platform ATIVA com role='owner' → MASTER_EXISTS (o único caso legítimo)", async () => {
+        const conflictEmail = `owner-legitimo-${Date.now()}@teste-audit.local`;
+        const user = await prisma.user.create({
+          data: {
+            name: "Owner legítimo",
+            email: conflictEmail,
+            passwordHash: "x",
+          },
+        });
+        conflictUserId = user.id;
+        await prisma.tenantMembership.create({
+          data: {
+            tenantId: PLATFORM_TENANT_ID,
+            userId: user.id,
+            role: "owner",
+            active: true,
+          },
+        });
+
+        const result = await bootstrapPlatformMaster(prisma, {
+          name: "Tentativa",
+          email: conflictEmail,
+          password: "qualquer-senha-123",
+        });
+        assertExists(result);
+        expect(result.userId).toBe(user.id);
+      });
     });
   },
 );

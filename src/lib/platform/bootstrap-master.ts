@@ -21,9 +21,9 @@
  */
 import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
-import { readFileSync } from "node:fs";
 import { allPermissionPairs } from "@/lib/permissions/catalog";
 import { ROLE_TEMPLATES } from "@/lib/permissions/role-templates";
+import { readSecretFromFileOrEnv } from "@/lib/secrets";
 
 export const PLATFORM_TENANT_ID = "leadforge-platform";
 export const PLATFORM_TENANT_SLUG = "leadforge-platform";
@@ -41,7 +41,11 @@ export interface BootstrapMasterInput {
 
 export type BootstrapMasterResult =
   | { status: "MASTER_CREATED"; userId: number }
-  | { status: "MASTER_EXISTS"; userId: number };
+  | { status: "MASTER_EXISTS"; userId: number }
+  // Fase 1.3B (SECURITY-1) — de propósito SEM `userId`: o CLI nunca deve
+  // conseguir imprimir PLATFORM_MASTER_USER_ID neste caso, mesmo por engano
+  // (ver scripts/bootstrap-platform-master.ts).
+  | { status: "MASTER_EMAIL_CONFLICT" };
 
 /**
  * Lê a senha do Master de configuração externa — NUNCA de um literal
@@ -54,20 +58,12 @@ export type BootstrapMasterResult =
 export function readMasterPassword(
   env: Record<string, string | undefined> = process.env,
 ): string {
-  const file = env.PLATFORM_MASTER_PASSWORD_FILE;
-  if (file) {
-    try {
-      return readFileSync(file, "utf8").trim();
-    } catch (error) {
-      throw new Error(
-        `Não foi possível ler PLATFORM_MASTER_PASSWORD_FILE (${file}): ${
-          (error as Error).message
-        }`,
-      );
-    }
-  }
-  const inline = env.PLATFORM_MASTER_PASSWORD;
-  if (inline) return inline;
+  const value = readSecretFromFileOrEnv({
+    fileVar: "PLATFORM_MASTER_PASSWORD_FILE",
+    valueVar: "PLATFORM_MASTER_PASSWORD",
+    env,
+  });
+  if (value) return value;
   throw new Error(
     "Defina PLATFORM_MASTER_PASSWORD_FILE (preferível) ou PLATFORM_MASTER_PASSWORD.",
   );
@@ -158,7 +154,18 @@ async function ensureAdminRole(prisma: PrismaClient, tenantId: string) {
  * Cria (uma única vez) o tenant interno da plataforma, seu cargo
  * Administrador e o usuário Master, com membership `owner`. Idempotente por
  * e-mail: uma segunda chamada com o mesmo e-mail retorna `MASTER_EXISTS` sem
- * tocar em nada (nem resetar a senha).
+ * tocar em nada (nem resetar a senha) — MAS só quando esse mesmo usuário JÁ
+ * é o Master de verdade (membership `owner` ATIVA em `leadforge-platform`).
+ *
+ * Fase 1.3B (SECURITY-1) — achado residual: antes, QUALQUER `User` com o
+ * e-mail configurado disparava `MASTER_EXISTS`, mesmo que ele não tivesse
+ * nenhuma relação com `leadforge-platform` (usuário de outro contexto,
+ * membership nunca criada, revogada, ou só `member`) — o CLI então
+ * imprimia `PLATFORM_MASTER_USER_ID` para um id que não é, de fato, o
+ * Master. Agora esse caso é `MASTER_EMAIL_CONFLICT`: HARD FAIL, sem userId
+ * impresso, SEM nenhuma correção automática (não cria membership, não
+ * promove o usuário, não mexe em senha/role/tenant) — exige verificação
+ * manual antes de tentar de novo.
  */
 export async function bootstrapPlatformMaster(
   prisma: PrismaClient,
@@ -174,14 +181,17 @@ export async function bootstrapPlatformMaster(
 
   const existingUser = await prisma.user.findUnique({ where: { email } });
   if (existingUser) {
-    const membership = await prisma.tenantMembership.findFirst({
-      where: { userId: existingUser.id, tenantId: PLATFORM_TENANT_ID },
+    const ownerMembership = await prisma.tenantMembership.findFirst({
+      where: {
+        userId: existingUser.id,
+        tenantId: PLATFORM_TENANT_ID,
+        active: true,
+        role: "owner",
+      },
       select: { id: true },
     });
-    if (!membership) {
-      console.warn(
-        `[bootstrap-platform-master] ATENÇÃO: ${email} já existe mas não tem membership em ${PLATFORM_TENANT_ID} — verifique manualmente, nada foi alterado.`,
-      );
+    if (!ownerMembership) {
+      return { status: "MASTER_EMAIL_CONFLICT" };
     }
     return { status: "MASTER_EXISTS", userId: existingUser.id };
   }

@@ -1,10 +1,11 @@
 /**
- * CLI EXPLÍCITA do bootstrap do Platform Master (Fase 1.3A) — NUNCA roda
- * automaticamente no boot do container (ver `docker-entrypoint.sh`, que
- * continua fazendo só `migrate deploy` + seed do blog da Karine, inalterado;
- * o compose do LegisPro em `deploy/legispro/docker-compose.yml` nem importa
- * este script). Rodar manualmente, uma vez, no ambiente que for receber o
- * primeiro Platform Master:
+ * CLI EXPLÍCITA do bootstrap do Platform Master (Fase 1.3A/1.3B) — NUNCA
+ * roda automaticamente no boot do container. No runtime isolado do
+ * LegisPro (`deploy/legispro/docker-compose.yml`), este arquivo é
+ * empacotado em `dist/bootstrap-platform-master.cjs` (ver
+ * `package.json`'s `build:bootstrap` e o `Dockerfile`) e executado só pelo
+ * serviço one-shot `bootstrap_master`, nunca por `up -d` automático. Rodar
+ * manualmente, uma vez, no ambiente que for receber o primeiro Master:
  *
  *   PLATFORM_MASTER_NAME="Nome Sobrenome" \
  *   PLATFORM_MASTER_EMAIL="master@exemplo.com" \
@@ -38,6 +39,21 @@ async function main() {
       email,
       password,
     });
+
+    // Fase 1.3B (SECURITY-1) — MASTER_EMAIL_CONFLICT é HARD FAIL: nunca
+    // imprime PLATFORM_MASTER_USER_ID (o `result` nem tem esse campo neste
+    // caso — impossível vazar por engano), sai com código != 0, e não faz
+    // NENHUMA correção automática (não cria membership, não promove
+    // usuário, não mexe em senha/role/tenant).
+    if (result.status === "MASTER_EMAIL_CONFLICT") {
+      console.error("MASTER_EMAIL_CONFLICT");
+      console.error(
+        "[bootstrap-platform-master] Já existe um usuário com este e-mail, mas sem uma membership 'owner' ATIVA em leadforge-platform. Nenhuma alteração foi feita — verifique manualmente (usuário de outro contexto? membership nunca criada? revogada? role diferente de owner?) antes de tentar de novo.",
+      );
+      process.exitCode = 1;
+      return;
+    }
+
     console.log(result.status);
     console.log(`PLATFORM_MASTER_USER_ID=${result.userId}`);
     if (result.status === "MASTER_CREATED") {
