@@ -1,0 +1,174 @@
+name: Docker Promote Stable - LegisPro
+
+# DELIVERY-2 (Fase 1.3C) — promove uma imagem <commit SHA> já publicada e
+# testada por docker-publish.yml para a tag `ismaelcodedev/legispro:stable`,
+# SEM rebuild: pull da imagem SHA, tag local, push — o digest de `stable`
+# depois da promoção precisa ser IDÊNTICO ao digest do SHA de origem (este
+# workflow verifica isso e falha se não bater).
+#
+# `stable` é uma TAG DE PROMOÇÃO, nunca publicada automaticamente por push
+# ou pelo build (ver docker-publish.yml, que publica SOMENTE <commit SHA>,
+# nunca "stable" nem "latest"). É o que o Watchtower observa na VPS
+# (com.centurylinklabs.watchtower.scope=legispro, ver
+# deploy/legispro/docker-compose.yml) — só muda quando este workflow roda
+# manualmente e com sucesso.
+#
+# Disparo: SOMENTE workflow_dispatch, com dois inputs obrigatórios e
+# controlados (nunca texto livre interpretado como comando):
+#   image_sha         — o commit SHA completo (40 hex) a promover
+#   migration_status  — choice fixo (NO_MIGRATION | MIGRATION_ALREADY_APPLIED),
+#                        gate contra promover uma versão que exige migration
+#                        ainda não aplicada manualmente (ver
+#                        docs/legispro/DEPLOYMENT_VPS.md secao 8). Validado de
+#                        novo no primeiro job (defesa em profundidade — um
+#                        `choice` só restringe a UI, não uma chamada direta à
+#                        API do GitHub).
+#
+# NUNCA roda migration. NUNCA acessa a VPS. NUNCA usa SSH. NUNCA reconstrói
+# a imagem (nenhum `docker build`/`buildx build` neste arquivo).
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_sha:
+        description: "Commit SHA completo (40 hex) já publicado em ismaelcodedev/legispro:<sha>"
+        required: true
+        type: string
+      migration_status:
+        description: "Esta versão exige migration? Só promova depois de aplicá-la manualmente (ver DEPLOYMENT_VPS.md secao 8)."
+        required: true
+        type: choice
+        options:
+          - NO_MIGRATION
+          - MIGRATION_ALREADY_APPLIED
+
+permissions:
+  contents: read
+  checks: read
+
+jobs:
+  promote:
+    name: Validar e promover SHA para stable (sem rebuild)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE_REPO: ismaelcodedev/legispro
+      TARGET_SHA: ${{ inputs.image_sha }}
+      MIGRATION_STATUS: ${{ inputs.migration_status }}
+    steps:
+      # fetch-depth:0 — precisa do histórico completo para confirmar que
+      # TARGET_SHA existe de fato no repositório (passo abaixo).
+      - name: Checkout código (histórico completo)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: "Gate 1/4 — migration_status precisa ser um valor controlado"
+        run: |
+          set -e
+          case "$MIGRATION_STATUS" in
+            NO_MIGRATION|MIGRATION_ALREADY_APPLIED) ;;
+            *)
+              echo "::error::migration_status inválido: '${MIGRATION_STATUS}'. Só NO_MIGRATION ou MIGRATION_ALREADY_APPLIED são aceitos. Nenhuma promoção foi feita."
+              exit 1
+              ;;
+          esac
+          echo "MIGRATION_STATUS=${MIGRATION_STATUS} (aceito)"
+
+      - name: "Gate 2/4 — formato do SHA (40 caracteres hexadecimais)"
+        run: |
+          set -e
+          if ! echo "$TARGET_SHA" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::image_sha inválido: '${TARGET_SHA}'. Esperado o SHA completo do commit (40 caracteres hex minúsculos). Nenhuma promoção foi feita."
+            exit 1
+          fi
+          echo "TARGET_SHA=${TARGET_SHA} (formato válido)"
+
+      - name: "Gate 3/4 — commit existe no repositório"
+        run: |
+          set -e
+          if ! git cat-file -e "${TARGET_SHA}^{commit}" 2>/dev/null; then
+            echo "::error::Commit ${TARGET_SHA} não encontrado neste repositório. Nenhuma promoção foi feita."
+            exit 1
+          fi
+          echo "Commit ${TARGET_SHA} existe no repositório."
+
+      - name: "Gate 4/4 — CI desse SHA passou (GitHub Checks API)"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          RUNS_JSON="$(gh api "repos/${{ github.repository }}/commits/${TARGET_SHA}/check-runs" --jq '.check_runs')"
+          TOTAL="$(echo "$RUNS_JSON" | jq 'length')"
+          if [ "$TOTAL" -eq 0 ]; then
+            echo "::error::Nenhum check-run encontrado para ${TARGET_SHA} — este commit nunca rodou CI? Nenhuma promoção foi feita."
+            exit 1
+          fi
+          NOT_OK="$(echo "$RUNS_JSON" | jq '[.[] | select(.status != "completed" or .conclusion != "success")] | length')"
+          if [ "$NOT_OK" -gt 0 ]; then
+            echo "::error::${NOT_OK} de ${TOTAL} check-run(s) de ${TARGET_SHA} não estão completed+success:"
+            echo "$RUNS_JSON" | jq -r '.[] | "  - \(.name): status=\(.status) conclusion=\(.conclusion)"'
+            exit 1
+          fi
+          echo "Todos os ${TOTAL} check-run(s) de ${TARGET_SHA} estão completed+success."
+
+      - name: Login no Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USER }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Confirmar que a imagem SHA existe no Docker Hub
+        run: |
+          set -e
+          if ! docker manifest inspect "${IMAGE_REPO}:${TARGET_SHA}" >/dev/null 2>&1; then
+            echo "::error::${IMAGE_REPO}:${TARGET_SHA} não encontrada no Docker Hub. Rode docker-publish.yml para esse SHA antes de promover."
+            exit 1
+          fi
+          echo "${IMAGE_REPO}:${TARGET_SHA} existe no Docker Hub."
+
+      # Única transferência de dados deste workflow — nunca um `docker build`.
+      - name: Pull da imagem SHA (fonte única de verdade, sem rebuild)
+        run: docker pull "${IMAGE_REPO}:${TARGET_SHA}"
+
+      - name: Obter digest da imagem SHA
+        run: |
+          set -e
+          DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_REPO}:${TARGET_SHA}" | cut -d'@' -f2)"
+          if [ -z "$DIGEST" ]; then
+            echo "::error::Não foi possível obter o digest de ${IMAGE_REPO}:${TARGET_SHA} após o pull."
+            exit 1
+          fi
+          echo "TARGET_DIGEST=${DIGEST}"
+          echo "TARGET_DIGEST=${DIGEST}" >> "$GITHUB_ENV"
+
+      - name: "Promover — tag local ':stable' (mesmo conteúdo do SHA, sem rebuild)"
+        run: docker tag "${IMAGE_REPO}:${TARGET_SHA}" "${IMAGE_REPO}:stable"
+
+      - name: "Publicar ':stable' (mesmo digest do SHA)"
+        run: docker push "${IMAGE_REPO}:stable"
+
+      - name: Verificar que ':stable' publicada aponta pro mesmo digest do SHA
+        run: |
+          set -e
+          docker pull "${IMAGE_REPO}:stable"
+          NEW_DIGEST="$(docker inspect --format='{{index .RepoDigests 0}}' "${IMAGE_REPO}:stable" | cut -d'@' -f2)"
+          echo "Digest de :stable após push: ${NEW_DIGEST}"
+          if [ "$NEW_DIGEST" != "$TARGET_DIGEST" ]; then
+            echo "::error::Digest de :stable (${NEW_DIGEST}) diferente do digest de :${TARGET_SHA} (${TARGET_DIGEST}). Algo alterou a imagem entre o pull e o push — investigar antes de confiar nesta promoção."
+            exit 1
+          fi
+          echo "Confirmado: stable == ${TARGET_SHA} (mesmo digest, nenhum rebuild)."
+
+      - name: Resumo da promoção
+        run: |
+          {
+            echo "### Promoção concluída"
+            echo ""
+            echo "| Campo | Valor |"
+            echo "| --- | --- |"
+            echo "| TARGET_SHA | \`${TARGET_SHA}\` |"
+            echo "| TARGET_DIGEST | \`${TARGET_DIGEST}\` |"
+            echo "| MIGRATION_STATUS | \`${MIGRATION_STATUS}\` |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "::notice::Promovido ${IMAGE_REPO}:${TARGET_SHA} (digest ${TARGET_DIGEST}) para :stable — MIGRATION_STATUS=${MIGRATION_STATUS}."

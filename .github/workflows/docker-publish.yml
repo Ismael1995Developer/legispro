@@ -114,6 +114,7 @@ jobs:
           build-args: |
             NEXT_PUBLIC_SITE_URL=${{ inputs.public_url }}
             NEXT_PUBLIC_API_URL=${{ inputs.public_url }}
+            GIT_SHA=${{ github.sha }}
 
       # DELIVERY-7 — prova que a imagem é autossuficiente: Next.js standalone,
       # Prisma migrate CLI e o CLI de bootstrap do Master, todos sem precisar

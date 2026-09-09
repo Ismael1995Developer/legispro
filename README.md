@@ -98,25 +98,17 @@ Acessível em `/painel/login`. Funcionalidades:
 
 As credenciais de acesso são configuradas via variáveis de ambiente na VPS (não ficam no repositório).
 
-## CI/CD — Deploy na VPS
+## CI/CD — Delivery e deploy (Fase 1.3C)
 
-Fluxo **pull-based** via Watchtower (sem SSH do GitHub para a VPS):
+> A seção abaixo descreve o pipeline atual do LegisPro. É diferente do fluxo pull-based `:latest`/120s herdado da Karine (ainda documentado em `docs/infra/DEPLOY-CICD.md` para aquele projeto) — o LegisPro nunca publica `:latest`.
 
-```
-git push → GitHub Actions builda a imagem
-         → push para Docker Hub (:latest)
-         → Watchtower (rodando na VPS) detecta nova imagem a cada 120s
-         → faz pull + recria o container automaticamente
-```
+**CI / Delivery**: GitHub Actions + Docker Hub privado (`ismaelcodedev/legispro`). Cada build oficial (`.github/workflows/docker-publish.yml`, disparo manual) valida o código, builda e testa a imagem, e publica **somente** `ismaelcodedev/legispro:<commit SHA completo>` — nunca `:latest`, nunca `:stable` diretamente.
 
-O container precisa do label `com.centurylinklabs.watchtower.enable=true` no `docker-compose.yml` para ser gerenciado pelo Watchtower.
+**Versionamento**: SHA imutável (nunca sobrescrito) + tag `stable` de promoção manual. `stable` só muda quando `.github/workflows/docker-promote-stable.yml` é disparado deliberadamente para um SHA específico — sem rebuild, o mesmo digest é apenas retaggeado (`pull` → `tag` → `push`), com verificação automática de que o digest bate antes e depois.
 
-Para acompanhar o deploy na VPS:
+**Migrations**: sempre explícitas, nunca automáticas. Uma versão que precisa de migration exige rodá-la manualmente contra o SHA-alvo (`docker compose run --rm migrate`) **antes** de promovê-lo para `stable` — o próprio workflow de promoção exige o input `migration_status` (`NO_MIGRATION` ou `MIGRATION_ALREADY_APPLIED`) como gate.
 
-```bash
-docker logs watchtower --tail 20
-# Linha "Updated=1" confirma que o container foi atualizado
-```
+**CD**: Watchtower controlado por labels (`nickfedor/watchtower`, fork mantido de `containrrr/watchtower`, versão e digest pinados). Esta instância dedicada observa **somente** `legispro_app` (`com.centurylinklabs.watchtower.enable=true` + `com.centurylinklabs.watchtower.scope=legispro`) — nunca o Postgres, nunca `migrate`/`bootstrap_master` (não são serviços de longa duração). `legispro_app` sempre roda `ismaelcodedev/legispro:stable`; `migrate`/`bootstrap_master` sempre usam o SHA explícito escolhido pelo operador. ⚠️ Existe um pré-requisito operacional pendente antes do primeiro deploy real (conflito com o Watchtower global já usado pela Karine na mesma VPS) — ver aviso na seção 3C de [`docs/legispro/DEPLOYMENT_VPS.md`](docs/legispro/DEPLOYMENT_VPS.md).
 
 ## Performance e SEO
 

@@ -29,8 +29,26 @@
 
 name: legispro
 
-x-legispro-image: &legispro-image
+# Fase 1.3C (DELIVERY-2/CD-1) — DUAS imagens diferentes, de propósito:
+#   *legispro-image-sha*    → migrate/bootstrap_master. SHA explícito
+#                              (LEGISPRO_IMAGE_TAG, obrigatório, escolhido
+#                              pelo operador) — nunca "stable": uma migration
+#                              precisa rodar contra o SHA exato que está
+#                              prestes a ser promovido, nunca contra "o que
+#                              estiver em stable agora" (ver DEPLOYMENT_VPS.md
+#                              seção 8, fluxo de release).
+#   *legispro-image-stable* → legispro_app. SEMPRE ":stable" — tag que só
+#                              muda por promoção manual explícita
+#                              (.github/workflows/docker-promote-stable.yml),
+#                              nunca publicada automaticamente pelo build
+#                              (ver docker-publish.yml). É o que o
+#                              legispro_watchtower observa (ver serviço
+#                              abaixo) — nunca aponta para LEGISPRO_IMAGE_TAG.
+x-legispro-image-sha: &legispro-image-sha
   image: "${LEGISPRO_IMAGE_REPOSITORY:-ismaelcodedev/legispro}:${LEGISPRO_IMAGE_TAG:?defina LEGISPRO_IMAGE_TAG (tag imutável = commit SHA — nunca 'latest') em deploy/legispro/.env}"
+
+x-legispro-image-stable: &legispro-image-stable
+  image: "${LEGISPRO_IMAGE_REPOSITORY:-ismaelcodedev/legispro}:stable"
 
 # Diretório protegido (mode 600 nos arquivos, fora do repositório) com os 3
 # secret files — nunca criados aqui, nunca com conteúdo no .env.example.
@@ -39,9 +57,18 @@ x-legispro-secrets-mount: &legispro-secrets-mount "${LEGISPRO_SECRETS_DIR:-/opt/
 services:
   # === Aplicação ===
   legispro_app:
-    <<: *legispro-image
+    <<: *legispro-image-stable
     container_name: legispro_app
     restart: unless-stopped
+
+    # Watchtower (legispro_watchtower, abaixo) só atualiza containers com
+    # enable=true E scope correspondente ao seu --scope — nenhum outro
+    # container deste compose (nem de fora) tem essas labels, então nenhum
+    # outro é observado (ver CD-1/SECURITY-1 e a auditoria em
+    # docs/legispro/DEPLOYMENT_VPS.md).
+    labels:
+      com.centurylinklabs.watchtower.enable: "true"
+      com.centurylinklabs.watchtower.scope: "legispro"
 
     # Entrypoint mínimo do LegisPro (monta DATABASE_URL a partir do secret
     # file, nunca migra/semeia/faz bootstrap — ver o próprio arquivo e
@@ -137,7 +164,7 @@ services:
   # exit code != 0 e o operador NÃO deve prosseguir para o `up` do app
   # (ver DEPLOY-2 e o roteiro em docs/legispro/DEPLOYMENT_VPS.md).
   migrate:
-    <<: *legispro-image
+    <<: *legispro-image-sha
     container_name: legispro_migrate
     entrypoint: ["/app/docker-entrypoint-legispro.sh"]
     command: ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
@@ -159,7 +186,7 @@ services:
   # dele). Idempotente por e-mail — ver src/lib/platform/bootstrap-master.ts
   # e MASTER_EXISTS/MASTER_EMAIL_CONFLICT em docs/legispro/DEPLOYMENT_VPS.md.
   bootstrap_master:
-    <<: *legispro-image
+    <<: *legispro-image-sha
     container_name: legispro_bootstrap_master
     entrypoint: ["/app/docker-entrypoint-legispro.sh"]
     command: ["node", "dist/bootstrap-platform-master.cjs"]
@@ -209,7 +236,72 @@ services:
       retries: 5
       start_period: 20s
 
+  # === CD — Watchtower controlado (Fase 1.3C/CD-1) ===
+  # Componente PRIVILEGIADO (tem acesso ao socket do Docker — ver SECURITY-1
+  # em docs/legispro/DEPLOYMENT_VPS.md para o risco documentado). Reduzido ao
+  # mínimo de propósito:
+  #   - fork ativamente mantido de containrrr/watchtower (arquivado em
+  #     2025-12-17) — nicholas-fedor/watchtower, imagem publicada como
+  #     nickfedor/watchtower. Versão E digest pinados (nunca "latest").
+  #   - `--label-enable` + `--scope legispro`: só atualiza containers com
+  #     AMBAS as labels em legispro_app (definidas acima) — nenhum outro
+  #     container deste compose (postgres/migrate/bootstrap_master, nenhum
+  #     dos três tem essas labels) nem de fora deste projeto (outro --scope
+  #     ou nenhum) é observado ou atualizado.
+  #   - SEM --cleanup nesta primeira configuração: preserva imagens SHA
+  #     antigas no disco da VPS para rollback (ver DEPLOYMENT_VPS.md seção
+  #     15) — reativar exige justificativa técnica (espaço em disco) e
+  #     revisão, nunca default.
+  #   - Intervalo de 300s (5min): `stable` só muda por promoção manual
+  #     (docker-promote-stable.yml), não há necessidade de polling agressivo.
+  #   - NUNCA roda migration/bootstrap — Watchtower só troca a imagem do
+  #     container e reinicia; migration continua 100% manual (ver
+  #     DEPLOYMENT_VPS.md seção 8). Rollback de imagem NÃO é rollback de
+  #     banco — ver seção 15 do mesmo documento.
+  #   - Nenhuma porta publicada, nenhum outro processo dentro do container,
+  #     nenhuma credencial de escrita do Docker Hub aqui (o token de
+  #     DOCKERHUB_TOKEN do GitHub Actions tem escopo de PUSH e nunca deve
+  #     circular fora do workflow — a VPS usará, quando configurada, um
+  #     `docker login` MANUAL do operador com um token READ-ONLY separado;
+  #     ver seção 16 do DEPLOYMENT_VPS.md — este compose não assume que esse
+  #     login já existe).
+  legispro_watchtower:
+    image: "nickfedor/watchtower:1.22.1@sha256:1d3de9ce24fc88ab627149d501879197c542cfc7876c1cc0410b9eec2b724aea"
+    container_name: legispro_watchtower
+    restart: unless-stopped
+
+    # :ro reduz a superfície de adulteração do arquivo do socket em si, mas
+    # NÃO reduz o controle do Watchtower sobre o daemon Docker (start/stop/
+    # pull continuam sendo chamadas de API, não escritas no arquivo) — por
+    # isso este serviço precisa ser tratado como privilegiado mesmo assim.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+    environment:
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_SCOPE: "legispro"
+      WATCHTOWER_POLL_INTERVAL: "300"
+      # WATCHTOWER_CLEANUP intencionalmente ausente (default false — ver
+      # comentário acima). WATCHTOWER_DOCKER_CONFIG/credenciais de pull:
+      # nada aqui ainda — depende do `docker login` read-only manual na VPS
+      # (fora do escopo desta fase).
+
+    # Só precisa alcançar a internet (Docker Hub) — nunca legispro_internal:
+    # nenhuma razão legítima para o Watchtower falar com legispro_app/
+    # legispro_postgres pela rede (todo o controle de container é via
+    # /var/run/docker.sock, não via chamada de rede a eles).
+    networks:
+      - legispro_watchtower_net
+
+    mem_limit: 128m
+
 networks:
+  # Isolada de propósito — só o legispro_watchtower está nela, só para
+  # alcançar o Docker Hub (internet de saída). legispro_app/legispro_postgres
+  # nunca ficam alcançáveis a partir daqui.
+  legispro_watchtower_net:
+    name: legispro_watchtower_net
+
   # Rede bridge normal (NÃO internal:true — o app precisa de saída para
   # Google/Meta/SMTP quando essas integrações forem habilitadas). O
   # isolamento do Postgres vem de nunca publicar a porta dele, não da rede

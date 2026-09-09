@@ -54,6 +54,15 @@ RUN npm run build:bootstrap
 FROM base AS runner
 WORKDIR /app
 
+# Rastreabilidade (Fase 1.3C — DELIVERY-2/CD-1): permite descobrir, a partir
+# de `docker inspect ismaelcodedev/legispro:stable`, qual commit SHA está
+# promovido em produção, sem depender de nenhum registro externo. Nunca um
+# segredo — só o SHA (já público em qualquer log do GitHub Actions) e a URL
+# do repositório.
+ARG GIT_SHA=unknown
+LABEL org.opencontainers.image.revision=$GIT_SHA \
+      org.opencontainers.image.source="https://github.com/Ismael1995Developer/legispro"
+
 ENV NODE_ENV production
 ENV NEXT_TELEMETRY_DISABLED 1
 
