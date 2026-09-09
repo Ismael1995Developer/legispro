@@ -4,6 +4,10 @@ import path from "path";
 import crypto from "crypto";
 import { requireStaff } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
+import {
+  checkAllowedFileType,
+  IMAGE_UPLOAD_ALLOWLIST,
+} from "@/lib/uploads/file-type-guard";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,8 +50,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const ext = ALLOWED.get(file.type);
-    if (!ext) {
+    // Content-Type do FormData é só metadado que o browser escolhe — rejeição
+    // rápida e barata antes de ler os bytes, nunca a validação de verdade.
+    if (!ALLOWED.has(file.type)) {
       return NextResponse.json(
         { error: "Formato inválido. Use JPG, PNG, WEBP, AVIF ou GIF." },
         { status: 400 },
@@ -61,6 +66,19 @@ export async function POST(req: NextRequest) {
     }
 
     const bytes = Buffer.from(await file.arrayBuffer());
+
+    // Validação de verdade: tipo real pelos bytes (OSS-A2), nunca só
+    // extensão/Content-Type alegado pelo cliente — ver
+    // docs/legispro/oss/OSS_GROUP_A_ADOPTION.md.
+    const typeCheck = await checkAllowedFileType(bytes, IMAGE_UPLOAD_ALLOWLIST);
+    if (!typeCheck.ok) {
+      return NextResponse.json(
+        { error: "Formato inválido. Use JPG, PNG, WEBP, AVIF ou GIF." },
+        { status: 400 },
+      );
+    }
+
+    const ext = typeCheck.detected.ext;
     const fileName = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}.${ext}`;
 
     const absDir = path.isAbsolute(UPLOAD_DIR)
