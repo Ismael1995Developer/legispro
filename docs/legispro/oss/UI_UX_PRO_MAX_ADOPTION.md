@@ -12,9 +12,18 @@
 npx -y ui-ux-pro-max-cli@2.15.0 init --ai claude
 ```
 
-Executado na raiz do repositório. O instalador escreveu **só** em `.claude/skills/` (nunca em `src/`, `package.json`, `package-lock.json` ou qualquer caminho de build) — confirmado por `git status` antes e depois da instalação. 173 arquivos, 4,6 MB: `SKILL.md` + `references/*.md` (guias) + `data/*.csv`/`*.json` (bases pesquisáveis) + `scripts/*.py`/`*.cjs` (helpers de geração/validação de tokens, todos scripts locais, nenhum publicado como binário).
+Executado na raiz do repositório. O instalador escreveu **só** em `.claude/skills/` (nunca em `src/`, `package.json`, `package-lock.json` ou qualquer caminho de build) — confirmado por `git status` antes e depois da instalação. ~172-173 arquivos, 4,6 MB: `SKILL.md` + `references/*.md` (guias) + `data/*.csv`/`*.json` (bases pesquisáveis) + `scripts/*.py`/`*.cjs` (helpers de geração/validação de tokens, todos scripts locais, nenhum publicado como binário).
 
-`.claude/skills/` **é versionado** neste commit (não está no `.gitignore`; só arquivos de estado de sessão do próprio Claude Code, como `scheduled_tasks.lock`, ficam de fora via `.git/info/exclude`) — decisão deliberada: fixar a versão exata (2.15.0) do skill no repositório evita que sessões futuras do Claude Code peguem dados diferentes silenciosamente (mesmo raciocínio de qualquer lockfile), do mesmo jeito que `CLAUDE.md` já é versionado para dar instrução consistente a qualquer sessão.
+> **Atualização CONS-03 (consolidação, 09/09/2026) — `.claude/skills/` deixou de ser versionado.**
+> A decisão original desta fase foi commitar `.claude/skills/` no repositório (mesmo raciocínio de versionar `CLAUDE.md`). Revisão de consolidação testou essa premissa em vez de aceitá-la: **dois installs independentes de `npx -y ui-ux-pro-max-cli@2.15.0 init --ai claude`, em diretórios distintos, produziram árvores idênticas byte a byte** (172 arquivos, mesmo SHA-256 em cada um, comparado via `diff -rq` + checksum completo da árvore). Ou seja, a reprodutibilidade que a versão pinada promete é real e comprovada, não assumida — e nesse caso comprovadamente reproduzível, versionar ~88.600 linhas geradas no Git (confirmado via `git diff --shortstat`, 172 arquivos) só custa (tamanho de clone/checkout, ruído de diff a cada upgrade futuro do skill, nada disso nunca lido por humano em review) sem ganhar nada que a versão pinada do `npx` já não garanta sozinha.
+>
+> **Decisão revisada**: `.claude/skills/` volta a ficar **fora do controle de versão** (`.gitignore`, com o comentário explicando o porquê e o comando exato de reprodução). Qualquer sessão do Claude Code que precise do skill roda:
+>
+> ```bash
+> npx -y ui-ux-pro-max-cli@2.15.0 init --ai claude
+> ```
+>
+> — sempre a mesma versão pinada nesta linha (não `latest`), reproduz a árvore idêntica sempre que rodado. Nada nesta mudança altera a classificação (`Dev Tool`, nunca runtime) nem a licença (abaixo) — só onde o artefato vive.
 
 ## Versão / revisão
 
@@ -62,8 +71,10 @@ Volume de download orgânico consistente (não é só contagem de estrelas do Gi
 
 ## Decisão
 
-**ADOTAR — uso exclusivo de dev tooling.** Instalado, versionado no repositório, documentado aqui. Nenhuma ativação automática de nada em produção decorre desta instalação — o skill só influencia como o Claude Code (eu) trabalha neste repositório a partir de agora.
+**ADOTAR — uso exclusivo de dev tooling, instalação reproduzível (não vendorizada).** Documentado aqui, versão pinada (`ui-ux-pro-max-cli@2.15.0`) fixada neste documento e em `.gitignore`. Nenhuma ativação automática de nada em produção decorre desta instalação — o skill só influencia como o Claude Code (eu) trabalha neste repositório, e só nas sessões onde alguém rodou o comando de instalação localmente.
+
+Ver `docs/legispro/adr/ADR-0001-ui-ux-pro-max-devtool-strategy.md` para a decisão completa (opções consideradas, critérios, consequências).
 
 ## Como foi usado nesta fase
 
-Consultado `data/products.csv` (perfil de raciocínio "SaaS"/B2B), `data/ux-guidelines.csv` (as 119 diretrizes, priorizadas conforme a tabela em `.claude/skills/ui-ux-pro-max/SKILL.md`), `data/styles.csv` (candidatos a estilo visual compatíveis com "profissional/sóbrio/premium sem luxo/tecnológico sem parecer dev tool") e as referências de stack (`data/stacks/nextjs.csv`, `.claude/skills/ui-styling/references/tailwind-*.md`, `shadcn-*.md`) para embasar `docs/legispro/design/LEGISPRO_DESIGN_SYSTEM.md`, `UX_AUDIT.md` e `UX_MIGRATION_PLAN.md` — decisões de arquitetura de componentes e UX permaneceram sob análise direta (não geradas cegamente a partir do dado).
+Consultado `data/products.csv` (perfil de raciocínio "SaaS"/B2B), `data/ux-guidelines.csv` (as 119 diretrizes, priorizadas conforme a tabela em `.claude/skills/ui-ux-pro-max/SKILL.md`), `data/styles.csv` (candidatos a estilo visual compatíveis com "profissional/sóbrio/premium sem luxo/tecnológico sem parecer dev tool") e as referências de stack (`data/stacks/nextjs.csv`, `.claude/skills/ui-styling/references/tailwind-*.md`, `shadcn-*.md`) para embasar `docs/legispro/design/LEGISPRO_DESIGN_SYSTEM.md`, `UX_AUDIT.md` e `UX_MIGRATION_PLAN.md` — decisões de arquitetura de componentes e UX permaneceram sob análise direta (não geradas cegamente a partir do dado). Esses caminhos (`.claude/skills/...`) existiam localmente no momento da consulta (instalação reproduzida ad-hoc, ver nota acima) — não pressupõem que o diretório esteja commitado para quem ler este documento depois.
