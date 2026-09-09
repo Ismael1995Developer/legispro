@@ -1,6 +1,6 @@
 # UX Migration Plan — Telas Piloto (OSS-UX-01)
 
-> **Proposta técnica. Nada aqui foi implementado.** Cobre as 5 telas piloto pedidas: Meu Dia (nova), Dashboard, Cliente/Processo, Kanban, Financeiro. Cada seção tem antes/depois técnico e a régua de produtividade aplicada. Sem redesign global — as outras ~45 telas do painel continuam como estão até (e se) alguém decidir estendê-las, tela a tela, reaproveitando os mesmos primitivos.
+> **Proposta técnica. Nada aqui foi implementado.** Cobre as 5 telas piloto pedidas: Focus (nova), Dashboard, Cliente/Processo, Kanban, Financeiro. Cada seção tem antes/depois técnico e a régua de produtividade aplicada. Sem redesign global — as outras ~45 telas do painel continuam como estão até (e se) alguém decidir estendê-las, tela a tela, reaproveitando os mesmos primitivos.
 
 ## Ordem de execução proposta (quando a implementação for aprovada)
 
@@ -17,16 +17,16 @@ Fase 1 — Financeiro (maior tabela, maior ganho de consolidação, risco médio
 Fase 2 — Cliente / Processo (telas mais visitadas, tabs internas usam a tabela nova)
 Fase 3 — Kanban (unifica AcoesBoard + Agenda — só depois que Cliente/Processo validou o padrão)
 Fase 4 — Dashboard (menor mudança estrutural — já tem bom estado, só adota tokens/skeleton)
-Fase 5 — Meu Dia (tela NOVA — só depois que os primitivos já passaram por 4 telas reais)
+Fase 5 — Focus (tela NOVA — só depois que os primitivos já passaram por 4 telas reais)
 ```
 
-Financeiro primeiro porque é onde `<DataTable>` paga o maior dividendo imediato (maior tabela, uso de `tabular-nums` mais crítico) e porque validar o componente contra o caso mais exigente primeiro reduz risco de retrabalho nas fases seguintes. "Meu Dia" por último porque é a única tela sem equivalente atual — menor risco de regressão (não existe nada para quebrar), mas também precisa que os primitivos já estejam maduros (ela vai consumir dados de Agenda + Processos + Lembretes simultaneamente, então depende de tudo que vier antes ter uma API visual estável).
+Financeiro primeiro porque é onde `<DataTable>` paga o maior dividendo imediato (maior tabela, uso de `tabular-nums` mais crítico) e porque validar o componente contra o caso mais exigente primeiro reduz risco de retrabalho nas fases seguintes. "Focus" por último porque é a única tela sem equivalente atual — menor risco de regressão (não existe nada para quebrar), mas também precisa que os primitivos já estejam maduros (ela vai consumir dados de Agenda + Processos + Lembretes simultaneamente, então depende de tudo que vier antes ter uma API visual estável).
 
-**Rollout**: cada fase é um PR pequeno e independente, sem feature flag necessária para as fases 1-4 (são trocas de implementação com o mesmo comportamento observável — usuário não perde nenhuma função, só ganha consistência). Fase 5 (Meu Dia) é aditiva (rota nova, item de nav novo) — pode ficar atrás de uma permission/flag simples até validação com um tenant piloto, sem exigir nada tão elaborado quanto o `TOTP_2FA_ENABLED` (não é uma feature de segurança).
+**Rollout**: cada fase é um PR pequeno e independente, sem feature flag necessária para as fases 1-4 (são trocas de implementação com o mesmo comportamento observável — usuário não perde nenhuma função, só ganha consistência). Fase 5 (Focus) é aditiva (rota nova, item de nav novo) — pode ficar atrás de uma permission/flag simples até validação com um tenant piloto, sem exigir nada tão elaborado quanto o `TOTP_2FA_ENABLED` (não é uma feature de segurança).
 
 ---
 
-## 1. Meu Dia (tela nova)
+## 1. Focus (tela nova)
 
 ### Estado atual
 
@@ -34,7 +34,7 @@ Não existe (`UX_AUDIT.md` achado #10). O usuário monta sua própria visão do 
 
 ### Proposta
 
-Rota nova `src/app/painel/(protected)/meu-dia/page.tsx`, item de nav novo em `PanelNav.tsx` (seção "Gestão", topo — antes de Dashboard, já que é a tela de entrada do dia a dia, não a de análise gerencial). Composição, reaproveitando dados/endpoints que **já existem** (nenhuma API nova necessária para o MVP):
+Rota nova `src/app/painel/(protected)/focus/page.tsx`, item de nav novo em `PanelNav.tsx` (seção "Gestão", topo — antes de Dashboard, já que é a tela de entrada do dia a dia, não a de análise gerencial). Composição, reaproveitando dados/endpoints que **já existem** (nenhuma API nova necessária para o MVP):
 
 - **Compromissos de hoje** — mesma fonte de dados da view "Lista" da Agenda (`AgendaView.tsx`), filtrada para o dia corrente, ordenada por horário.
 - **Prazos vencendo hoje/próximos 3 dias** — mesma fonte que já alimenta `DEADLINE_META` no Dashboard (`DashboardHome.tsx:49-59`), mas focada só no que é responsabilidade do usuário logado (`responsibleDeadlines`, já existe no schema — `User.responsibleDeadlines`).

@@ -1,6 +1,18 @@
-# Meu Dia — Productivity Spec (proposta) — OSS-PROD-01 / PROD-11
+# Focus — Productivity Spec (proposta) — OSS-PROD-01 / PROD-11
 
-> **Proposta técnica. Nada implementado.** Evolui a proposta inicial de `docs/legispro/design/UX_MIGRATION_PLAN.md` §1 (que já cobria a existência da tela e sua composição básica) com o requisito explícito desta fase: **cada item precisa de um CTA executável — Meu Dia não pode virar um dashboard passivo.**
+> **Proposta técnica. Nada implementado.** Evolui a proposta inicial de `docs/legispro/design/UX_MIGRATION_PLAN.md` §1 (que já cobria a existência da tela e sua composição básica, então com o nome de trabalho "Meu Dia" — renomeada para **Focus**, decisão de produto CONS-05, ver `docs/legispro/adr/ADR-0003-focus-vs-dashboard.md`) com o requisito explícito desta fase: **cada item precisa de um CTA executável — Focus não pode virar um dashboard passivo.**
+
+## 0. Dashboard ≠ Focus — definição oficial
+
+|                       | Dashboard                                                                                                   | Focus                                                                                                                                     |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Objetivo              | Visão gerencial e analítica                                                                                 | Execução operacional                                                                                                                      |
+| Pergunta que responde | "Como o negócio está indo?"                                                                                 | "O que exige minha atenção agora?"                                                                                                        |
+| Contém                | KPIs, indicadores, gráficos, métricas, performance, financeiro resumido, visões explicáveis                 | Prioridades, tarefas atrasadas, prazos, audiências, retornos, processos com movimentação, clientes que precisam de atenção, ações rápidas |
+| Cada item é...        | Um número/gráfico que se explica                                                                            | Uma ação executável (CTA), nunca só leitura                                                                                               |
+| Implementação atual   | `DashboardHome.tsx` (726 linhas, já existe e já é bem estruturado — ver `docs/legispro/design/UX_AUDIT.md`) | Não existe hoje — tela nova (ver §1)                                                                                                      |
+
+**Regra explícita**: Focus nunca vira um segundo Dashboard. Se uma seção de Focus só mostra um número sem CTA associado, ela está no documento errado — pertence ao Dashboard, não aqui.
 
 ## 1. As 7 perguntas que a tela precisa responder
 
@@ -18,7 +30,7 @@ Requisito literal do briefing — cada seção da tela mapeia 1:1 a uma pergunta
 
 ## 2. Por que "CTA executável" não é opcional
 
-Um dashboard que só mostra números (ex.: "3 prazos vencidos") obriga o usuário a sair da tela para agir — vira só mais uma parada no caminho, não elimina nenhum clique. O requisito do briefing é o oposto: **cada linha da tela já é o ponto de ação**, não um link para "ir descobrir o que fazer depois". Isso é a diferença entre Meu Dia e o Dashboard executivo (`DashboardHome.tsx`, já existente) — Dashboard é para entender o negócio (métricas agregadas, gráficos, análise); Meu Dia é para **fazer** o trabalho do dia (lista acionável, pessoal, do usuário logado).
+Um dashboard que só mostra números (ex.: "3 prazos vencidos") obriga o usuário a sair da tela para agir — vira só mais uma parada no caminho, não elimina nenhum clique. O requisito do briefing é o oposto: **cada linha da tela já é o ponto de ação**, não um link para "ir descobrir o que fazer depois". Isso é a diferença entre Focus e o Dashboard executivo (`DashboardHome.tsx`, já existente) — Dashboard é para entender o negócio (métricas agregadas, gráficos, análise); Focus é para **fazer** o trabalho do dia (lista acionável, pessoal, do usuário logado).
 
 ## 3. Fontes de dado — o que já existe vs. o que é novo
 
@@ -41,8 +53,8 @@ Reaproveita a proposta de `UX_MIGRATION_PLAN.md` §1 (grid responsivo, `<EmptySt
 
 ## 6. Ligação com Quick Actions e Command Palette
 
-- Cada item de Meu Dia que permite ação rápida (ex.: "Criar tarefa a partir desta movimentação") usa o **mesmo modal de criação** que a Quick Action `+ Tarefa` abriria (`QUICK_ACTIONS_SPEC.md`) — não uma implementação paralela.
-- "Ir para Meu Dia" é um item padrão da seção "Ir para" da Command Palette (`COMMAND_PALETTE_SPEC.md` §3) — acesso em 2 teclas (`Ctrl+K`, digitar "meu dia") de qualquer lugar do sistema.
+- Cada item de Focus que permite ação rápida (ex.: "Criar tarefa a partir desta movimentação") usa o **mesmo modal de criação** que a Quick Action `+ Tarefa` abriria (`QUICK_ACTIONS_SPEC.md`) — não uma implementação paralela.
+- "Ir para Focus" é um item padrão da seção "Ir para" da Command Palette (`COMMAND_PALETTE_SPEC.md` §3) — acesso em 2 teclas (`Ctrl+K`, digitar "focus") de qualquer lugar do sistema.
 
 ## 7. Acessibilidade
 
@@ -50,7 +62,7 @@ Cada CTA é um `<button>`/`<Link>` real (nunca `<div onClick>` — mesmo padrão
 
 ## 8. Métricas (ligação com PROD-12)
 
-"Ações feitas via Meu Dia" é uma métrica explícita do briefing (`PRODUCTIVITY_ROADMAP.md` §Métricas) — cada CTA desta tela deve ser instrumentável para medir se a tela está de fato sendo usada como ponto de ação (alto uso de CTA) ou só como leitura passiva (visualizações sem clique nos CTAs, sinal de que o desenho falhou no objetivo desta spec).
+"Ações feitas via Focus" é uma métrica explícita do briefing (`PRODUCTIVITY_ROADMAP.md` §Métricas) — cada CTA desta tela deve ser instrumentável para medir se a tela está de fato sendo usada como ponto de ação (alto uso de CTA) ou só como leitura passiva (visualizações sem clique nos CTAs, sinal de que o desenho falhou no objetivo desta spec).
 
 ## 9. O que este documento não decide
 

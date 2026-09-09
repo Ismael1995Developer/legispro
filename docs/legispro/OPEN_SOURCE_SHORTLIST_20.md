@@ -37,7 +37,7 @@ Não adotar automaticamente projetos GPL-only, AGPL, SSPL, BSL ou source-availab
 
 ## Extensão — Produtividade e Workspace Jurídico (OSS-PROD-01, 09/09/2026)
 
-Auditoria completa (versão exata, licença, `engines`, React/Next.js/SSR, bundle, OSV.dev, manutenção, risco de camada comercial) em `docs/legispro/productivity/OSS_PRODUCTIVITY_AUDIT.md`. Especificação de arquitetura por épico em `docs/legispro/productivity/{LEGAL_WORKSPACE_ARCHITECTURE,COMMAND_PALETTE_SPEC,UNIVERSAL_SEARCH_SPEC,QUICK_ACTIONS_SPEC,MY_DAY_PRODUCTIVITY_SPEC,PRODUCTIVITY_ROADMAP}.md`.
+Auditoria completa (versão exata, licença, `engines`, React/Next.js/SSR, bundle, OSV.dev, manutenção, risco de camada comercial) em `docs/legispro/productivity/OSS_PRODUCTIVITY_AUDIT.md`. Especificação de arquitetura por épico em `docs/legispro/productivity/{LEGAL_WORKSPACE_ARCHITECTURE,COMMAND_PALETTE_SPEC,UNIVERSAL_SEARCH_SPEC,QUICK_ACTIONS_SPEC,FOCUS_PRODUCTIVITY_SPEC,PRODUCTIVITY_ROADMAP}.md`.
 
 | #   | Repositório                                    | Área no LegisPro                             | Licença observada        | Recomendação                                                                       | Uso proposto                                                                                                                                                      |
 | --- | ---------------------------------------------- | -------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |

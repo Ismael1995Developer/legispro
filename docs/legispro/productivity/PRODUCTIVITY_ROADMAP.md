@@ -1,6 +1,6 @@
 # Productivity Roadmap (proposta) — OSS-PROD-01 / PROD-12
 
-> **Proposta de priorização. Nada implementado, nenhum prazo comprometido.** Consolida as decisões de `OSS_PRODUCTIVITY_AUDIT.md`, `LEGAL_WORKSPACE_ARCHITECTURE.md`, `COMMAND_PALETTE_SPEC.md`, `UNIVERSAL_SEARCH_SPEC.md`, `QUICK_ACTIONS_SPEC.md` e `MY_DAY_PRODUCTIVITY_SPEC.md` numa ordem de execução, e define as métricas de produtividade (PROD-12) que validam se cada onda entregou o que prometeu.
+> **Proposta de priorização. Nada implementado, nenhum prazo comprometido.** Consolida as decisões de `OSS_PRODUCTIVITY_AUDIT.md`, `LEGAL_WORKSPACE_ARCHITECTURE.md`, `COMMAND_PALETTE_SPEC.md`, `UNIVERSAL_SEARCH_SPEC.md`, `QUICK_ACTIONS_SPEC.md` e `FOCUS_PRODUCTIVITY_SPEC.md` numa ordem de execução, e define as métricas de produtividade (PROD-12) que validam se cada onda entregou o que prometeu.
 
 ## 1. Fórmula de priorização
 
@@ -12,7 +12,7 @@ Escala qualitativa (1-5) usada para cada épico, aplicada com julgamento — nã
 
 | Épico                                                                                                       | Impacto (1-5)                                                                                                       | Complexidade (1-5)                                                                                           | Razão | Onda                                                 |
 | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----- | ---------------------------------------------------- |
-| Meu Dia (PROD-11)                                                                                           | 5 — resolve a pergunta central "o que eu faço agora", tela nova sem equivalente hoje                                | 2 — reaproveita dados/fontes já existentes, sem lib nova, sem schema novo (exceto possível campo de retorno) | 2,5   | **Onda 1**                                           |
+| Focus (PROD-11)                                                                                             | 5 — resolve a pergunta central "o que eu faço agora", tela nova sem equivalente hoje                                | 2 — reaproveita dados/fontes já existentes, sem lib nova, sem schema novo (exceto possível campo de retorno) | 2,5   | **Onda 1**                                           |
 | Quick Actions (PROD-10)                                                                                     | 4 — elimina navegação repetida + digitação repetida (contexto pré-preenchido)                                       | 2 — é um padrão de componente sobre o que já existe, sem lib nova                                            | 2,0   | **Onda 1**                                           |
 | Command Palette (PROD-02)                                                                                   | 4 — Ctrl+K é o ganho de velocidade mais visível do pacote todo                                                      | 2 — `cmdk`/`react-hotkeys-hook` são libs pequenas, RBAC reaproveita motor existente                          | 2,0   | **Onda 1**                                           |
 | Tabela + Modal compartilhados (já especificado em `LEGISPRO_DESIGN_SYSTEM.md`, pré-requisito de quase tudo) | 4 — corrige a dívida que mais gera bug/inconsistência hoje                                                          | 3 — toca 20 e 13 arquivos, precisa de disciplina de migração incremental                                     | 1,3   | **Onda 1** (pré-requisito técnico, não opçional)     |
@@ -30,7 +30,7 @@ Escala qualitativa (1-5) usada para cada épico, aplicada com julgamento — nã
 Pré-requisito técnico primeiro (sem ele, as três features de UX não têm onde nascer sem duplicar trabalho depois), seguido pelas três features de maior razão impacto/complexidade:
 
 1. `<DataTable>`/`<Modal>` compartilhados (`LEGISPRO_DESIGN_SYSTEM.md` §6.1/§6.2) — fundação técnica.
-2. Meu Dia (`MY_DAY_PRODUCTIVITY_SPEC.md`).
+2. Focus (`FOCUS_PRODUCTIVITY_SPEC.md`).
 3. Quick Actions (`QUICK_ACTIONS_SPEC.md`).
 4. Command Palette (`COMMAND_PALETTE_SPEC.md`) — depende de #1 para o overlay do `<Modal>`/`<Dialog>`, e se beneficia de #2/#3 já existirem (populam a seção "Ações rápidas"/"Ir para" com conteúdo real desde o primeiro dia, em vez de nascer vazia).
 
@@ -53,7 +53,7 @@ Pré-requisito técnico primeiro (sem ele, as três features de UX não têm ond
 
 - Motor de automação (execução real de regras tipo "movimentação → tarefa → notificação") — o briefing pede só avaliar se React Flow serve como camada visual, não construir o motor.
 - Qualquer recurso pago (Schedule-X Premium, Tiptap Pro/Collaboration/Cloud) — ficam `REVIEW_REQUIRED`, decisão comercial explícita fora do escopo de qualquer onda técnica.
-- IA (sugestão, priorização automática, resumo) — nenhuma onda desta fase inclui isso; `MY_DAY_PRODUCTIVITY_SPEC.md` §4 é explícito que a heurística de "cliente precisa de atenção" é regra determinística, não IA.
+- IA (sugestão, priorização automática, resumo) — nenhuma onda desta fase inclui isso; `FOCUS_PRODUCTIVITY_SPEC.md` §4 é explícito que a heurística de "cliente precisa de atenção" é regra determinística, não IA.
 
 ## 3. Métricas de produtividade (PROD-12)
 
@@ -68,7 +68,7 @@ Definidas agora para que a fase de implementação já nasça instrumentada — 
 | Tempo para reconstruir contexto de um processo | Timestamp entre abrir o Processo/Cliente e a última interação relevante (aproximação — não é uma medida perfeita, mas comparável antes/depois do Workspace) | Workspace de painéis (PROD-04)     |
 | Ações feitas via Ctrl+K                        | Contagem de execuções de ação a partir da Command Palette vs. via navegação normal                                                                          | Command Palette                    |
 | Uso de atalhos de teclado                      | Contagem de invocações de `useHotkeys` registrados                                                                                                          | Command Palette / atalhos futuros  |
-| Ações feitas via Meu Dia                       | Contagem de CTA clicado a partir da tela Meu Dia                                                                                                            | Meu Dia                            |
+| Ações feitas via Focus                         | Contagem de CTA clicado a partir da tela Focus                                                                                                              | Focus                              |
 | Uso de Quick Actions                           | Contagem de `+Ação` aberto e ação selecionada, por tipo                                                                                                     | Quick Actions                      |
 | Tempo poupado por automação                    | Só mensurável depois que uma automação real existir (PROD-08) — reservado, não aplicável nesta fase                                                         | Automações (Onda 3+, condicional)  |
 | Redução de navegação entre telas               | Contagem de troca de rota por sessão, comparada antes/depois de cada onda                                                                                   | Todas as ondas, métrica agregada   |

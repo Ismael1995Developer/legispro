@@ -27,11 +27,11 @@ interface QuickActionsMenuProps {
 
 ## 3. Conjuntos de ação por contexto (exemplos do briefing, ainda não implementados)
 
-| Contexto                                        | Ações                                                                                   |
-| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
-| Dentro de um Cliente                            | + Processo, + Tarefa, + Documento, + Agendamento, + Lançamento, + Nota                  |
-| Dentro de um Processo                           | + Movimentação, + Prazo, + Audiência, + Documento, + Tarefa, + Nota                     |
-| Fora de um caso específico (Dashboard, Meu Dia) | + Cliente, + Processo, + Lead — ações "de entrada", sem contexto de caso pré-preenchido |
+| Contexto                                      | Ações                                                                                   |
+| --------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Dentro de um Cliente                          | + Processo, + Tarefa, + Documento, + Agendamento, + Lançamento, + Nota                  |
+| Dentro de um Processo                         | + Movimentação, + Prazo, + Audiência, + Documento, + Tarefa, + Nota                     |
+| Fora de um caso específico (Dashboard, Focus) | + Cliente, + Processo, + Lead — ações "de entrada", sem contexto de caso pré-preenchido |
 
 ## 4. RBAC — mesma regra da Command Palette, sem exceção
 

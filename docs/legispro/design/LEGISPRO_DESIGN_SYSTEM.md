@@ -1,6 +1,8 @@
 # LegisPro Design System (proposta) — OSS-UX-01
 
-> **Proposta documentada. Nada aqui foi implementado nesta fase.** Fundamenta-se no inventário de `UX_AUDIT.md` (o que já existe e já funciona) + dados do skill UI/UX Pro Max (`docs/legispro/oss/UI_UX_PRO_MAX_ADOPTION.md`). Onde o código atual já converge para a decisão certa (cores de status, radius, Button/Select), este documento **formaliza**, não substitui. Onde há lacuna real (Tabela, Modal, tipografia do painel, cor de marca do produto), propõe algo novo e concreto.
+> **Proposta documentada. Nada aqui foi implementado.** Fundamenta-se no inventário de `UX_AUDIT.md` (o que já existe e já funciona) + dados do skill UI/UX Pro Max (`docs/legispro/oss/UI_UX_PRO_MAX_ADOPTION.md`). Onde o código atual já converge para a decisão certa (cores de status, radius, Button/Select), este documento **formaliza**, não substitui. Onde há lacuna real (Tabela, Modal, tipografia do painel, cor de marca do produto), propõe algo novo e concreto.
+>
+> **Atualização CONS-04 (consolidação, 09/09/2026)**: `#14345A` (§2.1) é oficializada como **cor candidata oficial do produto** — contraste recalculado de forma independente nesta revisão (fórmula WCAG de luminância relativa, não reaproveitando o número anterior sem checar): **12,59:1 contra branco, nível AAA**, confirmado. Oficializar a direção não significa implementá-la: **nenhuma tela do painel muda de cor nesta fase** — permanece proposta documentada até uma fase de implementação futura aprovada separadamente (ver `docs/legispro/productivity/LEGISPRO_PRODUCTIVITY_MASTER_PLAN.md`, Onda 0/1).
 
 ## 0. Princípios (derivados do briefing)
 

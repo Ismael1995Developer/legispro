@@ -140,7 +140,7 @@ Documentos / assinatura / portal / demais módulos
 - definir quais ações exigem confirmação humana;
 - gerar backlog de melhorias por ganho de tempo e frequência de uso.
 
-### [ÉPICO] Inteligência Operacional — Meu Dia
+### [ÉPICO] Inteligência Operacional — Focus (era "Meu Dia" — renomeado, decisão de produto CONS-05, ver docs/legispro/adr/ADR-0003-focus-vs-dashboard.md)
 
 [TAREFA] Projetar uma central diária realmente acionável
 
@@ -261,7 +261,7 @@ Além de métricas técnicas, futuras decisões de UX devem avaliar indicadores 
 - percentual de tarefas geradas automaticamente;
 - percentual de prazos/audiências com checklist e lembrete configurados;
 - tempo para localizar o histórico completo de um caso;
-- quantidade de ações executáveis diretamente no "Meu Dia";
+- quantidade de ações executáveis diretamente no Focus;
 - uso de automações por tenant;
 - redução de tarefas vencidas/sem follow-up.
 

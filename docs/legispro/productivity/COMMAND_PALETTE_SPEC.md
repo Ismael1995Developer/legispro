@@ -25,7 +25,7 @@
 │   + Nova Tarefa                            │
 ├──────────────────────────────────────────┤
 │ IR PARA                                    │
-│   → Meu Dia                                │
+│   → Focus                                │
 │   → Dashboard                              │
 │   → Financeiro                             │
 ├──────────────────────────────────────────┤
@@ -59,7 +59,7 @@ function buildPalette(
   permissions: EffectivePermissions, // já resolvido por getEffectivePermissions()
 ): PaletteAction[] {
   return allActions.filter((action) => {
-    if (!action.requiredPermission) return true; // navegação sem RBAC próprio (ex. "Meu Dia")
+    if (!action.requiredPermission) return true; // navegação sem RBAC próprio (ex. "Focus")
     return (
       can(
         permissions,

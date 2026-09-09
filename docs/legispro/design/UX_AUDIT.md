@@ -99,6 +99,8 @@ Padrão dominante real: `Loader2` (lucide) + `animate-spin` inline (47 arquivos/
 
 ### 10. "Meu Dia" não existe — é tela nova, não redesign
 
+> Nota (CONS-05, consolidação): esta seção preserva o nome de trabalho original ("Meu Dia") porque é assim que a lacuna foi encontrada e documentada no momento desta auditoria — referência histórica, não o nome atual. A decisão de produto que se seguiu renomeou a funcionalidade para **Focus** (ver `docs/legispro/adr/ADR-0003-focus-vs-dashboard.md`); toda documentação de proposta/especificação já usa o nome novo.
+
 Não há rota, componente ou item de nav com esse nome ou equivalente (busca exaustiva, zero ocorrências). O mais próximo é o Dashboard atual (`DashboardHome.tsx`, 726 linhas — cartões executivos, gráficos de receita, comercial, estimativa trimestral: visão **gerencial/analítica**, não uma visão de **"o que eu preciso fazer hoje"** pessoal) e a view "Lista" da Agenda (agrupada por dia). Nenhuma tela hoje responde à pergunta "o que eu, especificamente, preciso fazer agora" de forma direta e única — é composta manualmente pelo usuário navegando Agenda + Processos + Lembretes separadamente.
 
 - Reduz troca de contexto? Esta é a motivação central da tela nova — ver proposta em `UX_MIGRATION_PLAN.md`.
