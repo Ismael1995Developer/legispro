@@ -13,7 +13,7 @@ import {
   verifyTotpLogin,
 } from "./service";
 
-const ORIGINAL_SECRET = process.env.JWT_SECRET;
+const ORIGINAL_KEY = process.env.TOTP_ENCRYPTION_KEY;
 
 function extractSecretFromUri(otpauthUri: string): string {
   const secret = new URL(otpauthUri).searchParams.get("secret");
@@ -25,11 +25,11 @@ describe("totp/service (fundação — sem Prisma real)", () => {
   let persistence: TotpPersistencePort;
 
   beforeEach(() => {
-    process.env.JWT_SECRET = "test-secret-nao-use-em-producao";
+    process.env.TOTP_ENCRYPTION_KEY = "test-totp-key-nao-use-em-producao";
     persistence = new InMemoryTotpPersistence();
   });
   afterEach(() => {
-    process.env.JWT_SECRET = ORIGINAL_SECRET;
+    process.env.TOTP_ENCRYPTION_KEY = ORIGINAL_KEY;
   });
 
   describe("startTotpEnrollment", () => {

@@ -1,13 +1,19 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 
-const ORIGINAL_SECRET = process.env.JWT_SECRET;
+const ORIGINAL_KEY = process.env.TOTP_ENCRYPTION_KEY;
+const ORIGINAL_JWT_SECRET = process.env.JWT_SECRET;
 
 describe("totp/crypto (segredo TOTP em repouso)", () => {
   beforeEach(() => {
-    process.env.JWT_SECRET = "test-secret-nao-use-em-producao";
+    process.env.TOTP_ENCRYPTION_KEY = "test-totp-key-nao-use-em-producao";
+    // Presente e DIFERENTE de TOTP_ENCRYPTION_KEY de propósito — prova que
+    // o módulo não lê JWT_SECRET em nenhum caminho (CONS-02: chave
+    // dedicada, não mais derivada da sessão).
+    process.env.JWT_SECRET = "outro-secret-nao-relacionado-a-totp";
   });
   afterEach(() => {
-    process.env.JWT_SECRET = ORIGINAL_SECRET;
+    process.env.TOTP_ENCRYPTION_KEY = ORIGINAL_KEY;
+    process.env.JWT_SECRET = ORIGINAL_JWT_SECRET;
   });
 
   it("criptografa e descriptografa de volta o valor original (round-trip)", async () => {
@@ -31,10 +37,15 @@ describe("totp/crypto (segredo TOTP em repouso)", () => {
     expect(() => decryptTotpSecret("JBSWY3DPEHPK3PXP")).toThrow();
   });
 
-  it("falha alto quando JWT_SECRET não está definido", async () => {
-    delete process.env.JWT_SECRET;
+  it("falha alto quando TOTP_ENCRYPTION_KEY não está definido — mesmo com JWT_SECRET presente", async () => {
+    delete process.env.TOTP_ENCRYPTION_KEY;
+    // JWT_SECRET continua definido (do beforeEach) — confirma que o módulo
+    // não cai de volta para ele silenciosamente.
+    expect(process.env.JWT_SECRET).toBeTruthy();
     const { encryptTotpSecret } = await import("./crypto");
-    expect(() => encryptTotpSecret("qualquer-coisa")).toThrow();
+    expect(() => encryptTotpSecret("qualquer-coisa")).toThrow(
+      /TOTP_ENCRYPTION_KEY/,
+    );
   });
 
   it("dado adulterado (authTag inválido) falha ao descriptografar", async () => {
@@ -44,15 +55,22 @@ describe("totp/crypto (segredo TOTP em repouso)", () => {
     expect(() => decryptTotpSecret(tampered)).toThrow();
   });
 
-  it("chave derivada é isolada da usada por integracoes/crypto.ts (KEY_INFO distinto)", async () => {
+  it("mudar TOTP_ENCRYPTION_KEY invalida segredos cifrados com a chave anterior (prova de rotação independente)", async () => {
+    const { encryptTotpSecret, decryptTotpSecret } = await import("./crypto");
+    const encrypted = encryptTotpSecret("valor-a-rotacionar");
+
+    process.env.TOTP_ENCRYPTION_KEY = "chave-rotacionada-nova";
+    expect(() => decryptTotpSecret(encrypted)).toThrow();
+  });
+
+  it("chave derivada é isolada da usada por integracoes/crypto.ts (segredo de origem totalmente diferente, não só KEY_INFO)", async () => {
     const totp = await import("./crypto");
     const google = await import("../../integracoes/crypto");
     const plain = "segredo-compartilhado-teste";
     const encryptedByTotp = totp.encryptTotpSecret(plain);
-    // O decrypt do outro módulo aceita qualquer string sem prefixo "enc:v1:"
-    // como texto legado — mas AMBOS usam o mesmo prefixo "enc:v1:", então a
-    // prova real de isolamento é: decifrar com a chave errada nunca dá o
-    // texto original (falha por authTag, já que as chaves divergem).
+    // google/crypto.ts deriva de JWT_SECRET; totp/crypto.ts deriva de
+    // TOTP_ENCRYPTION_KEY (valores diferentes neste teste) — decifrar com a
+    // chave errada nunca dá o texto original (falha por authTag).
     expect(() => google.decryptSecret(encryptedByTotp)).toThrow();
   });
 });

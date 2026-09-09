@@ -82,19 +82,33 @@ acoplamento que a tabela dedicada evita.
 
 ## 3. Segredo em repouso — `src/lib/auth/totp/crypto.ts`
 
-Mesma técnica comprovada de `src/lib/integracoes/crypto.ts` (que já cifra
-`client_secret`/`refresh_token` do Google em produção): AES-256-GCM, chave
-de 32 bytes derivada via `scryptSync` do `JWT_SECRET` já obrigatório no boot
-(`getJwtSecret()`, `instrumentation.ts`) — **nenhuma env var nova
-obrigatória**.
+AES-256-GCM, chave de 32 bytes derivada via `scryptSync` de um segredo
+**dedicado**, `TOTP_ENCRYPTION_KEY` (arquivo preferido via
+`TOTP_ENCRYPTION_KEY_FILE`, mesmo padrão de leitura de `JWT_SECRET`).
+
+> **Revisão CONS-02 (consolidação, corrigida após a fundação original).**
+> A primeira versão desta função derivava a chave do `JWT_SECRET` já
+> obrigatório, evitando uma env var nova — mesma técnica de
+> `src/lib/integracoes/crypto.ts` (que cifra `client_secret`/
+> `refresh_token` do Google), com um `KEY_INFO` próprio para separação de
+> domínio. Revisão crítica explícita (não aceitar a decisão só porque os
+> testes passavam) encontrou um problema real: `JWT_SECRET` já serve para
+> assinar/verificar sessão E o "state" OAuth do Google E (por derivação) a
+> chave de segredos do Google — acrescentar TOTP a essa mesma derivação
+> significa que **rotacionar `JWT_SECRET` (o procedimento correto após
+> qualquer suspeita de comprometimento) invalidaria silenciosamente todo
+> segredo TOTP já cifrado**, ao mesmo tempo que derruba toda sessão e
+> quebra os segredos do Google — e não haveria como rotacionar só a chave
+> TOTP sem esse efeito colateral. Viola diretamente o requisito de
+> "rotação futura possível" desta fase. Corrigido trocando a origem da
+> chave para um segredo dedicado — ver `docs/legispro/adr/ADR-0002-totp-key-separation.md`
+> para a decisão completa (alternativas consideradas, consequências).
 
 Duas diferenças deliberadas em relação a `integracoes/crypto.ts`:
 
-1. **`KEY_INFO` próprio** (`"legispro-totp-secret-v1"`, vs.
-   `"agenda-google-settings-v1"` do outro módulo) — separação de domínio:
-   as duas chaves derivadas são independentes; comprometer uma não ajuda a
-   recuperar a outra, mesmo compartilhando o mesmo `JWT_SECRET` como
-   entrada do KDF.
+1. **Chave de origem independente** (`TOTP_ENCRYPTION_KEY`, não
+   `JWT_SECRET`) — comprometer/rotacionar uma nunca afeta a outra, sem
+   depender só de um `KEY_INFO` distinto sobre a mesma entrada.
 2. **Sem fallback de texto puro no decrypt.** `integracoes/crypto.ts`
    precisa aceitar valores legados não cifrados (dado real já existia antes
    da criptografia existir). Segredo TOTP é 100% novo — não existe dado
@@ -109,6 +123,14 @@ compartilhada — decisão deliberada de manter a área de autenticação
 auditável sozinha, sem acoplamento com o módulo de integrações Google. O
 padrão é o mesmo (mesmas ~15 linhas, comparáveis lado a lado); a duplicação
 é pequena e intencional.
+
+`getTotpEncryptionKeyMaterial()` só lança quando de fato chamada (uso real
+de `encryptTotpSecret`/`decryptTotpSecret`) — **não** foi adicionada ao
+check de boot em `instrumentation.ts`. Como `TOTP_2FA_ENABLED` continua
+`false` por padrão e nenhuma rota ainda chama essas funções, exigir a
+variável no boot de todo ambiente (inclusive produção, hoje sem 2FA)
+quebraria o boot sem necessidade real — a exigência só aparece quando/se
+TOTP for de fato ativado.
 
 ## 4. Geração/verificação do código — `src/lib/auth/totp/secret.ts`
 
