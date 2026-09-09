@@ -24,7 +24,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const batchId = parseBatchId(batchIdParam);
     await requireBatchForEntity(batchId, entityType, tenant.tenantId);
 
-    const batch = await getImportBatch(batchId);
+    const batch = await getImportBatch(batchId, tenant.tenantId);
     return NextResponse.json({ batch });
   } catch (error) {
     return handleApiError(error);

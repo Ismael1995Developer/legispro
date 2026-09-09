@@ -4,23 +4,23 @@
 
 ## 1. Resumo executivo
 
-| Épico                               | Status                                                               |
-| ----------------------------------- | -------------------------------------------------------------------- |
-| Wizard de Atendimento               | ✅ Resolvido                                                         |
-| Adapters (`dados/adapters/**`)      | ✅ Resolvido                                                         |
-| Import / Export em massa            | ✅ Resolvido (exceto o gap estrutural da seção 5)                    |
-| Configurações (`SystemOption`)      | ✅ Resolvido                                                         |
-| Google Agenda (OAuth/eventos)       | ✅ **Resolvido** — gap de MT-3 fechado, sem migração nova            |
-| DJEN (publicações/OAB configurável) | ✅ Resolvido                                                         |
-| Notifications (Google Agenda)       | ✅ Resolvido como efeito do Google Agenda                            |
-| Meta/Marketing                      | Classificado GLOBAL PLATFORM deliberadamente — ver seção 6           |
-| APIs públicas (booking/CRM/lawyers) | ✅ Resolvido — ver `PUBLIC_TENANT_RESOLUTION.md`                     |
-| Webhooks                            | N/A — nenhum endpoint de webhook existe no código hoje (ver seção 7) |
-| Cron/Jobs                           | Mapeado — ver seção 8                                                |
-| Usuários/Cargos/Departamentos       | ✅ Resolvido — achado mais grave da fase, ver seção 3                |
-| Tags / Partes contrárias            | ✅ Resolvido (achados adicionais durante a auditoria final, seção 9) |
-| Upload                              | Classificado NOT_APPLICABLE — ver seção 10                           |
-| `DataImportBatch`/`DataExportBatch` | Gap estrutural documentado, não resolvido — ver seção 5              |
+| Épico                               | Status                                                                           |
+| ----------------------------------- | -------------------------------------------------------------------------------- |
+| Wizard de Atendimento               | ✅ Resolvido                                                                     |
+| Adapters (`dados/adapters/**`)      | ✅ Resolvido                                                                     |
+| Import / Export em massa            | ✅ Resolvido (exceto o gap estrutural da seção 5)                                |
+| Configurações (`SystemOption`)      | ✅ Resolvido                                                                     |
+| Google Agenda (OAuth/eventos)       | ✅ **Resolvido** — gap de MT-3 fechado, sem migração nova                        |
+| DJEN (publicações/OAB configurável) | ✅ Resolvido                                                                     |
+| Notifications (Google Agenda)       | ✅ Resolvido como efeito do Google Agenda                                        |
+| Meta/Marketing                      | Classificado GLOBAL PLATFORM deliberadamente — ver seção 6                       |
+| APIs públicas (booking/CRM/lawyers) | ✅ Resolvido — ver `PUBLIC_TENANT_RESOLUTION.md`                                 |
+| Webhooks                            | N/A — nenhum endpoint de webhook existe no código hoje (ver seção 7)             |
+| Cron/Jobs                           | Mapeado — ver seção 8                                                            |
+| Usuários/Cargos/Departamentos       | ✅ Resolvido — achado mais grave da fase, ver seção 3                            |
+| Tags / Partes contrárias            | ✅ Resolvido (achados adicionais durante a auditoria final, seção 9)             |
+| Upload                              | Classificado NOT_APPLICABLE — ver seção 10                                       |
+| `DataImportBatch`/`DataExportBatch` | ✅ Resolvido na Fase 1.2F (era um gap só de código, não de schema) — ver seção 5 |
 
 ## 2. Wizard, Adapters, Import/Export — o que mudou
 
@@ -61,48 +61,13 @@ Corrigido:
 
 **DJEN, resolvido pelo mesmo mecanismo**: `src/lib/djen/client.ts` (`getConfiguredOab`/`fetchPublicacoes`) e `/api/painel/integracoes/djen/route.ts` também usavam `Setting` sem tenant — corrigidos junto. `/api/painel/publicacoes/route.ts` também passou a cruzar os números de processo das publicações só com `Process` do MESMO tenant (antes, `processId` podia apontar para um processo de outro tenant).
 
-## 5. Gap estrutural documentado (não resolvido): `DataImportBatch`/`DataExportBatch`
+## 5. `DataImportBatch`/`DataExportBatch` — CORRIGIDO na Fase 1.2F (auditoria final)
 
-Diferente de `Setting`, `DataImportBatch` e `DataExportBatch` **não têm `tenantId` no schema** — são registros de controle de lote (histórico de importação/exportação, linhas com erro, status de progresso) sem nenhuma coluna de tenant.
+> **Esta seção documentava um gap que, na verdade, não existia no schema** — só no código. Mantida abaixo (riscada) por transparência histórica; ver `FINAL_MULTITENANCY_AUDIT.md` seção 2/4 para o relato completo da correção.
 
-**Schema atual**:
+~~Diferente de `Setting`, `DataImportBatch` e `DataExportBatch` não têm `tenantId` no schema~~ — **a coluna `tenantId String?` (+ relação `tenant`, + `@@index([tenantId])`) já existia nos dois models desde a Fase 1.1**. A MT-4 nunca tinha chegado a gravá-la nem a filtrar por ela, e implementou uma mitigação interina (aceitar um lote se o CRIADOR fosse membro ativo do tenant da requisição) por cima de um gap que, na prática, já tinha a coluna certa disponível.
 
-```prisma
-model DataImportBatch {
-  id        Int    @id @default(autoincrement())
-  userId    Int?
-  user      User?  @relation(fields: [userId], references: [id])
-  entityType String
-  status     String
-  // ... sem tenantId
-}
-model DataExportBatch {
-  id       Int    @id @default(autoincrement())
-  userId   Int?
-  // ... sem tenantId
-}
-```
-
-**Schema proposto** (não aplicado):
-
-```prisma
-model DataImportBatch {
-  tenantId String?
-  tenant   Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  // ...
-}
-// idem DataExportBatch
-```
-
-**Migration**: `ALTER TABLE "DataImportBatch" ADD COLUMN "tenantId" TEXT; ALTER TABLE "DataExportBatch" ADD COLUMN "tenantId" TEXT;` + índices (`@@index([tenantId])`) — direta, sem risco de perda de dado (coluna nova nullable).
-
-**Backfill**: `UPDATE "DataImportBatch" b SET "tenantId" = (SELECT tm."tenantId" FROM "TenantMembership" tm WHERE tm."userId" = b."userId" AND tm.active LIMIT 1)` — heurística (primeira membership ativa do criador); linhas cujo `userId` é nulo ou sem membership ficam `tenantId: null` (mesmo tratamento de "gap conhecido" que outras tabelas Fase 1.1 tiveram).
-
-**Risco de aplicar agora**: baixo tecnicamente (coluna nullable, sem dado a perder) — não aplicado porque é uma migração de schema, e a instrução desta fase é documentar, nunca aplicar sozinho.
-
-**Mitigação interina aplicada** (sem migração): `requireBatchForEntity` (`src/lib/dados/route-helpers.ts`) e `getGroupBatches` (`src/lib/dados/full-import.ts`) só aceitam um lote se **quem o criou (`userId`) for membro ativo do tenant da requisição** — bloqueia o caso comum (usuários de tenants diferentes, sem membership compartilhada), mas não é uma garantia completa: um usuário que pertencesse a mais de um tenant continuaria enxergando os próprios lotes em qualquer um deles. `listHistory` (`/api/painel/dados/historico`) e `historico/[batchId]` usam o mesmo filtro (`user.tenantMemberships`).
-
-**Rollback** (se a migração fosse aplicada e precisasse reverter): `ALTER TABLE ... DROP COLUMN "tenantId"` — reversível sem perda, já que nenhuma lógica de negócio passaria a depender da coluna ser NOT NULL nesta fase.
+A auditoria final (Fase 1.2F) encontrou essa mitigação insuficiente para o caso de um usuário MULTI-MEMBERSHIP (membro de dois tenants): ele conseguia enxergar, operando como Tenant B, um lote que na verdade tinha criado operando como Tenant A — porque a checagem só validava "o criador é membro do tenant da requisição?", nunca "o lote foi criado NESTE tenant?". Corrigido usando a coluna que já existia: `createImportBatch`/`recordExportBatch` agora gravam o tenant ativo real no momento da criação; `requireBatchForEntity`, `getGroupBatches`, `listHistory` e a rota `historico/[batchId]` filtram diretamente por `tenantId`. **Nenhuma migração foi necessária.** Prova real com MultiUser AB em `src/lib/tenant/fase-1-2f-final-audit.integration.test.ts`.
 
 ## 6. Meta/Marketing — classificado GLOBAL PLATFORM deliberadamente
 

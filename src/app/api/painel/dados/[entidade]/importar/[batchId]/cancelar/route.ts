@@ -43,7 +43,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
     }
 
     await setBatchStatus(batchId, "CANCELED", { finishedAt: new Date() });
-    const updated = await getImportBatch(batchId);
+    const updated = await getImportBatch(batchId, tenant.tenantId);
     return NextResponse.json({ batch: updated });
   } catch (error) {
     return handleApiError(error);

@@ -23,12 +23,24 @@ export interface CreateBatchInput {
   fileHash: string;
   storagePath: string;
   userId: number;
+  tenantId: string;
   groupId?: string;
 }
 
+/**
+ * Fase 1.2F (AUD-4) — `tenantId` obrigatório. `DataImportBatch.tenantId` já
+ * existia no schema desde a Fase 1.1 (nullable) — a auditoria encontrou que
+ * a MT-4 nunca chegou a gravá-lo, e a mitigação interina usada até aqui
+ * ("criador é membro do tenant") tinha um furo real: um usuário MULTI-
+ * MEMBERSHIP (membro de dois tenants) enxergava o PRÓPRIO lote em qualquer
+ * um dos dois, mesmo tendo criado o lote operando como o outro. Gravar o
+ * tenant ativo de verdade no momento da criação fecha isso — sem migração
+ * nova, só passou a usar a coluna que já existia.
+ */
 export async function createImportBatch(input: CreateBatchInput) {
   return prisma.dataImportBatch.create({
     data: {
+      tenantId: input.tenantId,
       entityType: input.entityType,
       mode: input.mode,
       emptyCellPolicy: input.emptyCellPolicy,
@@ -52,9 +64,9 @@ export async function saveColumnMapping(
   });
 }
 
-export async function getImportBatch(batchId: number) {
-  return prisma.dataImportBatch.findUnique({
-    where: { id: batchId },
+export async function getImportBatch(batchId: number, tenantId: string) {
+  return prisma.dataImportBatch.findFirst({
+    where: { id: batchId, tenantId },
     include: { user: { select: { name: true } } },
   });
 }
@@ -62,11 +74,13 @@ export async function getImportBatch(batchId: number) {
 export async function findRecentImportByHash(
   entityType: EntityKind,
   fileHash: string,
+  tenantId: string,
 ) {
   return prisma.dataImportBatch.findFirst({
     where: {
       entityType,
       fileHash,
+      tenantId,
       status: { in: ["COMPLETED", "COMPLETED_WITH_ERRORS"] },
     },
     orderBy: { createdAt: "desc" },
@@ -112,9 +126,11 @@ export async function recordExportBatch(input: {
   filters: unknown;
   rowCount: number;
   userId: number;
+  tenantId: string;
 }) {
   return prisma.dataExportBatch.create({
     data: {
+      tenantId: input.tenantId,
       entityType: input.entityType,
       fileName: input.fileName,
       filters: (input.filters ?? {}) as Prisma.InputJsonValue,
@@ -141,9 +157,9 @@ export interface HistoryEntry {
  * justifica um cursor composto entre as duas tabelas.
  */
 /**
- * GAP CONHECIDO (mesma razão de `requireBatchForEntity` em route-helpers.ts):
- * `DataImportBatch`/`DataExportBatch` não têm `tenantId` próprio ainda —
- * mitigação interina via membership do criador (`userId`) no tenant.
+ * Fase 1.2F (AUD-4) — filtra pela coluna `tenantId` real (já existia no
+ * schema desde a Fase 1.1; a mitigação anterior via membership do criador
+ * tinha um furo real para usuário multi-membership, ver `createImportBatch`).
  */
 export async function listHistory(
   tenantId: string,
@@ -157,25 +173,22 @@ export async function listHistory(
   const page = Math.max(1, opts.page ?? 1);
   const pageSize = opts.pageSize ?? HISTORY_PAGE_SIZE;
   const take = page * pageSize;
-  const createdByTenantMember: Prisma.DataImportBatchWhereInput["user"] = {
-    tenantMemberships: { some: { tenantId, active: true } },
-  };
 
   const [imports, exportsRows, importTotal, exportTotal] = await Promise.all([
     prisma.dataImportBatch.findMany({
-      where: { user: createdByTenantMember },
+      where: { tenantId },
       orderBy: { createdAt: "desc" },
       take,
       include: { user: { select: { name: true } } },
     }),
     prisma.dataExportBatch.findMany({
-      where: { user: createdByTenantMember },
+      where: { tenantId },
       orderBy: { createdAt: "desc" },
       take,
       include: { user: { select: { name: true } } },
     }),
-    prisma.dataImportBatch.count({ where: { user: createdByTenantMember } }),
-    prisma.dataExportBatch.count({ where: { user: createdByTenantMember } }),
+    prisma.dataImportBatch.count({ where: { tenantId } }),
+    prisma.dataExportBatch.count({ where: { tenantId } }),
   ]);
 
   const merged: HistoryEntry[] = [

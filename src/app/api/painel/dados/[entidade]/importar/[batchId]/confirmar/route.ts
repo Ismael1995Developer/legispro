@@ -59,7 +59,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
       after(() => runExecution(batchId, tenant.tenantId, user.id));
     }
 
-    const updated = await getImportBatch(batchId);
+    const updated = await getImportBatch(batchId, tenant.tenantId);
     return NextResponse.json({ batch: updated, async: !runsSync });
   } catch (error) {
     return handleApiError(error);

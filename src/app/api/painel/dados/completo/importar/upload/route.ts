@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
+import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { ALL_ADAPTERS } from "@/lib/dados/adapters";
 import {
@@ -33,6 +34,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   try {
     const user = await requireImportAccess();
+    const tenant = await resolveTenantContext(user.id);
 
     const form = await req.formData();
     const file = form.get("file");
@@ -127,6 +129,7 @@ export async function POST(req: NextRequest) {
         fileHash,
         storagePath,
         userId: user.id,
+        tenantId: tenant.tenantId,
         groupId,
       });
       await setBatchStatus(batch.id, "PENDING", {

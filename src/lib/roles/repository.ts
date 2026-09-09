@@ -209,7 +209,10 @@ export async function updateRole(
       },
     });
     if (existing.isActive && currentlyGrantsUsersManage) {
-      const remaining = await countActiveUsersManagersExcludingRole(id);
+      const remaining = await countActiveUsersManagersExcludingRole(
+        tenantId,
+        id,
+      );
       if (remaining < 1) {
         throw new RoleError(
           "Esta é a última fonte de acesso administrativo ativa (permissão de gerenciar usuários). Não é possível remover essa permissão ou desativar este cargo sem que outro cargo ativo já conceda `users:manage`.",

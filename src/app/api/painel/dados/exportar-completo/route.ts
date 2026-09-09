@@ -86,6 +86,7 @@ export async function POST(_req: NextRequest) {
       filters: {},
       rowCount: totalRows,
       userId: user.id,
+      tenantId: tenant.tenantId,
     });
 
     return xlsxResponse(buffer, fileName);

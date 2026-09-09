@@ -122,7 +122,7 @@ export function signGoogleOAuthState(
 }
 
 export type GoogleOAuthStateResult =
-  | { ok: true; tenantId: string }
+  | { ok: true; tenantId: string; userId: number }
   | { ok: false };
 
 export function verifyGoogleOAuthState(
@@ -133,15 +133,19 @@ export function verifyGoogleOAuthState(
   // deve estourar alto, não virar silenciosamente "state inválido".
   const secret = getJwtSecret();
   try {
+    // jwt.verify já rejeita (lança) um token expirado — `expiresIn` foi
+    // definido em `signGoogleOAuthState` (10 min); nenhuma checagem extra
+    // de prazo é necessária aqui.
     const payload = jwt.verify(state, secret) as Partial<GoogleOAuthState>;
     if (
       payload.purpose !== "google_calendar_oauth" ||
       payload.role !== "ADMIN" ||
-      !payload.tenantId
+      !payload.tenantId ||
+      !payload.userId
     ) {
       return { ok: false };
     }
-    return { ok: true, tenantId: payload.tenantId };
+    return { ok: true, tenantId: payload.tenantId, userId: payload.userId };
   } catch {
     return { ok: false };
   }

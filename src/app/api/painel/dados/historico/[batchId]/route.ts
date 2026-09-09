@@ -19,17 +19,10 @@ export async function GET(req: NextRequest, { params }: Params) {
       new URL(req.url).searchParams.get("tipo") === "exportacao"
         ? "exportacao"
         : "importacao";
-    // Fase 1.2E (MT-4) — GAP CONHECIDO: DataImportBatch/DataExportBatch
-    // ainda não têm `tenantId` próprio (ver docs/legispro/
-    // MT4_INTEGRATIONS_SECURITY.md); mitigação interina via membership do
-    // criador no tenant ativo (mesmo padrão de `requireBatchForEntity`).
-    const createdByTenantMember = {
-      tenantMemberships: { some: { tenantId: tenant.tenantId, active: true } },
-    };
-
+    // Fase 1.2F (AUD-4) — filtra pela coluna `tenantId` real (ver `requireBatchForEntity`).
     if (tipo === "exportacao") {
       const batch = await prisma.dataExportBatch.findFirst({
-        where: { id: batchId, user: createdByTenantMember },
+        where: { id: batchId, tenantId: tenant.tenantId },
         include: { user: { select: { name: true } } },
       });
       if (!batch)
@@ -41,7 +34,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     }
 
     const batch = await prisma.dataImportBatch.findFirst({
-      where: { id: batchId, user: createdByTenantMember },
+      where: { id: batchId, tenantId: tenant.tenantId },
       include: { user: { select: { name: true } } },
     });
     if (!batch)

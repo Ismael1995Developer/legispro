@@ -477,7 +477,7 @@ export async function updateUser(
     const { countActiveUsersManagers } = await import(
       "@/lib/permissions/repository"
     );
-    const remaining = await countActiveUsersManagers(id);
+    const remaining = await countActiveUsersManagers(tenantId, id);
     if (remaining < 1) {
       throw new UserRepositoryError(
         "Não é possível remover o último usuário com permissão de gerenciar usuários.",
@@ -749,7 +749,7 @@ export async function deleteUser(
     const { countActiveUsersManagers } = await import(
       "@/lib/permissions/repository"
     );
-    if ((await countActiveUsersManagers(id)) < 1) {
+    if ((await countActiveUsersManagers(tenantId, id)) < 1) {
       throw new UserRepositoryError(
         "Não é possível excluir o último usuário com permissão de gerenciar usuários.",
         400,

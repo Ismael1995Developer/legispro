@@ -129,13 +129,13 @@ describe("assertNotLastUsersManager — Épico 07/51", () => {
 
   it("permite quando ainda sobra ao menos 1 gestor de usuários além do alvo", async () => {
     repoMock.countActiveUsersManagers.mockResolvedValue(1);
-    await expect(assertNotLastUsersManager(5)).resolves.toBeUndefined();
-    expect(repoMock.countActiveUsersManagers).toHaveBeenCalledWith(5);
+    await expect(assertNotLastUsersManager(5, "t1")).resolves.toBeUndefined();
+    expect(repoMock.countActiveUsersManagers).toHaveBeenCalledWith("t1", 5);
   });
 
   it("bloqueia quando o usuário sendo removido/rebaixado é o último gestor", async () => {
     repoMock.countActiveUsersManagers.mockResolvedValue(0);
-    await expect(assertNotLastUsersManager(5)).rejects.toThrow(AuthError);
+    await expect(assertNotLastUsersManager(5, "t1")).rejects.toThrow(AuthError);
   });
 });
 

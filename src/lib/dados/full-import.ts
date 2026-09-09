@@ -12,17 +12,10 @@ import { ENTITY_KINDS, type EntityKind } from "./types";
 
 const PHASE_ORDER: EntityKind[] = ["Client", "Process", "Agreement"];
 
-/**
- * GAP CONHECIDO (mesma razão de `requireBatchForEntity` em route-helpers.ts):
- * `DataImportBatch` não tem `tenantId` próprio ainda — mitigação interina
- * via membership do criador (`userId`) no tenant da requisição.
- */
+/** Fase 1.2F (AUD-4) — filtra pela coluna `tenantId` real (ver `requireBatchForEntity`). */
 export async function getGroupBatches(groupId: string, tenantId: string) {
   const batches = await prisma.dataImportBatch.findMany({
-    where: {
-      groupId,
-      user: { tenantMemberships: { some: { tenantId, active: true } } },
-    },
+    where: { groupId, tenantId },
   });
   return PHASE_ORDER.map((kind) =>
     batches.find((b) => b.entityType === kind),
@@ -71,7 +64,7 @@ export async function runGroupExecution(
 
   if (blockOnAnyError && batches.some((b) => b.errorRows > 0)) {
     await prisma.dataImportBatch.updateMany({
-      where: { groupId },
+      where: { groupId, tenantId },
       data: {
         status: "CANCELED",
         errorMessage:

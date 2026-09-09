@@ -14,6 +14,11 @@ const authMock = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth", () => authMock);
 
+const tenantMock = vi.hoisted(() => ({
+  resolveTenantContext: vi.fn().mockResolvedValue({ tenantId: "t1" }),
+}));
+vi.mock("@/lib/tenant/context", () => tenantMock);
+
 const workbookMock = vi.hoisted(() => ({
   loadWorkbookFromBuffer: vi.fn().mockResolvedValue({}),
   findSheet: vi.fn().mockReturnValue({}), // presença checada, conteúdo não importa aqui
@@ -87,5 +92,10 @@ describe("POST /api/painel/dados/completo/importar/upload — BUG-023", () => {
 
     expect(storageMock.saveImportFile).toHaveBeenCalledTimes(1);
     expect(repoMock.createImportBatch).toHaveBeenCalledTimes(3); // Clientes/Processos/Acordos
+    // Fase 1.2F (AUD-4): todo lote nasce com o tenant ATIVO resolvido no
+    // servidor, nunca vindo do corpo da requisição.
+    for (const call of repoMock.createImportBatch.mock.calls) {
+      expect(call[0].tenantId).toBe("t1");
+    }
   });
 });

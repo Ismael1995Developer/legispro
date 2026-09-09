@@ -331,8 +331,9 @@ export async function assertCanGrantAll(
  * users:manage", correto também com cargos customizados). */
 export async function assertNotLastUsersManager(
   targetUserId: number,
+  tenantId: string,
 ): Promise<void> {
-  const remaining = await countActiveUsersManagers(targetUserId);
+  const remaining = await countActiveUsersManagers(tenantId, targetUserId);
   if (remaining < 1) {
     throw new AuthError(
       "Não é possível remover o último usuário com permissão de gerenciar usuários.",

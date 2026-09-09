@@ -1,6 +1,6 @@
 # TENANT ROUTE MATRIX — matriz mestra de isolamento
 
-> Fase 1.2D. Matriz única e cumulativa de toda rota do painel (`/api/painel/**` + `/api/auth/**`) quanto a isolamento de tenant — atualizada a cada onda, para nunca depender de reconstruir o estado a partir de vários `FASE_1_X_EXECUCAO.md`. Fonte de verdade para "quantas rotas faltam" e "qual onda cobre o quê".
+> Fase 1.2F. Matriz única e cumulativa de toda rota do painel (`/api/painel/**` + `/api/auth/**`) quanto a isolamento de tenant — atualizada a cada onda, para nunca depender de reconstruir o estado a partir de vários `FASE_1_X_EXECUCAO.md`. Fonte de verdade para "quantas rotas faltam" e "qual onda cobre o quê". **Todas as ondas (MT-1 a MT-4) concluídas; auditoria final agressiva (com dados reais e um usuário multi-membership) em `FINAL_MULTITENANCY_AUDIT.md`.**
 
 ## Resumo
 

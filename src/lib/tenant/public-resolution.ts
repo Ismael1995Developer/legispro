@@ -32,8 +32,16 @@ interface TenantBranding {
   domains?: unknown;
 }
 
+/**
+ * Fase 1.2F (AUD-7) — normaliza para o MESMO formato em que um browser real
+ * envia o header `Host`/`X-Forwarded-Host`: minúsculo, sem porta, sem ponto
+ * final (FQDN — `example.com.` e `example.com` são o mesmo host). Nomes de
+ * domínio internacionalizados já chegam em punycode (ASCII) por definição do
+ * próprio protocolo HTTP — nenhuma conversão adicional é necessária ou seria
+ * correta aqui.
+ */
 function normalizeHost(host: string): string {
-  return host.trim().toLowerCase().replace(/:\d+$/, "");
+  return host.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
 }
 
 /**
@@ -58,8 +66,14 @@ export function extractPublicHost(request: NextRequest): string | null {
  * ou tenant encontrado porém não ACTIVE — nunca escolhe um tenant "padrão".
  */
 export async function resolvePublicTenantByHost(
-  host: string | null,
+  rawHost: string | null,
 ): Promise<PublicTenant> {
+  if (!rawHost) throw new PublicTenantResolutionError();
+  // Fase 1.2F (AUD-7) — normaliza aqui também (não só em `extractPublicHost`):
+  // esta função é exportada e chamável direto por qualquer código futuro —
+  // depender do chamador lembrar de normalizar antes é frágil. Idempotente
+  // sobre um host já normalizado.
+  const host = normalizeHost(rawHost);
   if (!host) throw new PublicTenantResolutionError();
 
   const tenants = await prisma.tenant.findMany({
@@ -67,13 +81,30 @@ export async function resolvePublicTenantByHost(
     select: { id: true, slug: true, branding: true },
   });
 
-  const match = tenants.find((t) => {
+  const matches = tenants.filter((t) => {
     const branding = t.branding as TenantBranding | null;
     const domains = branding?.domains;
-    return Array.isArray(domains) && domains.some((d) => d === host);
+    return (
+      Array.isArray(domains) &&
+      domains.some((d) => typeof d === "string" && normalizeHost(d) === host)
+    );
   });
 
-  if (!match) throw new PublicTenantResolutionError();
+  if (matches.length === 0) throw new PublicTenantResolutionError();
+  if (matches.length > 1) {
+    // Fase 1.2F (AUD-7) — `branding.domains` não tem unicidade estrutural
+    // (é um campo Json solto, não uma coluna com `@@unique`); se dois
+    // tenants ativos reivindicarem o MESMO domínio (erro de configuração,
+    // nunca esperado em operação normal), a resposta correta é falhar
+    // fechado — NUNCA "pegar o primeiro tenant" e arriscar servir o
+    // visitante de um domínio para o tenant errado.
+    console.error(
+      `[public-resolution] domínio "${host}" mapeado para mais de um tenant ativo: ${matches.map((m) => m.id).join(", ")} — resolução ambígua, negando.`,
+    );
+    throw new PublicTenantResolutionError();
+  }
+
+  const match = matches[0];
   return { tenantId: match.id, tenantSlug: match.slug };
 }
 

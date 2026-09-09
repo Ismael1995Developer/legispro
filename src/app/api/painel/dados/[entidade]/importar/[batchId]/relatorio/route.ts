@@ -29,7 +29,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     await requireBatchForEntity(batchId, entityType, tenant.tenantId);
     getAdapter(entityType); // garante que a entidade é válida
 
-    const batch = await getImportBatch(batchId);
+    const batch = await getImportBatch(batchId, tenant.tenantId);
     if (!batch)
       return NextResponse.json(
         { error: "Lote não encontrado." },
