@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import { env } from "@/config/env";
 
 interface PageMetaProps {
   title?: string;
@@ -19,7 +20,7 @@ export function generatePageMetadata({
   specialization,
   keywords = [],
 }: PageMetaProps): Metadata {
-  const baseUrl = "https://karinepaulinoadvocacia.com.br";
+  const baseUrl = env.SITE_URL;
 
   // Títulos padrão por especialização
   const defaultTitles = {

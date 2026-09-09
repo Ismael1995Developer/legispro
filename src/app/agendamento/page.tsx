@@ -1,5 +1,6 @@
 import { Metadata } from "next";
 import AgendamentoComponent from "./AgendamentoComponent";
+import { env } from "@/config/env";
 
 export const metadata: Metadata = {
   title: "Agendamento de Consulta - Dra. Karine Paulino",
@@ -33,14 +34,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "pt_BR",
-    url: "https://karinepaulinoadvocacia.com.br/agendamento",
+    url: `${env.SITE_URL}/agendamento`,
     siteName: "Dra. Karine Paulino - Advogada",
     title: "Agendamento de Consulta - Dra. Karine Paulino",
     description:
       "Agende sua consulta jurídica com nossos advogados especializados. Escolha o advogado e área de atuação que melhor se adequa ao seu caso.",
     images: [
       {
-        url: "https://karinepaulinoadvocacia.com.br/images/social-share-1200x630.webp",
+        url: `${env.SITE_URL}/images/social-share-1200x630.webp`,
         width: 1200,
         height: 630,
         alt: "Agendamento de Consulta - Dra. Karine Paulino",
@@ -55,9 +56,7 @@ export const metadata: Metadata = {
     title: "Agendamento de Consulta - Dra. Karine Paulino",
     description:
       "Agende sua consulta jurídica com nossos advogados especializados.",
-    images: [
-      "https://karinepaulinoadvocacia.com.br/images/social-share-1200x630.webp",
-    ],
+    images: [`${env.SITE_URL}/images/social-share-1200x630.webp`],
   },
 };
 

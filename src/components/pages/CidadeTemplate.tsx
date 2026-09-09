@@ -11,6 +11,7 @@ import { AgendarConsultaButton } from "@/components/ui/buttons";
 import { servicosTrabalhistas } from "@/data/cidades";
 import LocalBusinessSchema from "@/components/structured-data/LocalBusinessSchema";
 import { faqsCidades, getFAQSchema } from "@/data/faqs-cidades";
+import { env } from "@/config/env";
 
 interface CidadeTemplateProps {
   cidade: {
@@ -37,19 +38,19 @@ export default function CidadeTemplate({ cidade, slug }: CidadeTemplateProps) {
         "@type": "ListItem",
         position: 1,
         name: "Home",
-        item: "https://karinepaulinoadvocacia.com.br",
+        item: env.SITE_URL,
       },
       {
         "@type": "ListItem",
         position: 2,
         name: "Atuação",
-        item: "https://karinepaulinoadvocacia.com.br/#cidades-atuacao",
+        item: `${env.SITE_URL}/#cidades-atuacao`,
       },
       {
         "@type": "ListItem",
         position: 3,
         name: cidade.nome,
-        item: `https://karinepaulinoadvocacia.com.br/atuacao/${slug}`,
+        item: `${env.SITE_URL}/atuacao/${slug}`,
       },
     ],
   };

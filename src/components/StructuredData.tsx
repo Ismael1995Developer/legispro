@@ -9,6 +9,7 @@ import {
   websiteData,
   generateWebPageData,
 } from "@/lib/structured-data";
+import { env } from "@/config/env";
 
 interface ArticleData {
   title: string;
@@ -71,7 +72,7 @@ export default function StructuredData({
           datePublished: articleData.date,
           dateModified: articleData.date,
           image: articleData.image,
-          url: `https://karinepaulinoadvocacia.com.br/blog/${articleData.slug}`,
+          url: `${env.SITE_URL}/blog/${articleData.slug}`,
         });
 
       case "faq":
@@ -111,10 +112,8 @@ export default function StructuredData({
             (webPageData.name as string) || "Dra. Karine Paulino - Advogada",
           description:
             (webPageData.description as string) || "Advocacia especializada",
-          url:
-            (webPageData.url as string) ||
-            "https://karinepaulinoadvocacia.com.br",
-          isPartOf: "https://karinepaulinoadvocacia.com.br/#website",
+          url: (webPageData.url as string) || env.SITE_URL,
+          isPartOf: `${env.SITE_URL}/#website`,
           about: webPageData.about as Record<string, unknown> | undefined,
           mainEntity: webPageData.mainEntity as
             | Record<string, unknown>
