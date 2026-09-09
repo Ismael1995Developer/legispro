@@ -1,6 +1,8 @@
-# OPEN SOURCE — SHORTLIST DE 20 REPOSITÓRIOS PARA O LEGISPRO
+# OPEN SOURCE — SHORTLIST DE 20+8 REPOSITÓRIOS PARA O LEGISPRO
 
-> Snapshot de pesquisa: **08/09/2026**. Esta lista prioriza bibliotecas/repositórios que podem acelerar o LegisPro sem substituir a arquitetura própria do produto. **Nenhum item desta lista deve ser instalado apenas por estar aprovado**: antes de cada adoção, confirmar versão, `LICENSE`, `engines`, vulnerabilidades, impacto de bundle/runtime e compatibilidade com a versão atual de Node/Next.js.
+> Snapshot de pesquisa original: **08/09/2026** (itens #1-20). Snapshot de extensão: **09/09/2026**, fase OSS-PROD-01 — auditoria de produtividade/workspace jurídico (itens #21-28, tabela própria abaixo). Esta lista prioriza bibliotecas/repositórios que podem acelerar o LegisPro sem substituir a arquitetura própria do produto. **Nenhum item desta lista deve ser instalado apenas por estar aprovado**: antes de cada adoção, confirmar versão, `LICENSE`, `engines`, vulnerabilidades, impacto de bundle/runtime e compatibilidade com a versão atual de Node/Next.js.
+>
+> **Atualização 09/09/2026 sobre os itens #1, #6, #7 desta lista**: a fase OSS-PROD-01 reauditou `tiptap`/`TanStack Query`/`TanStack Table` em profundidade — ver `docs/legispro/productivity/OSS_PRODUCTIVITY_AUDIT.md` §9-11. Conclusões que **ajustam** (não revertem) as recomendações originais: (a) `tiptap` — confirmado diretamente no README do projeto que existe uma linha comercial real ("Pro Extensions need a valid subscription", Collaboration/Content AI/Tiptap Cloud) — a ressalva já registrada abaixo ("extensões Pro exigem análise comercial separada") está correta e agora é tratada como `REVIEW_REQUIRED` explícito para qualquer coisa além do núcleo MIT; (b) `TanStack Table` — a versão a adotar deve ser **`8.21.3`** (série 8.x madura), não a `9.x` recém-lançada (v9.0.0 estável tem menos de 2 meses no momento desta nota) — reavaliar a v9 mais adiante.
 
 ## Regra de uso
 
@@ -33,6 +35,21 @@ Não adotar automaticamente projetos GPL-only, AGPL, SSPL, BSL ou source-availab
 | 19  | `sindresorhus/p-queue`                | Integrações/API          | MIT               | **APROVADO**                                  | Controle de concorrência para captura por OAB, Google, IA e outras APIs; evita rajadas e facilita respeitar rate limits.                                                                                                           |
 | 20  | `sindresorhus/p-retry`                | Integrações/API          | MIT               | **APROVADO**                                  | Retry controlado de operações idempotentes/transitórias. Usar com políticas próprias e nunca repetir operações financeiras/destrutivas sem idempotência garantida.                                                                 |
 
+## Extensão — Produtividade e Workspace Jurídico (OSS-PROD-01, 09/09/2026)
+
+Auditoria completa (versão exata, licença, `engines`, React/Next.js/SSR, bundle, OSV.dev, manutenção, risco de camada comercial) em `docs/legispro/productivity/OSS_PRODUCTIVITY_AUDIT.md`. Especificação de arquitetura por épico em `docs/legispro/productivity/{LEGAL_WORKSPACE_ARCHITECTURE,COMMAND_PALETTE_SPEC,UNIVERSAL_SEARCH_SPEC,QUICK_ACTIONS_SPEC,MY_DAY_PRODUCTIVITY_SPEC,PRODUCTIVITY_ROADMAP}.md`.
+
+| #   | Repositório                                    | Área no LegisPro                             | Licença observada        | Recomendação                                                                       | Uso proposto                                                                                                                                                      |
+| --- | ---------------------------------------------- | -------------------------------------------- | ------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 21  | `dip/cmdk` (`cmdk`)                            | Command Palette (Ctrl+K)                     | MIT                      | **APROVADO**                                                                       | Mecânica de lista filtrável/atalho para busca+ações universais. Repo transferido de `pacocoursey/cmdk` — mesmo mantenedor, histórico preservado.                  |
+| 22  | `JohannesKlauss/react-hotkeys-hook`            | Atalhos de teclado                           | MIT                      | **APROVADO**                                                                       | `Ctrl+K` global e atalhos futuros — 2,9 KB gzip, zero dependências.                                                                                               |
+| 23  | `clauderic/dnd-kit`                            | Kanban (Ações, Agenda/CRM)                   | MIT                      | **JÁ ADOTADO** — nenhuma ação                                                      | Já em produção (`@dnd-kit/core@6.3.1`). Trabalho real é arquitetural: unificar os dois boards e formalizar autorização server-side, não adoção de lib.            |
+| 24  | `krisk/Fuse` (`fuse.js`)                       | Refino local de busca/listas pequenas        | **Apache-2.0** (não MIT) | **APROVADO — escopo restrito**                                                     | Nunca mecanismo principal de busca multi-tenant (PostgreSQL é a fonte). Só sobre resultado já carregado no client.                                                |
+| 25  | `bvaughn/react-resizable-panels`               | Workspace Cliente/Processo (painel duplo)    | MIT                      | **POC**                                                                            | Layout redimensionável para reduzir troca de contexto. Validar mobile/tablet e teclado no divisor antes de comprometer.                                           |
+| 26  | `TanStack/virtual` (`@tanstack/react-virtual`) | Listas grandes (auditoria, timelines)        | MIT                      | **APROVADO**                                                                       | Preferível a `react-window` pela integração nativa com `TanStack Table` (já aprovado, #7). Não virtualizar por padrão — só sob demanda real.                      |
+| 27  | `schedule-x/schedule-x`                        | Agenda jurídica (POC, não substitui a atual) | MIT (núcleo)             | **POC** · Premium (resource/gantt/scheduling-assistant/draw) = **REVIEW_REQUIRED** | Recorrência de evento é lacuna real hoje. POC deve usar só os pacotes gratuitos — Resource Scheduler/Gantt não têm equivalente OSS, são comerciais.               |
+| 28  | `xyflow/xyflow` (`@xyflow/react`)              | Construtor visual de automações (futuro)     | MIT                      | **POC de adequação da lib** — não implementar a feature                            | "React Flow Pro" é patrocínio/suporte, não feature-gating (núcleo MIT sempre completo). 58,5 KB gzip — exige lazy-load. Motor de automação fica fora do frontend. |
+
 ## Ordem prática de adoção
 
 ### Grupo A — ganho imediato / baixo risco
@@ -64,6 +81,16 @@ Não adotar automaticamente projetos GPL-only, AGPL, SSPL, BSL ou source-availab
 1. `openai/openai-node`
 2. `anthropics/anthropic-sdk-typescript`
 3. `open-telemetry/opentelemetry-js` somente quando a complexidade operacional justificar
+
+### Grupo E — produtividade e workspace jurídico (ondas em `docs/legispro/productivity/PRODUCTIVITY_ROADMAP.md`)
+
+1. `cmdk` + `react-hotkeys-hook` (Command Palette — Onda 1)
+2. `@dnd-kit/*` — já adotado, só trabalho arquitetural (unificação de Kanban — Onda 2)
+3. `fuse.js` — escopo restrito a refino local (Onda 1, dentro da Command Palette)
+4. `@tanstack/react-virtual` — só sob demanda real de volume (Onda 2)
+5. `react-resizable-panels` — POC do Workspace Cliente/Processo (Onda 2, decisão de seguir para Onda 3)
+6. `schedule-x` — POC analítica da Agenda, núcleo gratuito só (Onda 3)
+7. `@xyflow/react` — POC de adequação da lib como camada visual, sem motor de automação (Onda 3)
 
 ## Decisões explícitas
 
@@ -98,4 +125,4 @@ Antes de adicionar qualquer dependência ao `package.json`, registrar no PR/comm
 
 ---
 
-**Status:** documentação de shortlist. Nada instalado ou incorporado ao código nesta etapa.
+**Status:** documentação de shortlist. Nada instalado ou incorporado ao código nesta etapa (itens #1-20, snapshot 08/09/2026, e #21-28, snapshot 09/09/2026 — fase OSS-PROD-01).
