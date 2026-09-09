@@ -1,10 +1,14 @@
-# Website Jurídico — Dra. Karine Paulino
+# LegisPro
 
-Site institucional da advogada Dra. Karine Paulino, especializada em Direito do Trabalho, Família e Criminal em Caxias do Sul — RS.
+SaaS jurídico multi-tenant da **LeadForge Digital**.
 
 ## Sobre o Projeto
 
-Website desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e experiência do usuário. O site apresenta os serviços jurídicos, blog com artigos, e um painel administrativo completo para gestão de conteúdo.
+LegisPro é um produto proprietário da LeadForge Digital: uma plataforma SaaS multi-tenant para escritórios de advocacia, com isolamento de dados por tenant (`Tenant`/`TenantUnit`/`TenantMembership`) construído sobre uma base Next.js 15 + TypeScript + Prisma.
+
+O website institucional da Dra. Karine Paulino foi a origem e o piloto técnico do projeto — não é a identidade do produto. Parte do conteúdo abaixo ainda reflete essa origem (site único, não multi-tenant) e será atualizado à medida que a migração avança; ver `docs/legispro/` para o plano mestre e o histórico da separação.
+
+Desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e experiência do usuário. O site apresenta os serviços jurídicos, blog com artigos, e um painel administrativo completo para gestão de conteúdo.
 
 **Áreas de atuação:**
 
@@ -28,7 +32,7 @@ Website desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e 
 | Email          | Nodemailer (SMTP)                                    |
 | Container      | Docker (output standalone)                           |
 | CI/CD          | GitHub Actions + Watchtower                          |
-| Registry       | Docker Hub (`ismaelcodedev/website-juridico-karine`) |
+| Registry       | Docker Hub (`ismaelcodedev/legispro`, privado)        |
 
 ## Estrutura do Projeto
 

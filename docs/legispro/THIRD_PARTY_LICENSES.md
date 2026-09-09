@@ -38,7 +38,7 @@ Reexecutar após qualquer mudança relevante em `package-lock.json` — este doc
 | 0BSD                                           | 1       | ✅ Aprovado                                                                                    |
 | (MIT OR CC0-1.0)                               | 1       | ✅ Aprovado                                                                                    |
 | MIT AND ISC                                    | 1       | ✅ Aprovado                                                                                    |
-| UNLICENSED                                     | 1       | N/A — é o próprio pacote `adv-juridico-erp` (LegisPro), não uma dependência de terceiros       |
+| UNLICENSED                                     | 1       | N/A — é o próprio pacote `legispro`, não uma dependência de terceiros       |
 
 **Nenhuma dependência com GPL-only, AGPL, SSPL ou BSL foi encontrada.** Nenhuma incompatível com uso comercial fechado.
 

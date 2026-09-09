@@ -1,5 +1,5 @@
 {
-  "name": "adv-juridico-erp",
+  "name": "legispro",
   "version": "3.0.0",
   "private": true,
   "prisma": {
@@ -11,7 +11,7 @@
     "url": "https://personal-portfolio-topaz-eight.vercel.app/"
   },
   "license": "UNLICENSED",
-  "description": "Site de advocacia da Dra. Karine Paulino",
+  "description": "LegisPro — SaaS jurídico multi-tenant da LeadForge Digital",
   "keywords": [
     "advogada",
     "advocacia",
