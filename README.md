@@ -21,18 +21,18 @@ Desenvolvido em Next.js 15 com TypeScript, focado em performance, SEO e experiê
 
 ## Tecnologias
 
-| Camada         | Tecnologia                                           |
-| -------------- | ---------------------------------------------------- |
-| Framework      | Next.js 15.5 (App Router)                            |
-| Linguagem      | TypeScript (strict)                                  |
-| Estilização    | Tailwind CSS                                         |
-| Banco de dados | Prisma 6 + PostgreSQL                                |
-| Autenticação   | JWT (httpOnly cookies) + bcrypt                      |
-| Formulários    | React Hook Form + Zod                                |
-| Email          | Nodemailer (SMTP)                                    |
-| Container      | Docker (output standalone)                           |
-| CI/CD          | GitHub Actions + Watchtower                          |
-| Registry       | Docker Hub (`ismaelcodedev/legispro`, privado)        |
+| Camada         | Tecnologia                                     |
+| -------------- | ---------------------------------------------- |
+| Framework      | Next.js 15.5 (App Router)                      |
+| Linguagem      | TypeScript (strict)                            |
+| Estilização    | Tailwind CSS                                   |
+| Banco de dados | Prisma 6 + PostgreSQL                          |
+| Autenticação   | JWT (httpOnly cookies) + bcrypt                |
+| Formulários    | React Hook Form + Zod                          |
+| Email          | Nodemailer (SMTP)                              |
+| Container      | Docker (output standalone)                     |
+| CI/CD          | GitHub Actions + Watchtower                    |
+| Registry       | Docker Hub (`ismaelcodedev/legispro`, privado) |
 
 ## Estrutura do Projeto
 
