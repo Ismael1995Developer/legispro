@@ -140,8 +140,13 @@ services:
     ports:
       - "${LEGISPRO_BIND_ADDRESS:-127.0.0.1}:${LEGISPRO_HOST_PORT:?defina LEGISPRO_HOST_PORT em deploy/legispro/.env (porta livre escolhida pela infra)}:3000"
 
+    # legispro_internal: fala com o Postgres. legispro_proxy (Fase VPS-1.16):
+    # rede dedicada compartilhada SÓ com o Nginx Proxy Manager, para
+    # exposição pública via domínio — nunca a mesma rede da Karine/LeadForge
+    # (npm_default). legispro_postgres NUNCA entra em legispro_proxy.
     networks:
       - legispro_internal
+      - legispro_proxy
 
     mem_limit: 512m
     cpus: 0.75
@@ -302,11 +307,24 @@ networks:
   legispro_watchtower_net:
     name: legispro_watchtower_net
 
+  # Fase VPS-1.16 — rede dedicada compartilhada SOMENTE entre o Nginx Proxy
+  # Manager (container já existente, gerenciado por /opt/npm/docker-
+  # compose.yml — nunca tocado por este compose) e legispro_app, para
+  # exposição pública via domínio. Criada manualmente na VPS
+  # (`docker network create legispro_proxy`) e o NPM foi conectado a ela
+  # com `docker network connect` — ao vivo, sem reiniciar o NPM, para não
+  # arriscar interromper Karine/LeadForge, que continuam em npm_default,
+  # intocada. `external: true` porque este compose não é dono dela (não a
+  # cria/destrói, só o `legispro_app` se conecta). legispro_postgres NUNCA
+  # entra aqui.
+  legispro_proxy:
+    name: legispro_proxy
+    external: true
+
   # Rede bridge normal (NÃO internal:true — o app precisa de saída para
   # Google/Meta/SMTP quando essas integrações forem habilitadas). O
   # isolamento do Postgres vem de nunca publicar a porta dele, não da rede
-  # em si. Nunca a mesma rede da Karine (npm_default) — este ambiente não
-  # tem Nginx Proxy Manager na frente ainda.
+  # em si. Nunca a mesma rede da Karine (npm_default).
   legispro_internal:
     name: legispro_internal
 
