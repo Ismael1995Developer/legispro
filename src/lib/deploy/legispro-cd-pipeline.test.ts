@@ -118,6 +118,16 @@ describe("Fase 1.3C — docker-promote-stable.yml (promoção sem rebuild)", () 
     expect(dockerPromoteStable).toContain("/check-runs");
   });
 
+  it("exclui o próprio check-run do gate de CI (evita paradoxo de autorreferência)", () => {
+    // Regressão: sem isso, o job nunca vê seu próprio check-run como
+    // "completed" (ele está rodando), então o gate falharia sempre.
+    expect(dockerPromoteStable).toContain("SELF_JOB_IDS");
+    expect(dockerPromoteStable).toMatch(
+      /actions\/runs\/\$\{GITHUB_RUN_ID\}\/jobs/,
+    );
+    expect(dockerPromoteStable).toMatch(/inside\(\$self\)/);
+  });
+
   it("registra TARGET_SHA/TARGET_DIGEST/MIGRATION_STATUS no log, sem imprimir secrets", () => {
     expect(dockerPromoteStable).toContain("TARGET_SHA");
     expect(dockerPromoteStable).toContain("TARGET_DIGEST");

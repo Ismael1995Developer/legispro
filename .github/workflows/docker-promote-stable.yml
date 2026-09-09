@@ -45,6 +45,7 @@ on:
 permissions:
   contents: read
   checks: read
+  actions: read
 
 jobs:
   promote:
@@ -98,7 +99,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
+          # Exclui o(s) check-run(s) deste MESMO job — sem isso, o gate nunca
+          # passaria: enquanto este job roda, o check-run dele próprio para
+          # TARGET_SHA aparece como "in_progress" na consulta abaixo (ele
+          # também dispara para o SHA que está prestes a promover), o que
+          # travaria a promoção permanentemente (paradoxo de autorreferência).
+          SELF_JOB_IDS="$(gh api "repos/${{ github.repository }}/actions/runs/${GITHUB_RUN_ID}/jobs" --jq '[.jobs[].id]')"
           RUNS_JSON="$(gh api "repos/${{ github.repository }}/commits/${TARGET_SHA}/check-runs" --jq '.check_runs')"
+          RUNS_JSON="$(echo "$RUNS_JSON" | jq --argjson self "$SELF_JOB_IDS" '[.[] | select(([.id] | inside($self)) | not)]')"
           TOTAL="$(echo "$RUNS_JSON" | jq 'length')"
           if [ "$TOTAL" -eq 0 ]; then
             echo "::error::Nenhum check-run encontrado para ${TARGET_SHA} — este commit nunca rodou CI? Nenhuma promoção foi feita."
