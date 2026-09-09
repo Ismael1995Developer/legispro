@@ -8,22 +8,16 @@ Um único padrão de "+Ação" que muda de conteúdo conforme o contexto da tela
 
 ## 2. Contrato do componente (proposta)
 
+> **CONS-09**: Quick Actions não define seu próprio tipo de ação — consome o **Action Registry único** (`RegisteredAction`, `docs/legispro/adr/ADR-0004-productivity-action-registry.md`), o mesmo catálogo que alimenta a Command Palette (`COMMAND_PALETTE_SPEC.md`) e atalhos de teclado.
+
 ```ts
 // Pseudocódigo de especificação — não implementado nesta fase
-interface QuickAction {
-  id: string;
-  label: string; // "Processo", "Tarefa", "Documento"...
-  icon: LucideIcon; // já usando lucide-react, biblioteca de ícone já adotada no painel
-  run: () => void; // abre o Modal/Drawer de criação correspondente (LEGISPRO_DESIGN_SYSTEM.md §6.2)
-  requiredPermission?: { resource: string; action: PermissionAction };
-}
-
 interface QuickActionsMenuProps {
-  actions: QuickAction[]; // já filtradas por RBAC antes de chegar aqui — mesma regra de COMMAND_PALETTE_SPEC.md §4
+  actions: RegisteredAction[]; // Action Registry (ADR-0004), já filtradas por context + RBAC antes de chegar aqui
 }
 ```
 
-**Mesma lista, duas superfícies**: as `QuickAction[]` de uma tela são a **mesma fonte** consumida pelo botão `+Ação` da tela E pelas "ações rápidas contextuais" da Command Palette (`COMMAND_PALETTE_SPEC.md` §5) — nunca duas listas mantidas em paralelo que podem divergir (uma ação nova adicionada ao botão da tela aparece automaticamente no Ctrl+K, e vice-versa).
+**Mesma lista, duas superfícies**: as `RegisteredAction[]` de uma tela (filtradas por `context`) são a **mesma fonte** consumida pelo botão `+Ação` da tela E pelas "ações rápidas contextuais" da Command Palette (`COMMAND_PALETTE_SPEC.md` §5) — nunca duas listas mantidas em paralelo que podem divergir (uma ação nova adicionada ao registro aparece automaticamente no botão da tela e no Ctrl+K, e vice-versa).
 
 ## 3. Conjuntos de ação por contexto (exemplos do briefing, ainda não implementados)
 

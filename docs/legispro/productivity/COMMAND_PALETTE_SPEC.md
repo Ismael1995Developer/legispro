@@ -44,20 +44,14 @@
 
 Requisito explícito do briefing, tratado como requisito de segurança, não só de UX: **a lista de itens da paleta é filtrada no momento de montá-la, nunca escondida via CSS/desabilitada visível**.
 
+> **CONS-09**: a Command Palette não mantém seu próprio tipo de ação — consome o **Action Registry único** (`RegisteredAction`, `docs/legispro/adr/ADR-0004-productivity-action-registry.md`), o mesmo catálogo que alimenta Quick Actions (`QUICK_ACTIONS_SPEC.md`) e atalhos de teclado. O pseudocódigo abaixo ilustra só a etapa de filtragem por RBAC dentro da paleta — o tipo `RegisteredAction` completo (incluindo `keywords`, `context`, `tenantScope`, `unitScope`) está no ADR.
+
 ```ts
 // Pseudocódigo da montagem da lista — não implementado nesta fase
-type PaletteAction = {
-  id: string;
-  label: string;
-  section: "acoes-rapidas" | "ir-para";
-  run: () => void;
-  requiredPermission?: { resource: string; action: PermissionAction };
-};
-
 function buildPalette(
-  allActions: PaletteAction[],
+  allActions: RegisteredAction[], // Action Registry, ADR-0004
   permissions: EffectivePermissions, // já resolvido por getEffectivePermissions()
-): PaletteAction[] {
+): RegisteredAction[] {
   return allActions.filter((action) => {
     if (!action.requiredPermission) return true; // navegação sem RBAC próprio (ex. "Focus")
     return (
