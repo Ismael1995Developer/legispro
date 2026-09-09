@@ -118,6 +118,17 @@ Duas diferenças deliberadas em relação a `integracoes/crypto.ts`:
    escolha certa aqui: um bug que gravasse o segredo sem cifrar nunca
    passaria despercebido tratando-o como válido.
 
+> **Revisão da revisão (PR #7, mesma consolidação).** `TOTP_ENCRYPTION_KEY`
+> era validado só quanto à presença (existe ou não), não quanto à força —
+> um valor curto/óbvio passaria. Corrigido: `getTotpEncryptionKeyMaterial()`
+> agora exige **mínimo de 32 bytes reais**, medidos com
+> `Buffer.byteLength(secret, "utf8")` (nunca `.length` — que conta unidades
+> UTF-16, não bytes, e para caracteres multibyte subestimaria o tamanho
+> verdadeiro). Chave curta demais lança antes de qualquer derivação; a
+> mensagem de erro nunca inclui o valor rejeitado. `TOTP_ENCRYPTION_KEY_FILE`
+> continua preferencial em produção (mesmo raciocínio de `JWT_SECRET_FILE`
+> — o valor de um arquivo não aparece em `docker inspect`/`ps`).
+
 Módulo **não reaproveita** `integracoes/crypto.ts` como dependência
 compartilhada — decisão deliberada de manter a área de autenticação
 auditável sozinha, sem acoplamento com o módulo de integrações Google. O

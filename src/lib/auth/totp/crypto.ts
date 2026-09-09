@@ -53,6 +53,10 @@ import { readSecretFromFileOrEnv } from "@/lib/secrets";
 const PREFIX = "enc:v1:";
 const ALGO = "aes-256-gcm";
 const KEY_INFO = "legispro-totp-secret-v1";
+/** 32 bytes = 256 bits — mesmo piso de entropia que a própria chave AES-256
+ * derivada. Um segredo mais curto que isso nunca entrega a força que o
+ * algoritmo promete, não importa o que o scrypt faça depois. */
+const MIN_KEY_MATERIAL_BYTES = 32;
 
 function getTotpEncryptionKeyMaterial(): string {
   const secret = readSecretFromFileOrEnv({
@@ -62,6 +66,18 @@ function getTotpEncryptionKeyMaterial(): string {
   if (!secret) {
     throw new Error(
       "TOTP_ENCRYPTION_KEY não configurado. Defina TOTP_ENCRYPTION_KEY_FILE (preferível) ou a variável de ambiente TOTP_ENCRYPTION_KEY com um valor forte (32+ bytes aleatórios) e reinicie o servidor. Dedicado e independente de JWT_SECRET — nunca reaproveitar o segredo de sessão para isto (ver comentário no topo deste arquivo).",
+    );
+  }
+  // `.length` de uma string JS conta unidades UTF-16, não bytes — um
+  // segredo com acento/emoji poderia parecer "32 caracteres" e na verdade
+  // ter menos de 32 bytes reais. `Buffer.byteLength` mede o que de fato
+  // entra no scrypt como material de chave.
+  const byteLength = Buffer.byteLength(secret, "utf8");
+  if (byteLength < MIN_KEY_MATERIAL_BYTES) {
+    // Nunca inclui `secret`/`byteLength` real na mensagem além da contagem
+    // mínima exigida — o valor em si não deve aparecer em log/stack trace.
+    throw new Error(
+      `TOTP_ENCRYPTION_KEY fraco demais: exige pelo menos ${MIN_KEY_MATERIAL_BYTES} bytes de material (ex.: "openssl rand -base64 32"). Recebido um valor mais curto que o piso de segurança — recusado antes de derivar qualquer chave.`,
     );
   }
   return secret;
