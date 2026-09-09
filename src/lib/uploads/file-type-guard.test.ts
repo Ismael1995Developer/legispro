@@ -102,9 +102,6 @@ describe("checkAllowedFileType — zero vazamento de conteúdo", () => {
     // Garante que nenhum byte bruto do arquivo vaza para fora do resultado
     // (ex.: por engano incluir o buffer inteiro em vez de só ext/mime).
     expect(serialized).not.toContain(PNG_SIGNATURE.toString("base64"));
-    expect(Object.keys(result.detected ?? {}).sort()).toEqual([
-      "ext",
-      "mime",
-    ]);
+    expect(Object.keys(result.detected ?? {}).sort()).toEqual(["ext", "mime"]);
   });
 });
