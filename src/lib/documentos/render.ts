@@ -105,6 +105,7 @@ export function buildContext(
     endereco_escritorio: OFFICE.address,
     telefone_escritorio: OFFICE.phone,
     email_escritorio: OFFICE.email,
+    cidade_foro: OFFICE.cityState,
 
     // Sistema
     data_atual: formatDateBR(now),

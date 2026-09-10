@@ -1,6 +1,6 @@
 import AcordoForm from "@/components/painel/AcordoForm";
 
-export const metadata = { title: "Novo acordo | Sistema Karine Paulino" };
+export const metadata = { title: "Novo acordo | LegisPro" };
 
 export default async function NovoAcordoPage({
   searchParams,

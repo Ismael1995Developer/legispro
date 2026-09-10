@@ -112,8 +112,12 @@ describe("buildContext", () => {
     expect(ctx.numero_processo).toBe("0000123-45.2026.5.04.0010");
     expect(ctx.tipo_acao).toBe("Trabalhista"); // área labelizada
     expect(ctx.valor_causa).toContain("50.000");
-    expect(ctx.nome_escritorio).toBe("Karine Paulino Advocacia");
-    expect(ctx.oab).toBe("OAB/RS 137.760");
+    // DECOUPLE-DOC-01 — OFFICE (src/lib/documentos/office.ts) não tem mais
+    // fallback para a identidade da Karine Paulino: sem OFFICE_NAME/OFFICE_OAB
+    // configurados no ambiente, o contexto vem vazio (ver office.test.ts para
+    // o caso configurado) — nunca a identidade de uma pessoa específica.
+    expect(ctx.nome_escritorio).toBe("");
+    expect(ctx.oab).toBe("");
   });
 
   it("deixa campos de processo vazios quando não há processo", () => {

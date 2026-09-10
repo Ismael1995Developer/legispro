@@ -33,7 +33,7 @@ export async function buildClientProfitabilityWorkbook(
   rows: ClientProfitabilityRow[],
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Sistema Karine Paulino — Rentabilidade";
+  workbook.creator = "LegisPro — Rentabilidade";
   workbook.created = new Date();
   const sheet = workbook.addWorksheet("Clientes");
   sheet.columns = [
@@ -72,7 +72,7 @@ export async function buildProcessProfitabilityWorkbook(
   rows: ProcessProfitabilityRow[],
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Sistema Karine Paulino — Rentabilidade";
+  workbook.creator = "LegisPro — Rentabilidade";
   workbook.created = new Date();
   const sheet = workbook.addWorksheet("Processos");
   sheet.columns = [
@@ -105,7 +105,7 @@ export async function buildMarketingPerformanceWorkbook(
   rows: ChannelPerformanceRow[],
 ): Promise<Buffer> {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Sistema Karine Paulino — Rentabilidade";
+  workbook.creator = "LegisPro — Rentabilidade";
   workbook.created = new Date();
   const sheet = workbook.addWorksheet("Marketing");
   sheet.columns = [

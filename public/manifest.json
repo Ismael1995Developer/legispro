@@ -1,33 +1,14 @@
 {
-  "name": "Dra. Karine Paulino - Advogada",
-  "short_name": "Karine Paulino",
-  "description": "Advogada atuante em Direito do Trabalho, Família e Criminal em Caxias do Sul",
-  "start_url": "/",
+  "name": "LegisPro",
+  "short_name": "LegisPro",
+  "description": "LegisPro — sistema de gestão jurídica multi-tenant",
+  "start_url": "/painel/login",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#1e40af",
+  "theme_color": "#14345A",
   "orientation": "portrait-primary",
-  "icons": [
-    {
-      "src": "/images/logo-tranparente-e-circular.webp",
-      "sizes": "512x512",
-      "type": "image/webp",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/images/logo-tranparente-e-circular.webp",
-      "sizes": "192x192",
-      "type": "image/webp",
-      "purpose": "any"
-    },
-    {
-      "src": "/images/logo-tranparente-e-circular.webp",
-      "sizes": "144x144",
-      "type": "image/webp",
-      "purpose": "any"
-    }
-  ],
-  "categories": ["business", "legal", "professional"],
+  "icons": [],
+  "categories": ["business", "legal", "productivity"],
   "lang": "pt-BR",
   "dir": "ltr"
 }

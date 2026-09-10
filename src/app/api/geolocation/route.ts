@@ -136,7 +136,7 @@ async function fetchProviderJson(
       method: "GET",
       headers: {
         Accept: "application/json",
-        "User-Agent": "website-juridico-karine/1.0",
+        "User-Agent": "legispro/1.0",
       },
       cache: "no-store",
       signal: controller.signal,

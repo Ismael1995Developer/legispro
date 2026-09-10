@@ -1,16 +1,28 @@
+// DECOUPLE-SEC-01 (docs/legispro/decoupling/KARINE_SITE_INVENTORY.md):
+// nenhum valor aqui deve assumir a identidade da Karine Paulino Advocacia
+// como padrão do LegisPro. Cada tenant/ambiente que precisar de analytics,
+// verificação de site ou domínio público próprio define isso via variável
+// de ambiente — sem esses valores, os recursos correspondentes ficam
+// desativados (fail-safe), nunca herdando dados de um tenant específico.
 export const env = {
-  GA_ID: process.env.NEXT_PUBLIC_GA_ID || "G-G8VCYWRPMX",
-  // Segunda propriedade GA4 — rastreada em paralelo à principal.
-  GA_ID_2: process.env.NEXT_PUBLIC_GA_ID_2 || "G-9DRY88GZ8W",
-  FB_PIXEL_ID: process.env.NEXT_PUBLIC_FB_PIXEL_ID || "1881276092449898",
+  // IDs públicos (visíveis no HTML renderizado, não são segredo), mas
+  // pertencem à propriedade de Analytics/Pixel da Karine — sem fallback:
+  // o LegisPro não tem GA/Pixel próprios ainda, e nenhum tenant deve
+  // enviar dados para a conta de outro tenant por omissão de config.
+  GA_ID: process.env.NEXT_PUBLIC_GA_ID || "",
+  GA_ID_2: process.env.NEXT_PUBLIC_GA_ID_2 || "",
+  FB_PIXEL_ID: process.env.NEXT_PUBLIC_FB_PIXEL_ID || "",
   GA_ADS_ID: process.env.NEXT_PUBLIC_GA_ADS_ID || "",
   GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-  GOOGLE_BUSINESS_PROFILE_API_KEY:
-    process.env.NEXT_PUBLIC_GOOGLE_BUSINESS_PROFILE_API_KEY ||
-    "AIzaSyBL1l15m8EHPXFq_5_yw4n418Sxuub25tI",
-  SITE_URL:
-    process.env.NEXT_PUBLIC_SITE_URL || "https://karinepaulinoadvocacia.com.br",
+  // SITE_URL alimenta lógica real (ex.: redirect URI da integração Google
+  // em src/lib/integracoes/google.ts) — por isso precisa de um valor válido
+  // para o construtor URL() mesmo sem configuração explícita. O fallback é
+  // deliberadamente local/neutro: cada ambiente real (produção, staging)
+  // DEVE definir NEXT_PUBLIC_SITE_URL explicitamente; nunca usar aqui um
+  // domínio de um tenant específico.
+  SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  // Token de verificação do Google Search Console é amarrado à propriedade
+  // (site) verificada — o da Karine não serve para nenhum outro domínio.
   GOOGLE_SITE_VERIFICATION:
-    process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ||
-    "D31w153DDeZzBE_zq7u0hg4OntqSeKUHUGeKAkC5NVg",
+    process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || "",
 } as const;

@@ -39,8 +39,7 @@ function columnLetter(n: number): string {
 
 function newWorkbook(): ExcelJS.Workbook {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator =
-    "Sistema Karine Paulino — Importação e exportação de dados";
+  workbook.creator = "LegisPro — Importação e exportação de dados";
   workbook.created = new Date();
   return workbook;
 }

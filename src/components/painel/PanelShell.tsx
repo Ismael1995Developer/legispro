@@ -9,7 +9,7 @@ import UserMenu from "./UserMenu";
 import ReminderBell from "./reminders/ReminderBell";
 import ReminderPopup from "./reminders/ReminderPopup";
 
-const SIDEBAR_STORAGE_KEY = "karine-panel-sidebar-collapsed";
+const SIDEBAR_STORAGE_KEY = "legispro-panel-sidebar-collapsed";
 
 interface PanelShellProps {
   user: { name: string; email: string; role: string; avatar?: string | null };
@@ -24,18 +24,18 @@ function Brand({ collapsed }: { collapsed: boolean }) {
   return (
     <Link
       href="/painel"
-      aria-label="Ir para o início do Sistema Karine Paulino"
+      aria-label="Ir para o início do LegisPro"
       className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:ring-2 focus-visible:ring-primary"
     >
       <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary-dark">
-        <span className="text-sm font-bold text-white">KP</span>
+        <span className="text-sm font-bold text-white">LP</span>
       </span>
       <span className={collapsed ? "lg:hidden" : "min-w-0 leading-tight"}>
         <span className="block text-base font-bold text-primary-dark">
-          Sistema
+          LegisPro
         </span>
         <span className="block truncate text-xs text-gray-500">
-          Karine Paulino
+          Painel de gestão
         </span>
       </span>
     </Link>

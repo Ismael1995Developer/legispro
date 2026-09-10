@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
 import { Lock, Mail, Loader2 } from "lucide-react";
 
 export default function PainelLoginPage() {
@@ -110,15 +109,6 @@ export default function PainelLoginPage() {
               {loading ? "Entrando..." : "Entrar"}
             </button>
           </form>
-
-          <div className="mt-6 text-center">
-            <Link
-              href="/blog"
-              className="text-sm text-gray-500 hover:text-primary"
-            >
-              ← Voltar ao blog
-            </Link>
-          </div>
         </div>
       </div>
     </div>

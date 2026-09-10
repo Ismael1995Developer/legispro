@@ -121,30 +121,37 @@ export async function getGeneratedDocOwner(
  * substitui as variáveis e grava o conteúdo final.
  */
 /** Fase 1.2O: template/cliente/processo precisam pertencer ao MESMO tenant —
- * FK sozinha garante só que existem, nunca que são do mesmo escritório. */
+ * FK sozinha garante só que existem, nunca que são do mesmo escritório.
+ *
+ * DECOUPLE-DOC-01 (docs/legispro/decoupling/KARINE_SITE_INVENTORY.md,
+ * achado #3) — `tenantId` era opcional aqui só "na prática" nunca chamado
+ * sem tenant (o único call site real, api/painel/documentos/route.ts,
+ * sempre resolve um tenant via requireTenantPermission antes). Isso não
+ * chegou a ser um vazamento cross-tenant ativo, mas era exatamente o tipo
+ * de fragilidade latente que essa fase pede para endurecer: um `tenantId:
+ * string` (não opcional) faz o TypeScript recusar, em tempo de compilação,
+ * qualquer chamada futura sem tenant — em vez de silenciosamente cair no
+ * ramo `{ id }` que exporia linhas com `tenantId: null` (ex.: os
+ * DocumentTemplate globais semeados por scripts/init-db.js). */
 export async function generateDocument(
   input: GenerateDocumentInput,
-  tenantId: string | null,
+  tenantId: string,
   userId?: number,
 ): Promise<GeneratedDocDTO> {
   const template = await prisma.documentTemplate.findFirst({
-    where: tenantId
-      ? { id: input.templateId, tenantId }
-      : { id: input.templateId },
+    where: { id: input.templateId, tenantId },
   });
   if (!template) throw httpError("Modelo não encontrado.", 404);
 
   const client = await prisma.client.findFirst({
-    where: tenantId ? { id: input.clientId, tenantId } : { id: input.clientId },
+    where: { id: input.clientId, tenantId },
   });
   if (!client) throw httpError("Cliente não encontrado.", 404);
 
   let process = null;
   if (input.processId) {
     process = await prisma.process.findFirst({
-      where: tenantId
-        ? { id: input.processId, tenantId }
-        : { id: input.processId },
+      where: { id: input.processId, tenantId },
     });
     if (!process) throw httpError("Processo não encontrado.", 404);
     if (process.clientId !== client.id) {

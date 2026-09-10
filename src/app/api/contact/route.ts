@@ -234,8 +234,7 @@ export async function POST(request: NextRequest) {
     // Configurar email para o destinatário
     // Hostinger: o `from` precisa bater exatamente com o usuário SMTP.
     const fromEmail = process.env.SMTP_USER?.trim();
-    const fromName =
-      process.env.EMAIL_FROM_NAME?.trim() || "Karine Paulino Advocacia";
+    const fromName = process.env.EMAIL_FROM_NAME?.trim() || "LegisPro";
 
     const dataHora = new Date().toLocaleString("pt-BR");
 
@@ -274,7 +273,7 @@ export async function POST(request: NextRequest) {
               <h1>Novo Contato do Site</h1>
             </div>
             <div class="content">
-              <p>Olá, Karine.</p>
+              <p>Olá.</p>
               <p>Um novo contato foi enviado através do formulário do site.</p>
 
               <div class="block">
@@ -314,14 +313,14 @@ export async function POST(request: NextRequest) {
             </div>
             <div class="footer">
               <p>—</p>
-              <p>Sistema de Contato<br/>Site Karine Paulino Advocacia</p>
+              <p>Sistema de Contato<br/>LegisPro</p>
             </div>
           </div>
         </body>
         </html>
       `,
       text: `
-Olá, Karine.
+Olá.
 
 Um novo contato foi enviado através do formulário do site.
 
@@ -346,21 +345,20 @@ Este contato foi realizado por meio do formulário institucional do site e não 
 
 —
 Sistema de Contato
-Site Karine Paulino Advocacia
+LegisPro
       `,
     };
 
     // Enviar email
     await transporter.sendMail(mailOptions);
 
-    const clientSubject =
-      "Recebemos sua mensagem - Karine Paulino Advocacia (OAB/RS 137.760)";
+    const clientSubject = "Recebemos sua mensagem";
 
     const clientText = `Olá, ${data.name}.
 
 Agradecemos pelo seu contato.
 
-Sua mensagem foi recebida com sucesso e será analisada com a atenção necessária pela equipe do escritório Karine Paulino Advocacia.
+Sua mensagem foi recebida com sucesso e será analisada com a atenção necessária pela nossa equipe.
 
 Nosso atendimento ocorre em horário comercial:
 🕘 Segunda a sexta-feira, das 9h às 18h.
@@ -372,8 +370,7 @@ Ressaltamos que este canal tem caráter informativo e inicial, não constituindo
 Em breve entraremos em contato.
 
 Atenciosamente,
-Karine Paulino Advocacia
-OAB/RS 137.760
+LegisPro
 `;
 
     const clientHtml = `
@@ -398,7 +395,7 @@ OAB/RS 137.760
           <div class="content">
             <p>Olá, <strong>${safeName}</strong>.</p>
             <p>Agradecemos pelo seu contato.</p>
-            <p>Sua mensagem foi recebida com sucesso e será analisada com a atenção necessária pela equipe do escritório <strong>Karine Paulino Advocacia</strong>.</p>
+            <p>Sua mensagem foi recebida com sucesso e será analisada com a atenção necessária pela nossa equipe.</p>
 
             <div class="box">
               <p><strong>Nosso atendimento ocorre em horário comercial:</strong><br>
@@ -409,8 +406,7 @@ OAB/RS 137.760
             <p>Ressaltamos que este canal tem caráter informativo e inicial, não constituindo, neste momento, orientação jurídica formal, nos termos do Código de Ética e Disciplina da OAB.</p>
             <p>Em breve entraremos em contato.</p>
             <p>Atenciosamente,<br>
-            <strong>Karine Paulino Advocacia</strong><br>
-            OAB/RS 137.760</p>
+            <strong>LegisPro</strong></p>
           </div>
           <div class="footer">
             <p>Este é um e-mail automático. Por favor, não responda diretamente.</p>

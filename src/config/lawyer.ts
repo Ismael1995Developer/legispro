@@ -1,68 +1,28 @@
-// Configurações centralizadas da Dra. Karine Paulino
-// Página interna de agendamento (substitui o antigo link do Google Calendar,
-// que foi desativado). Todos os botões "Agendar" apontam para cá.
-export const APPOINTMENT_LINK = "/agendamento";
+/**
+ * Dados de contato usados nos e-mails transacionais de agendamento (booking
+ * público, confirmação do painel, notificação da agenda) — ex.: "Seu
+ * atendimento com {name} foi confirmado", link do WhatsApp, assinatura com
+ * a OAB.
+ *
+ * DECOUPLE-SEC-02/TENANT-01 (docs/legispro/decoupling/KARINE_SITE_INVENTORY.md)
+ * — antes hardcoded com os dados pessoais reais da Karine Paulino (nome,
+ * telefone, WhatsApp, OAB), usados incondicionalmente para QUALQUER
+ * tenant/advogado. Não há hoje um campo por usuário para WhatsApp/OAB no
+ * schema (só `User.phone`; ver docs/legispro/decoupling/DATABASE_SITE_REVIEW.md)
+ * — por isso o valor vem de configuração de ambiente do operador da
+ * plataforma, nunca de uma identidade pessoal fixa. Ausente, cada campo fica
+ * vazio: os templates abaixo já tratam string vazia sem quebrar (linha
+ * simplesmente sai sem aquele dado), nunca substituem pelo dado de outra
+ * pessoa.
+ */
+
+function lawyerEnv(name: string): string {
+  return process.env[`LAWYER_${name}`]?.trim() || "";
+}
 
 export const LAWYER_CONFIG = {
-  // Dados pessoais
-  name: "Dra. Karine Paulino",
-  fullName: "Karine Alves Paulino",
-  oabNumber: "137.760",
-  oabState: "RS",
-
-  // Data de fundação do escritório (ajuste conforme necessário)
-  foundingDate: "2022-01-01", // Formato YYYY-MM-DD
-
-  // Contato
-  phone: "(54) 99214-3922",
-  whatsapp: "5554992143922",
-  email: "advkarinecorreia@gmail.com",
-
-  // Dados da empresa
-  cnpj: "67.112.211/0001-97",
-
-  // Endereço
-  address:
-    "Rua Marquês do Herval, 1439 - Sala 303 - Centro Caxias do Sul - RS 95020-261 Brasil",
-
-  // Especializações
-  specializations: [
-    "Direito do Trabalho",
-    "Direito de Família",
-    "Direito Criminal",
-  ],
-
-  // Formação
-  education: "Universidade da FSG (Centro Universitário da Serra Gaúcha)",
-
-  // Redes sociais
-  socialMedia: {
-    linkedin: "https://www.linkedin.com/in/karine-paulino",
-    instagram: "https://www.instagram.com/karinepaulinoadv",
-  },
-};
-
-// Função para calcular anos de experiência
-export function getExperienceYears(): number {
-  const founding = new Date(LAWYER_CONFIG.foundingDate);
-  const now = new Date();
-
-  let yearsDiff = now.getFullYear() - founding.getFullYear();
-  const monthDiff = now.getMonth() - founding.getMonth();
-
-  // Se ainda não chegou o mês de aniversário, subtrai 1 ano
-  if (
-    monthDiff < 0 ||
-    (monthDiff === 0 && now.getDate() < founding.getDate())
-  ) {
-    yearsDiff--;
-  }
-
-  return Math.max(0, yearsDiff);
-}
-
-// Função para formatar experiência
-export function getFormattedExperience(showPlus: boolean = true): string {
-  const years = getExperienceYears();
-  return `${years}${showPlus ? "+" : ""}`;
-}
+  name: lawyerEnv("NAME"),
+  phone: lawyerEnv("PHONE"),
+  whatsapp: lawyerEnv("WHATSAPP"),
+  oabNumber: lawyerEnv("OAB_NUMBER"),
+} as const;

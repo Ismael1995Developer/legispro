@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "../styles/fonts.css";
-import ConditionalLayout from "@/components/ConditionalLayout";
 import PerformanceOptimizer from "@/components/PerformanceOptimizer";
 import PerformanceMonitor from "@/components/PerformanceMonitor";
 import CookieBanner from "@/components/CookieBanner";
@@ -9,12 +8,9 @@ import ConditionalScripts from "@/components/ConditionalScripts";
 import CriticalCSS from "@/components/CriticalCSS";
 import ResourcePreloader from "@/components/ResourcePreloader";
 import GoogleAnalyticsClient from "@/components/GoogleAnalyticsClient";
-import GoogleBusinessProfile from "@/components/GoogleBusinessProfile";
-import VirtualSecretaryClient from "@/components/VirtualSecretaryClient";
 import PageViewTrackerClient from "@/components/PageViewTrackerClient";
 import BehaviorTrackerClient from "@/components/BehaviorTrackerClient";
 import BehaviorIntelligenceProvider from "@/components/BehaviorIntelligenceProvider";
-import OrganizationSchema from "@/components/structured-data/OrganizationSchema";
 import { env } from "@/config/env";
 
 // Viewport deve ser exportado separadamente no Next.js 15
@@ -27,81 +23,19 @@ export const viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(env.SITE_URL),
-  title: "Dra. Karine Paulino | Advogada atuante em Caxias do Sul-RS",
-  description:
-    "Escritório de advocacia em Caxias do Sul-RS. Atuante em Direito do Trabalho, Família e Criminal. Atendimento humanizado e personalizado. OAB/RS 137.760 | Consulte via WhatsApp",
-  keywords: [
-    "advogados caxias do sul",
-    "advogado caxias do sul",
-    "advogado whats",
-    "processo por calunia e difamação",
-    "processo por calúnia e difamação",
-    "escritório de advocacia em Caxias do sul",
-    "processo por difamação",
-    "advogada",
-    "direito trabalhista",
-    "direito família",
-    "direito criminal",
-    "consulta jurídica",
-    "Rio Grande do Sul",
-    "advogado trabalhista",
-    "advogado família",
-    "advogado criminal",
-    "advocacia",
-    "jurídico",
-    "direito",
-    "Caxias do Sul",
-    "Bento Gonçalves",
-    "Viamão",
-    "Canoas",
-    "Novo Hamburgo",
-    "Gramado",
-    "Santa Maria",
-    "São Leopoldo",
-    "Pelotas",
-    "Santa Cruz do Sul",
-    "Jaguarão",
-    "São Marcos",
-    "OAB",
-    "Dra. Karine Paulino",
-  ],
-  authors: [{ name: "Dra. Karine Paulino" }],
-  creator: "Dra. Karine Paulino",
-  publisher: "Dra. Karine Paulino - Advogada",
+  title: {
+    default: "LegisPro",
+    template: "%s | LegisPro",
+  },
+  description: "LegisPro — sistema de gestão jurídica multi-tenant.",
+  authors: [{ name: "LegisPro" }],
+  creator: "LegisPro",
+  publisher: "LegisPro",
   robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
+    index: false,
+    follow: false,
   },
   manifest: "/manifest.json",
-  icons: {
-    icon: [
-      {
-        url: "/images/logo-tranparente-e-circular.webp",
-        sizes: "32x32",
-        type: "image/webp",
-      },
-      {
-        url: "/images/logo-tranparente-e-circular.webp",
-        sizes: "16x16",
-        type: "image/webp",
-      },
-    ],
-    shortcut: "/images/logo-tranparente-e-circular.webp",
-    apple: [
-      {
-        url: "/images/logo-tranparente-e-circular.webp",
-        sizes: "180x180",
-        type: "image/webp",
-      },
-    ],
-  },
   alternates: {
     // Canonical removido do global - será definido por página
     languages: {
@@ -110,43 +44,7 @@ export const metadata: Metadata = {
     },
   },
   verification: {
-    google: env.GOOGLE_SITE_VERIFICATION,
-    // Bing verification é feito via meta tag manual no head (linha ~125)
-  },
-  openGraph: {
-    type: "website",
-    locale: "pt_BR",
-    url: env.SITE_URL,
-    siteName: "Dra. Karine Paulino - Advogada",
-    title:
-      "Dra. Karine Paulino - Advogada Caxias do Sul | Direito do Trabalho, Família e Criminal",
-    description:
-      "Advogada atuante em Direito do Trabalho, Família e Criminal em Caxias do Sul. Consulta jurídica personalizada e atendimento especializado. Entre em contato via WhatsApp.",
-    images: [
-      {
-        url: `${env.SITE_URL}/images/social-share-1200x630.webp`,
-        width: 1200,
-        height: 630,
-        alt: "Dra. Karine Paulino - Advogada Caxias do Sul",
-        type: "image/webp",
-      },
-      {
-        url: `${env.SITE_URL}/images/logo-tranparente-e-circular.webp`,
-        width: 512,
-        height: 512,
-        alt: "Logo Dra. Karine Paulino",
-        type: "image/webp",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    site: "@karinepaulino",
-    creator: "@karinepaulino",
-    title: "Dra. Karine Paulino - Advogada Caxias do Sul",
-    description:
-      "Advogada atuante em Direito do Trabalho, Família e Criminal. Consulta jurídica personalizada.",
-    images: [`${env.SITE_URL}/images/social-share-1200x630.webp`],
+    google: env.GOOGLE_SITE_VERIFICATION || undefined,
   },
 };
 
@@ -213,50 +111,8 @@ export default function RootLayout({
             (é usada em artigos do blog). Preload aqui competia banda com a
             imagem LCP. Carrega via @font-face com font-display: swap. */}
 
-        {/* Meta tags para compartilhamento social */}
-        <meta name="theme-color" content="#8B0000" />
-        <meta name="msapplication-TileColor" content="#8B0000" />
-        <meta name="msapplication-config" content="/browserconfig.xml" />
-        <meta name="apple-mobile-web-app-title" content="Dra. Karine Paulino" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-
-        {/* Bing specific meta tags - Logo nos resultados de busca */}
-        <meta
-          name="msapplication-TileImage"
-          content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
-        />
-        <meta
-          name="msapplication-square150x150logo"
-          content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
-        />
-        <meta
-          name="msapplication-wide310x150logo"
-          content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
-        />
-        <meta
-          name="msapplication-square310x310logo"
-          content={`${env.SITE_URL}/images/logo-tranparente-e-circular.webp`}
-        />
-        {/* Bing Site Verification */}
-        <meta name="msvalidate.01" content="BF683DFFE6FBC46D904679C85BA255CA" />
-
-        {/* WhatsApp específico */}
-        <meta property="og:image:type" content="image/webp" />
-        <meta
-          property="og:image:secure_url"
-          content={`${env.SITE_URL}/images/social-share-1200x630.webp`}
-        />
-
-        {/* LinkedIn */}
-        <meta property="linkedin:owner" content="karinepaulino" />
-
-        {/* Pinterest */}
-        <meta name="pinterest-rich-pin" content="true" />
-        <meta
-          property="article:publisher"
-          content="https://www.facebook.com/karinepaulino"
-        />
       </head>
       <body className="font-sans antialiased">
         <BehaviorIntelligenceProvider>
@@ -275,12 +131,9 @@ export default function RootLayout({
           <PerformanceOptimizer />
           <PerformanceMonitor />
           <GoogleAnalyticsClient />
-          <GoogleBusinessProfile />
-          <OrganizationSchema />
           <ConditionalScripts />
-          <ConditionalLayout>{children}</ConditionalLayout>
+          {children}
           <CookieBanner />
-          <VirtualSecretaryClient />
           <PageViewTrackerClient />
           <BehaviorTrackerClient />
         </BehaviorIntelligenceProvider>

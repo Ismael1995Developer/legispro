@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { LAWYER_CONFIG } from "@/config/lawyer";
 import {
   resolvePublicTenant,
   PublicTenantResolutionError,
@@ -12,6 +11,14 @@ export const dynamic = "force-dynamic";
 
 // Áreas de atuação do escritório. Todo advogado cadastrado as oferece — usado
 // na etapa "Escolha a Área de Atuação" do agendamento.
+//
+// DECOUPLE-SEC-02 (docs/legispro/decoupling/KARINE_SITE_INVENTORY.md): esta
+// lista era global (mesma para todo tenant) e ainda é — não existe hoje um
+// modelo de "áreas de atuação por tenant" no schema, e criar um seria uma
+// migração fora do escopo desta fase. O que ERA um vazamento de dados real
+// (achado #2 do inventário) era a cor de marca da Karine (#8B0000) embutida
+// aqui; a categoria jurídica em si (trabalhista/família/criminal) não é PII
+// nem identidade de tenant.
 const FIRM_SPECIALIZATIONS = [
   {
     id: 1,
@@ -19,7 +26,7 @@ const FIRM_SPECIALIZATIONS = [
     slug: "trabalhista",
     description: "Verbas rescisórias, acidentes, assédio e consultoria",
     icon: "⚖️",
-    color: "#8B0000",
+    color: "#6B7280",
     is_active: true,
   },
   {
@@ -28,7 +35,7 @@ const FIRM_SPECIALIZATIONS = [
     slug: "familia",
     description: "Divórcio, guarda, pensão alimentícia e visitas",
     icon: "👨‍👩‍👧‍👦",
-    color: "#8B0000",
+    color: "#6B7280",
     is_active: true,
   },
   {
@@ -37,7 +44,7 @@ const FIRM_SPECIALIZATIONS = [
     slug: "criminal",
     description: "Defesa criminal, habeas corpus e medidas protetivas",
     icon: "🛡️",
-    color: "#8B0000",
+    color: "#6B7280",
     is_active: true,
   },
 ];
@@ -61,17 +68,25 @@ export async function GET(request: NextRequest) {
           some: { tenantId: tenant.tenantId, active: true },
         },
       },
-      select: { id: true, name: true, bio: true, avatar: true },
+      select: { id: true, name: true, bio: true, avatar: true, phone: true },
       orderBy: { createdAt: "asc" },
     });
 
+    // DECOUPLE-SEC-02: cada advogado usava, incondicionalmente, o
+    // telefone/WhatsApp/OAB pessoais da Karine (LAWYER_CONFIG) — todo tenant
+    // via os mesmos dados de OUTRO tenant/pessoa. `phone` já existe por
+    // usuário no schema (User.phone); `whatsapp`/`oab_number`/`oab_state`
+    // não têm hoje um campo próprio por usuário (adicionar um exigiria
+    // migração, fora do escopo desta fase — ver
+    // docs/legispro/decoupling/DATABASE_SITE_REVIEW.md) — ausência de dado
+    // vira `null`, nunca um valor de outro advogado/tenant.
     const lawyers = users.map((u) => ({
       id: u.id,
       name: u.name,
-      phone: LAWYER_CONFIG.phone,
-      whatsapp: LAWYER_CONFIG.whatsapp,
-      oab_number: LAWYER_CONFIG.oabNumber,
-      oab_state: LAWYER_CONFIG.oabState,
+      phone: u.phone || null,
+      whatsapp: null,
+      oab_number: null,
+      oab_state: null,
       profile_image: u.avatar || undefined,
       bio: u.bio || undefined,
       is_active: true,
