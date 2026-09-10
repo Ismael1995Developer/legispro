@@ -2,21 +2,5 @@
 User-agent: *
 Allow: /
 Disallow: /painel/
-Disallow: /dashboard/
-Disallow: /login
-Disallow: /erp
 Disallow: /api/
 Disallow: /admin/
-Disallow: /_dashboard_temp/
-Disallow: /_login_temp/
-Disallow: /adultizacao-digital
-Disallow: /acordos-extrajudiciais
-Disallow: /entenda-seus-direitos
-Disallow: /servicosgeral/
-Disallow: /ganhar-dinheiro-com-blog-juridico
-Disallow: /advogado-familiarista-caxias-do-sul
-Disallow: /como-surgiu-a-lei-maria-da-penha
-Disallow: /blog/*.html
-
-# Sitemaps
-Sitemap: https://karinepaulinoadvocacia.com.br/sitemap.xml
