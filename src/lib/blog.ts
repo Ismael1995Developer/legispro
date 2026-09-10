@@ -57,7 +57,7 @@ function toPublicPost(post: PostWithAuthor): PublicPost {
     tags: parseTags(post.tags),
     featured: post.featured,
     readTime: post.readTime,
-    author: post.author?.name || "Dra. Karine Paulino",
+    author: post.author?.name || "Equipe LegisPro",
     date: (post.publishedAt ?? post.createdAt).toISOString(),
     status: post.status,
   };
