@@ -4,17 +4,17 @@
 
 ## Resumo
 
-| Métrica                          | Valor                                                    |
-| ---------------------------------- | ----------------------------------------------------------- |
-| Commits nesta fase                 | 9                                                            |
-| Arquivos removidos                 | 177                                                          |
-| Arquivos criados                   | 8 (4 código/teste + 4 documentação)                          |
-| Arquivos modificados                | ~41                                                          |
-| Linhas líquidas                    | +787 / −26.906                                               |
-| `website-juridico-karine` (repo)   | **Nunca acessado**                                           |
-| Produção real da Karine            | **Nunca tocada** (containers, DB, volumes, NPM, Cloudflare)  |
-| Migração de banco                  | **Nenhuma**                                                   |
-| Linha de dado existente apagada    | **Nenhuma**                                                   |
+| Métrica                          | Valor                                                       |
+| -------------------------------- | ----------------------------------------------------------- |
+| Commits nesta fase               | 9                                                           |
+| Arquivos removidos               | 177                                                         |
+| Arquivos criados                 | 8 (4 código/teste + 4 documentação)                         |
+| Arquivos modificados             | ~41                                                         |
+| Linhas líquidas                  | +787 / −26.906                                              |
+| `website-juridico-karine` (repo) | **Nunca acessado**                                          |
+| Produção real da Karine          | **Nunca tocada** (containers, DB, volumes, NPM, Cloudflare) |
+| Migração de banco                | **Nenhuma**                                                 |
+| Linha de dado existente apagada  | **Nenhuma**                                                 |
 
 ## 1. Páginas/rotas removidas (~90 arquivos)
 

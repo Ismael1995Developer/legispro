@@ -23,5 +23,6 @@ export const env = {
   SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
   // Token de verificação do Google Search Console é amarrado à propriedade
   // (site) verificada — o da Karine não serve para nenhum outro domínio.
-  GOOGLE_SITE_VERIFICATION: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || "",
+  GOOGLE_SITE_VERIFICATION:
+    process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || "",
 } as const;
