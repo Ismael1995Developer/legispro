@@ -180,29 +180,35 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     label: "CNPJ do escritório",
     description: "CNPJ do escritório",
     category: "escritorio",
-    example: "67.112.211/0001-97",
+    example: "00.000.000/0001-00",
   },
   {
     key: "endereco_escritorio",
     label: "Endereço do escritório",
     description: "Endereço completo do escritório",
     category: "escritorio",
-    example:
-      "Rua Marquês do Herval, 1439 - Sala 303 - Centro, Caxias do Sul - RS",
+    example: "Endereço completo do escritório",
   },
   {
     key: "telefone_escritorio",
     label: "Telefone do escritório",
     description: "Telefone de contato do escritório",
     category: "escritorio",
-    example: "(54) 99214-3922",
+    example: "(00) 00000-0000",
   },
   {
     key: "email_escritorio",
     label: "E-mail do escritório",
     description: "E-mail de contato do escritório",
     category: "escritorio",
-    example: "advkarinecorreia@gmail.com",
+    example: "contato@escritorio.com.br",
+  },
+  {
+    key: "cidade_foro",
+    label: "Cidade/UF do foro",
+    description: "Cidade e UF do foro de eleição (usado em fechos/assinaturas)",
+    category: "escritorio",
+    example: "Cidade - UF",
   },
 
   // ---- Sistema ----
