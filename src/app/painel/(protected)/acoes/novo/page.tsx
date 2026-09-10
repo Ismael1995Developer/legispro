@@ -1,6 +1,6 @@
 import AcaoForm from "@/components/painel/AcaoForm";
 
-export const metadata = { title: "Nova ação | Sistema Karine Paulino" };
+export const metadata = { title: "Nova ação | LegisPro" };
 
 export default async function NovaAcaoPage({
   searchParams,

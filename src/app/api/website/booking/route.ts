@@ -16,10 +16,13 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Cópia fixa que SEMPRE recebe os agendamentos (e-mail da advogada).
-// Pode ser sobrescrita por env, mas o padrão é o e-mail oficial.
-const FIXED_COPY_EMAIL =
-  process.env.BOOKING_NOTIFY_EMAIL?.trim() || "advkarinecorreia@gmail.com";
+// Cópia fixa que recebe os agendamentos, além do advogado escolhido.
+// DECOUPLE-SEC-01: SEM fallback — tinha o e-mail pessoal real da Karine
+// Paulino como padrão, o que fazia dados de cliente (nome/telefone/CPF/
+// descrição do caso) de QUALQUER tenant sem BOOKING_NOTIFY_EMAIL configurado
+// irem parar na caixa pessoal dela. Ausente, fica vazio e é filtrado da
+// lista de destinatários abaixo (nunca "" como e-mail de envio).
+const FIXED_COPY_EMAIL = process.env.BOOKING_NOTIFY_EMAIL?.trim() || "";
 
 function escapeHtml(input: string) {
   return input
@@ -253,14 +256,17 @@ export async function POST(request: NextRequest) {
       if (host && user && password) {
         const transporter = createTransporter();
         const fromEmail = user;
-        const fromName =
-          process.env.EMAIL_FROM_NAME?.trim() || "Karine Paulino Advocacia";
+        const fromName = process.env.EMAIL_FROM_NAME?.trim() || "LegisPro";
         const dataHora = new Date().toLocaleString("pt-BR");
 
         // Destinatários internos: advogado escolhido (resolvido no servidor)
-        // + cópia fixa (deduplicado).
+        // + cópia fixa (deduplicado, sem entradas vazias).
         const recipients = Array.from(
-          new Set([lawyer.email, FIXED_COPY_EMAIL]),
+          new Set(
+            [lawyer.email, FIXED_COPY_EMAIL].filter((e): e is string =>
+              Boolean(e),
+            ),
+          ),
         );
 
         const safe = {
@@ -285,9 +291,9 @@ export async function POST(request: NextRequest) {
         <!DOCTYPE html><html><head><meta charset="utf-8"><style>
           body{font-family:Arial,sans-serif;line-height:1.6;color:#333}
           .container{max-width:600px;margin:0 auto;padding:20px}
-          .header{background:#8B0000;color:#fff;padding:20px;text-align:center}
+          .header{background:#14345A;color:#fff;padding:20px;text-align:center}
           .content{background:#f9f9f9;padding:20px;margin-top:20px}
-          .value{margin-top:5px;padding:10px;background:#fff;border-left:3px solid #8B0000}
+          .value{margin-top:5px;padding:10px;background:#fff;border-left:3px solid #14345A}
           .footer{margin-top:20px;padding:15px;background:#f0f0f0;font-size:12px;color:#666;text-align:center}
         </style></head><body><div class="container">
           <div class="header"><h1>📅 Novo Agendamento</h1></div>
@@ -316,7 +322,7 @@ export async function POST(request: NextRequest) {
               Acesse o painel para confirmar ou gerenciar este agendamento.
             </p>
           </div>
-          <div class="footer"><p>Sistema de Agendamento · Site Karine Paulino Advocacia</p></div>
+          <div class="footer"><p>Sistema de Agendamento · LegisPro</p></div>
         </div></body></html>`;
 
         await transporter.sendMail({
@@ -334,19 +340,27 @@ export async function POST(request: NextRequest) {
             `Recebido em: ${dataHora}`,
         });
 
-        // Auto-resposta ao cliente.
+        // Auto-resposta ao cliente. Assinatura: nome/OAB do advogado quando
+        // configurados (LAWYER_CONFIG, ver src/config/lawyer.ts — sem
+        // fallback para a identidade da Karine), senão só "LegisPro".
+        const signatureName = LAWYER_CONFIG.name || "LegisPro";
+        const signatureOab = LAWYER_CONFIG.oabNumber
+          ? `<br>OAB/RS ${escapeHtml(LAWYER_CONFIG.oabNumber)}`
+          : "";
+        const signatureOabText = LAWYER_CONFIG.oabNumber
+          ? `\nOAB/RS ${LAWYER_CONFIG.oabNumber}`
+          : "";
         await transporter.sendMail({
           from: `"${fromName}" <${fromEmail}>`,
           to: email,
-          subject:
-            "Recebemos sua solicitação de agendamento — Karine Paulino Advocacia",
+          subject: "Recebemos sua solicitação de agendamento",
           html: `
           <!DOCTYPE html><html><head><meta charset="utf-8"><style>
             body{font-family:Arial,sans-serif;line-height:1.6;color:#333}
             .container{max-width:600px;margin:0 auto;padding:20px}
-            .header{background:#8B0000;color:#fff;padding:20px;text-align:center}
+            .header{background:#14345A;color:#fff;padding:20px;text-align:center}
             .content{background:#f9f9f9;padding:20px;margin-top:20px}
-            .box{margin-top:16px;padding:14px;background:#fff;border-left:3px solid #8B0000}
+            .box{margin-top:16px;padding:14px;background:#fff;border-left:3px solid #14345A}
             .footer{margin-top:20px;padding:15px;background:#f0f0f0;font-size:12px;color:#666;text-align:center}
           </style></head><body><div class="container">
             <div class="header"><h1>Solicitação recebida</h1></div>
@@ -359,13 +373,13 @@ export async function POST(request: NextRequest) {
               </div>
               <p style="margin-top:16px">Atendimento: segunda a sexta, das 9h às 18h. Solicitações fora desse horário são respondidas no próximo dia útil.</p>
               <p>Este canal é informativo e inicial, não constituindo orientação jurídica formal (Código de Ética da OAB).</p>
-              <p>Atenciosamente,<br><strong>Karine Paulino Advocacia</strong><br>OAB/RS ${LAWYER_CONFIG.oabNumber}</p>
+              <p>Atenciosamente,<br><strong>${escapeHtml(signatureName)}</strong>${signatureOab}</p>
             </div>
             <div class="footer"><p>Este é um e-mail automático. Por favor, não responda diretamente.</p></div>
           </div></body></html>`,
           text:
             `Olá, ${name}.\n\nRecebemos sua solicitação de agendamento para ${date} às ${time} (${safe.local}). ` +
-            `Em breve entraremos em contato para confirmar.\n\nAtenciosamente,\nKarine Paulino Advocacia\nOAB/RS ${LAWYER_CONFIG.oabNumber}`,
+            `Em breve entraremos em contato para confirmar.\n\nAtenciosamente,\n${signatureName}${signatureOabText}`,
         });
 
         emailSent = true;

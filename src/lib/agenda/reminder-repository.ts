@@ -214,7 +214,7 @@ async function sendReminderEmail(
       subject: `⏰ Lembrete (${label}): ${info.title}`,
       html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head><body style="font-family:Arial,sans-serif;color:#333">
         <div style="max-width:600px;margin:0 auto;padding:20px">
-          <div style="background:#8B0000;color:#fff;padding:16px 20px"><h2 style="margin:0">⏰ Lembrete</h2></div>
+          <div style="background:#14345A;color:#fff;padding:16px 20px"><h2 style="margin:0">⏰ Lembrete</h2></div>
           <div style="background:#f9f9f9;padding:20px;margin-top:16px">
             <p><strong>${escapeHtml(info.title)}</strong></p>
             <p>Quando: ${escapeHtml(info.whenLabel)}</p>

@@ -81,25 +81,46 @@ async function notifyClientConfirmation(
       auth: { user, pass: password },
     });
 
-    const fromName =
-      process.env.EMAIL_FROM_NAME?.trim() || "Karine Paulino Advocacia";
+    const fromName = process.env.EMAIL_FROM_NAME?.trim() || "LegisPro";
     const data = formatDateBR(booking.preferredDate);
     const tipo =
       booking.consultationType === "online" ? "Online" : "Presencial";
-    const waLink = `https://wa.me/${LAWYER_CONFIG.whatsapp}`;
     const safeName = escapeHtml(booking.clientName);
+
+    // DECOUPLE-SEC-02/TENANT-01 — LAWYER_CONFIG (src/config/lawyer.ts) não
+    // tem mais fallback para os dados pessoais da Karine; cada campo pode
+    // vir vazio (não configurado neste ambiente), então cada trecho abaixo
+    // só aparece quando o dado correspondente existe.
+    const lawyerLabel = LAWYER_CONFIG.name || "nosso escritório";
+    const signatureName = LAWYER_CONFIG.name || "LegisPro";
+    const whatsappBlock = LAWYER_CONFIG.whatsapp
+      ? `<p style="margin-top:16px">
+              Caso precise <strong>cancelar ou remarcar</strong>, entre em contato pelo
+              WhatsApp${LAWYER_CONFIG.phone ? ` <strong>${escapeHtml(LAWYER_CONFIG.phone)}</strong>` : ""} e faça a solicitação.
+            </p>
+            <a class="btn" href="https://wa.me/${LAWYER_CONFIG.whatsapp}" target="_blank" rel="noopener noreferrer">Falar no WhatsApp</a>`
+      : "";
+    const whatsappText = LAWYER_CONFIG.whatsapp
+      ? `\n\nCaso precise cancelar ou remarcar, entre em contato pelo WhatsApp${LAWYER_CONFIG.phone ? ` ${LAWYER_CONFIG.phone}` : ""} e faça a solicitação.`
+      : "";
+    const signatureOab = LAWYER_CONFIG.oabNumber
+      ? `<br>OAB/RS ${escapeHtml(LAWYER_CONFIG.oabNumber)}`
+      : "";
+    const signatureOabText = LAWYER_CONFIG.oabNumber
+      ? `\nOAB/RS ${LAWYER_CONFIG.oabNumber}`
+      : "";
 
     await transporter.sendMail({
       from: `"${fromName}" <${user}>`,
       to: booking.clientEmail,
-      subject: "Seu agendamento foi confirmado — Karine Paulino Advocacia",
+      subject: "Seu agendamento foi confirmado",
       html: `
         <!DOCTYPE html><html><head><meta charset="utf-8"><style>
           body{font-family:Arial,sans-serif;line-height:1.6;color:#333}
           .container{max-width:600px;margin:0 auto;padding:20px}
-          .header{background:#8B0000;color:#fff;padding:20px;text-align:center}
+          .header{background:#14345A;color:#fff;padding:20px;text-align:center}
           .content{background:#f9f9f9;padding:20px;margin-top:20px}
-          .box{margin-top:16px;padding:14px;background:#fff;border-left:3px solid #8B0000}
+          .box{margin-top:16px;padding:14px;background:#fff;border-left:3px solid #14345A}
           .btn{display:inline-block;margin-top:14px;background:#25D366;color:#fff;
                text-decoration:none;padding:10px 18px;border-radius:8px;font-weight:bold}
           .footer{margin-top:20px;padding:15px;background:#f0f0f0;font-size:12px;color:#666;text-align:center}
@@ -107,27 +128,23 @@ async function notifyClientConfirmation(
           <div class="header"><h1>Agendamento confirmado ✅</h1></div>
           <div class="content">
             <p>Olá, <strong>${safeName}</strong>.</p>
-            <p>Seu atendimento com <strong>${escapeHtml(LAWYER_CONFIG.name)}</strong> foi <strong>agendado e confirmado</strong> para o horário abaixo:</p>
+            <p>Seu atendimento com <strong>${escapeHtml(lawyerLabel)}</strong> foi <strong>agendado e confirmado</strong> para o horário abaixo:</p>
             <div class="box">
               <div><strong>📅 Data:</strong> ${escapeHtml(data)}</div>
               <div><strong>🕒 Horário:</strong> ${escapeHtml(booking.preferredTime)}</div>
               <div><strong>📍 Atendimento:</strong> ${tipo}</div>
             </div>
-            <p style="margin-top:16px">
-              Caso precise <strong>cancelar ou remarcar</strong>, entre em contato pelo
-              WhatsApp <strong>${escapeHtml(LAWYER_CONFIG.phone)}</strong> e faça a solicitação.
-            </p>
-            <a class="btn" href="${waLink}" target="_blank" rel="noopener noreferrer">Falar no WhatsApp</a>
-            <p style="margin-top:18px">Atenciosamente,<br><strong>Karine Paulino Advocacia</strong><br>OAB/RS ${escapeHtml(LAWYER_CONFIG.oabNumber)}</p>
+            ${whatsappBlock}
+            <p style="margin-top:18px">Atenciosamente,<br><strong>${escapeHtml(signatureName)}</strong>${signatureOab}</p>
           </div>
-          <div class="footer"><p>Este é um e-mail automático. Para cancelar/remarcar, use o WhatsApp acima.</p></div>
+          <div class="footer"><p>Este é um e-mail automático.</p></div>
         </div></body></html>`,
       text:
         `Olá, ${booking.clientName}.\n\n` +
-        `Seu atendimento com ${LAWYER_CONFIG.name} foi agendado e confirmado para:\n` +
-        `Data: ${data}\nHorário: ${booking.preferredTime}\nAtendimento: ${tipo}\n\n` +
-        `Caso precise cancelar ou remarcar, entre em contato pelo WhatsApp ${LAWYER_CONFIG.phone} e faça a solicitação.\n\n` +
-        `Atenciosamente,\nKarine Paulino Advocacia\nOAB/RS ${LAWYER_CONFIG.oabNumber}`,
+        `Seu atendimento com ${lawyerLabel} foi agendado e confirmado para:\n` +
+        `Data: ${data}\nHorário: ${booking.preferredTime}\nAtendimento: ${tipo}` +
+        `${whatsappText}\n\n` +
+        `Atenciosamente,\n${signatureName}${signatureOabText}`,
     });
 
     return true;

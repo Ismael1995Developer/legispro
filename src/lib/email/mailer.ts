@@ -8,9 +8,16 @@
 
 import nodemailer, { type Transporter } from "nodemailer";
 
-/** Cópia interna que sempre recebe notificações do escritório. */
-export const OFFICE_EMAIL =
-  process.env.BOOKING_NOTIFY_EMAIL?.trim() || "advkarinecorreia@gmail.com";
+/**
+ * Cópia interna que recebe notificações do escritório — SEM fallback:
+ * DECOUPLE-SEC-01 encontrou aqui o e-mail pessoal real da Karine Paulino
+ * hardcoded como padrão, o que significava que qualquer instalação sem
+ * BOOKING_NOTIFY_EMAIL configurado mandava notificações (potencialmente com
+ * dados de cliente de outro tenant) para a caixa pessoal dela. Ausente,
+ * fica vazio — o chamador (notifyAgendaEvent) trata lista de destinatários
+ * vazia como "sem e-mail para enviar", nunca envia para ninguém por engano.
+ */
+export const OFFICE_EMAIL = process.env.BOOKING_NOTIFY_EMAIL?.trim() || "";
 
 interface SmtpConfig {
   host: string;
@@ -30,8 +37,7 @@ function readSmtpConfig(): SmtpConfig | null {
 
   const port = Number(process.env.SMTP_PORT?.trim()) || 465;
   const secure = process.env.SMTP_SECURE?.trim() === "true" || port === 465;
-  const fromName =
-    process.env.EMAIL_FROM_NAME?.trim() || "Karine Paulino Advocacia";
+  const fromName = process.env.EMAIL_FROM_NAME?.trim() || "LegisPro";
   return { host, user, password, port, secure, fromName };
 }
 

@@ -5,7 +5,6 @@
  */
 
 import { getMailer, OFFICE_EMAIL, escapeHtml } from "@/lib/email/mailer";
-import { LAWYER_CONFIG } from "@/config/lawyer";
 
 const KIND_META: Record<
   AgendaEventNotice["kind"],
@@ -54,6 +53,13 @@ export async function notifyAgendaEvent(
     ),
   );
 
+  if (recipients.length === 0) {
+    console.warn(
+      "⚠️ Compromisso salvo, mas nenhum destinatário configurado (BOOKING_NOTIFY_EMAIL ausente) — sem e-mail.",
+    );
+    return false;
+  }
+
   const rows: Array<[string, string | null | undefined]> = [
     ["Compromisso", notice.title],
     ["Quando", notice.whenLabel],
@@ -81,9 +87,9 @@ export async function notifyAgendaEvent(
         <!DOCTYPE html><html><head><meta charset="utf-8"><style>
           body{font-family:Arial,sans-serif;line-height:1.6;color:#333}
           .container{max-width:600px;margin:0 auto;padding:20px}
-          .header{background:#8B0000;color:#fff;padding:20px;text-align:center}
+          .header{background:#14345A;color:#fff;padding:20px;text-align:center}
           .content{background:#f9f9f9;padding:20px;margin-top:20px}
-          .value{margin-top:5px;padding:12px;background:#fff;border-left:3px solid #8B0000}
+          .value{margin-top:5px;padding:12px;background:#fff;border-left:3px solid #14345A}
           .footer{margin-top:20px;padding:15px;background:#f0f0f0;font-size:12px;color:#666;text-align:center}
         </style></head><body><div class="container">
           <div class="header"><h1>${meta.emoji} ${escapeHtml(meta.label)}</h1></div>
@@ -95,7 +101,7 @@ export async function notifyAgendaEvent(
               Acesse o painel para ver os detalhes.
             </p>
           </div>
-          <div class="footer"><p>Agenda · Karine Paulino Advocacia · OAB/RS ${escapeHtml(LAWYER_CONFIG.oabNumber)}</p></div>
+          <div class="footer"><p>Agenda · LegisPro</p></div>
         </div></body></html>`,
       text:
         `${meta.label}: ${notice.title}\n\n` +

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import AcaoForm from "@/components/painel/AcaoForm";
 
-export const metadata = { title: "Editar ação | Sistema Karine Paulino" };
+export const metadata = { title: "Editar ação | LegisPro" };
 
 export default async function EditarAcaoPage({
   params,

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import "../styles/fonts.css";
-import ConditionalLayout from "@/components/ConditionalLayout";
 import PerformanceOptimizer from "@/components/PerformanceOptimizer";
 import PerformanceMonitor from "@/components/PerformanceMonitor";
 import CookieBanner from "@/components/CookieBanner";
@@ -133,7 +132,7 @@ export default function RootLayout({
           <PerformanceMonitor />
           <GoogleAnalyticsClient />
           <ConditionalScripts />
-          <ConditionalLayout>{children}</ConditionalLayout>
+          {children}
           <CookieBanner />
           <PageViewTrackerClient />
           <BehaviorTrackerClient />

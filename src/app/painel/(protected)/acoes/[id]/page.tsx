@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import AcaoDetail from "@/components/painel/AcaoDetail";
 
-export const metadata = { title: "Detalhes da ação | Sistema Karine Paulino" };
+export const metadata = { title: "Detalhes da ação | LegisPro" };
 
 export default async function AcaoPage({
   params,

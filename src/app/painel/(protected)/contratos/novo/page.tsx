@@ -1,6 +1,6 @@
 import ContratoForm from "@/components/painel/ContratoForm";
 
-export const metadata = { title: "Novo contrato | Sistema Karine Paulino" };
+export const metadata = { title: "Novo contrato | LegisPro" };
 
 export default async function NovoContratoPage({
   searchParams,

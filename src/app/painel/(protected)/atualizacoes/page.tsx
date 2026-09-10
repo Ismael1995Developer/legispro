@@ -1,7 +1,7 @@
 import AtualizacoesProcessuais from "@/components/painel/AtualizacoesProcessuais";
 
 export const metadata = {
-  title: "Atualizações processuais | Sistema Karine Paulino",
+  title: "Atualizações processuais | LegisPro",
 };
 
 export default function AtualizacoesPage() {
