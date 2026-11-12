@@ -1,9 +1,8 @@
 # Logos — Legispro
 
-Coloque aqui (servidos em `/brand/legispro/<arquivo>` pelo Next e pelo site):
+- `logo.png` — logo completa (640×480, versão leve para uso no app)
+- `logo-original.png` — original em alta (1448×1086, fundo branco, sem transparência)
 
-- `logo.svg` — logo para fundo claro
-- `logo-branco.svg` — logo para fundo escuro (usada no topo de `/legispro`)
-- `icone.png` — ícone quadrado (512×512)
-
-Enquanto o arquivo não existir, a página mostra o nome em texto.
+O site da LeadForge (`/legispro`) usa a cópia leve em
+`Front_End/public/brand/legispro/logo.png`. Para versão sem fundo ou em SVG,
+acrescente `logo.svg` aqui e no site.
