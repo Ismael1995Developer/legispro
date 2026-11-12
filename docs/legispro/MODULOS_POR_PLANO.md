@@ -5,12 +5,12 @@ O painel do Legispro é dividido nos quatro módulos comerciais do catálogo
 independentes: o usuário precisa dos dois.** O módulo é decidido no servidor;
 o menu só reflete a decisão.
 
-| Módulo (`key`) | Recursos de permissão (`RESOURCE_MODULE`) |
-| -------------- | ------------------------------------------ |
-| `essencial` | dashboard, clients, attendances, appointments, agenda, reminders, crm, articles, users, roles, departments, settings, audit, data_import_export |
-| `processos` | processes, actions, deadlines, hearings, agreements, contracts, partners |
-| `documentos` | documents |
-| `honorarios` | finance, profitability, marketing |
+| Módulo (`key`) | Recursos de permissão (`RESOURCE_MODULE`)                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `essencial`    | dashboard, clients, attendances, appointments, agenda, reminders, crm, articles, users, roles, departments, settings, audit, data_import_export |
+| `processos`    | processes, actions, deadlines, hearings, agreements, contracts, partners                                                                        |
+| `documentos`   | documents                                                                                                                                       |
+| `honorarios`   | finance, profitability, marketing                                                                                                               |
 
 Fonte única: `src/lib/modules/catalog.ts`. Um teste garante que todo recurso do
 catálogo RBAC pertence a um módulo (recurso novo sem módulo reprova a suíte).
@@ -68,12 +68,12 @@ Banco de dev: `docker compose -f docker-compose.dev.yml up -d` (porta 5435),
 
 ## O que precisa para a ligação funcionar
 
-| Onde | Variável | Valor |
-| ---- | -------- | ----- |
-| LeadForge (Back_end) | `LEGISPRO_BRIDGE_URL` | URL do Legispro, sem barra final (local: `http://localhost:3002`) |
-| LeadForge (Back_end) | `LEGISPRO_PLATFORM_SECRET` | segredo longo e aleatório |
-| Legispro | `LEGISPRO_PLATFORM_SECRET` | **o mesmo valor** |
-| Legispro | SMTP (`SMTP_*`) | para o e-mail de boas-vindas ao titular |
+| Onde                 | Variável                   | Valor                                                             |
+| -------------------- | -------------------------- | ----------------------------------------------------------------- |
+| LeadForge (Back_end) | `LEGISPRO_BRIDGE_URL`      | URL do Legispro, sem barra final (local: `http://localhost:3002`) |
+| LeadForge (Back_end) | `LEGISPRO_PLATFORM_SECRET` | segredo longo e aleatório                                         |
+| Legispro             | `LEGISPRO_PLATFORM_SECRET` | **o mesmo valor**                                                 |
+| Legispro             | SMTP (`SMTP_*`)            | para o e-mail de boas-vindas ao titular                           |
 
 Sem as duas do LeadForge a ponte fica inerte. O titular recebe a senha temporária
 por e-mail e pode usar "Esqueci minha senha" se o e-mail falhar.
