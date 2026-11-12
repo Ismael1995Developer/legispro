@@ -1,0 +1,195 @@
+# 📁 Documento 12 — Roadmap e Evolução do Produto
+
+## 1. Introdução
+
+Este documento define o planejamento estratégico de evolução do sistema jurídico, estabelecendo prioridades, fases de crescimento e metas realistas para o desenvolvimento do produto.
+
+O objetivo é orientar decisões técnicas e de negócio, evitando dispersão e retrabalho.
+
+---
+
+## 2. Objetivos Gerais
+
+O roadmap busca:
+
+* Consolidar o MVP
+* Validar o produto com usuários reais
+* Evoluir gradualmente para SaaS
+* Gerar renda extra sustentável
+* Manter controle individual do projeto
+
+---
+
+## 3. Prioridades Imediatas (0–3 Meses)
+
+Foco principal:
+
+* Finalizar MVP funcional
+* Estabilizar principais módulos
+* Melhorar experiência do usuário
+* Implementar automações básicas
+* Corrigir falhas críticas
+
+Entregas esperadas:
+
+* Fluxo completo operacional
+* Sistema utilizável diariamente
+* Redução de dependência externa
+
+---
+
+## 4. Consolidação (3–6 Meses)
+
+Objetivos:
+
+* Otimizar performance
+* Revisar arquitetura
+* Refinar UX
+* Implementar relatórios
+* Padronizar processos
+
+Resultado esperado:
+
+* Produto estável
+* Base técnica madura
+* Pronto para primeiros clientes externos
+
+---
+
+## 5. Monetização Inicial (6–12 Meses)
+
+Estratégia:
+
+* Início gradual de cobrança
+* Plano único inicial
+* Valor de referência: R$ 79,90
+* Período piloto
+* Ajustes conforme feedback
+
+Critérios:
+
+* Estabilidade comprovada
+* Uso recorrente
+* Indicações orgânicas
+
+---
+
+## 6. Crescimento Controlado (12–24 Meses)
+
+Diretrizes:
+
+* Ampliação gradual da base
+* Melhoria contínua
+* Automação de suporte
+* Documentação pública
+
+Meta:
+
+* Consolidação como fonte de renda extra
+
+---
+
+## 7. Modelo de Desenvolvimento
+
+O projeto será conduzido majoritariamente de forma individual.
+
+Princípios:
+
+* Autonomia
+* Disciplina
+* Planejamento semanal
+* Controle de escopo
+
+---
+
+## 8. Gestão do Tempo
+
+Tempo disponível estimado:
+
+* 10h a 20h semanais
+
+Distribuição sugerida:
+
+* Desenvolvimento: 60%
+* Correções: 20%
+* Planejamento: 10%
+* Documentação: 10%
+
+---
+
+## 9. Indicadores de Progresso
+
+O avanço do projeto será medido por:
+
+* Uso diário do sistema
+* Redução de falhas
+* Feedback positivo
+* Indicações
+* Estabilidade financeira
+
+---
+
+## 10. Gestão de Riscos
+
+Principais riscos:
+
+* Sobrecarga individual
+* Perda de foco
+* Acúmulo de backlog
+* Falta de validação externa
+
+Mitigação:
+
+* Revisões mensais
+* Limites claros
+* Priorização rígida
+
+---
+
+## 11. Estratégia de Produto
+
+O crescimento seguirá o modelo:
+
+Validar → Estabilizar → Monetizar → Escalar
+
+Sem saltos prematuros.
+
+---
+
+## 12. Revisão do Roadmap
+
+O roadmap será revisado:
+
+* A cada 3 meses
+* Após grandes mudanças
+* Com base em métricas reais
+
+---
+
+## 13. Visão de Longo Prazo
+
+Em até 2 anos, o produto deverá:
+
+* Gerar renda extra consistente
+* Possuir base estável
+* Ter reconhecimento em nicho
+* Operar com baixa dependência externa
+
+---
+
+## 14. Compromisso do Projeto
+
+Este projeto é tratado como ativo estratégico.
+
+Decisões devem priorizar:
+
+* Sustentabilidade
+* Qualidade
+* Continuidade
+* Valor real
+
+---
+
+**Status do Documento:** Versão Inicial — v1.0
+**Responsável:** Ismael
+**Última Atualização:** Janeiro/2026

@@ -1,0 +1,207 @@
+# 📁 Documento 6 — Autenticação e Autorização
+
+## 1. Introdução
+
+Este documento define o modelo oficial de autenticação e autorização do sistema jurídico, estabelecendo padrões de segurança, controle de acesso e gestão de permissões.
+
+O objetivo é garantir proteção dos dados, isolamento entre tenants e base sólida para evolução SaaS.
+
+---
+
+## 2. Situação Atual
+
+Atualmente, o projeto não possui sistema de autenticação implementado.
+
+* Não há login funcional
+* Não há registro de usuários
+* Não há controle de permissões
+* Não há recuperação de senha
+
+Isso torna a implementação deste módulo prioridade máxima.
+
+---
+
+## 3. Princípios de Segurança
+
+O sistema deve seguir os princípios:
+
+* Autenticação centralizada
+* Menor privilégio possível
+* Tokens seguros
+* Proteção contra acesso não autorizado
+* Auditoria básica
+
+---
+
+## 4. Modelo de Autenticação
+
+### 4.1 Método Principal
+
+* Login por e-mail e senha
+* Senhas criptografadas com bcrypt
+* Validação no backend (NestJS)
+* JWT como mecanismo de sessão
+
+### 4.2 Autenticação em Duas Etapas (Futuro)
+
+* Suporte a Authenticator (TOTP)
+* Ativação opcional
+* Recuperação via backup codes
+
+### 4.3 Login Social (Futuro)
+
+* Google
+* Microsoft
+* Integração via OAuth 2.0
+
+---
+
+## 5. Estrutura do Token JWT
+
+O JWT deve conter:
+
+```json
+{
+  "sub": "userId",
+  "tenantId": "uuid",
+  "role": "USER | TENANT_ADMIN | GLOBAL_ADMIN",
+  "iat": 0000000000,
+  "exp": 0000000000
+}
+```
+
+---
+
+## 6. Controle de Sessão
+
+* Access Token (curta duração)
+* Refresh Token (fase posterior)
+* Armazenamento seguro no frontend
+* Rotação de tokens
+
+---
+
+## 7. Modelo de Autorização (RBAC)
+
+### 7.1 Papéis (Roles)
+
+* USER: usuário padrão
+* TENANT_ADMIN: administrador do escritório
+* GLOBAL_ADMIN: administrador da plataforma
+
+### 7.2 Matriz Inicial de Permissões
+
+| Recurso    | USER | TENANT_ADMIN | GLOBAL_ADMIN |
+| ---------- | ---- | ------------ | ------------ |
+| Clientes   | R    | CRUD         | CRUD         |
+| Processos  | CRUD | CRUD         | CRUD         |
+| Financeiro | R    | CRUD         | CRUD         |
+| Usuários   | -    | CRUD         | CRUD         |
+| Tenants    | -    | -            | CRUD         |
+
+---
+
+## 8. Middleware de Segurança
+
+Responsabilidades:
+
+* Validar JWT
+* Extrair tenantId
+* Injetar contexto no request
+* Validar permissões
+* Bloquear acessos indevidos
+
+---
+
+## 9. Fluxo de Cadastro Inicial
+
+1. Criação manual do tenant
+2. Criação do usuário administrador
+3. Envio de credenciais
+4. Primeiro login obrigatório
+5. Troca de senha
+
+Auto-cadastro será avaliado futuramente.
+
+---
+
+## 10. Recuperação de Senha
+
+Fluxo planejado:
+
+* Solicitação por e-mail
+* Token temporário
+* Link com expiração
+* Redefinição segura
+
+---
+
+## 11. Logs e Auditoria
+
+Devem ser registrados:
+
+* Logins
+* Falhas de autenticação
+* Alterações de permissões
+* Acessos administrativos
+
+---
+
+## 12. Proteções Técnicas
+
+* Rate limiting
+* Proteção contra brute force
+* Helmet
+* CORS configurado
+* Validação de IP (futuro)
+
+---
+
+## 13. Riscos Atuais
+
+* Implementação incorreta de JWT
+* Vazamento de token
+* Falta de 2FA
+* Configuração fraca de senha
+
+Mitigação: testes e revisão.
+
+---
+
+## 14. Plano de Implementação
+
+Fase 1:
+
+* Login/senha
+* JWT
+* Roles
+* Middleware
+
+Fase 2:
+
+* Reset de senha
+* Logs
+* Rate limit
+
+Fase 3:
+
+* 2FA
+* OAuth
+* Refresh Token
+
+---
+
+## 15. Evolução do Sistema de Acesso
+
+A política de acesso será revisada anualmente considerando:
+
+* Incidentes
+* Crescimento
+* Novas integrações
+* LGPD
+
+---
+
+**Status do Documento:** Versão Inicial — v1.0
+**Responsável:** Ismael
+**Última Atualização:** Janeiro/2026

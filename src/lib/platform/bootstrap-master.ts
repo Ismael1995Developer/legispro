@@ -82,7 +82,11 @@ async function ensureTenant(prisma: PrismaClient) {
   });
 }
 
-async function ensurePrimaryUnit(prisma: PrismaClient, tenantId: string) {
+export async function ensurePrimaryUnit(
+  prisma: PrismaClient,
+  tenantId: string,
+  unitName: string = PLATFORM_UNIT_NAME,
+) {
   const existing = await prisma.tenantUnit.findFirst({
     where: { tenantId, isPrimary: true },
   });
@@ -90,7 +94,7 @@ async function ensurePrimaryUnit(prisma: PrismaClient, tenantId: string) {
   return prisma.tenantUnit.create({
     data: {
       tenantId,
-      name: PLATFORM_UNIT_NAME,
+      name: unitName,
       isPrimary: true,
       active: true,
     },
@@ -103,7 +107,7 @@ async function ensurePrimaryUnit(prisma: PrismaClient, tenantId: string) {
  * Se o cargo já existe, NUNCA mexe nas permissões dele (mesma filosofia do
  * seed: preserva qualquer customização feita depois).
  */
-async function ensureAdminRole(prisma: PrismaClient, tenantId: string) {
+export async function ensureAdminRole(prisma: PrismaClient, tenantId: string) {
   const existing = await prisma.role.findFirst({
     where: { tenantId, name: PLATFORM_ADMIN_ROLE_NAME },
   });

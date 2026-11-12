@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import ProcessoPublicacoes from "./publicacoes/ProcessoPublicacoes";
+import ProcessoValores from "./ProcessoValores";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -327,6 +329,8 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
 
       <ProcessoDeadlines processId={processId} initial={p.deadlines} />
       <ProcessoHearings processId={processId} initial={p.hearings} />
+      <ProcessoPublicacoes processId={processId} />
+      <ProcessoValores processId={processId} />
 
       <ProcessoHonorarios processId={processId} clientId={p.clientId} />
       <ProcessoSucumbencia processId={processId} />

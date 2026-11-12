@@ -127,7 +127,7 @@ export default function AtendimentoWizard() {
   );
 
   // Honorários em percentual (só Trabalhista) — incide sobre o Valor da
-  // causa informado no passo Processo. Pedido da Dra. Karine: ação
+  // causa informado no passo Processo. Pedido do escritório piloto: ação
   // trabalhista costuma cobrar % em vez de valor fixo.
   const isTrabalhista = area === "trabalhista";
   const showPercentualUI = isTrabalhista && honorarioMode === "percentual";

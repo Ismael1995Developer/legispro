@@ -13,7 +13,7 @@ import { OFFICE } from "./office";
 import { DEFAULT_FORMAT, type DocumentFormatOptions } from "./format-options";
 
 /** Papel timbrado A4 (cabeçalho + rodapé da marca) em public/. */
-const LETTERHEAD_URL = "/images/logo-documento.png";
+const LETTERHEAD_URL = "/brand/logo.png";
 
 let cachedLetterhead: string | null = null;
 

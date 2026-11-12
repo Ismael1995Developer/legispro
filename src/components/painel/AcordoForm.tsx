@@ -9,10 +9,13 @@ import { fetchClientOptions, fetchProcessOptions } from "./agenda/pickers";
 import { createAgreementSchema } from "@/lib/acordos/validation";
 import { buildUniformInstallments } from "@/lib/acordos/status";
 import { formatBRL } from "@/lib/financeiro/labels";
+import { fetchWithConfirmation } from "@/lib/financeiro/confirm-client";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { cn } from "@/lib/utils";
+import { BrDateInput } from "@/components/ui/BrDateInput";
+import { formatDateBR } from "@/lib/datas";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -33,6 +36,8 @@ interface Row {
   feeAmount: number;
   /** Honorários sucumbenciais (parte do escritório). */
   succumbencyFeeAmount: number;
+  /** Obrigatória quando o honorário passa do valor final da parcela. */
+  feeOverrideReason?: string;
 }
 
 type FeeMode = "percent" | "fixed";
@@ -259,11 +264,14 @@ export default function AcordoForm({
     if (rows.length === 0)
       return "Gere ao menos uma parcela antes de continuar";
     if (hasClientSplit) {
-      for (const row of rows) {
+      for (const [index, row] of rows.entries()) {
         const final =
           row.baseAmount + row.adjustmentAmount - row.discountAmount;
-        if (row.feeAmount > final + 0.005) {
-          return "Honorários não podem ultrapassar o valor final de nenhuma parcela";
+        if (
+          row.feeAmount > final + 0.005 &&
+          (row.feeOverrideReason?.trim().length ?? 0) < 10
+        ) {
+          return `Parcela ${index + 1}: honorário maior que a parcela — informe a justificativa (mínimo 10 caracteres).`;
         }
       }
     }
@@ -307,6 +315,12 @@ export default function AcordoForm({
         succumbencyFeeAmount: hasClientSplit
           ? row.succumbencyFeeAmount
           : undefined,
+        feeOverrideReason:
+          hasClientSplit &&
+          row.feeAmount >
+            row.baseAmount + row.adjustmentAmount - row.discountAmount + 0.005
+            ? row.feeOverrideReason?.trim()
+            : undefined,
       })),
     };
     const parsed = createAgreementSchema.safeParse(payload);
@@ -318,15 +332,21 @@ export default function AcordoForm({
     }
     setSubmitting(true);
     try {
-      const response = await fetch("/api/painel/acordos", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed.data),
-      });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.error || "Não foi possível criar o acordo");
-      router.push(`/painel/acordos/${result.agreement.id}`);
+      const { res, data, declined } = await fetchWithConfirmation(
+        "/api/painel/acordos",
+        { method: "POST", body: parsed.data as Record<string, unknown> },
+      );
+      if (declined) {
+        setReviewing(false);
+        submittingRef.current = false;
+        return;
+      }
+      if (!res.ok)
+        throw new Error(
+          (data.error as string) || "Não foi possível criar o acordo",
+        );
+      const agreement = data.agreement as { id: number };
+      router.push(`/painel/acordos/${agreement.id}`);
       router.refresh();
       // Não reseta submittingRef: a navegação já está em curso.
     } catch (cause) {
@@ -489,10 +509,9 @@ export default function AcordoForm({
                 <span className="mb-1 block text-sm font-medium text-gray-700">
                   Primeiro vencimento *
                 </span>
-                <input
-                  type="date"
+                <BrDateInput
                   value={planFirstDueDate}
-                  onChange={(e) => setPlanFirstDueDate(e.target.value)}
+                  onChange={(value) => setPlanFirstDueDate(value)}
                   className={inputClass}
                 />
               </label>
@@ -616,11 +635,10 @@ export default function AcordoForm({
                             )}
                           </td>
                           <td className="px-3 py-2">
-                            <input
-                              type="date"
+                            <BrDateInput
                               value={row.dueDate}
-                              onChange={(e) =>
-                                updateRow(row.key, { dueDate: e.target.value })
+                              onChange={(value) =>
+                                updateRow(row.key, { dueDate: value })
                               }
                               className={cn(inputClass, "min-w-[9.5rem]")}
                             />
@@ -681,6 +699,20 @@ export default function AcordoForm({
                                 )}
                               >
                                 {formatBRL(Math.max(0, final - row.feeAmount))}
+                                {row.feeAmount > final + 0.005 && (
+                                  <input
+                                    value={row.feeOverrideReason ?? ""}
+                                    onChange={(e) =>
+                                      updateRow(row.key, {
+                                        feeOverrideReason: e.target.value,
+                                      })
+                                    }
+                                    maxLength={500}
+                                    placeholder="Justificativa do honorário acima da parcela"
+                                    aria-label="Justificativa do honorário acima da parcela"
+                                    className="mt-1 block w-full min-w-[12rem] rounded border border-red-200 px-2 py-1 text-xs font-normal text-gray-800"
+                                  />
+                                )}
                               </td>
                             </>
                           )}
@@ -776,13 +808,7 @@ export default function AcordoForm({
             />
             <SummaryItem
               label="Primeiro vencimento"
-              value={
-                rows[0]
-                  ? new Intl.DateTimeFormat("pt-BR", {
-                      timeZone: "America/Sao_Paulo",
-                    }).format(new Date(`${rows[0].dueDate}T12:00:00-03:00`))
-                  : "—"
-              }
+              value={rows[0] ? formatDateBR(rows[0].dueDate) : "—"}
             />
             <SummaryItem
               label="Periodicidade"

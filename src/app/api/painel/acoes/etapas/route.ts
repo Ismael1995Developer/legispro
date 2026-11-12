@@ -6,19 +6,30 @@ import {
 } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import {
+  canManageActionStages,
   createLegalActionStage,
   listLegalActionStages,
-} from "@/lib/acoes/repository";
+} from "@/lib/acoes/stage-repository";
 import { createLegalActionStageSchema } from "@/lib/acoes/validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireTenantPermission("actions", "VIEW");
+    const { user, tenant } = await requireTenantPermission("actions", "VIEW");
+    // Contagem por etapa ignora o escopo do usuário — só para quem gerencia
+    // etapas (diálogo de exclusão), nunca para os demais.
+    const search = new URL(req.url).searchParams;
+    const withCounts =
+      search.get("withCounts") === "1" && canManageActionStages(user);
+    // ?pipelineId=N → só as etapas daquele fluxo (sem: todas do escritório).
+    const pipelineId = Number(search.get("pipelineId")) || undefined;
     return NextResponse.json({
-      stages: await listLegalActionStages(tenant.tenantId),
+      stages: await listLegalActionStages(tenant.tenantId, {
+        withCounts,
+        pipelineId,
+      }),
     });
   } catch (error) {
     return handleApiError(error);

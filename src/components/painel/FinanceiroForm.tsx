@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, Search, X } from "lucide-react";
@@ -9,20 +9,14 @@ import {
   createEntrySchema,
   updateEntrySchema,
 } from "@/lib/financeiro/validation";
-import {
-  CATEGORY_LABELS,
-  PAYMENT_METHOD_LABELS,
-  formatBRL,
-} from "@/lib/financeiro/labels";
+import { formatBRL } from "@/lib/financeiro/labels";
+import { fetchWithConfirmation } from "@/lib/financeiro/confirm-client";
 import { parseMoneyInput } from "@/lib/money";
-import {
-  RECEITA_CATEGORIES,
-  DESPESA_CATEGORIES,
-  PAYMENT_METHODS,
-  type EntryType,
-} from "@/lib/financeiro/types";
+import type { EntryType } from "@/lib/financeiro/types";
+import { useFinanceOptions } from "@/hooks/useFinanceOptions";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 
 interface FormValues {
   type: EntryType;
@@ -33,6 +27,8 @@ interface FormValues {
   paymentMethod: string;
   notes: string;
   installmentCount: string;
+  /** "MM-AAAA"; vazio = mês do vencimento. */
+  competenceMonth: string;
 }
 
 const EMPTY: FormValues = {
@@ -44,6 +40,7 @@ const EMPTY: FormValues = {
   paymentMethod: "",
   notes: "",
   installmentCount: "",
+  competenceMonth: "",
 };
 
 interface ClientOption {
@@ -70,6 +67,7 @@ export default function FinanceiroForm({
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setError,
@@ -95,39 +93,10 @@ export default function FinanceiroForm({
   const type = watch("type");
   const amount = watch("amount");
   const installmentCount = watch("installmentCount");
-  const categories =
-    type === "despesa" ? DESPESA_CATEGORIES : RECEITA_CATEGORIES;
 
-  // Listas configuráveis (Configurações). Usa as do banco quando houver;
-  // senão, cai nas listas internas (fallback p/ ambientes sem seed).
-  const [dbCats, setDbCats] = useState<{ value: string; label: string }[]>([]);
-  const [dbPays, setDbPays] = useState<{ value: string; label: string }[]>([]);
-  useEffect(() => {
-    fetch("/api/painel/config/opcoes?kind=financial_category&active=1")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d?.options && setDbCats(d.options))
-      .catch(() => {});
-    fetch("/api/painel/config/opcoes?kind=payment_method&active=1")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d?.options && setDbPays(d.options))
-      .catch(() => {});
-  }, []);
-  // A lista do banco (Configurações) é única para receita+despesa; filtramos
-  // pelas chaves válidas do tipo selecionado para não misturar categorias.
-  const dbCatsForType = dbCats.filter((c) =>
-    (categories as readonly string[]).includes(c.value),
-  );
-  const categoryOptions =
-    dbCatsForType.length > 0
-      ? dbCatsForType
-      : categories.map((c) => ({ value: c, label: CATEGORY_LABELS[c] ?? c }));
-  const paymentOptions =
-    dbPays.length > 0
-      ? dbPays
-      : PAYMENT_METHODS.map((m) => ({
-          value: m,
-          label: PAYMENT_METHOD_LABELS[m] ?? m,
-        }));
+  // Listas configuráveis (Configurações), com fallback para as internas —
+  // mesma fonte do formulário de despesa recorrente.
+  const { categoryOptions, paymentOptions } = useFinanceOptions(type);
 
   // Edição: carrega o lançamento
   useEffect(() => {
@@ -150,6 +119,7 @@ export default function FinanceiroForm({
             paymentMethod: entry.paymentMethod ?? "",
             notes: entry.notes ?? "",
             installmentCount: "",
+            competenceMonth: entry.competenceMonth ?? "",
           });
           if (entry.clientId && entry.clientName) {
             setClientId(entry.clientId);
@@ -230,11 +200,6 @@ export default function FinanceiroForm({
     clearErrors();
     setSubmitError(null);
     setClientError(null);
-    // Receita sempre precisa de cliente; despesa administrativa não (Épico 01).
-    if (values.type === "receita" && !clientId) {
-      setClientError("Selecione o cliente vinculado ao lançamento.");
-      return;
-    }
 
     const schema = isEdit ? updateEntrySchema : createEntrySchema;
     const payload = isEdit
@@ -247,6 +212,7 @@ export default function FinanceiroForm({
           notes: values.notes,
           clientId,
           processId: processId || null,
+          competenceMonth: values.competenceMonth.trim() || null,
         }
       : {
           ...values,
@@ -257,31 +223,37 @@ export default function FinanceiroForm({
 
     const parsed = schema.safeParse(payload);
     if (!parsed.success) {
+      const unmapped: string[] = [];
       for (const issue of parsed.error.issues) {
         const key = issue.path[0];
         if (typeof key === "string" && key in EMPTY) {
           setError(key as keyof FormValues, { message: issue.message });
+        } else {
+          unmapped.push(issue.message);
         }
       }
+      if (unmapped.length > 0) setSubmitError(unmapped.join(" "));
       return;
     }
 
     setSubmitting(true);
     try {
-      const res = await fetch(
+      const { res, data, declined } = await fetchWithConfirmation(
         isEdit ? `/api/painel/financeiro/${entryId}` : "/api/painel/financeiro",
         {
           method: isEdit ? "PATCH" : "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(parsed.data),
+          body: parsed.data as Record<string, unknown>,
         },
       );
-      const data = await res.json();
+      if (declined) return;
       if (!res.ok) {
-        setSubmitError(data.error || "Não foi possível salvar o lançamento.");
+        setSubmitError(
+          (data.error as string) || "Não foi possível salvar o lançamento.",
+        );
         return;
       }
-      const id = isEdit ? entryId : data.entries?.[0]?.id;
+      const entries = data.entries as { id: number }[] | undefined;
+      const id = isEdit ? entryId : entries?.[0]?.id;
       router.push(id ? `/painel/financeiro/${id}` : "/painel/financeiro");
       router.refresh();
     } catch {
@@ -348,11 +320,11 @@ export default function FinanceiroForm({
       )}
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Cliente: obrigatório para receita; opcional para despesa
-            administrativa do escritório (Épico 01/03). */}
+        {/* Cliente opcional. Processo, quando informado, continua exigindo
+            cliente — a API recusa o vínculo sem ele. */}
         <div className="sm:col-span-2">
           <label className="block text-sm font-medium text-gray-700 mb-1">
-            Cliente{type === "receita" ? " *" : " (opcional)"}
+            Cliente (opcional)
           </label>
           {clientId ? (
             <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
@@ -374,11 +346,7 @@ export default function FinanceiroForm({
               <input
                 value={clientQuery}
                 onChange={(e) => setClientQuery(e.target.value)}
-                placeholder={
-                  type === "despesa"
-                    ? "Buscar cliente… (deixe em branco para despesa do escritório)"
-                    : "Buscar cliente…"
-                }
+                placeholder="Buscar cliente… (deixe em branco se não houver)"
                 className={`${inputClass} pl-9`}
               />
               {clientResults.length > 0 && (
@@ -452,7 +420,35 @@ export default function FinanceiroForm({
           label={parcelar ? "Vencimento da 1ª parcela" : "Vencimento"}
           error={errors.dueDate?.message}
         >
-          <input {...register("dueDate")} type="date" className={inputClass} />
+          {/* DD/MM/AAAA na tela; o formulário guarda YYYY-MM-DD. */}
+          <Controller
+            control={control}
+            name="dueDate"
+            render={({ field }) => (
+              <BrDateInput
+                name={field.name}
+                value={field.value ?? ""}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                aria-label={
+                  parcelar ? "Vencimento da 1ª parcela" : "Vencimento"
+                }
+                className={inputClass}
+              />
+            )}
+          />
+        </Field>
+
+        <Field
+          label="Competência (MM-AAAA, opcional)"
+          error={errors.competenceMonth?.message}
+        >
+          <input
+            {...register("competenceMonth")}
+            inputMode="numeric"
+            className={inputClass}
+            placeholder="Ex.: 09-2026 — vazio = mês do vencimento"
+          />
         </Field>
 
         <Field label="Categoria" error={errors.category?.message}>
@@ -508,8 +504,13 @@ export default function FinanceiroForm({
         </Field>
       </div>
 
+      {/* Paleta rose, não red: o globals.css força texto branco em qualquer
+          classe com `bg-red-` (até os tons claros) e a caixa ficava ilegível. */}
       {submitError && (
-        <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+        <p
+          role="alert"
+          className="text-sm text-rose-800 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2"
+        >
           {submitError}
         </p>
       )}

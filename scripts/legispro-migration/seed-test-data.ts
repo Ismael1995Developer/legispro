@@ -69,8 +69,11 @@ async function main() {
     data: { clientId: client1.id, area: "civil" },
   });
 
+  const pipeline = await prisma.legalActionPipeline.create({
+    data: { key: "GERAL_TESTE", name: "Geral (teste)", kind: "GERAL" },
+  });
   const stage = await prisma.legalActionStage.create({
-    data: { key: "novo", name: "Novo" },
+    data: { key: "novo", name: "Novo", pipelineId: pipeline.id },
   });
   await prisma.legalAction.create({
     data: {

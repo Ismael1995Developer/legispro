@@ -4,6 +4,7 @@ import { resolveDashboardPeriod } from "./period";
 const financialEntry = vi.hoisted(() => ({
   findMany: vi.fn(),
   aggregate: vi.fn(),
+  fields: { amount: "FinancialEntry.amount" },
 }));
 const client = vi.hoisted(() => ({ count: vi.fn(), findMany: vi.fn() }));
 const lead = vi.hoisted(() => ({ count: vi.fn() }));
@@ -38,7 +39,7 @@ const TENANT = "karine";
 describe("computeExecutiveFinance", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("receita usa officeRevenueAmount — repasse ao cliente nunca conta", async () => {
+  it("receita usa officeNetRevenueAmount — repasse ao cliente nunca conta", async () => {
     const range = resolveDashboardPeriod({ kind: "month" }, NOW);
     financialEntry.findMany
       .mockResolvedValueOnce([
@@ -52,8 +53,19 @@ describe("computeExecutiveFinance", () => {
       .mockResolvedValueOnce([]) // sumPaidDespesa (mês atual)
       .mockResolvedValueOnce([]) // sumPaidReceita (mês anterior)
       .mockResolvedValueOnce([]) // receitasAbertas
-      .mockResolvedValueOnce([]); // vencidas
-    financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
+      .mockResolvedValueOnce([]) // vencidas
+      .mockResolvedValueOnce([
+        // previsto do período (competência): uma parcela de R$5k ainda não
+        // paga vencendo dentro do range — é o indicador que enxerga acordo
+        // futuro antes do recebimento.
+        {
+          amount: 5_000,
+          paidAt: null,
+          dueDate: range.start,
+          agreementInstallment: { feeAmount: 5_000, succumbencyFeeAmount: 0 },
+        },
+      ]); // previstasNoPeriodo
+    financialEntry.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
 
     const result = await computeExecutiveFinance(range, TENANT);
     expect(result.receita).toBe(9_000);
@@ -61,6 +73,72 @@ describe("computeExecutiveFinance", () => {
     expect(result.lucro).toBe(9_000);
     expect(result.saldo).toBe(9_000);
     expect(result.fluxoCaixa).toEqual({ entradas: 9_000, saidas: 0 });
+    expect(result.previsto).toBe(5_000);
+    expect(result.previstoAReceber).toBe(5_000);
+    expect(result.brutoPrevisto).toBe(5_000);
+    expect(result.participacaoParceiros).toBe(0);
+  });
+
+  it("a receber / vencido / previsto a receber somam só o saldo da baixa parcial", async () => {
+    const range = resolveDashboardPeriod({ kind: "month" }, NOW);
+    // Parcela de R$1.000 (honorário R$400) com R$250 recebidos: saldo = 75%.
+    const partial = {
+      amount: 1_000,
+      paidAt: new Date("2026-08-01T15:00:00.000Z"),
+      paidAmount: 250,
+      dueDate: range.start,
+      agreementInstallment: { feeAmount: 400, succumbencyFeeAmount: 0 },
+    };
+    financialEntry.findMany
+      .mockResolvedValueOnce([]) // sumPaidReceita (mês atual)
+      .mockResolvedValueOnce([]) // sumPaidDespesa (mês atual)
+      .mockResolvedValueOnce([]) // sumPaidReceita (mês anterior)
+      .mockResolvedValueOnce([
+        partial,
+        { amount: 500, paidAt: null, paidAmount: null },
+      ]) // receitasAbertas
+      .mockResolvedValueOnce([partial]) // vencidas
+      .mockResolvedValueOnce([partial]); // previstasNoPeriodo
+    financialEntry.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+
+    const result = await computeExecutiveFinance(range, TENANT);
+    expect(result.aReceber).toBe(800);
+    expect(result.vencido).toBe(300);
+    expect(result.previsto).toBe(400);
+    expect(result.previstoAReceber).toBe(300);
+
+    const [, , , abertas] = financialEntry.findMany.mock.calls.map(
+      ([args]) => args,
+    );
+    expect(abertas.where).toMatchObject({
+      tenantId: TENANT,
+      canceledAt: null,
+      OR: [
+        { paidAt: null },
+        {
+          paidAt: { not: null },
+          paidAmount: { lt: "FinancialEntry.amount" },
+        },
+      ],
+    });
+  });
+
+  it("a pagar soma o saldo da despesa paga em parte", async () => {
+    const range = resolveDashboardPeriod({ kind: "month" }, NOW);
+    financialEntry.findMany.mockResolvedValue([]);
+    financialEntry.aggregate
+      .mockResolvedValueOnce({ _sum: { amount: 500 } }) // sem baixa
+      .mockResolvedValueOnce({ _sum: { amount: 2_000, paidAmount: 1_500 } }); // parciais
+
+    const result = await computeExecutiveFinance(range, TENANT);
+    expect(result.aPagar).toBe(1_000);
+    for (const [args] of financialEntry.aggregate.mock.calls)
+      expect(args.where).toMatchObject({
+        tenantId: TENANT,
+        type: "despesa",
+        canceledAt: null,
+      });
+    financialEntry.findMany.mockReset();
   });
 
   it("compara com o período anterior (receitaAnterior)", async () => {
@@ -73,13 +151,39 @@ describe("computeExecutiveFinance", () => {
       .mockResolvedValueOnce([
         { amount: 800, paidAmount: 800, agreementInstallment: null },
       ]) // receita mês anterior
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([]);
-    financialEntry.aggregate.mockResolvedValueOnce({ _sum: { amount: 0 } });
+      .mockResolvedValueOnce([]) // receitasAbertas
+      .mockResolvedValueOnce([]) // vencidas
+      .mockResolvedValueOnce([]); // previstasNoPeriodo
+    financialEntry.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
 
     const result = await computeExecutiveFinance(range, TENANT);
     expect(result.receita).toBe(1_000);
     expect(result.receitaAnterior).toBe(800);
+  });
+
+  it("vencidos: limite é o dia civil de hoje em SP — vence hoje não conta nem às 21:30", async () => {
+    // Antes: `dueDate < agora` — título que vence hoje (gravado ao meio-dia
+    // de SP) já era "vencido" a partir das 12:00.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-08-11T00:30:00.000Z")); // 10/08 21:30 SP
+      const range = resolveDashboardPeriod({ kind: "month" }, NOW);
+      financialEntry.findMany.mockResolvedValue([]);
+      financialEntry.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+
+      await computeExecutiveFinance(range, TENANT);
+
+      const vencidas = financialEntry.findMany.mock.calls
+        .map(([args]) => args as { where: { dueDate?: { lt?: Date } } })
+        .find((args) => args.where.dueDate?.lt !== undefined);
+      expect(vencidas?.where.dueDate?.lt?.toISOString()).toBe(
+        "2026-08-10T00:00:00.000Z",
+      );
+    } finally {
+      vi.useRealTimers();
+      financialEntry.findMany.mockReset();
+      financialEntry.aggregate.mockReset();
+    }
   });
 });
 
@@ -143,15 +247,43 @@ describe("computeExecutiveCommercial", () => {
     for (const mockFn of [
       client.count,
       lead.count,
-      process.count,
       agreement.count,
       attendance.count,
-      legalAction.count,
     ]) {
       for (const call of mockFn.mock.calls) {
         expect(call[0].where).toMatchObject({ tenantId: TENANT });
       }
     }
+    // Processos e ações: também estritos (ver scope.ts) — registro sem tenant
+    // nunca é contado para escritório nenhum.
+    for (const mockFn of [process.count, legalAction.count]) {
+      expect(mockFn).toHaveBeenCalled();
+      for (const call of mockFn.mock.calls) {
+        expect(call[0].where).toMatchObject({ tenantId: TENANT });
+        expect(JSON.stringify(call[0].where)).not.toContain('"tenantId":null');
+      }
+    }
+  });
+
+  it("ações cadastradas NÃO contam registro sem tenant (falha fechada multi-tenant)", async () => {
+    // A Karine (um escritório só) contava o nulo como do escritório; no
+    // Legispro isso vazaria entre tenants. As ações nascem com tenantId.
+    const range = resolveDashboardPeriod({ kind: "month" }, NOW);
+    client.count.mockResolvedValue(0);
+    lead.count.mockResolvedValue(0);
+    process.count.mockResolvedValue(0);
+    agreement.count.mockResolvedValue(0);
+    attendance.count.mockResolvedValue(0);
+    legalAction.count.mockResolvedValue(0);
+
+    await computeExecutiveCommercial(range, TENANT);
+
+    expect(legalAction.count).toHaveBeenCalledWith({
+      where: {
+        tenantId: TENANT,
+        createdAt: { gte: range.start, lt: range.end },
+      },
+    });
   });
 });
 

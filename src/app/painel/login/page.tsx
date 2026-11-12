@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, Loader2 } from "lucide-react";
 
@@ -36,14 +38,21 @@ export default function PainelLoginPage() {
   };
 
   return (
-    <div className="flex items-center justify-center bg-gradient-to-br from-primary-dark via-primary to-primary-light px-4 py-16 md:py-24 min-h-[70vh]">
+    <div className="flex items-center justify-center bg-gradient-to-br from-slate-950 via-[#0b2a55] to-slate-800 px-4 py-16 md:py-24 min-h-[70vh]">
       <div className="w-full max-w-md">
         <div className="bg-white rounded-2xl shadow-2xl p-8">
           <div className="text-center mb-8">
-            <div className="mx-auto w-14 h-14 bg-primary rounded-full flex items-center justify-center mb-4">
-              <Lock className="w-7 h-7 text-white" />
-            </div>
-            <h1 className="text-2xl font-bold text-gray-900">Sistema</h1>
+            <Image
+              src="/brand/logo.png"
+              alt="Legispro — Sistema Jurídico"
+              width={640}
+              height={480}
+              priority
+              className="mx-auto mb-2 h-40 w-auto"
+            />
+            <h1 className="text-2xl font-bold text-gray-900">
+              Entrar no Legispro
+            </h1>
             <p className="text-gray-500 text-sm mt-1">
               Acesso restrito à equipe do escritório
             </p>
@@ -72,7 +81,7 @@ export default function PainelLoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
+                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0b2a55] focus:border-transparent"
                   placeholder="seu@email.com"
                 />
               </div>
@@ -94,7 +103,7 @@ export default function PainelLoginPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
+                  className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#0b2a55] focus:border-transparent"
                   placeholder="••••••••"
                 />
               </div>
@@ -103,12 +112,20 @@ export default function PainelLoginPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full bg-primary text-white py-3 rounded-lg font-semibold hover:bg-primary-dark transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
+              className="w-full bg-[#0b2a55] text-white py-3 rounded-lg font-semibold hover:bg-[#081f40] transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
             >
               {loading && <Loader2 className="w-5 h-5 animate-spin" />}
               {loading ? "Entrando..." : "Entrar"}
             </button>
           </form>
+          <p className="mt-4 text-center text-sm">
+            <Link
+              href="/painel/recuperar-senha"
+              className="text-gray-500 underline hover:text-primary"
+            >
+              Esqueci minha senha
+            </Link>
+          </p>
         </div>
       </div>
     </div>

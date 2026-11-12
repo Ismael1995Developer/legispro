@@ -10,6 +10,7 @@
  *   DATABASE_URL="postgresql://legispro:legispro_paralelo_pw@localhost:5434/legispro_paralelo?schema=public" \
  *     npx vitest run src/lib/tenant/mt3-agenda-cross-tenant.integration.test.ts
  */
+import { createTestStage } from "@/lib/test-support/stages";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { getAgenda } from "@/lib/agenda/repository";
@@ -108,11 +109,15 @@ describe.skipIf(!isParaleloDb)(
         },
       });
 
-      stageA = await prisma.legalActionStage.create({
-        data: { tenantId: TENANT_A_ID, key: "NOVA", name: "Nova" },
+      stageA = await createTestStage(prisma, {
+        tenantId: TENANT_A_ID,
+        key: "NOVA",
+        name: "Nova",
       });
-      stageB = await prisma.legalActionStage.create({
-        data: { tenantId: TENANT_B_ID, key: "NOVA", name: "Nova" },
+      stageB = await createTestStage(prisma, {
+        tenantId: TENANT_B_ID,
+        key: "NOVA",
+        name: "Nova",
       });
 
       await prisma.booking.create({
@@ -363,7 +368,7 @@ describe.skipIf(!isParaleloDb)(
         expect(listB.actions.some((a) => a.id === created.id)).toBe(false);
 
         await expect(
-          moveLegalAction(created.id, TENANT_B_ID, stageB.id, 1),
+          moveLegalAction(created.id, stageB.id, TENANT_B_ID, 1),
         ).rejects.toBeInstanceOf(LegalActionError);
       });
     });

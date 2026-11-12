@@ -229,3 +229,48 @@ describe("isPlatformAdmin (Fase 1.2D/1.2T — allowlist mínima, nunca bypass de
     expect(isPlatformAdmin(10)).toBe(true);
   });
 });
+
+describe("requireTenantPermission — módulos do plano (Feature-024)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  function asUserWithPlan(entitlements: unknown) {
+    authMock.requirePermission.mockResolvedValue({
+      user: { id: 9 },
+      scope: "ALL",
+    });
+    tenantMembershipMock.findMany.mockResolvedValue([
+      membership("t1", {
+        tenant: {
+          id: "t1",
+          slug: "t1",
+          name: "Tenant t1",
+          entitlements,
+        },
+      }),
+    ]);
+  }
+
+  it("módulo fora do plano → 403, mesmo com a permissão RBAC concedida", async () => {
+    asUserWithPlan({ modules: ["essencial"] });
+    await expect(
+      requireTenantPermission("finance", "VIEW"),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("módulo no plano passa; o essencial sempre passa", async () => {
+    asUserWithPlan({ modules: ["honorarios"] });
+    await expect(
+      requireTenantPermission("finance", "VIEW"),
+    ).resolves.toBeDefined();
+    await expect(
+      requireTenantPermission("clients", "VIEW"),
+    ).resolves.toBeDefined();
+  });
+
+  it("tenant sem plano registrado (null) mantém todos os módulos", async () => {
+    asUserWithPlan(null);
+    await expect(
+      requireTenantPermission("processes", "VIEW"),
+    ).resolves.toBeDefined();
+  });
+});

@@ -1,0 +1,196 @@
+# 📁 Documento 8 — Regras de Negócio Jurídicas
+
+## 1. Introdução
+
+Este documento define as regras de negócio que orientam o funcionamento do sistema jurídico, garantindo que o software reflita fielmente a rotina operacional do escritório.
+
+O objetivo é transformar processos manuais em fluxos digitais controlados, reduzindo erros e aumentando produtividade.
+
+---
+
+## 2. Áreas de Atuação Atendidas
+
+O sistema deve suportar inicialmente os seguintes ramos jurídicos:
+
+* Direito Trabalhista
+* Direito de Família
+* Direito Previdenciário
+* Direito Civil
+* Direito Criminal
+
+Cada área poderá possuir particularidades, mas seguirá o fluxo padrão.
+
+---
+
+## 3. Fluxo Operacional Principal
+
+O fluxo base do escritório é definido como:
+
+Cliente → Atendimento → Contrato → Processo → Acompanhamento → Pagamento → Encerramento
+
+Este fluxo deve ser representado no sistema por status controlados.
+
+---
+
+## 4. Estados do Processo
+
+Todo processo deve possuir os seguintes status:
+
+1. Lead / Pré-cliente
+2. Em atendimento
+3. Contratado
+4. Em andamento
+5. Aguardando decisão
+6. Concluído
+7. Encerrado
+
+A mudança de status deve ser registrada em histórico.
+
+---
+
+## 5. Gestão de Clientes
+
+Regras:
+
+* Todo cliente deve possuir cadastro completo
+* CPF/CNPJ obrigatório quando aplicável
+* Histórico de contatos
+* Associação com processos
+* Classificação por área
+
+---
+
+## 6. Gestão de Processos
+
+Regras:
+
+* Cada processo pertence a um cliente
+* Deve possuir número único
+* Deve ter área jurídica
+* Deve ter responsável
+* Deve conter prazos associados
+* Deve conter documentos
+
+---
+
+## 7. Controle de Prazos
+
+Regras obrigatórias:
+
+* Todo processo deve possuir prazos
+* Prazos devem gerar alertas
+* Notificações automáticas
+* Confirmação de leitura
+* Histórico de cumprimento
+
+Este módulo é crítico para redução de riscos.
+
+---
+
+## 8. Gestão Financeira
+
+### 8.1 Modelo Atual
+
+* Cobrança por processo
+
+### 8.2 Modelo Futuro
+
+* Mensalidade
+* Êxito
+* Modelo híbrido
+
+### 8.3 Regras Financeiras
+
+* Toda movimentação deve ser registrada
+* Associação com processo ou cliente
+* Separação por tipo
+* Relatórios mensais
+* Controle de inadimplência
+
+---
+
+## 9. Gestão de Contratos
+
+Regras:
+
+* Contrato obrigatório antes do início formal
+* Versões armazenadas
+* Associação com cliente e processo
+* Controle de validade
+
+---
+
+## 10. Acompanhamento do Cliente
+
+Regras:
+
+* Registro de atendimentos
+* Histórico de mensagens
+* Agenda integrada
+* Alertas de retorno
+
+---
+
+## 11. Regras de Encerramento
+
+Um processo só pode ser encerrado quando:
+
+* Financeiro finalizado
+* Documentos arquivados
+* Cliente notificado
+* Pendências resolvidas
+
+---
+
+## 12. Indicadores Operacionais
+
+O sistema deve gerar:
+
+* Processos ativos
+* Prazos pendentes
+* Receita mensal
+* Inadimplência
+* Produtividade
+
+---
+
+## 13. Tratamento de Exceções
+
+Casos especiais:
+
+* Processos suspensos
+* Clientes inativos
+* Acordos
+* Reabertura
+
+Devem ser registrados e auditáveis.
+
+---
+
+## 14. Riscos Operacionais
+
+Principais riscos:
+
+* Perda de prazo
+* Erros financeiros
+* Falta de comunicação
+* Dados incompletos
+
+O sistema deve priorizar mitigação desses riscos.
+
+---
+
+## 15. Evolução das Regras
+
+As regras de negócio serão revisadas periodicamente com base em:
+
+* Mudanças legais
+* Feedback
+* Crescimento do escritório
+* Novos modelos de cobrança
+
+---
+
+**Status do Documento:** Versão Inicial — v1.0
+**Responsável:** Ismael
+**Última Atualização:** Janeiro/2026

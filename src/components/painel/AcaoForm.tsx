@@ -1,5 +1,6 @@
 "use client";
 
+import { notifyDataChanged } from "@/lib/painel-events";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,10 +14,18 @@ import {
 import type { LegalActionDTO, LegalActionStageDTO } from "@/lib/acoes/types";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
+import { BrDateInput } from "@/components/ui/BrDateInput";
+import {
+  ACTION_TYPE_GROUPS,
+  isListedActionType,
+} from "@/lib/acoes/action-types";
+
+const OTHER_ACTION_TYPE = "__outro__";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
-type ChecklistDraft = { title: string; completed: boolean };
+// `id` presente = item já salvo (atualizado no lugar, mantendo o id).
+type ChecklistDraft = { id?: number; title: string; completed: boolean };
 
 function isoInput(value: string | null) {
   return value ? value.slice(0, 10) : "";
@@ -35,6 +44,8 @@ export default function AcaoForm({
   const [client, setClient] = useState<ComboboxOption | null>(null);
   const [title, setTitle] = useState("");
   const [actionType, setActionType] = useState("");
+  // "Outro tipo": texto livre (também para tipos antigos fora da lista).
+  const [customActionType, setCustomActionType] = useState(false);
   const [contractSignedAt, setContractSignedAt] = useState("");
   const [processId, setProcessId] = useState("");
   const [responsibleId, setResponsibleId] = useState("");
@@ -44,9 +55,17 @@ export default function AcaoForm({
   const [notes, setNotes] = useState("");
   const [stageId, setStageId] = useState("");
   const [checklist, setChecklist] = useState<ChecklistDraft[]>([]);
+  // Remoção de item salvo é explícita no PATCH (nunca inferida pela ausência).
+  const [removedChecklistIds, setRemovedChecklistIds] = useState<number[]>([]);
   const [documentIds, setDocumentIds] = useState<number[]>([]);
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
   const [stages, setStages] = useState<LegalActionStageDTO[]>([]);
+  // Fluxo da ação nova: "" = automático (área do processo / tipo da ação,
+  // resolvido no servidor); com fluxo escolhido, a etapa é dele.
+  const [pipelines, setPipelines] = useState<
+    { id: number; name: string; area: string | null }[]
+  >([]);
+  const [pipelineId, setPipelineId] = useState("");
   const [processes, setProcesses] = useState<
     { id: number; processNumber: string }[]
   >([]);
@@ -59,18 +78,39 @@ export default function AcaoForm({
   useEffect(() => {
     Promise.all([
       fetch("/api/painel/advogados").then((r) => (r.ok ? r.json() : null)),
-      fetch("/api/painel/acoes/etapas").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/painel/acoes/pipelines").then((r) =>
+        r.ok ? r.json() : null,
+      ),
     ])
-      .then(([usersResult, stagesResult]) => {
+      .then(([usersResult, pipelinesResult]) => {
         setUsers(usersResult?.users ?? []);
-        setStages(
-          (stagesResult?.stages ?? []).filter(
-            (stage: LegalActionStageDTO) => stage.active,
-          ),
-        );
+        setPipelines(pipelinesResult?.pipelines ?? []);
       })
       .catch(() => {});
   }, []);
+
+  // Etapas do fluxo escolhido (só na criação). Automático = sem etapa: o
+  // servidor usa a entrada (NOVA) do fluxo da área.
+  useEffect(() => {
+    if (editing) return;
+    if (!pipelineId) {
+      setStages([]);
+      setStageId("");
+      return;
+    }
+    fetch(`/api/painel/acoes/etapas?pipelineId=${pipelineId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((result) => {
+        const activeStages: LegalActionStageDTO[] = (
+          result?.stages ?? []
+        ).filter((stage: LegalActionStageDTO) => stage.active);
+        setStages(activeStages);
+        const initial =
+          activeStages.find((stage) => stage.key === "NOVA") ?? activeStages[0];
+        setStageId(initial ? String(initial.id) : "");
+      })
+      .catch(() => {});
+  }, [editing, pipelineId]);
 
   useEffect(() => {
     if (!initialClientId || editing) return;
@@ -106,6 +146,7 @@ export default function AcaoForm({
         });
         setTitle(action.title);
         setActionType(action.actionType);
+        setCustomActionType(!isListedActionType(action.actionType));
         setContractSignedAt(isoInput(action.contractSignedAt));
         setProcessId(action.processId ? String(action.processId) : "");
         setResponsibleId(
@@ -117,7 +158,8 @@ export default function AcaoForm({
         setNotes(action.notes ?? "");
         setStageId(String(action.stage.id));
         setChecklist(
-          action.checklist.map(({ title, completed }) => ({
+          action.checklist.map(({ id, title, completed }) => ({
+            id,
             title,
             completed,
           })),
@@ -178,12 +220,19 @@ export default function AcaoForm({
       processId,
       responsibleId,
       stageId,
+      ...(editing ? {} : { pipelineId }),
       priority,
       contractSignedAt,
       dueDate,
       description,
       notes,
-      checklist: checklist.filter((item) => item.title.trim()),
+      // Linha nova em branco é descartada; item já salvo com título apagado
+      // segue no payload e cai na validação ("Descreva o item") — para tirar
+      // um item salvo, use o botão remover.
+      checklist: checklist.filter(
+        (item) => item.id != null || item.title.trim(),
+      ),
+      ...(editing && { checklistRemovedIds: removedChecklistIds }),
       documentIds,
     };
     const parsed = (
@@ -206,6 +255,7 @@ export default function AcaoForm({
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error || "Não foi possível salvar a ação");
+      notifyDataChanged("acoes:salvar");
       router.push(`/painel/acoes/${result.action.id}`);
       router.refresh();
     } catch (cause) {
@@ -259,23 +309,52 @@ export default function AcaoForm({
         </label>
         <label>
           <span className="mb-1 block text-sm font-medium">Tipo da ação *</span>
-          <input
-            value={actionType}
-            onChange={(e) => setActionType(e.target.value)}
-            placeholder="Ex.: Reclamatória trabalhista"
-            maxLength={80}
-            className={inputClass}
-          />
+          <Select
+            value={customActionType ? OTHER_ACTION_TYPE : actionType}
+            onChange={(e) => {
+              const next = e.target.value;
+              if (next === OTHER_ACTION_TYPE) {
+                setCustomActionType(true);
+                if (isListedActionType(actionType)) setActionType("");
+              } else {
+                setCustomActionType(false);
+                setActionType(next);
+              }
+            }}
+            placeholder="Selecione o tipo da ação"
+          >
+            {ACTION_TYPE_GROUPS.map((group) => (
+              <optgroup key={group.area} label={group.area}>
+                {group.types.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+            <option value={OTHER_ACTION_TYPE}>Outro tipo (digitar)…</option>
+          </Select>
+          {customActionType && (
+            <input
+              value={actionType}
+              onChange={(e) => setActionType(e.target.value)}
+              placeholder="Descreva o tipo da ação"
+              aria-label="Outro tipo da ação"
+              maxLength={80}
+              autoFocus={!editing}
+              className={`${inputClass} mt-2`}
+            />
+          )}
         </label>
         <label>
           <span className="mb-1 block text-sm font-medium">
             Data de assinatura do contrato
           </span>
-          <input
-            type="date"
+          <BrDateInput
             value={contractSignedAt}
-            onChange={(e) => setContractSignedAt(e.target.value)}
+            onChange={(value) => setContractSignedAt(value)}
             className={inputClass}
+            withCalendar
           />
         </label>
         <label className="sm:col-span-2">
@@ -327,13 +406,33 @@ export default function AcaoForm({
         </label>
         {!editing && (
           <label>
+            <span className="mb-1 block text-sm font-medium">Fluxo</span>
+            <Select
+              value={pipelineId}
+              onChange={(e) => setPipelineId(e.target.value)}
+              placeholder=""
+            >
+              <option value="">Automático (pela área)</option>
+              {pipelines.map((pipeline) => (
+                <option key={pipeline.id} value={pipeline.id}>
+                  {pipeline.name}
+                </option>
+              ))}
+            </Select>
+            <span className="mt-1 block text-xs text-gray-500">
+              Automático: área do processo vinculado ou do tipo da ação.
+            </span>
+          </label>
+        )}
+        {!editing && pipelineId && (
+          <label>
             <span className="mb-1 block text-sm font-medium">
               Etapa inicial
             </span>
             <Select
               value={stageId}
               onChange={(e) => setStageId(e.target.value)}
-              placeholder="Nova"
+              placeholder=""
             >
               {stages.map((stage) => (
                 <option key={stage.id} value={stage.id}>
@@ -358,11 +457,11 @@ export default function AcaoForm({
         </label>
         <label>
           <span className="mb-1 block text-sm font-medium">Prazo</span>
-          <input
-            type="date"
+          <BrDateInput
             value={dueDate}
-            onChange={(e) => setDueDate(e.target.value)}
+            onChange={(value) => setDueDate(value)}
             className={inputClass}
+            withCalendar
           />
         </label>
         <label className="sm:col-span-2">
@@ -428,11 +527,15 @@ export default function AcaoForm({
               />
               <button
                 type="button"
-                onClick={() =>
+                onClick={() => {
+                  const removedId = item.id;
+                  if (removedId != null) {
+                    setRemovedChecklistIds((ids) => [...ids, removedId]);
+                  }
                   setChecklist((items) =>
                     items.filter((_, itemIndex) => itemIndex !== index),
-                  )
-                }
+                  );
+                }}
                 aria-label="Remover item"
                 className="rounded p-2 text-red-600 hover:bg-red-50"
               >

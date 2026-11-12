@@ -94,8 +94,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }
     const action = await updateLegalAction(
       id,
-      tenant.tenantId,
       parsed.data,
+      tenant.tenantId,
       user.id,
     );
     return NextResponse.json({ action });

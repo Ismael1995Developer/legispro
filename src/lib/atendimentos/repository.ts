@@ -12,6 +12,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import type { DbClient } from "@/lib/db-transaction";
 import { recordAudit } from "@/lib/audit";
 import { saoPauloDateRange } from "@/lib/dashboard/date";
 import type { Attendance, Prisma, PrismaClient } from "@prisma/client";
@@ -90,8 +91,9 @@ export async function listAttendances(
 export async function getAttendance(
   id: number,
   tenantId: string,
+  db: DbClient = prisma,
 ): Promise<AttendanceDTO | null> {
-  const a = await prisma.attendance.findFirst({
+  const a = await db.attendance.findFirst({
     where: { id, tenantId },
     include: relInclude,
   });

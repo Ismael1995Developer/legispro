@@ -1,178 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  DndContext,
-  PointerSensor,
-  useDraggable,
-  useDroppable,
-  useSensor,
-  useSensors,
-  type DragEndEvent,
-} from "@dnd-kit/core";
-import {
-  AlertTriangle,
-  CalendarDays,
-  GripVertical,
   KanbanSquare,
   List,
   Loader2,
   Plus,
   Search,
-  UserRound,
+  SlidersHorizontal,
 } from "lucide-react";
 import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchClientOptions } from "./agenda/pickers";
 import { Select } from "@/components/ui/Select";
 import type {
-  LegalActionDTO,
   LegalActionListResult,
-  LegalActionStageDTO,
+  LegalActionPipelineDTO,
 } from "@/lib/acoes/types";
+import {
+  ALL_PIPELINES,
+  readPreferredArea,
+  readPreferredPipelineKey,
+  savePreferredArea,
+  savePreferredPipelineKey,
+} from "@/lib/acoes/pipeline-preference";
+import { AREA_LABELS } from "@/lib/processos/labels";
+import { formatDateBR } from "@/lib/datas";
+import AcoesKanban from "./acoes/AcoesKanban";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
-const priorityClass: Record<string, string> = {
-  baixa: "bg-gray-300",
-  normal: "bg-blue-400",
-  alta: "bg-orange-500",
-  urgente: "bg-red-600",
-};
-const stageClass: Record<string, string> = {
-  slate: "border-slate-300 bg-slate-50",
-  blue: "border-blue-300 bg-blue-50",
-  amber: "border-amber-300 bg-amber-50",
-  violet: "border-violet-300 bg-violet-50",
-  indigo: "border-indigo-300 bg-indigo-50",
-  cyan: "border-cyan-300 bg-cyan-50",
-  orange: "border-orange-300 bg-orange-50",
-  green: "border-emerald-300 bg-emerald-50",
-  red: "border-red-300 bg-red-50",
-  rose: "border-rose-300 bg-rose-50",
-  gray: "border-gray-300 bg-gray-50",
-};
-
-function dateLabel(value: string | null) {
-  return value
-    ? new Intl.DateTimeFormat("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-      }).format(new Date(value))
-    : "Sem prazo";
-}
-
-function ActionCard({ action }: { action: LegalActionDTO }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } =
-    useDraggable({ id: `action-${action.id}`, data: action });
-  const style = transform
-    ? {
-        transform: `translate3d(${transform.x}px, ${transform.y}px, 0)`,
-        zIndex: 50,
-      }
-    : undefined;
-  return (
-    <article
-      ref={setNodeRef}
-      style={style}
-      className={`rounded-lg border border-gray-200 bg-white p-3 shadow-sm ${isDragging ? "opacity-50" : ""}`}
-    >
-      <div className="flex items-start justify-between gap-2">
-        <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-gray-600">
-          {action.actionType}
-        </span>
-        <button
-          type="button"
-          {...listeners}
-          {...attributes}
-          className="cursor-grab rounded p-1 text-gray-400 hover:bg-gray-100"
-          aria-label="Mover ação"
-        >
-          <GripVertical className="h-4 w-4" />
-        </button>
-      </div>
-      <Link
-        href={`/painel/acoes/${action.id}`}
-        className="mt-2 block text-sm font-semibold text-gray-900 hover:text-primary"
-      >
-        {action.title}
-      </Link>
-      <p className="mt-1 truncate text-xs text-gray-500">
-        {action.clientName}
-        {action.company ? ` · ${action.company}` : ""}
-      </p>
-      <div className="mt-3 flex items-center justify-between text-xs text-gray-500">
-        <span
-          className={`inline-flex items-center gap-1 ${action.isLate ? "font-semibold text-red-600" : ""}`}
-        >
-          {action.isLate ? (
-            <AlertTriangle className="h-3.5 w-3.5" />
-          ) : (
-            <CalendarDays className="h-3.5 w-3.5" />
-          )}
-          {dateLabel(action.dueDate)}
-        </span>
-        <span
-          className={`h-2.5 w-2.5 rounded-full ${priorityClass[action.priority]}`}
-          title={`Prioridade ${action.priority}`}
-        />
-      </div>
-      {(action.responsibleName || action.processId) && (
-        <div className="mt-2 border-t border-gray-100 pt-2 text-[11px] text-gray-500">
-          {action.responsibleName && (
-            <span className="flex items-center gap-1 truncate">
-              <UserRound className="h-3 w-3" /> {action.responsibleName}
-            </span>
-          )}
-          {action.processId && (
-            <Link
-              href={`/painel/processos/${action.processId}`}
-              className={`mt-0.5 block truncate hover:underline ${
-                action.processNumber ? "text-primary-dark" : "text-rose-600"
-              }`}
-            >
-              {action.processNumber
-                ? `Processo ${action.processNumber}`
-                : "Pré-processo — aguardando protocolo"}
-            </Link>
-          )}
-        </div>
-      )}
-    </article>
-  );
-}
-
-function ActionColumn({
-  stage,
-  actions,
-}: {
-  stage: LegalActionStageDTO;
-  actions: LegalActionDTO[];
-}) {
-  const { setNodeRef, isOver } = useDroppable({ id: stage.id });
-  return (
-    <section
-      ref={setNodeRef}
-      className={`w-[285px] shrink-0 rounded-xl border-t-4 bg-gray-50 p-3 ${stageClass[stage.color] ?? stageClass.gray} ${isOver ? "ring-2 ring-primary/30" : ""}`}
-    >
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-sm font-semibold text-gray-800">{stage.name}</h2>
-        <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-gray-500 shadow-sm">
-          {actions.length}
-        </span>
-      </div>
-      <div className="min-h-24 space-y-2">
-        {actions.map((action) => (
-          <ActionCard key={action.id} action={action} />
-        ))}
-        {actions.length === 0 && (
-          <div className="rounded-lg border border-dashed border-gray-300 p-4 text-center text-xs text-gray-400">
-            Solte uma ação aqui
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
 
 export default function AcoesBoard({ clientId }: { clientId?: number }) {
   const [data, setData] = useState<LegalActionListResult | null>(null);
@@ -194,9 +51,70 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
   const [overdue, setOverdue] = useState(false);
   const [page, setPage] = useState(1);
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+  const [creatingStage, setCreatingStage] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Pipeline (fluxo) exibido. "" = ainda carregando; ALL_PIPELINES = todas as
+  // áreas (só visão lista: etapas de fluxos diferentes não se alinham).
+  const [pipelines, setPipelines] = useState<LegalActionPipelineDTO[] | null>(
+    null,
   );
+  const [pipelineId, setPipelineId] = useState("");
+
+  useEffect(() => {
+    fetch("/api/painel/acoes/pipelines", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        const list: LegalActionPipelineDTO[] = d?.pipelines ?? [];
+        setPipelines(list);
+        const preferred = readPreferredPipelineKey();
+        if (preferred === ALL_PIPELINES) {
+          setPipelineId(ALL_PIPELINES);
+          setView("list");
+          return;
+        }
+        // Fluxo lembrado > padrão da área lembrada (Processos/CRM) > Geral.
+        const area = readPreferredArea();
+        const chosen =
+          list.find((p) => p.key === preferred) ??
+          (area
+            ? list.find((p) => p.area === area && p.isDefaultForArea)
+            : undefined) ??
+          list.find((p) => p.key === "GERAL") ??
+          list[0];
+        setPipelineId(chosen ? String(chosen.id) : ALL_PIPELINES);
+      })
+      .catch(() => {
+        setPipelines([]);
+        setPipelineId(ALL_PIPELINES);
+      });
+  }, []);
+
+  const choosePipeline = (value: string) => {
+    setPipelineId(value);
+    setStageId("");
+    setPage(1);
+    if (value === ALL_PIPELINES) {
+      setView("list");
+      savePreferredPipelineKey(ALL_PIPELINES);
+      return;
+    }
+    const pipeline = pipelines?.find((p) => String(p.id) === value);
+    if (pipeline) {
+      savePreferredPipelineKey(pipeline.key);
+      if (pipeline.area) savePreferredArea(pipeline.area);
+    }
+  };
+  const pipelineGroups = useMemo(() => {
+    const groups = new Map<string, LegalActionPipelineDTO[]>();
+    for (const pipeline of pipelines ?? []) {
+      const label = pipeline.area
+        ? (AREA_LABELS[pipeline.area] ?? pipeline.area)
+        : "Geral";
+      groups.set(label, [...(groups.get(label) ?? []), pipeline]);
+    }
+    return [...groups.entries()];
+  }, [pipelines]);
+  const allPipelines = pipelineId === ALL_PIPELINES;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -213,6 +131,7 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
   const effectiveClientId = clientId ?? selectedClient?.id;
   const params = useMemo(() => {
     const value = new URLSearchParams({ view, page: String(page) });
+    if (pipelineId && !allPipelines) value.set("pipelineId", pipelineId);
     if (q.trim()) value.set("q", q.trim());
     if (effectiveClientId) value.set("clientId", String(effectiveClientId));
     if (stageId) value.set("stageId", stageId);
@@ -227,6 +146,8 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
     return value;
   }, [
     actionType,
+    allPipelines,
+    pipelineId,
     createdFrom,
     createdTo,
     dueFrom,
@@ -241,9 +162,15 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
     view,
   ]);
 
+  // Só a resposta da ÚLTIMA busca vale: digitar no filtro dispara várias, e
+  // uma lenta não pode sobrescrever o resultado do filtro atual.
+  const requestSeq = useRef(0);
+  const [dataView, setDataView] = useState<"kanban" | "list" | null>(null);
   const load = useCallback(async () => {
+    // Sem o pipeline resolvido ainda, um quadro sem filtro misturaria fluxos.
+    if (!pipelineId) return;
+    const seq = ++requestSeq.current;
     setLoading(true);
-    setError(null);
     try {
       const response = await fetch(`/api/painel/acoes?${params}`, {
         cache: "no-store",
@@ -251,70 +178,29 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
       const result = await response.json();
       if (!response.ok)
         throw new Error(result.error || "Não foi possível carregar as ações");
+      if (seq !== requestSeq.current) return;
+      setError(null);
       setData(result);
+      setDataView(params.get("view") === "list" ? "list" : "kanban");
     } catch (cause) {
+      if (seq !== requestSeq.current) return;
       setError(cause instanceof Error ? cause.message : "Erro ao carregar");
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
-  }, [params]);
+  }, [params, pipelineId]);
 
   useEffect(() => {
     const timer = setTimeout(load, 250);
     return () => clearTimeout(timer);
   }, [load]);
 
-  const columns = useMemo(
-    () =>
-      (data?.stages ?? []).map((stage) => ({
-        stage,
-        actions: (data?.actions ?? []).filter(
-          (action) => action.stage.id === stage.id,
-        ),
-      })),
-    [data],
-  );
-
-  async function onDragEnd(event: DragEndEvent) {
-    if (!event.over || !data) return;
-    const action = event.active.data.current as LegalActionDTO | undefined;
-    const nextStageId = Number(event.over.id);
-    if (!action || action.stage.id === nextStageId) return;
-    const stage = data.stages.find((item) => item.id === nextStageId);
-    if (!stage) return;
-    const previous = data;
-    setData({
-      ...data,
-      actions: data.actions.map((item) =>
-        item.id === action.id ? { ...item, stage } : item,
-      ),
-    });
-    try {
-      const response = await fetch(`/api/painel/acoes/${action.id}/mover`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ stageId: nextStageId }),
-      });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.error || "Não foi possível mover a ação");
-      setData((current) =>
-        current
-          ? {
-              ...current,
-              actions: current.actions.map((item) =>
-                item.id === action.id ? result.action : item,
-              ),
-            }
-          : current,
-      );
-    } catch (cause) {
-      setData(previous);
-      setError(
-        cause instanceof Error ? cause.message : "Falha ao mover a ação",
-      );
-    }
-  }
+  const reload = useCallback(() => {
+    void load();
+  }, [load]);
+  const showError = useCallback((message: string | null) => {
+    setError(message);
+  }, []);
 
   const newHref = effectiveClientId
     ? `/painel/acoes/novo?clienteId=${effectiveClientId}`
@@ -323,11 +209,75 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
     ? Math.max(1, Math.ceil(data.total / data.pageSize))
     : 1;
 
+  const kanban = view === "kanban";
+  // Dados ainda da outra visualização (lista tem 20 itens por página): não
+  // desenha um quadro pela metade enquanto o Kanban carrega.
+  const ready = data !== null && dataView === view;
+  const truncated =
+    kanban && ready && data.total > data.actions.length
+      ? data.total - data.actions.length
+      : 0;
+  const activeFilters = [
+    q.trim(),
+    selectedClient,
+    actionType.trim(),
+    stageId,
+    responsibleId,
+    priority,
+    overdue,
+    createdFrom,
+    createdTo,
+    dueFrom,
+    dueTo,
+  ].filter(Boolean).length;
+  // Abaixo de lg os 7 filtros empilhados empurravam o quadro para fora da
+  // tela: ficam recolhidos atrás de um botão (no desktop, sempre visíveis).
+  const filtersCollapsed = !clientId && !filtersOpen;
+
+  const pipelineSelect = (
+    <label className="flex min-w-0 items-center gap-2 text-sm text-gray-600">
+      <span className="shrink-0">Área / fluxo</span>
+      <select
+        value={pipelineId}
+        onChange={(e) => choosePipeline(e.target.value)}
+        disabled={!pipelines}
+        aria-label="Área e pipeline exibidos"
+        className="min-w-0 max-w-[16rem] rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+      >
+        {!pipelines && <option value="">Carregando…</option>}
+        <option value={ALL_PIPELINES}>Todas as áreas (lista)</option>
+        {pipelineGroups.map(([label, items]) => (
+          <optgroup key={label} label={label}>
+            {items.map((pipeline) => (
+              <option key={pipeline.id} value={pipeline.id}>
+                {pipeline.name}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </label>
+  );
+
+  // `[flex-direction:column]` em vez de `flex-col` de propósito: o
+  // globals.css força `height:auto !important` em `.flex.flex-col`, o que
+  // anularia a altura do quadro (e a página voltaria a crescer com os cards).
   return (
-    <div className="space-y-5">
+    <div
+      className={
+        kanban
+          ? clientId
+            ? "flex gap-4 [flex-direction:column]"
+            : // Página: o quadro ocupa o resto da janela (header de 4rem +
+              // padding do <main>) e a página não rola por causa dos cards.
+              "flex h-[calc(100dvh-6rem)] min-h-[480px] gap-4 [flex-direction:column] sm:h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-8rem)] lg:min-h-[560px]"
+          : "space-y-5"
+      }
+    >
       {!clientId && (
-        <div className="flex flex-wrap items-start justify-end gap-3">
-          <div className="flex gap-2">
+        <div className="flex shrink-0 flex-wrap items-start justify-between gap-3">
+          {pipelineSelect}
+          <div className="flex flex-wrap gap-2">
             <div className="flex rounded-lg border border-gray-200 bg-white p-1">
               <button
                 type="button"
@@ -335,8 +285,15 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
                   setView("kanban");
                   setPage(1);
                 }}
-                className={`rounded-md p-1.5 ${view === "kanban" ? "bg-primary text-white" : "text-gray-500"}`}
+                disabled={allPipelines}
+                title={
+                  allPipelines
+                    ? "Escolha uma área/fluxo para ver o quadro"
+                    : undefined
+                }
+                className={`rounded-md p-1.5 disabled:opacity-40 ${view === "kanban" ? "bg-primary text-white" : "text-gray-500"}`}
                 aria-label="Visualização Kanban"
+                aria-pressed={view === "kanban"}
               >
                 <KanbanSquare className="h-4 w-4" />
               </button>
@@ -348,10 +305,35 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
                 }}
                 className={`rounded-md p-1.5 ${view === "list" ? "bg-primary text-white" : "text-gray-500"}`}
                 aria-label="Visualização em lista"
+                aria-pressed={view === "list"}
               >
                 <List className="h-4 w-4" />
               </button>
             </div>
+            {kanban && data?.canManageStages && (
+              <button
+                type="button"
+                onClick={() => setCreatingStage(true)}
+                disabled={!ready}
+                className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:border-primary/40 hover:text-primary-dark disabled:opacity-50"
+              >
+                <Plus className="h-4 w-4" /> Nova etapa
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-controls="acoes-filtros"
+              className="inline-flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 lg:hidden"
+            >
+              <SlidersHorizontal className="h-4 w-4" /> Filtros
+              {activeFilters > 0 && (
+                <strong className="rounded-full bg-primary/10 px-1.5 text-xs text-primary-dark">
+                  {activeFilters}
+                </strong>
+              )}
+            </button>
             <Link
               href={newHref}
               className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-dark"
@@ -361,7 +343,13 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
           </div>
         </div>
       )}
-      <div className="rounded-xl border border-gray-200 bg-white p-4">
+      {clientId && <div className="shrink-0">{pipelineSelect}</div>}
+      <div
+        id="acoes-filtros"
+        className={`shrink-0 rounded-xl border border-gray-200 bg-white p-3 sm:p-4 ${
+          filtersCollapsed ? "hidden lg:block" : ""
+        }`}
+      >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-7">
           <label className="relative sm:col-span-2">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
@@ -452,25 +440,57 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
           />{" "}
           Somente ações atrasadas
         </label>
+        {loading && ready && (
+          <span
+            className="ml-3 inline-flex items-center gap-1 text-xs text-gray-400"
+            role="status"
+          >
+            <Loader2 className="h-3 w-3 animate-spin" /> Atualizando…
+          </span>
+        )}
       </div>
       {error && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+        <div
+          className="shrink-0 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-800"
+          role="alert"
+        >
           {error}
         </div>
       )}
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 py-20 text-sm text-gray-500">
-          <Loader2 className="h-5 w-5 animate-spin" /> Carregando ações…
+      {truncated > 0 && (
+        <div className="shrink-0 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          O quadro mostra {data!.actions.length} de {data!.total} ações. Use os
+          filtros (ou a visualização em lista) para ver as outras {truncated}.
         </div>
-      ) : view === "kanban" ? (
-        <DndContext sensors={sensors} onDragEnd={onDragEnd}>
-          <div className="flex gap-3 overflow-x-auto pb-3">
-            {columns.map(({ stage, actions }) => (
-              <ActionColumn key={stage.id} stage={stage} actions={actions} />
-            ))}
+      )}
+      {!ready ? (
+        error ? null : (
+          <div className="flex items-center justify-center gap-2 py-20 text-sm text-gray-500">
+            <Loader2 className="h-5 w-5 animate-spin" /> Carregando ações…
           </div>
-        </DndContext>
-      ) : data?.actions.length ? (
+        )
+      ) : kanban ? (
+        <div
+          className={
+            clientId
+              ? "h-[70dvh] min-h-[420px]"
+              : // Ocupa o que sobra abaixo da toolbar/filtros. Com os
+                // filtros abertos no celular, não encolhe abaixo de 320px
+                // (aí a página rola um pouco, o quadro continua usável).
+                "min-h-[320px] flex-1 lg:min-h-0"
+          }
+        >
+          <AcoesKanban
+            data={data}
+            setData={setData}
+            canManageStages={Boolean(data.canManageStages)}
+            onError={showError}
+            onReload={reload}
+            creatingStage={creatingStage}
+            onCreatingStageChange={setCreatingStage}
+          />
+        </div>
+      ) : data.actions.length ? (
         <>
           <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
             <table className="min-w-[900px] w-full text-sm">
@@ -480,6 +500,7 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
                     "Ação",
                     "Cliente",
                     "Tipo",
+                    ...(allPipelines ? ["Fluxo"] : []),
                     "Etapa",
                     "Prazo",
                     "Responsável",
@@ -505,11 +526,16 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
                     </td>
                     <td className="px-4 py-3">{action.clientName}</td>
                     <td className="px-4 py-3">{action.actionType}</td>
+                    {allPipelines && (
+                      <td className="px-4 py-3">
+                        {action.pipeline?.name ?? "—"}
+                      </td>
+                    )}
                     <td className="px-4 py-3">{action.stage.name}</td>
                     <td
                       className={`px-4 py-3 ${action.isLate ? "font-semibold text-red-600" : ""}`}
                     >
-                      {dateLabel(action.dueDate)}
+                      {formatDateBR(action.dueDate, "Sem prazo")}
                     </td>
                     <td className="px-4 py-3">
                       {action.responsibleName || "—"}

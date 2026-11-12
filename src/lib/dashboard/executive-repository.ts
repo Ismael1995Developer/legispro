@@ -3,16 +3,20 @@
  * temporais, todos parametrizados pelo período global (mês/trimestre/ano).
  *
  * Reaproveita deliberadamente:
- * - `officeRevenueAmount`/`officeRevenuePaidAmount` (financeiro/office-revenue)
- *   para nunca contar repasse ao cliente como receita do escritório;
+ * - `officeNetRevenueAmount`/`officeNetRevenuePaidAmount`
+ *   (financeiro/office-revenue) para nunca contar como receita do escritório
+ *   o que só transita: repasse ao cliente nem participação de parceiro;
  * - a mesma definição de "cliente ativo"/"processo ativo" já usada em
  *   `dashboard/repository.ts` e nas telas de Clientes/Processos.
  *
  * Conceitos financeiros (documentados aqui porque o sistema ainda não tem
  * um glossário formal — ver relatório da tarefa para o texto completo):
- * - Receita: soma de `officeRevenueAmount` de lançamentos tipo "receita"
+ * - Receita: soma de `officeNetRevenueAmount` de lançamentos tipo "receita"
  *   PAGOS dentro do período (regime de caixa — mesma base já usada em
  *   `computeDashboardFinance`, aqui parametrizada por período).
+ * - Previsto: a mesma receita líquida, mas por COMPETÊNCIA (vencimento no
+ *   período, paga ou não) — é o indicador que enxerga parcela de acordo
+ *   futura; Receita continua sendo só o que entrou em caixa.
  * - Despesas: soma de lançamentos tipo "despesa" pagos dentro do período.
  * - Lucro = Receita - Despesas do período.
  * - Fluxo de caixa = a mesma Receita/Despesas apresentadas como
@@ -25,13 +29,25 @@
 
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
-import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import { sumMoney } from "@/lib/money";
+import { dateOnlyKey } from "@/lib/datas";
 import {
+  expensePaidAmount,
+  nonPartnerPayoutExpenseWhere,
+  officeNetRevenueAmount,
+  officeNetRevenueOpenAmount,
+  officeNetRevenuePaidAmount,
   officeRevenueAmount,
-  officeRevenuePaidAmount,
   officeRevenueRelation,
+  partnerShareAmount,
 } from "@/lib/financeiro/office-revenue";
-import { dateKeyInSaoPaulo } from "./date";
+import {
+  openBalanceWhere,
+  sumOpenBalance,
+} from "@/lib/financeiro/payment-where";
+import { overdueDueDateLimit } from "@/lib/financeiro/entry-status";
+import { dateKeyInSaoPaulo, toDateOnlyRange } from "./date";
+import { tenantOrLegacy } from "./scope";
 import {
   monthsInPeriod,
   resolveDashboardPeriod,
@@ -49,6 +65,16 @@ export interface ExecutiveFinance {
   saldo: number;
   vencido: number;
   receitaAnterior: number;
+  /** Receita líquida do escritório que VENCE no período (paga ou não) —
+   * competência, não caixa. É o indicador em que uma parcela de acordo de
+   * outubro/2026 aparece ao selecionar outubro/2026. */
+  previsto: number;
+  /** Parte do previsto ainda não recebida e ainda não vencida. */
+  previstoAReceber: number;
+  /** Honorários brutos do período, antes dos parceiros. */
+  brutoPrevisto: number;
+  /** Participação dos advogados parceiros no período — só transita. */
+  participacaoParceiros: number;
 }
 
 async function sumPaidReceita(
@@ -64,7 +90,7 @@ async function sumPaidReceita(
     },
     select: { amount: true, paidAmount: true, ...officeRevenueRelation },
   });
-  return rows.reduce((sum, row) => sum + officeRevenuePaidAmount(row), 0);
+  return sumMoney(rows, officeNetRevenuePaidAmount);
 }
 
 async function sumPaidDespesa(
@@ -72,23 +98,29 @@ async function sumPaidDespesa(
   tenantId: string,
 ): Promise<number> {
   const rows = await prisma.financialEntry.findMany({
-    where: { tenantId, type: "despesa", canceledAt: null, paidAt: range },
+    where: {
+      tenantId,
+      type: "despesa",
+      canceledAt: null,
+      paidAt: range,
+      // Repasse a parceiro percentual já foi deduzido da receita.
+      ...nonPartnerPayoutExpenseWhere,
+    },
     select: { amount: true, paidAmount: true },
   });
-  return rows.reduce(
-    (sum, row) =>
-      sum +
-      (decimalToNumberOrNull(row.paidAmount) ?? decimalToNumber(row.amount)),
-    0,
-  );
+  return sumMoney(rows, expensePaidAmount);
 }
 
 export async function computeExecutiveFinance(
   range: DashboardPeriodRange,
   tenantId: string,
 ): Promise<ExecutiveFinance> {
-  const currentPaid = { gte: range.start, lt: range.end };
-  const previousPaid = { gte: range.previousStart, lt: range.previousEnd };
+  // `paidAt`/`dueDate` são date-only: o mesmo período por dia civil.
+  const currentPaid = toDateOnlyRange({ gte: range.start, lt: range.end });
+  const previousPaid = toDateOnlyRange({
+    gte: range.previousStart,
+    lt: range.previousEnd,
+  });
 
   const [
     receita,
@@ -97,39 +129,81 @@ export async function computeExecutiveFinance(
     receitasAbertas,
     despesasAbertas,
     vencidas,
+    previstasNoPeriodo,
   ] = await Promise.all([
     sumPaidReceita(currentPaid, tenantId),
     sumPaidDespesa(currentPaid, tenantId),
     sumPaidReceita(previousPaid, tenantId),
-    prisma.financialEntry.findMany({
-      where: { tenantId, type: "receita", paidAt: null, canceledAt: null },
-      select: { amount: true, ...officeRevenueRelation },
-    }),
-    prisma.financialEntry.aggregate({
-      _sum: { amount: true },
-      where: { tenantId, type: "despesa", paidAt: null, canceledAt: null },
-    }),
+    // Em aberto inclui baixa parcial — conta só o saldo.
     prisma.financialEntry.findMany({
       where: {
         tenantId,
         type: "receita",
-        paidAt: null,
         canceledAt: null,
-        dueDate: { lt: new Date() },
+        ...openBalanceWhere(),
       },
-      select: { amount: true, ...officeRevenueRelation },
+      select: {
+        amount: true,
+        paidAt: true,
+        paidAmount: true,
+        ...officeRevenueRelation,
+      },
+    }),
+    // Inclui o saldo da despesa paga em parte, como no "a receber".
+    sumOpenBalance({ tenantId, type: "despesa", canceledAt: null }),
+    prisma.financialEntry.findMany({
+      where: {
+        tenantId,
+        type: "receita",
+        canceledAt: null,
+        ...openBalanceWhere(),
+        // Dia civil do vencimento antes de hoje em SP (financeiro/entry-status).
+        // Antes era `< agora`: um título que vence hoje (gravado ao meio-dia
+        // de SP) já contava como vencido a partir das 12:00.
+        dueDate: { lt: overdueDueDateLimit() },
+      },
+      select: {
+        amount: true,
+        paidAt: true,
+        paidAmount: true,
+        ...officeRevenueRelation,
+      },
+    }),
+    // Competência do período: tudo que VENCE entre start e end, pago ou não.
+    // Sem esta consulta, escolher "Outubro/2026" no seletor não mostrava nada
+    // de um acordo cujas parcelas vencem lá — o financeiro só enxergava
+    // pagamento (caixa) e carteira aberta (sem recorte de período).
+    prisma.financialEntry.findMany({
+      where: {
+        tenantId,
+        type: "receita",
+        canceledAt: null,
+        dueDate: currentPaid,
+      },
+      select: {
+        amount: true,
+        paidAt: true,
+        paidAmount: true,
+        dueDate: true,
+        ...officeRevenueRelation,
+      },
     }),
   ]);
 
-  const aReceber = receitasAbertas.reduce(
-    (sum, entry) => sum + officeRevenueAmount(entry),
-    0,
+  const aReceber = sumMoney(receitasAbertas, officeNetRevenueOpenAmount);
+  const vencido = sumMoney(vencidas, officeNetRevenueOpenAmount);
+  const lucro = Math.round((receita - despesas) * 100) / 100;
+
+  const previsto = sumMoney(previstasNoPeriodo, officeNetRevenueAmount);
+  const previstoAReceber = sumMoney(
+    previstasNoPeriodo,
+    officeNetRevenueOpenAmount,
   );
-  const vencido = vencidas.reduce(
-    (sum, entry) => sum + officeRevenueAmount(entry),
-    0,
+  const brutoPrevisto = sumMoney(previstasNoPeriodo, officeRevenueAmount);
+  const participacaoParceiros = sumMoney(
+    previstasNoPeriodo,
+    partnerShareAmount,
   );
-  const lucro = receita - despesas;
 
   return {
     receita,
@@ -137,10 +211,14 @@ export async function computeExecutiveFinance(
     lucro,
     fluxoCaixa: { entradas: receita, saidas: despesas },
     aReceber,
-    aPagar: decimalToNumber(despesasAbertas._sum.amount),
+    aPagar: despesasAbertas,
     saldo: lucro,
     vencido,
     receitaAnterior,
+    previsto,
+    previstoAReceber,
+    brutoPrevisto,
+    participacaoParceiros,
   };
 }
 
@@ -161,8 +239,8 @@ export interface ExecutiveCommercial {
   clientesEmNegociacao: number;
   processosAtivos: number;
   acordosFechados: number;
-  /** Acordos com pelo menos uma parcela em aberto (não paga, não
-   * cancelada) — snapshot atual. */
+  /** Acordos com pelo menos uma parcela em aberto (sem baixa ou paga em
+   * parte, não cancelada) — snapshot atual. */
   acordosAtivos: number;
   /** Atividade operacional CRIADA dentro do período selecionado — usada no
    * bloco "período selecionado" (Épico 05.1), para seguir o mesmo filtro
@@ -177,6 +255,8 @@ export async function computeExecutiveCommercial(
   tenantId: string,
 ): Promise<ExecutiveCommercial> {
   const currentCreated = { gte: range.start, lt: range.end };
+  // Processos e ações sem tenant (legado) são do escritório — ver scope.ts.
+  const ownTenant = tenantOrLegacy(tenantId);
   const previousCreated = { gte: range.previousStart, lt: range.previousEnd };
   const convertedFilter = {
     convertedFromLeadId: { not: null },
@@ -212,20 +292,24 @@ export async function computeExecutiveCommercial(
         isBot: false,
       },
     }),
-    prisma.process.count({ where: { tenantId, status: "em_andamento" } }),
+    prisma.process.count({ where: { ...ownTenant, status: "em_andamento" } }),
     prisma.agreement.count({ where: { tenantId, createdAt: currentCreated } }),
     prisma.agreement.count({
       where: {
         tenantId,
         installments: {
-          some: { financialEntry: { paidAt: null, canceledAt: null } },
+          some: {
+            financialEntry: { canceledAt: null, ...openBalanceWhere() },
+          },
         },
       },
     }),
     prisma.attendance.count({ where: { tenantId, createdAt: currentCreated } }),
-    prisma.process.count({ where: { tenantId, createdAt: currentCreated } }),
+    prisma.process.count({
+      where: { ...ownTenant, createdAt: currentCreated },
+    }),
     prisma.legalAction.count({
-      where: { tenantId, createdAt: currentCreated },
+      where: { ...ownTenant, createdAt: currentCreated },
     }),
   ]);
 
@@ -281,7 +365,7 @@ async function fetchFinancePointsForMonths(
   months: { year: number; month: number }[],
   tenantId: string,
 ): Promise<MonthlyFinancePoint[]> {
-  const bounds = seriesBounds(months);
+  const bounds = toDateOnlyRange(seriesBounds(months));
   const [receitaRows, despesaRows] = await Promise.all([
     prisma.financialEntry.findMany({
       where: { tenantId, type: "receita", canceledAt: null, paidAt: bounds },
@@ -293,32 +377,47 @@ async function fetchFinancePointsForMonths(
       },
     }),
     prisma.financialEntry.findMany({
-      where: { tenantId, type: "despesa", canceledAt: null, paidAt: bounds },
+      where: {
+        tenantId,
+        type: "despesa",
+        canceledAt: null,
+        paidAt: bounds,
+        ...nonPartnerPayoutExpenseWhere,
+      },
       select: { amount: true, paidAmount: true, paidAt: true },
     }),
   ]);
 
+  // Mês pelo DIA CIVIL da baixa (date-only), somado em centavos.
   const receitaByMonth = new Map<string, number>();
   for (const row of receitaRows) {
-    const key = dateKeyInSaoPaulo(row.paidAt!).slice(0, 7);
+    const key = (dateOnlyKey(row.paidAt!) ?? "").slice(0, 7);
     receitaByMonth.set(
       key,
-      (receitaByMonth.get(key) ?? 0) + officeRevenuePaidAmount(row),
+      (receitaByMonth.get(key) ?? 0) +
+        Math.round(officeNetRevenuePaidAmount(row) * 100),
     );
   }
   const despesaByMonth = new Map<string, number>();
   for (const row of despesaRows) {
-    const key = dateKeyInSaoPaulo(row.paidAt!).slice(0, 7);
-    const amount =
-      decimalToNumberOrNull(row.paidAmount) ?? decimalToNumber(row.amount);
-    despesaByMonth.set(key, (despesaByMonth.get(key) ?? 0) + amount);
+    const key = (dateOnlyKey(row.paidAt!) ?? "").slice(0, 7);
+    despesaByMonth.set(
+      key,
+      (despesaByMonth.get(key) ?? 0) + Math.round(expensePaidAmount(row) * 100),
+    );
   }
 
   return months.map(({ year, month }) => {
     const key = monthKey(year, month);
     const receita = receitaByMonth.get(key) ?? 0;
     const despesas = despesaByMonth.get(key) ?? 0;
-    return { year, month, receita, despesas, saldo: receita - despesas };
+    return {
+      year,
+      month,
+      receita: receita / 100,
+      despesas: despesas / 100,
+      saldo: (receita - despesas) / 100,
+    };
   });
 }
 

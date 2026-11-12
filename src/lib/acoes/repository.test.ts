@@ -219,7 +219,7 @@ describe("updateLegalAction — Fase 1.2G: mesma validação no update, de forma
     generatedDocument.findMany.mockResolvedValue([]);
     const input: LegalActionUpdateInput = { documentIds: [999] };
     await expect(
-      updateLegalAction(99, TENANT, input, 5),
+      updateLegalAction(99, input, TENANT, 5),
     ).rejects.toBeInstanceOf(LegalActionError);
     expect(txLegalAction.update).not.toHaveBeenCalled();
   });
@@ -228,14 +228,14 @@ describe("updateLegalAction — Fase 1.2G: mesma validação no update, de forma
     tenantMembership.findFirst.mockResolvedValue(null);
     const input: LegalActionUpdateInput = { responsibleId: 42 };
     await expect(
-      updateLegalAction(99, TENANT, input, 5),
+      updateLegalAction(99, input, TENANT, 5),
     ).rejects.toBeInstanceOf(LegalActionError);
     expect(txLegalAction.update).not.toHaveBeenCalled();
   });
 
   it("responsibleId: null (limpando o campo) não valida membership — sempre seguro", async () => {
     const input: LegalActionUpdateInput = { responsibleId: null };
-    await updateLegalAction(99, TENANT, input, 5);
+    await updateLegalAction(99, input, TENANT, 5);
     expect(tenantMembership.findFirst).not.toHaveBeenCalled();
   });
 });

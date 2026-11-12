@@ -1,0 +1,88 @@
+/**
+ * Ponte LeadForge → Legispro: grava os módulos do plano de um escritório.
+ *
+ * PUT /api/platform/tenants/:slug/entitlements  { "modules": ["processos", ...] }
+ *
+ * Autenticação de máquina (header `x-platform-secret` == LEGISPRO_PLATFORM_SECRET).
+ * Sem o segredo configurado a rota fica desativada (503). Idempotente: repetir
+ * o mesmo corpo não muda nada. O `essencial` é sempre incluído. Nunca é uma
+ * rota de usuário: não passa por sessão nem por cookie.
+ */
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import {
+  isValidPlatformSecret,
+  platformSecretConfigured,
+} from "@/lib/modules/platform-secret";
+import { normalizeModuleList } from "@/lib/modules/entitlements";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{ slug: string }> },
+) {
+  const secret = platformSecretConfigured();
+  if (!secret) {
+    return NextResponse.json(
+      { ok: false, error: "PLATFORM_BRIDGE_DISABLED" },
+      { status: 503 },
+    );
+  }
+  if (
+    !isValidPlatformSecret(request.headers.get("x-platform-secret"), secret)
+  ) {
+    return NextResponse.json(
+      { ok: false, error: "UNAUTHORIZED" },
+      { status: 401 },
+    );
+  }
+
+  const { slug } = await context.params;
+  if (!SLUG_PATTERN.test(slug)) {
+    return NextResponse.json(
+      { ok: false, error: "INVALID_SLUG" },
+      { status: 400 },
+    );
+  }
+
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "INVALID_JSON" },
+      { status: 400 },
+    );
+  }
+  const modules = normalizeModuleList(
+    (body as { modules?: unknown } | null)?.modules,
+  );
+  if (!modules) {
+    return NextResponse.json(
+      { ok: false, error: "INVALID_MODULES" },
+      { status: 400 },
+    );
+  }
+  const finalModules = Array.from(new Set(["essencial", ...modules]));
+
+  try {
+    const result = await prisma.tenant.updateMany({
+      where: { slug },
+      data: { entitlements: { modules: finalModules } },
+    });
+    if (result.count === 0) {
+      return NextResponse.json(
+        { ok: false, error: "NOT_FOUND" },
+        { status: 404 },
+      );
+    }
+    return NextResponse.json({ ok: true, slug, modules: finalModules });
+  } catch (error) {
+    console.error("[platform/entitlements] erro:", error);
+    return NextResponse.json({ ok: false, error: "INTERNAL" }, { status: 500 });
+  }
+}

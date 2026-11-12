@@ -104,8 +104,8 @@ describe("PATCH /api/painel/acoes/[id] — escopo", () => {
     expect(res.status).toBe(200);
     const call = repoMock.updateLegalAction.mock.calls[0];
     expect(call[0]).toBe(9);
-    expect(call[1]).toBe("t1");
-    expect(call[2]).toMatchObject({ priority: "alta" });
+    expect(call[1]).toMatchObject({ priority: "alta" });
+    expect(call[2]).toBe("t1");
     expect(call[3]).toBe(1);
   });
 });

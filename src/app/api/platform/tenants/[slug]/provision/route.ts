@@ -1,0 +1,137 @@
+/**
+ * Ponte LeadForge → Legispro: cria (ou atualiza) o escritório do cliente que
+ * assinou, com o titular e os módulos do plano.
+ *
+ * POST /api/platform/tenants/:slug/provision
+ *   { "name": "...", "modules": ["processos"], "owner": { "name": "...", "email": "..." } }
+ *
+ * Autenticação de máquina (`x-platform-secret` == LEGISPRO_PLATFORM_SECRET); sem
+ * o segredo a rota fica desativada (503). Idempotente. A senha temporária do
+ * titular só sai por e-mail para ele — a resposta nunca a contém.
+ */
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { env } from "@/config/env";
+import {
+  isValidPlatformSecret,
+  platformSecretConfigured,
+} from "@/lib/modules/platform-secret";
+import { normalizeModuleList } from "@/lib/modules/entitlements";
+import { provisionTenant } from "@/lib/platform/provision-tenant";
+import { sendTemplatedEmail } from "@/lib/email/send-template";
+import { OwnerWelcomeEmail } from "@/lib/email/templates/owner-welcome";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function text(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length >= 1 && trimmed.length <= max ? trimmed : null;
+}
+
+export async function POST(
+  request: NextRequest,
+  context: { params: Promise<{ slug: string }> },
+) {
+  const secret = platformSecretConfigured();
+  if (!secret) {
+    return NextResponse.json(
+      { ok: false, error: "PLATFORM_BRIDGE_DISABLED" },
+      { status: 503 },
+    );
+  }
+  if (
+    !isValidPlatformSecret(request.headers.get("x-platform-secret"), secret)
+  ) {
+    return NextResponse.json(
+      { ok: false, error: "UNAUTHORIZED" },
+      { status: 401 },
+    );
+  }
+
+  const { slug } = await context.params;
+  if (!SLUG_PATTERN.test(slug)) {
+    return NextResponse.json(
+      { ok: false, error: "INVALID_SLUG" },
+      { status: 400 },
+    );
+  }
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await request.json()) as Record<string, unknown>;
+  } catch {
+    return NextResponse.json(
+      { ok: false, error: "INVALID_JSON" },
+      { status: 400 },
+    );
+  }
+  const owner = (body?.owner ?? {}) as Record<string, unknown>;
+  const name = text(body?.name, 120);
+  const ownerName = text(owner.name, 120);
+  const ownerEmail = text(owner.email, 200);
+  const modules = normalizeModuleList(body?.modules);
+  if (
+    !name ||
+    !ownerName ||
+    !ownerEmail ||
+    !EMAIL_PATTERN.test(ownerEmail) ||
+    !modules
+  ) {
+    return NextResponse.json(
+      { ok: false, error: "INVALID_BODY" },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const result = await provisionTenant(prisma, {
+      slug,
+      name,
+      modules,
+      owner: { name: ownerName, email: ownerEmail },
+    });
+    if (result.status === "OWNER_EMAIL_CONFLICT") {
+      return NextResponse.json(
+        { ok: false, error: "OWNER_EMAIL_CONFLICT" },
+        { status: 409 },
+      );
+    }
+    if (result.status === "SLUG_TAKEN") {
+      return NextResponse.json(
+        { ok: false, error: "TENANT_NOT_ACTIVE" },
+        { status: 409 },
+      );
+    }
+
+    let ownerEmailSent: boolean | null = null;
+    if (result.ownerCreated && result.ownerTempPassword) {
+      const sent = await sendTemplatedEmail({
+        to: ownerEmail.toLowerCase(),
+        subject: "Seu escritório no Legispro está pronto",
+        template: OwnerWelcomeEmail({
+          recipientName: ownerName,
+          tenantName: name,
+          loginUrl: `${env.SITE_URL}/painel/login`,
+          email: ownerEmail.toLowerCase(),
+          tempPassword: result.ownerTempPassword,
+        }),
+      });
+      ownerEmailSent = sent.sent;
+    }
+    return NextResponse.json({
+      ok: true,
+      slug,
+      tenantCreated: result.tenantCreated,
+      ownerCreated: result.ownerCreated,
+      ownerEmailSent,
+    });
+  } catch (error) {
+    console.error("[platform/provision] erro:", error);
+    return NextResponse.json({ ok: false, error: "INTERNAL" }, { status: 500 });
+  }
+}

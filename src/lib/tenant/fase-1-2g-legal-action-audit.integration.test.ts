@@ -9,6 +9,7 @@
  *   DATABASE_URL="postgresql://legispro:legispro_paralelo_pw@localhost:5434/legispro_paralelo?schema=public" \
  *     npx vitest run src/lib/tenant/fase-1-2g-legal-action-audit.integration.test.ts
  */
+import { createTestStage } from "@/lib/test-support/stages";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import {
@@ -80,8 +81,10 @@ describe.skipIf(!isParaleloDb)(
         data: { type: "PF", name: "Cliente B (1.2G)", tenantId: T_B },
       });
 
-      stageA = await prisma.legalActionStage.create({
-        data: { tenantId: T_A, key: "NOVA_1_2G", name: "Nova (1.2G)" },
+      stageA = await createTestStage(prisma, {
+        tenantId: T_A,
+        key: "NOVA_1_2G",
+        name: "Nova (1.2G)",
       });
 
       userA = await prisma.user.create({
@@ -213,8 +216,8 @@ describe.skipIf(!isParaleloDb)(
         await expect(
           updateLegalAction(
             action.id,
-            T_A,
             { documentIds: [docB.id] },
+            T_A,
             userA.id,
           ),
         ).rejects.toBeInstanceOf(LegalActionError);
@@ -286,8 +289,8 @@ describe.skipIf(!isParaleloDb)(
         await expect(
           updateLegalAction(
             action.id,
-            T_A,
             { responsibleId: userB.id },
+            T_A,
             userA.id,
           ),
         ).rejects.toBeInstanceOf(LegalActionError);
@@ -331,8 +334,8 @@ describe.skipIf(!isParaleloDb)(
 
         const updated = await updateLegalAction(
           action.id,
-          T_A,
           { title: "Ação 1.2G (atualizada)" },
+          T_A,
           userA.id,
         );
         expect(updated.title).toBe("Ação 1.2G (atualizada)");

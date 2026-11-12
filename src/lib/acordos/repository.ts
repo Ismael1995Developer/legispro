@@ -8,7 +8,33 @@ import {
 } from "@/lib/dashboard/date";
 import { recordAudit } from "@/lib/audit";
 import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
-import { officeRevenueAmount } from "@/lib/financeiro/office-revenue";
+import {
+  officeRevenueAmount,
+  paidFraction,
+} from "@/lib/financeiro/office-revenue";
+import {
+  computeEntryStatus,
+  isPartialPayment,
+  remainingAmount,
+} from "@/lib/financeiro/entry-status";
+import {
+  assertConfirmed,
+  type ConfirmationWarning,
+} from "@/lib/financeiro/confirmations";
+import { dateRangeWarnings } from "@/lib/financeiro/date-guards";
+import { duplicatePlanWarnings } from "@/lib/financeiro/duplicate-repository";
+import {
+  cancelAuditSnapshot,
+  reopenPatch,
+  softCancelPatch,
+} from "@/lib/financeiro/soft-cancel";
+import {
+  partnerShareOnInstallment,
+  type PartnerParticipationLike,
+} from "@/lib/parceiros/agreement-share";
+import { applyAgreementPartners } from "@/lib/parceiros/agreement-partners";
+import { assertInstallmentPayoutsWithinDue } from "./partner-payout";
+import { closeProcessIfAgreementsSettled } from "./process-closure";
 import {
   CLIENT_CASE_RECEIPT_SOURCE,
   syncClientCaseReceipt,
@@ -20,11 +46,13 @@ import {
   parseBrazilDate,
 } from "./status";
 import type { AgreementAggregateStatus, AgreementStatus } from "./status";
+import { FEE_ABOVE_INSTALLMENT_MESSAGE } from "./validation";
 import type {
   AgreementCreateInput,
   AgreementFilters,
   AgreementInstallmentUpdateInput,
   AgreementUpdateInput,
+  LinkExistingRevenueInput,
 } from "./validation";
 import type {
   AgreementDTO,
@@ -46,12 +74,39 @@ export class AgreementError extends Error {
   }
 }
 
+/** Participação dos parceiros do processo — a regra vive no PROCESSO e o
+ * acordo só a herda (nunca há percentual cadastrado no próprio acordo). */
+const partnerLawyersSelect = {
+  select: {
+    id: true,
+    participationType: true,
+    percentage: true,
+    includeSuccumbency: true,
+    lawyer: { select: { name: true, oab: true } },
+  },
+  orderBy: { createdAt: "asc" },
+} satisfies Prisma.Process$partnerLawyersArgs;
+
 const installmentInclude = {
   financialEntry: true,
+  partnerPayouts: {
+    select: {
+      partnerLawyerId: true,
+      amount: true,
+      paidAt: true,
+      paidAmount: true,
+      canceledAt: true,
+    },
+  },
   agreement: {
     include: {
       client: { select: { name: true, company: true } },
-      process: { select: { processNumber: true } },
+      process: {
+        select: {
+          processNumber: true,
+          partnerLawyers: partnerLawyersSelect,
+        },
+      },
       responsible: { select: { name: true } },
     },
   },
@@ -68,6 +123,21 @@ function installmentClientAmount(amount: number, feeAmount: number): number {
   return Math.max(0, amount - feeAmount);
 }
 
+/** Normaliza as participações vindas do Prisma para o cálculo puro. */
+function toParticipations(
+  partners: {
+    participationType: string;
+    percentage: Prisma.Decimal | null;
+    includeSuccumbency: boolean;
+  }[],
+): PartnerParticipationLike[] {
+  return partners.map((partner) => ({
+    participationType: partner.participationType,
+    percentage: decimalToNumberOrNull(partner.percentage),
+    includeSuccumbency: partner.includeSuccumbency,
+  }));
+}
+
 function toInstallmentDTO(
   row: InstallmentWithRelations,
 ): AgreementInstallmentDTO {
@@ -75,6 +145,12 @@ function toInstallmentDTO(
   const amount = decimalToNumber(entry.amount);
   const feeAmount = decimalToNumber(row.feeAmount);
   const succumbencyFeeAmount = decimalToNumber(row.succumbencyFeeAmount);
+  const partnerShare = partnerShareOnInstallment(
+    feeAmount,
+    succumbencyFeeAmount,
+    toParticipations(row.agreement.process?.partnerLawyers ?? []),
+  );
+  const partnerPaidOut = activePayoutTotal(row.partnerPayouts);
   return {
     id: row.id,
     agreementId: row.agreementId,
@@ -90,18 +166,69 @@ function toInstallmentDTO(
     feeAmount,
     succumbencyFeeAmount,
     clientAmount: installmentClientAmount(amount, feeAmount),
+    partnerShareAmount: partnerShare,
+    officeNetAmount: Math.max(
+      0,
+      feeAmount + succumbencyFeeAmount - partnerShare,
+    ),
+    feeOverrideReason: row.feeOverrideReason,
+    partnerPaidOut,
+    partnerShareDue: roundMoney(
+      Math.max(
+        0,
+        (entry.paidAt ? partnerShare * paidFraction(entry) : 0) -
+          partnerPaidOut,
+      ),
+    ),
     dueDate: entry.dueDate.toISOString(),
     paidAt: entry.paidAt?.toISOString() ?? null,
     paidAmount: decimalToNumberOrNull(entry.paidAmount),
+    remainingAmount: remainingAmount(entry),
+    isPartial: isPartialPayment(entry.amount, entry.paidAt, entry.paidAmount),
     canceledAt: entry.canceledAt?.toISOString() ?? null,
+    canceledPaidAt: entry.canceledPaidAt?.toISOString() ?? null,
+    canceledPaidAmount: decimalToNumberOrNull(entry.canceledPaidAmount),
     status: computeAgreementStatus(
       entry.dueDate,
       entry.paidAt,
       entry.canceledAt,
+      undefined,
+      entry,
+    ),
+    financeStatus: computeEntryStatus(
+      entry.dueDate,
+      entry.paidAt,
+      new Date(),
+      entry.canceledAt,
+      entry,
     ),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
+}
+
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
+/** Repasses (baixas) não cancelados que quitam a parte do parceiro. */
+function activePayoutTotal(
+  payouts: {
+    amount: Prisma.Decimal;
+    paidAt: Date | null;
+    paidAmount: Prisma.Decimal | null;
+    canceledAt: Date | null;
+  }[],
+): number {
+  return roundMoney(
+    payouts
+      .filter((payout) => !payout.canceledAt && payout.paidAt)
+      .reduce(
+        (sum, payout) =>
+          sum +
+          (decimalToNumberOrNull(payout.paidAmount) ??
+            decimalToNumber(payout.amount)),
+        0,
+      ),
+  );
 }
 
 const agreementSummaryInclude = {
@@ -140,6 +267,7 @@ function toSummaryRow(
       entry.paidAt,
       entry.canceledAt,
       now,
+      entry,
     );
     statuses.push(status);
     if (status === "cancelado") continue;
@@ -150,6 +278,10 @@ function toSummaryRow(
       paidCount += 1;
       paidAmount += decimalToNumberOrNull(entry.paidAmount) ?? amount;
     } else {
+      // Parcial: soma o que entrou, mas o saldo segue em aberto (conta no
+      // próximo vencimento e não como parcela paga).
+      if (status === "parcial")
+        paidAmount += decimalToNumberOrNull(entry.paidAmount) ?? 0;
       const dueDateIso = entry.dueDate.toISOString();
       if (nextDueDate === null || dueDateIso < nextDueDate) {
         nextDueDate = dueDateIso;
@@ -226,10 +358,11 @@ function buildAgreementWhere(
 
 const AGGREGATE_STATUS_RANK: Record<AgreementAggregateStatus, number> = {
   atrasado: 0,
-  em_andamento: 1,
-  pendente: 2,
-  quitado: 3,
-  cancelado: 4,
+  parcial: 1,
+  em_andamento: 2,
+  pendente: 3,
+  quitado: 4,
+  cancelado: 5,
 };
 
 /** Ordena os resumos de acordo em memória — todas as chaves de ordenação
@@ -347,6 +480,11 @@ export async function listAgreements(
         financialEntry: true,
         feeAmount: true,
         succumbencyFeeAmount: true,
+        agreement: {
+          select: {
+            process: { select: { partnerLawyers: partnerLawyersSelect } },
+          },
+        },
       },
     }),
   ]);
@@ -376,22 +514,35 @@ export async function listAgreements(
   });
   const office = emptyTotals();
   const client = emptyTotals();
+  const partner = emptyTotals();
   for (const {
     financialEntry: entry,
     feeAmount,
     succumbencyFeeAmount,
+    agreement,
   } of values) {
     const status = computeAgreementStatus(
       entry.dueDate,
       entry.paidAt,
       entry.canceledAt,
+      undefined,
+      entry,
     );
     if (status === "cancelado") continue;
 
-    const officeAmount = officeRevenueAmount({
+    const grossOfficeAmount = officeRevenueAmount({
       amount: entry.amount,
       agreementInstallment: { feeAmount, succumbencyFeeAmount },
     });
+    // Participação do parceiro é dinheiro que só transita pelo escritório —
+    // sai do bloco "Escritório" e ganha bloco próprio (regra herdada do
+    // processo; sem parceiro, escritório fica com 100%).
+    const partnerAmount = partnerShareOnInstallment(
+      decimalToNumber(feeAmount),
+      decimalToNumber(succumbencyFeeAmount),
+      toParticipations(agreement.process?.partnerLawyers ?? []),
+    );
+    const officeAmount = Math.max(0, grossOfficeAmount - partnerAmount);
     const clientAmount = installmentClientAmount(
       decimalToNumber(entry.amount),
       decimalToNumber(feeAmount),
@@ -399,21 +550,34 @@ export async function listAgreements(
 
     office.previsto += officeAmount;
     client.previsto += clientAmount;
+    partner.previsto += partnerAmount;
     if (status === "pago") {
       office.pago += officeAmount;
       client.pago += clientAmount;
+      partner.pago += partnerAmount;
+    } else if (status === "parcial") {
+      // Na proporção recebida — o saldo continua "a receber".
+      const fraction = paidFraction(entry);
+      office.pago += officeAmount * fraction;
+      client.pago += clientAmount * fraction;
+      partner.pago += partnerAmount * fraction;
+      office.pendente += officeAmount * (1 - fraction);
+      client.pendente += clientAmount * (1 - fraction);
+      partner.pendente += partnerAmount * (1 - fraction);
     } else if (status === "previsto" || status === "pendente") {
       office.pendente += officeAmount;
       client.pendente += clientAmount;
+      partner.pendente += partnerAmount;
     } else if (status === "atrasado") {
       office.atrasado += officeAmount;
       client.atrasado += clientAmount;
+      partner.atrasado += partnerAmount;
     }
   }
 
   return {
     rows,
-    totals: { office, client },
+    totals: { office, client, partner },
     total,
     page: filters.page,
     pageSize: PAGE_SIZE,
@@ -463,7 +627,23 @@ function isAgreementNumberCollision(error: unknown): boolean {
  * quando o Postgres rejeita a violação de unicidade. */
 async function createAgreementWithUniqueNumber(
   data: Omit<Prisma.AgreementUncheckedCreateInput, "agreementNumber">,
+  requestedNumber?: string,
 ) {
+  if (requestedNumber) {
+    try {
+      return await prisma.agreement.create({
+        data: { ...data, agreementNumber: requestedNumber },
+      });
+    } catch (error) {
+      if (isAgreementNumberCollision(error)) {
+        throw new AgreementError(
+          `Já existe um acordo com o número ${requestedNumber}.`,
+          409,
+        );
+      }
+      throw error;
+    }
+  }
   for (let attempt = 0; attempt < AGREEMENT_NUMBER_MAX_ATTEMPTS; attempt += 1) {
     const agreementNumber = generateAgreementNumber();
     try {
@@ -481,25 +661,110 @@ async function createAgreementWithUniqueNumber(
   );
 }
 
+/** Honorário contratual acima do valor final só com justificativa — checado
+ * também aqui (não só no schema): importação e chamadas internas passam por
+ * este repositório. */
+function assertFeeWithinInstallment(
+  feeAmount: number,
+  finalAmount: number,
+  overrideReason: string | null | undefined,
+): void {
+  if (feeAmount > finalAmount + 0.005 && !overrideReason?.trim()) {
+    throw new AgreementError(FEE_ABOVE_INSTALLMENT_MESSAGE);
+  }
+}
+
+/** Avisos da criação: vencimento fora da faixa e parcelamento duplicado do
+ * mesmo cliente (mesmo valor, meses sobrepostos). Só lê — quem decide se
+ * o aviso bloqueia (409) ou vira "revisar" (importação) é o chamador. */
+export async function collectCreateWarnings(
+  input: Pick<AgreementCreateInput, "clientId" | "processId" | "installments">,
+  tenantId: string | null,
+  now?: Date,
+): Promise<ConfirmationWarning[]> {
+  const processNumber = input.processId
+    ? ((
+        await prisma.process.findFirst({
+          where: { id: input.processId },
+          select: { processNumber: true },
+        })
+      )?.processNumber ?? null)
+    : null;
+  const dueKeys = input.installments.map((item) => item.dueDate.slice(0, 10));
+  // Faixa: basta checar o menor e o maior vencimento.
+  const sortedKeys = [...dueKeys].sort();
+  const extremes = [...new Set([sortedKeys[0], sortedKeys.at(-1)!])];
+  const warnings: ConfirmationWarning[] = extremes.flatMap((dueDate) =>
+    dateRangeWarnings({ dueDate, processNumber }, now),
+  );
+  warnings.push(
+    ...(await duplicatePlanWarnings(prisma, {
+      tenantId,
+      clientId: input.clientId,
+      type: "receita",
+      candidate: input.installments.map((item, index) => ({
+        amount: item.baseAmount + item.adjustmentAmount - item.discountAmount,
+        dueDate: dueKeys[index],
+      })),
+    })),
+  );
+  return warnings;
+}
+
+async function assertCreateWarningsConfirmed(
+  input: AgreementCreateInput,
+  tenantId: string | null,
+  now?: Date,
+): Promise<void> {
+  assertConfirmed(
+    await collectCreateWarnings(input, tenantId, now),
+    input.confirm,
+  );
+}
+
+export interface CreateAgreementOptions {
+  now?: Date;
+  /** Importação em massa: os avisos já foram coletados por
+   * `collectCreateWarnings` e a linha foi marcada "revisar" — aqui não
+   * bloqueiam. */
+  skipWarnings?: boolean;
+}
+
 export async function createAgreement(
   input: AgreementCreateInput,
   tenantId: string | null,
   actorId: number,
+  options: CreateAgreementOptions = {},
 ): Promise<AgreementDTO> {
   await assertRelations(input.clientId, tenantId, input.processId);
+  for (const item of input.installments) {
+    assertFeeWithinInstallment(
+      item.feeAmount ?? 0,
+      item.baseAmount + item.adjustmentAmount - item.discountAmount,
+      item.feeOverrideReason,
+    );
+  }
+
+  if (!options.skipWarnings) {
+    await assertCreateWarningsConfirmed(input, tenantId, options.now);
+  }
+
   const groupId = randomUUID();
 
   // Todo acordo novo nasce como receita — regra de negócio aplicada aqui,
   // não apenas escondida no formulário.
-  const agreement = await createAgreementWithUniqueNumber({
-    clientId: input.clientId,
-    processId: input.processId ?? null,
-    responsibleId: input.responsibleId ?? null,
-    type: "receita",
-    notes: input.notes ?? null,
-    tenantId,
-    createdById: actorId,
-  });
+  const agreement = await createAgreementWithUniqueNumber(
+    {
+      clientId: input.clientId,
+      processId: input.processId ?? null,
+      responsibleId: input.responsibleId ?? null,
+      type: "receita",
+      notes: input.notes ?? null,
+      tenantId,
+      createdById: actorId,
+    },
+    input.agreementNumber,
+  );
 
   try {
     await prisma.$transaction(async (tx) => {
@@ -532,7 +797,7 @@ export async function createAgreement(
             dueDate: parseBrazilDate(item.dueDate),
             category:
               succumbencyFeeAmount > 0 && feeAmount === 0
-                ? "sucumbenciais"
+                ? "honorarios_sucumbenciais"
                 : "honorarios_contratuais",
             notes: input.notes ?? null,
             clientId: input.clientId,
@@ -556,6 +821,10 @@ export async function createAgreement(
             customNote: item.customNote ?? null,
             feeAmount,
             succumbencyFeeAmount,
+            feeOverrideReason:
+              feeAmount > finalAmount + 0.005
+                ? (item.feeOverrideReason ?? null)
+                : null,
           },
         });
         await syncClientCaseReceipt(tx, {
@@ -571,6 +840,16 @@ export async function createAgreement(
         });
       }
 
+      if (input.partners?.length && input.processId) {
+        await applyAgreementPartners(tx, {
+          processId: input.processId,
+          tenantId,
+          agreementId: agreement.id,
+          partners: input.partners,
+          actorId,
+        });
+      }
+
       await recordAudit(
         {
           actorId,
@@ -582,6 +861,7 @@ export async function createAgreement(
             processId: input.processId ?? null,
             agreementNumber: agreement.agreementNumber,
             installmentCount: total,
+            partners: input.partners ?? [],
           },
         },
         tx,
@@ -608,7 +888,12 @@ export async function getAgreement(
     where: tenantId ? { id, tenantId } : { id },
     include: {
       client: { select: { name: true, company: true } },
-      process: { select: { processNumber: true } },
+      process: {
+        select: {
+          processNumber: true,
+          partnerLawyers: partnerLawyersSelect,
+        },
+      },
       responsible: { select: { name: true } },
       installments: {
         include: installmentInclude,
@@ -617,6 +902,37 @@ export async function getAgreement(
     },
   });
   if (!agreement) return null;
+
+  // Participação por parceiro sobre os honorários VIGENTES deste acordo
+  // (parcelas canceladas ficam de fora) — é a mesma base usada no
+  // Financeiro, só apresentada por advogado.
+  const activeInstallments = agreement.installments.filter(
+    (installment) => installment.financialEntry.canceledAt === null,
+  );
+  const feeTotal = activeInstallments.reduce(
+    (sum, installment) => sum + decimalToNumber(installment.feeAmount),
+    0,
+  );
+  const succumbencyTotal = activeInstallments.reduce(
+    (sum, installment) =>
+      sum + decimalToNumber(installment.succumbencyFeeAmount),
+    0,
+  );
+  const partners = (agreement.process?.partnerLawyers ?? []).map((partner) => {
+    const participation = toParticipations([partner])[0];
+    return {
+      id: partner.id,
+      lawyerName: partner.lawyer.name,
+      lawyerOab: partner.lawyer.oab,
+      participationType: partner.participationType,
+      percentage: decimalToNumberOrNull(partner.percentage),
+      includeSuccumbency: partner.includeSuccumbency,
+      shareAmount: partnerShareOnInstallment(feeTotal, succumbencyTotal, [
+        participation,
+      ]),
+    };
+  });
+
   return {
     id: agreement.id,
     agreementNumber: agreement.agreementNumber,
@@ -632,6 +948,13 @@ export async function getAgreement(
     createdAt: agreement.createdAt.toISOString(),
     updatedAt: agreement.updatedAt.toISOString(),
     installments: agreement.installments.map(toInstallmentDTO),
+    partners,
+    feeTotal,
+    succumbencyTotal,
+    partnerShareTotal: partners.reduce(
+      (sum, partner) => sum + partner.shareAmount,
+      0,
+    ),
   };
 }
 
@@ -647,8 +970,26 @@ export async function updateAgreement(
   if (!existing) throw new AgreementError("Acordo não encontrado", 404);
   await assertRelations(existing.clientId, tenantId, input.processId);
 
+  const { partners, ...agreementData } = input;
+  const processId =
+    input.processId !== undefined ? input.processId : existing.processId;
+  if (partners?.length && !processId) {
+    throw new AgreementError(
+      "Parceiro é regra do processo — vincule o acordo a um processo para informar parceiros.",
+    );
+  }
+
   await prisma.$transaction(async (tx) => {
-    await tx.agreement.update({ where: { id }, data: input });
+    await tx.agreement.update({ where: { id }, data: agreementData });
+    if (partners?.length && processId) {
+      await applyAgreementPartners(tx, {
+        processId,
+        tenantId,
+        agreementId: id,
+        partners,
+        actorId,
+      });
+    }
     if (input.processId !== undefined) {
       await tx.financialEntry.updateMany({
         where: { agreementInstallment: { agreementId: id } },
@@ -718,8 +1059,19 @@ export async function updateAgreementInstallment(
   const nextSuccumbencyFeeAmount =
     input.succumbencyFeeAmount ?? decimalToNumber(row.succumbencyFeeAmount);
 
+  if (input.dueDate !== undefined || input.paid === true) {
+    assertConfirmed(
+      dateRangeWarnings({
+        dueDate: input.dueDate,
+        paidAt: input.paid === true ? input.paidAt : undefined,
+        processNumber: row.agreement.process?.processNumber ?? null,
+      }),
+      input.confirm,
+    );
+  }
+
   const installmentData: Prisma.AgreementInstallmentUpdateInput = {};
-  const entryData: Prisma.FinancialEntryUpdateInput = {};
+  const entryData: Prisma.FinancialEntryUncheckedUpdateInput = {};
 
   if (changesValueOrDate) {
     if (finalAmount <= 0) {
@@ -743,39 +1095,49 @@ export async function updateAgreementInstallment(
   if (
     input.feeAmount !== undefined ||
     input.succumbencyFeeAmount !== undefined ||
+    input.feeOverrideReason !== undefined ||
     changesValueOrDate
   ) {
-    if (nextFeeAmount > finalAmount + 0.005) {
-      throw new AgreementError(
-        "Honorários não podem ultrapassar o valor final da parcela",
-      );
-    }
+    const overrideReason =
+      input.feeOverrideReason ?? row.feeOverrideReason ?? null;
+    assertFeeWithinInstallment(nextFeeAmount, finalAmount, overrideReason);
     installmentData.feeAmount = nextFeeAmount;
     installmentData.succumbencyFeeAmount = nextSuccumbencyFeeAmount;
+    installmentData.feeOverrideReason =
+      nextFeeAmount > finalAmount + 0.005 ? overrideReason : null;
   }
   if (input.customNote !== undefined) {
     installmentData.customNote = input.customNote;
   }
   if (input.dueDate !== undefined)
     entryData.dueDate = parseBrazilDate(input.dueDate);
+  // Cancelamento lógico: preserva a baixa original (ver soft-cancel.ts).
+  if (input.canceled === true)
+    Object.assign(
+      entryData,
+      softCancelPatch(row.financialEntry, input.cancelReason ?? null, actorId),
+    );
+  if (input.canceled === false)
+    Object.assign(entryData, reopenPatch(row.financialEntry));
+  if (
+    input.cancelReason !== undefined &&
+    input.canceled !== true &&
+    input.canceled !== false
+  ) {
+    entryData.cancelReason = input.cancelReason ?? null;
+  }
   if (input.paid === true) {
     entryData.paidAt = parseBrazilDate(input.paidAt!);
+    // Valor pago menor que o valor da parcela => parcial (derivado).
     entryData.paidAmount = input.paidAmount ?? finalAmount;
     entryData.canceledAt = null;
+    entryData.canceledById = null;
+    entryData.canceledPaidAt = null;
+    entryData.canceledPaidAmount = null;
   }
-  if (input.paid === false) {
+  if (input.paid === false || (input.paidAt === null && input.paid !== true)) {
     entryData.paidAt = null;
     entryData.paidAmount = null;
-  }
-  if (input.canceled === true) {
-    entryData.canceledAt = new Date();
-    entryData.cancelReason = input.cancelReason ?? null;
-    entryData.paidAt = null;
-    entryData.paidAmount = null;
-  }
-  if (input.canceled === false) {
-    entryData.canceledAt = null;
-    entryData.cancelReason = null;
   }
 
   const before = {
@@ -784,8 +1146,7 @@ export async function updateAgreementInstallment(
     discountAmount: decimalToNumber(row.discountAmount),
     amount: decimalToNumber(row.financialEntry.amount),
     dueDate: row.financialEntry.dueDate.toISOString(),
-    paidAt: row.financialEntry.paidAt?.toISOString() ?? null,
-    canceledAt: row.financialEntry.canceledAt?.toISOString() ?? null,
+    ...cancelAuditSnapshot(row.financialEntry),
   };
 
   const updated = await prisma.$transaction(async (tx) => {
@@ -800,6 +1161,21 @@ export async function updateAgreementInstallment(
         where: { id: row.financialEntryId },
         data: entryData,
       });
+    }
+    if (
+      row.agreement.tenantId &&
+      (input.paid !== undefined ||
+        input.paidAt === null ||
+        input.paidAmount !== undefined ||
+        input.canceled !== undefined ||
+        "feeAmount" in installmentData ||
+        changesValueOrDate)
+    ) {
+      await assertInstallmentPayoutsWithinDue(
+        tx,
+        row.agreement.tenantId,
+        installmentId,
+      );
     }
 
     const resolvedDueDate =
@@ -829,7 +1205,14 @@ export async function updateAgreementInstallment(
     await recordAudit(
       {
         actorId,
-        action: input.paid ? "PAY" : input.canceled ? "CANCEL" : "UPDATE",
+        action: input.paid
+          ? "PAY"
+          : input.canceled === true
+            ? "CANCEL"
+            : input.canceled === false
+              ? "REOPEN"
+              : "UPDATE",
+        tenantId: row.agreement.tenantId,
         entityType: "AgreementInstallment",
         entityId: installmentId,
         changes: {
@@ -839,12 +1222,150 @@ export async function updateAgreementInstallment(
       },
       tx,
     );
+
+    // Quitou a última obrigação do acordo? O processo encerra junto, na
+    // MESMA transação da baixa (nunca "meio encerrado"). Pagamento parcial
+    // não dispara nada — a regra olha o acordo inteiro.
+    if (input.paid === true) {
+      await closeProcessIfAgreementsSettled(
+        tx,
+        row.agreement.processId,
+        actorId,
+      );
+    }
+
     return tx.agreementInstallment.findUniqueOrThrow({
       where: { id: installmentId },
       include: installmentInclude,
     });
   });
   return toInstallmentDTO(updated);
+}
+
+/** Liga uma receita já existente ao acordo. Não cria outro lançamento. */
+export async function linkExistingRevenue(
+  agreementId: number,
+  tenantId: string,
+  input: LinkExistingRevenueInput,
+  actorId: number,
+): Promise<AgreementInstallmentDTO> {
+  const agreement = await prisma.agreement.findFirst({
+    where: { id: agreementId, tenantId },
+    include: {
+      installments: { select: { installmentNumber: true } },
+    },
+  });
+  if (!agreement) throw new AgreementError("Acordo não encontrado", 404);
+
+  const entry = await prisma.financialEntry.findFirst({
+    where: { id: input.financialEntryId, tenantId },
+    include: { agreementInstallment: { select: { id: true } } },
+  });
+  if (!entry) throw new AgreementError("Lançamento não encontrado", 404);
+  if (entry.type !== "receita") {
+    throw new AgreementError("Só uma receita pode ser vinculada a um acordo.");
+  }
+  if (entry.canceledAt) {
+    throw new AgreementError(
+      "Lançamento cancelado não entra em acordo. Reabra ou use outro lançamento.",
+      409,
+    );
+  }
+  if (entry.agreementInstallment) {
+    throw new AgreementError("Este lançamento já é parcela de um acordo.", 409);
+  }
+  if (entry.partnerLawyerId || entry.partnerPayoutInstallmentId) {
+    throw new AgreementError(
+      "Repasse a parceiro não vira parcela de acordo.",
+      409,
+    );
+  }
+  if (entry.installmentTotal > 1) {
+    throw new AgreementError(
+      "Lançamento de um título parcelado não pode ser vinculado sozinho. Use uma receita avulsa.",
+      409,
+    );
+  }
+  if (entry.clientId !== agreement.clientId) {
+    throw new AgreementError(
+      "A receita precisa ser do mesmo cliente do acordo.",
+      409,
+    );
+  }
+  if (
+    entry.processId &&
+    agreement.processId &&
+    entry.processId !== agreement.processId
+  ) {
+    throw new AgreementError(
+      "A receita está em outro processo, diferente do acordo.",
+      409,
+    );
+  }
+
+  const finalAmount = decimalToNumber(entry.amount);
+  const feeAmount = input.feeAmount ?? finalAmount;
+  const succumbencyFeeAmount = input.succumbencyFeeAmount ?? 0;
+  assertFeeWithinInstallment(feeAmount, finalAmount, input.feeOverrideReason);
+  const clientAmount = installmentClientAmount(finalAmount, feeAmount);
+  const installmentNumber =
+    agreement.installments.reduce(
+      (max, item) => Math.max(max, item.installmentNumber),
+      0,
+    ) + 1;
+
+  const installment = await prisma.$transaction(async (tx) => {
+    const created = await tx.agreementInstallment.create({
+      data: {
+        agreementId,
+        financialEntryId: entry.id,
+        installmentNumber,
+        baseAmount: finalAmount,
+        adjustmentAmount: 0,
+        discountAmount: 0,
+        isCustomized: false,
+        feeAmount,
+        succumbencyFeeAmount,
+        feeOverrideReason:
+          feeAmount > finalAmount + 0.005
+            ? (input.feeOverrideReason ?? null)
+            : null,
+      },
+    });
+    await syncClientCaseReceipt(tx, {
+      sourceType: CLIENT_CASE_RECEIPT_SOURCE.AGREEMENT_INSTALLMENT,
+      sourceId: created.id,
+      agreementInstallmentId: created.id,
+      clientId: agreement.clientId,
+      processId: agreement.processId,
+      clientAmount,
+      dueDate: entry.dueDate,
+      paidAt: entry.paidAt,
+      canceledAt: null,
+    });
+    await recordAudit(
+      {
+        actorId,
+        tenantId,
+        action: "UPDATE",
+        entityType: "Agreement",
+        entityId: agreementId,
+        changes: {
+          linkedFinancialEntryId: entry.id,
+          installmentNumber,
+          feeAmount,
+          succumbencyFeeAmount,
+        } as Prisma.InputJsonValue,
+      },
+      tx,
+    );
+    return tx.agreementInstallment.findUniqueOrThrow({
+      where: { id: created.id },
+      include: installmentInclude,
+    });
+  });
+
+  return toInstallmentDTO(installment);
 }
 
 export async function deleteAgreement(
@@ -856,26 +1377,46 @@ export async function deleteAgreement(
     where: tenantId ? { id, tenantId } : { id },
     include: {
       installments: {
-        include: { financialEntry: { select: { id: true, paidAt: true } } },
+        include: {
+          financialEntry: {
+            select: {
+              id: true,
+              paidAt: true,
+              canceledAt: true,
+              canceledPaidAt: true,
+            },
+          },
+          _count: { select: { partnerPayouts: true } },
+        },
       },
     },
   });
   if (!agreement) throw new AgreementError("Acordo não encontrado", 404);
 
-  // Nunca apaga histórico financeiro que já se concretizou — exclusão total
-  // só é permitida quando NENHUMA parcela foi recebida (cadastro por engano).
-  // Havendo recebimento, o caminho correto é cancelar (preserva o que foi pago).
-  const hasPaidInstallment = agreement.installments.some(
-    (item) => item.financialEntry.paidAt,
-  );
-  if (hasPaidInstallment) {
-    throw new AgreementError(
-      'Este acordo tem parcelas recebidas — use "Cancelar acordo" para preservar o histórico financeiro, em vez de excluir.',
-      409,
+  // Acordo com todas as parcelas canceladas pode ser apagado de verdade:
+  // o histórico não precisa ficar. Qualquer parcela ainda viva (aberta ou
+  // recebida) bloqueia, inclusive baixa preservada no cancelamento parcial
+  // e repasse ao parceiro.
+  const allCanceled =
+    agreement.installments.length > 0 &&
+    agreement.installments.every((item) => item.financialEntry.canceledAt);
+  if (!allCanceled) {
+    const hasPaidInstallment = agreement.installments.some(
+      (item) =>
+        item.financialEntry.paidAt ||
+        item.financialEntry.canceledPaidAt ||
+        item._count.partnerPayouts > 0,
     );
+    if (hasPaidInstallment) {
+      throw new AgreementError(
+        'Este acordo tem parcelas recebidas — use "Cancelar acordo" para preservar o histórico financeiro, em vez de excluir.',
+        409,
+      );
+    }
   }
 
   const entryIds = agreement.installments.map((item) => item.financialEntryId);
+  const installmentIds = agreement.installments.map((item) => item.id);
 
   await prisma.$transaction(async (tx) => {
     await recordAudit(
@@ -888,20 +1429,27 @@ export async function deleteAgreement(
       },
       tx,
     );
+    if (allCanceled && installmentIds.length > 0) {
+      // Repasse aponta para a parcela com onDelete Restrict — sai antes.
+      await tx.financialEntry.deleteMany({
+        where: { partnerPayoutInstallmentId: { in: installmentIds } },
+      });
+    }
     await tx.agreementInstallment.deleteMany({ where: { agreementId: id } });
-    // BUG-006: delete condicional (só `paidAt: null`) + comparação de
-    // contagem — fecha a janela de corrida entre o `findUnique` acima e
-    // aqui. Se uma baixa concorrente pagou alguma parcela nesse intervalo,
-    // `deletedCount` fica menor que `entryIds.length`; lançamos e o
-    // Postgres desfaz TUDO desta transação (inclusive os
-    // `agreementInstallment` já apagados acima) — nunca deixa o acordo
-    // "meio excluído" nem apaga um lançamento que já foi recebido.
+    // BUG-006: delete condicional + comparação de contagem — fecha a janela
+    // de corrida entre a leitura acima e aqui. Acordo ainda vivo: só apaga
+    // lançamento sem baixa. Acordo todo cancelado: só apaga o que continua
+    // cancelado (uma reabertura concorrente aborta a transação).
     const { count: deletedCount } = await tx.financialEntry.deleteMany({
-      where: { id: { in: entryIds }, paidAt: null },
+      where: allCanceled
+        ? { id: { in: entryIds }, canceledAt: { not: null } }
+        : { id: { in: entryIds }, paidAt: null, canceledPaidAt: null },
     });
     if (deletedCount < entryIds.length) {
       throw new AgreementError(
-        'Este acordo tem parcelas recebidas — use "Cancelar acordo" para preservar o histórico financeiro, em vez de excluir.',
+        allCanceled
+          ? "O acordo mudou durante a exclusão. Atualize e tente de novo."
+          : 'Este acordo tem parcelas recebidas — use "Cancelar acordo" para preservar o histórico financeiro, em vez de excluir.',
         409,
       );
     }
@@ -934,7 +1482,7 @@ export async function cancelAgreement(
       const canceledAt = new Date();
       await tx.financialEntry.updateMany({
         where: { id: { in: toCancel.map((item) => item.financialEntryId) } },
-        data: { canceledAt, cancelReason: reason },
+        data: { canceledAt, cancelReason: reason, canceledById: actorId },
       });
       // Espelha o cancelamento no recebimento do cliente (se houver) — nunca
       // deixa um repasse "vivo" para uma parcela cancelada.
