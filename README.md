@@ -149,16 +149,23 @@ O `npm run dev` fixa a porta 3000, a mesma do painel LeadForge. Para os dois
 ao mesmo tempo, suba o Legispro em outra porta:
 
 ```
-docker compose -f docker-compose.dev.yml up -d      # Postgres (5433)
+docker compose -f docker-compose.dev.yml up -d      # Postgres (5435)
 npm ci
-# .env: DATABASE_URL=postgresql://karine:karine_dev_pw@localhost:5433/karine_dev?schema=public
+# .env: DATABASE_URL=postgresql://legispro:legispro_dev_pw@localhost:5435/legispro_dev?schema=public
 #       JWT_SECRET=<qualquer texto longo>
 npx prisma migrate deploy
 npm run db:seed                                      # admin a partir de BLOG_ADMIN_*
 npx next dev -p 3002
 ```
 
-Login: `http://localhost:3002/painel/login`. Primeiro Master da plataforma:
+Login: `http://localhost:3002/painel/login`.
+
+Módulos por plano (`essencial`, `processos`, `documentos`, `honorarios`) e a
+ponte com o LeadForge: `docs/legispro/MODULOS_POR_PLANO.md`. O que ainda não veio
+do sistema da Karine: `docs/legispro/PORT_KARINE_PENDENTE.md`. Testes de
+integração: `docker compose -f docker-compose.legispro-paralelo.yml up -d`,
+`prisma migrate deploy` nesse banco e `TZ=UTC TEST_DATABASE_URL=<url do paralelo>
+npx vitest run --no-file-parallelism`. Primeiro Master da plataforma:
 `npm run platform:bootstrap-master` (variáveis `PLATFORM_MASTER_*`).
 
 Referência do antigo `erp-juridico`: `docs/legispro/legacy-reference/`

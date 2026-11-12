@@ -53,6 +53,7 @@
     "db:seed-rbac": "tsx prisma/seed-rbac.ts",
     "db:import": "tsx prisma/import-real-data.ts",
     "db:studio": "prisma studio",
+    "workflow:publish:trabalhista": "tsx prisma/publish-workflow-trabalhista.ts",
     "platform:bootstrap-master": "tsx scripts/bootstrap-platform-master.ts",
     "build:bootstrap": "esbuild scripts/bootstrap-platform-master.ts --bundle --platform=node --format=cjs --outfile=dist/bootstrap-platform-master.cjs --external:@prisma/client --external:bcryptjs"
   },

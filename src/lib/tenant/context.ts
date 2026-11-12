@@ -27,6 +27,11 @@ import {
   AuthError,
   type CurrentUser,
 } from "@/lib/auth";
+import {
+  assertResourceEnabled,
+  parseEntitlements,
+  type TenantModules,
+} from "@/lib/modules/entitlements";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
 import type { ScopeContext } from "@/lib/permissions/scope-filters";
 import type {
@@ -45,6 +50,8 @@ export interface TenantContext {
    * não confundir com RBAC granular (Role/RolePermission) — ver
    * docs/legispro/MULTITENANCY_SECURITY.md, seção 4. */
   membershipRole: string;
+  /** Módulos do plano do tenant; `null` = sem plano registrado (todos). */
+  modules: TenantModules;
 }
 
 export interface MembershipOption {
@@ -68,7 +75,7 @@ type MembershipRow = {
   id: string;
   tenantId: string;
   role: string;
-  tenant: { id: string; slug: string; name: string };
+  tenant: { id: string; slug: string; name: string; entitlements?: unknown };
 };
 
 function toTenantContext(m: MembershipRow): TenantContext {
@@ -78,6 +85,7 @@ function toTenantContext(m: MembershipRow): TenantContext {
     tenantName: m.tenant.name,
     membershipId: m.id,
     membershipRole: m.role,
+    modules: parseEntitlements(m.tenant.entitlements),
   };
 }
 
@@ -90,7 +98,9 @@ async function findActiveMemberships(userId: number): Promise<MembershipRow[]> {
       id: true,
       tenantId: true,
       role: true,
-      tenant: { select: { id: true, slug: true, name: true } },
+      tenant: {
+        select: { id: true, slug: true, name: true, entitlements: true },
+      },
     },
   });
 }
@@ -177,6 +187,7 @@ export async function requireTenantPermission(
 }> {
   const { user, scope } = await requirePermission(resource, action);
   const tenant = await resolveTenantContext(user.id);
+  assertResourceEnabled(tenant.modules, resource);
   const scopeCtx: ScopeContext = {
     userId: user.id,
     departmentPeerIds:

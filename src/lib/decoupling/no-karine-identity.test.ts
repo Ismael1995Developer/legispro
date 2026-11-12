@@ -12,7 +12,7 @@ import { join, resolve } from "node:path";
  */
 
 const ROOT = resolve(__dirname, "../../..");
-const SCAN_DIRS = ["src/app"];
+const SCAN_DIRS = ["src/app", "src/components", "src/config", "src/lib"];
 
 // Arquivos que citam a Karine de propósito (histórico/teste desta própria
 // guarda) — nunca o runtime real.

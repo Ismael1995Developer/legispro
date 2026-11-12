@@ -8,6 +8,7 @@
  *   DATABASE_URL="postgresql://legispro:legispro_paralelo_pw@localhost:5434/legispro_paralelo?schema=public" \
  *     npx vitest run src/lib/tenant/mt2-cross-tenant.integration.test.ts
  */
+import { createTestStage } from "@/lib/test-support/stages";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import {
@@ -81,16 +82,10 @@ describe.skipIf(!isParaleloDb)(
         },
       });
 
-      const stage = await prisma.legalActionStage.upsert({
-        where: {
-          tenantId_key: { tenantId: TENANT_B_ID, key: "PROTOCOLAR_INICIAL" },
-        },
-        update: {},
-        create: {
-          tenantId: TENANT_B_ID,
-          key: "PROTOCOLAR_INICIAL",
-          name: "Protocolar inicial",
-        },
+      const stage = await createTestStage(prisma, {
+        tenantId: TENANT_B_ID,
+        key: "PROTOCOLAR_INICIAL",
+        name: "Protocolar inicial",
       });
       void stage;
 

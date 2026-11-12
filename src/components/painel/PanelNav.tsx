@@ -40,6 +40,8 @@ interface PanelNavProps {
   /** Chaves `resource:action` concedidas ao usuário (template do cargo +
    * overrides) — decide o que aparece no menu, item a item. */
   permissions: string[];
+  /** Recursos fora do plano do tenant: somem do menu mesmo para o ADMIN. */
+  disabledResources?: string[];
   /** Chamado ao clicar em um link — usado para fechar o menu no mobile. */
   onNavigate?: () => void;
   /** Recolhe rótulos apenas no desktop; o drawer mobile permanece completo. */
@@ -196,6 +198,7 @@ const linkBase =
 export default function PanelNav({
   role,
   permissions,
+  disabledResources = [],
   onNavigate,
   collapsed = false,
 }: PanelNavProps) {
@@ -203,12 +206,18 @@ export default function PanelNav({
   const isAdmin = role === "ADMIN";
   const permissionSet = useMemo(() => new Set(permissions), [permissions]);
 
+  const disabledSet = useMemo(
+    () => new Set(disabledResources),
+    [disabledResources],
+  );
+
   const isVisible = (item: NavItem) =>
-    !item.permission ||
-    isAdmin ||
-    permissionSet.has(
-      permissionKey(item.permission.resource, item.permission.action),
-    );
+    !(item.permission && disabledSet.has(item.permission.resource)) &&
+    (!item.permission ||
+      isAdmin ||
+      permissionSet.has(
+        permissionKey(item.permission.resource, item.permission.action),
+      ));
 
   const isActive = (href: string, exact = false) =>
     exact ? pathname === href : (pathname?.startsWith(href) ?? false);

@@ -71,6 +71,7 @@ const FREQUENCY_OPTIONS = [
 const STATUS_LABELS: Record<AgreementStatus, string> = {
   previsto: "Previsto",
   pendente: "Pendente",
+  parcial: "Parcial",
   pago: "Pago",
   atrasado: "Atrasado",
   cancelado: "Cancelado",

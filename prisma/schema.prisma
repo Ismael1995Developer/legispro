@@ -25,6 +25,22 @@ datasource db {
 /// vínculo é via `TenantMembership` (N:N), não uma FK 1:N. Ver
 /// docs/legispro/MULTITENANCY_SECURITY.md para o motivo (mesmo padrão do
 /// LeadForge: uma pessoa pode, em tese, pertencer a mais de um tenant).
+/// Feature-026.1 — código de recuperação de senha enviado por e-mail. Só o HMAC
+/// do código é gravado; validade curta, uso único, tentativas limitadas.
+model PasswordResetCode {
+  id        String    @id @default(cuid())
+  userId    Int
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
 model Tenant {
   id     String @id @default(cuid())
   slug   String @unique
@@ -37,6 +53,10 @@ model Tenant {
   branding Json?
   contact  Json?
 
+  /// Módulos do plano (`{ "modules": ["essencial", ...] }`), gravado pela ponte
+  /// com o LeadForge. null = tenant sem plano registrado (todos os módulos).
+  entitlements Json?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -46,31 +66,43 @@ model Tenant {
   // Back-relations dos 25 models TENANT DIRETO (ver
   // docs/legispro/MODELO_DE_DADOS_ATUAL.md) — todas nullable/opcionais até
   // o backfill (docs/legispro/MIGRACAO_KARINE.md).
-  roles                Role[]
-  departments          Department[]
-  bookings             Booking[]
-  leads                Lead[]
-  clients              Client[]
-  processes            Process[]
-  contracts            Contract[]
-  adverseParties       AdverseParty[]
-  legalActions         LegalAction[]
-  legalActionStages    LegalActionStage[]
-  financialEntries     FinancialEntry[]
-  agreements           Agreement[]
-  lawyers              Lawyer[]
-  agendaEvents         AgendaEvent[]
-  entityReminders      EntityReminder[]
-  attendances          Attendance[]
-  documentTemplates    DocumentTemplate[]
-  systemOptions        SystemOption[]
-  settings             Setting[]
-  tags                 Tag[]
-  auditLogs            AuditLog[]
-  dataImportBatches    DataImportBatch[]
-  dataExportBatches    DataExportBatch[]
-  marketingInvestments MarketingInvestment[]
-  marketingAdAccounts  MarketingAdAccount[]
+  roles                  Role[]
+  departments            Department[]
+  bookings               Booking[]
+  leads                  Lead[]
+  clients                Client[]
+  processes              Process[]
+  contracts              Contract[]
+  adverseParties         AdverseParty[]
+  legalActions           LegalAction[]
+  legalActionStages      LegalActionStage[]
+  financialEntries       FinancialEntry[]
+  financialRecurrences   FinancialRecurrence[]
+  agreements             Agreement[]
+  lawyers                Lawyer[]
+  agendaEvents           AgendaEvent[]
+  entityReminders        EntityReminder[]
+  attendances            Attendance[]
+  documentTemplates      DocumentTemplate[]
+  systemOptions          SystemOption[]
+  settings               Setting[]
+  whatsAppQuickReplies   WhatsAppQuickReply[]
+  tags                   Tag[]
+  auditLogs              AuditLog[]
+  dataImportBatches      DataImportBatch[]
+  dataExportBatches      DataExportBatch[]
+  marketingInvestments   MarketingInvestment[]
+  marketingAdAccounts    MarketingAdAccount[]
+  legalActionPipelines   LegalActionPipeline[]
+  courtPublications      CourtPublication[]
+  publicationSuggestions PublicationSuggestion[]
+  integrationSyncRuns    IntegrationSyncRun[]
+  processValues          ProcessValue[]
+  workflowInstances      WorkflowInstance[]
+  judicialEvents         JudicialEvent[]
+  caseAssignments        CaseAssignment[]
+  userApiKeys            UserApiKey[]
+  openingBalance         TenantOpeningBalance?
 
   @@index([status])
 }
@@ -94,6 +126,20 @@ model TenantUnit {
   @@index([tenantId])
 }
 
+/// Saldo de caixa que o escritório já tinha antes de passar a lançar no
+/// sistema. Um por tenant. Não é conta bancária e não é caixinha.
+model TenantOpeningBalance {
+  tenantId String @id
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  amount Decimal  @db.Decimal(14, 2)
+  /// Dia civil a partir do qual o resultado acumulado soma este saldo.
+  asOf   DateTime @db.Date
+  note   String?
+
+  updatedAt DateTime @updatedAt
+}
+
 /// Vínculo usuário↔tenant (Fase 1.1 — resolve a Etapa 16: User não pertence
 /// a um único Tenant via FK direta, pertence via este N:N, mesmo padrão já
 /// validado em produção no projeto irmão LeadForge). `role` aqui é
@@ -114,6 +160,32 @@ model TenantMembership {
 
   @@unique([tenantId, userId])
   @@index([userId, active])
+}
+
+/// Chave de acesso à API de um agente de IA (`User.kind = AI`). Só o SHA-256
+/// da chave (`keyHash`) e o começo visível (`prefix`, ex.: `lpk_1a2b3c4d`)
+/// ficam gravados — o segredo aparece uma única vez, na geração. A chave vale
+/// só no tenant em que foi gerada. Revogar é definitivo; a linha fica para
+/// auditoria. Ver src/lib/api-keys/.
+model UserApiKey {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId   Int
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  name    String
+  prefix  String
+  keyHash String @unique
+
+  expiresAt   DateTime?
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  revokedById Int?
+  createdById Int?
+  createdAt   DateTime  @default(now())
+
+  @@index([tenantId, userId])
 }
 
 /// Autores/administradores do blog. Cadastro é restrito (somente admin convida).
@@ -160,11 +232,27 @@ model User {
 
   /// Senha definida pelo admin ou convite pendente — força troca no próximo
   /// login (Épico 36).
-  mustChangePassword    Boolean   @default(false)
+  mustChangePassword    Boolean             @default(false)
   /// "Revogar sessões" (Épico 32): qualquer token emitido ANTES deste
   /// instante para de valer, mesmo sem expirar naturalmente.
   sessionsInvalidatedAt DateTime?
+  passwordResetCodes    PasswordResetCode[]
   lastLoginAt           DateTime?
+
+  /// Inscrição na OAB de usuário INTERNO que é advogado (ex.: Karine). Ambos
+  /// opcionais — nem todo User é advogado. Advogado parceiro/externo NÃO é
+  /// User: continua em `Lawyer.oab`. Nomes alinhados a `LAWYER_CONFIG`
+  /// (src/config/lawyer.ts, que ainda guarda a OAB fixa do escritório — não
+  /// migrada automaticamente para cá).
+  oabNumber String?
+  oabState  String? // UF da seccional (ex.: RS)
+
+  /// HUMAN | AI — pessoa ou agente de IA, definido na criação e nunca trocado
+  /// depois. IA não tem senha nem entra pelo login: acessa a API com chave
+  /// própria (`UserApiKey`), com as permissões do cargo dela e nunca nada de
+  /// administração (ver docs/agentes-ia-api.md).
+  kind    String       @default("HUMAN")
+  apiKeys UserApiKey[]
 
   // LegisPro — Fase 1.1: vínculo com tenant(s) via membership (nunca FK direta)
   tenantMemberships TenantMembership[]
@@ -194,12 +282,14 @@ model User {
   responsibleHearings  Hearing[]  @relation("HearingResponsible")
 
   // ERP — financeiro (Fase E)
-  createdFinancialEntries   FinancialEntry[]    @relation("FinancialEntryCreatedBy")
-  createdDocumentTemplates  DocumentTemplate[]  @relation("DocumentTemplateCreatedBy")
-  createdGeneratedDocuments GeneratedDocument[] @relation("GeneratedDocumentCreatedBy")
-  createdAttendances        Attendance[]        @relation("AttendanceCreatedBy")
+  createdFinancialEntries     FinancialEntry[]      @relation("FinancialEntryCreatedBy")
+  canceledFinancialEntries    FinancialEntry[]      @relation("FinancialEntryCanceledBy")
+  createdFinancialRecurrences FinancialRecurrence[] @relation("FinancialRecurrenceCreatedBy")
+  createdDocumentTemplates    DocumentTemplate[]    @relation("DocumentTemplateCreatedBy")
+  createdGeneratedDocuments   GeneratedDocument[]   @relation("GeneratedDocumentCreatedBy")
+  createdAttendances          Attendance[]          @relation("AttendanceCreatedBy")
   // LegisPro — Fase 1.1: atendimento responsável (resolve escopo RBAC pendente)
-  responsibleAttendances    Attendance[]        @relation("AttendanceResponsibleLawyer")
+  responsibleAttendances      Attendance[]          @relation("AttendanceResponsibleLawyer")
 
   // ERP — agenda (Fase I): reuniões/perícias/outros criados fora de um processo
   responsibleAgendaEvents  AgendaEvent[] @relation("AgendaEventResponsible")
@@ -231,6 +321,29 @@ model User {
   // ERP — Rentabilidade / Marketing
   createdMarketingInvestments MarketingInvestment[] @relation("MarketingInvestmentCreatedBy")
   triggeredMarketingSyncs     MarketingSyncLog[]    @relation("MarketingSyncTriggeredBy")
+
+  // ERP — checklist de ações e prazos (preparação do workflow jurídico)
+  completedChecklistItems LegalActionChecklistItem[] @relation("ChecklistItemCompletedBy")
+  removedChecklistItems   LegalActionChecklistItem[] @relation("ChecklistItemRemovedBy")
+  confirmedFatalDeadlines Deadline[]                 @relation("DeadlineFatalConfirmedBy")
+  canceledDeadlines       Deadline[]                 @relation("DeadlineCanceledBy")
+
+  // ERP — motor de workflow jurídico (fundação)
+  publishedWorkflowDefinitions WorkflowDefinition[] @relation("WorkflowDefinitionPublishedBy")
+  closedWorkflowInstances      WorkflowInstance[]   @relation("WorkflowInstanceClosedBy")
+  workflowTransitions          WorkflowTransition[] @relation("WorkflowTransitionActor")
+  createdJudicialEvents        JudicialEvent[]      @relation("JudicialEventCreatedBy")
+  caseAssignments              CaseAssignment[]     @relation("CaseAssignmentUser")
+  createdCaseAssignments       CaseAssignment[]     @relation("CaseAssignmentCreatedBy")
+
+  // Publicações judiciais importadas (SIJ) — triagem e sugestões de etapa
+  handledCourtPublications CourtPublication[]      @relation("CourtPublicationHandledBy")
+  decidedPubSuggestions    PublicationSuggestion[] @relation("PublicationSuggestionDecidedBy")
+  triggeredIntegrationRuns IntegrationSyncRun[]    @relation("IntegrationSyncRunTriggeredBy")
+  revertedPubSuggestions   PublicationSuggestion[] @relation("PublicationSuggestionRevertedBy")
+  createdPipelineRules     PipelineRule[]          @relation("PipelineRuleCreatedBy")
+  confirmedProcessValues   ProcessValue[]          @relation("ProcessValueConfirmedBy")
+  createdProcessValues     ProcessValue[]          @relation("ProcessValueCreatedBy")
 
   @@index([status])
   @@index([roleId])
@@ -678,6 +791,10 @@ model Client {
   // ERP — recebimentos do cliente (valor repassado, não é receita do escritório)
   caseReceipts ClientCaseReceipt[]
 
+  // Workflow jurídico — casos (WorkflowInstance) do cliente. Vínculo
+  // obrigatório desde o nascimento do caso, antes mesmo de existir Process.
+  workflowInstances WorkflowInstance[]
+
   @@unique([tenantId, externalCode])
   @@index([type, isActive])
   @@index([name])
@@ -725,6 +842,14 @@ model Process {
   claimValue    Decimal? @db.Decimal(14, 2)
   opposingParty String?
 
+  /// Rito processual — vocabulário POR ÁREA, validado na aplicação
+  /// (src/lib/processos/process-rules.ts; trabalhista: ORDINARIO |
+  /// SUMARISSIMO | SUMARIO). Sem CHECK no banco de propósito: outras áreas
+  /// terão listas próprias. Nulo em registros antigos e no pré-processo.
+  rito           String?
+  /// Segredo de justiça. Antigos: false (padrão legal — público).
+  segredoJustica Boolean @default(false)
+
   responsibleLawyerId Int?
   responsibleLawyer   User? @relation("ProcessResponsibleLawyer", fields: [responsibleLawyerId], references: [id], onDelete: SetNull)
 
@@ -760,6 +885,17 @@ model Process {
 
   // ERP — recebimentos do cliente originados de acordos deste processo
   clientCaseReceipts ClientCaseReceipt[]
+
+  // Workflow jurídico — casos/subfluxos que referenciam este processo (no
+  // máximo UM caso raiz, ver WorkflowInstance.rootProcessId) e eventos
+  // judiciais registrados para ele.
+  workflowInstances WorkflowInstance[]
+  judicialEvents    JudicialEvent[]
+
+  // Publicações/intimações importadas de provedores (SIJ) vinculadas a ele.
+  courtPublications CourtPublication[]
+  // Valores jurídicos com origem e conferência (causa, condenação, acordo…).
+  processValues     ProcessValue[]
 
   @@unique([tenantId, externalCode])
   @@index([clientId])
@@ -800,6 +936,14 @@ model Contract {
 
   signedAt DateTime
   notes    String?
+
+  /// Forma da assinatura: FISICA | DIGITAL. Nulo em contratos anteriores a
+  /// este campo (forma desconhecida — nunca inferida).
+  signatureMethod String?
+  /// Chave de idempotência da confirmação de assinatura (Rodada 4: repetir a
+  /// mesma confirmação nunca cria um segundo contrato). Nula em registros
+  /// antigos; UNIQUE ignora NULLs no PostgreSQL.
+  requestKey      String? @unique
 
   // Automação disparada por este contrato — no máximo 1 de cada (idempotência
   // garantida por unique constraint, não por checagem de aplicação).
@@ -846,12 +990,55 @@ model Deadline {
   syncStatus       String?
   syncError        String?
 
+  // ---- Workflow jurídico (preparação — nenhum comportamento usa ainda) ----
+  // Todos opcionais ou com default: prazos antigos continuam exatamente como
+  // eram, e o status derivado não olha para estes campos. `dueDate` segue
+  // sendo a ÚNICA data definitiva do prazo (Agenda, status, ordenação) —
+  // inclusive do prazo fatal; não existe segunda data "definitiva".
+
+  /// INTERNO | JUDICIAL. Nulo = prazo legado, nunca classificado (não inferir).
+  kind               String?
+  /// Onde o prazo nasceu: MANUAL | WORKFLOW | API. Todo prazo existente foi
+  /// criado à mão pela ficha do processo, daí o default.
+  origin             String    @default("MANUAL")
+  /// Data da intimação que abriu a contagem (prazo JUDICIAL).
+  intimationAt       DateTime?
+  /// Regra de contagem aplicada (ex.: CLT_DIAS_UTEIS) e quantos dias foram
+  /// considerados — guardados para auditar como a data foi obtida.
+  countingRule       String?
+  countDays          Int?
+  /// Data que o SISTEMA calculou/sugeriu antes da confirmação humana. Só
+  /// auditoria/comparação — nunca definitiva; pode diferir de `dueDate`
+  /// quando o usuário corrigiu a sugestão. Sugestão ainda não confirmada vive
+  /// no estado do workflow, não como Deadline rascunho.
+  suggestedDueDate   DateTime?
+  /// `dueDate` é prazo fatal/preclusivo. Só é gravado true já com a
+  /// confirmação humana — CHECK Deadline_fatal_confirmation_check:
+  /// isFatal=true ⇔ fatalConfirmedAt e fatalConfirmedById preenchidos;
+  /// isFatal=false ⇔ ambos nulos. Legados: false.
+  isFatal            Boolean   @default(false)
+  fatalConfirmedAt   DateTime?
+  fatalConfirmedById Int?
+  /// RESTRICT (não SET NULL): "quem confirmou" é trilha de auditoria — e um
+  /// SET NULL violaria o CHECK acima ao excluir o usuário.
+  fatalConfirmedBy   User?     @relation("DeadlineFatalConfirmedBy", fields: [fatalConfirmedById], references: [id], onDelete: Restrict)
+  /// Data interna desejável (meta do escritório, antes da fatal).
+  internalTargetDate DateTime?
+  /// Cancelamento (prazo deixou de existir — ex.: acordo, despacho revogado)
+  /// sem apagar a linha. Nulo = não cancelado.
+  canceledAt         DateTime?
+  canceledById       Int?
+  canceledBy         User?     @relation("DeadlineCanceledBy", fields: [canceledById], references: [id], onDelete: SetNull)
+  cancelReason       String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   reminders Reminder[]
 
   @@index([processId])
+  // Também atende a futura consulta de urgência (isFatal + abertos por
+  // dueDate) enquanto não houver query real que justifique índice composto.
   @@index([dueDate])
   @@index([responsibleId])
 }
@@ -875,6 +1062,11 @@ model Hearing {
   priority String    @default("normal") // baixa | normal | alta | urgente
   endDate  DateTime?
   allDay   Boolean   @default(false)
+
+  /// Onde a audiência nasceu: MANUAL | WORKFLOW | API. Toda audiência
+  /// existente foi cadastrada à mão, daí o default (sem mudança de
+  /// comportamento — nenhum código lê este campo ainda).
+  origin String @default("MANUAL")
 
   // Sincronização com o Google Agenda (evita duplicar no re-sync).
   googleEventId    String?
@@ -959,23 +1151,33 @@ model AgendaEvent {
 /// mesmo título compartilham `installmentGroupId`. O status (pago/vencido/
 /// pendente) é DERIVADO de `paidAt`/`dueDate` no servidor — sem coluna.
 model FinancialEntry {
-  id           Int       @id @default(autoincrement())
+  id                 Int       @id @default(autoincrement())
   // LegisPro — Fase 1.1, nullable até backfill. Dinheiro real — a tabela
   // mais sensível de toda a migração (ver docs/legispro/MIGRACAO_KARINE.md,
   // validação de somas antes/depois é obrigatória para esta tabela).
-  tenantId     String?
-  tenant       Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
-  type         String // receita | despesa
-  description  String
-  amount       Decimal   @db.Decimal(14, 2)
-  dueDate      DateTime
-  paidAt       DateTime?
-  paidAmount   Decimal?  @db.Decimal(14, 2)
-  canceledAt   DateTime?
+  tenantId           String?
+  tenant             Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  type               String // receita | despesa
+  description        String
+  amount             Decimal   @db.Decimal(14, 2)
+  dueDate            DateTime
+  paidAt             DateTime?
+  paidAmount         Decimal?  @db.Decimal(14, 2)
+  canceledAt         DateTime?
   /// Motivo do cancelamento/estorno — obrigatório na prática (validado na
   /// aplicação), guardado aqui para ficar visível no próprio lançamento
   /// (não só no AuditLog).
-  cancelReason String?
+  cancelReason       String?
+  /// Quem cancelou (cancelamento manual). Nulo em cancelamento automático
+  /// da recorrência e em registros anteriores a este campo.
+  canceledById       Int?
+  canceledBy         User?     @relation("FinancialEntryCanceledBy", fields: [canceledById], references: [id], onDelete: SetNull)
+  /// Baixa que existia no momento do cancelamento (soft cancel). `paidAt`/
+  /// `paidAmount` ficam nulos no cancelado — é o que todos os agregados
+  /// esperam —, e o pagamento original fica preservado aqui; reabrir o
+  /// lançamento o restaura.
+  canceledPaidAt     DateTime?
+  canceledPaidAmount Decimal?  @db.Decimal(14, 2)
 
   category      String? // custas_processuais | honorarios_contratuais | sucumbenciais | consulta | ...
   paymentMethod String? // pix | transferencia | dinheiro | boleto | cartao | cheque
@@ -993,18 +1195,49 @@ model FinancialEntry {
   installmentTotal   Int     @default(1)
 
   // Parcela de acordo que originou este lançamento (quando aplicável).
-  agreementInstallment AgreementInstallment?
+  agreementInstallment AgreementInstallment? @relation("AgreementInstallmentEntry")
 
   // Repasse a advogado parceiro (quando este lançamento é o pagamento devido
   // a ele — despesa vinculada ao processo e ao recebimento de origem).
-  partnerLawyerId Int?
-  partnerLawyer   ProcessPartnerLawyer? @relation(fields: [partnerLawyerId], references: [id], onDelete: SetNull)
+  partnerLawyerId            Int?
+  partnerLawyer              ProcessPartnerLawyer? @relation(fields: [partnerLawyerId], references: [id], onDelete: SetNull)
+  /// Parcela de acordo cuja parte do parceiro este repasse quita (baixa do
+  /// repasse). Nulo em repasses antigos/avulsos por processo.
+  partnerPayoutInstallmentId Int?
+  /// Repasse acima da parte devida na parcela. Só vale com aboveDueReason.
+  aboveDue                   Boolean               @default(false)
+  aboveDueReason             String?
+  /// Quitado fora do caixa: conta como repassado ao parceiro e não entra no
+  /// resultado nem no fluxo. Só vale com paidOutsideReason.
+  paidOutside                Boolean               @default(false)
+  paidOutsideReason          String?
+  partnerPayoutInstallment   AgreementInstallment? @relation("PartnerPayoutInstallment", fields: [partnerPayoutInstallmentId], references: [id], onDelete: Restrict)
+
+  // Ocorrência de despesa recorrente (F2). Nulos em todo lançamento avulso,
+  // parcelado ou antigo — sem backfill; o código antigo ignora estes campos.
+  recurrenceId     Int?
+  recurrence       FinancialRecurrence? @relation(fields: [recurrenceId], references: [id], onDelete: Restrict)
+  /// Período da ocorrência dentro da regra ("2026-09" mensal, "2026" anual,
+  /// "2026-W40" semanal ISO). Com recurrenceId, é a chave de idempotência da
+  /// geração (UNIQUE abaixo). Os dois são nulos juntos (CHECK).
+  recurrencePeriod String?
+  /// Cancelamento AUTOMÁTICO feito pela recorrência: RECURRENCE_PAUSE |
+  /// RECURRENCE_END (CHECK). Nulo = não cancelado ou cancelado pelo usuário.
+  /// Toda mudança manual de cancelamento/baixa (updateEntry) zera o campo —
+  /// por isso a reativação reabre só o que a pausa cancelou.
+  cancelSource     String?
+
+  /// Mês de competência (date-only, sempre dia 1), separado do vencimento e
+  /// do pagamento — ex.: pró-labore de setembro pago em 05/10. Nulo = mês do
+  /// vencimento (todo lançamento antigo). Usado no resumo do período.
+  competenceMonth DateTime? @db.Date
 
   createdById Int?
   createdBy   User?    @relation("FinancialEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  @@unique([recurrenceId, recurrencePeriod])
   @@index([type, dueDate])
   @@index([clientId])
   @@index([processId])
@@ -1012,7 +1245,66 @@ model FinancialEntry {
   @@index([paidAt])
   @@index([canceledAt])
   @@index([partnerLawyerId])
+  @@index([partnerPayoutInstallmentId])
   @@index([tenantId])
+  @@index([tenantId, dueDate, id])
+  @@index([tenantId, competenceMonth])
+}
+
+/// Regra de despesa recorrente do escritório (F2 — Gestão Financeira):
+/// OpenAI, hospedagem, contador, aluguel... É só a REGRA. Cada ocorrência
+/// materializada é um FinancialEntry normal (recurrenceId + recurrencePeriod)
+/// — que continua sendo a fonte de baixa, cancelamento, relatórios e
+/// Rentabilidade. Regras de negócio em src/lib/financeiro/recurrence.
+/// v1: somente despesa (CHECK). Datas civis seguem src/lib/datas.ts.
+model FinancialRecurrence {
+  id       Int    @id @default(autoincrement())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  type          String  @default("despesa") // v1: só despesa (CHECK)
+  description   String
+  amount        Decimal @db.Decimal(14, 2)
+  category      String
+  paymentMethod String?
+  notes         String?
+
+  frequency String // MONTHLY | WEEKLY | YEARLY (CHECK)
+  /// Passo da série (>= 1, CHECK): MONTHLY+3 = trimestral, WEEKLY+2 = quinzenal.
+  interval  Int    @default(1)
+
+  /// Âncora estrutural (date-only): primeiro período e passo da série. Toda
+  /// ocorrência é calculada a partir dela, nunca da anterior. Imutável (com
+  /// frequency/interval) depois da primeira ocorrência materializada.
+  startDate              DateTime
+  /// Último dia civil coberto pela regra (date-only, opcional, >= startDate).
+  endDate                DateTime?
+  /// Dia do vencimento dentro do mês do período (1–31) em MONTHLY/YEARLY,
+  /// limitado ao último dia do mês (31 → 28/29/30). Nasce igual ao dia de
+  /// startDate e pode mudar para os períodos FUTUROS sem mudar a série nem o
+  /// recurrencePeriod. Nulo em WEEKLY (vence na própria data da série) — CHECK.
+  dueDay                 Int?
+  /// Sem retroativo: a sincronização só materializa períodos >= o período
+  /// desta data (date-only). Criação: max(startDate, hoje); reativação: hoje.
+  generateFrom           DateTime
+  /// Competência da ocorrência em relação ao mês do vencimento (-12..0,
+  /// CHECK): 0 = mesmo mês; -1 = mês anterior (pró-labore pago no dia 5).
+  competenceOffsetMonths Int       @default(0)
+
+  status          String    @default("ATIVA") // ATIVA | PAUSADA | ENCERRADA (CHECK)
+  pausedAt        DateTime?
+  endedAt         DateTime?
+  /// Só observabilidade — a idempotência é o UNIQUE de FinancialEntry.
+  lastGeneratedAt DateTime?
+
+  createdById Int?
+  createdBy   User?    @relation("FinancialRecurrenceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  entries FinancialEntry[]
+
+  @@index([tenantId, status])
 }
 
 /// Modelo de documento reutilizável (ERP — Fase F). Texto com placeholders
@@ -1102,6 +1394,11 @@ model Attendance {
   createdBy   User?    @relation("AttendanceCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  // Workflow jurídico — casos abertos a partir deste atendimento (0..N; cada
+  // caso é independente). Atendimento com caso não pode ser excluído
+  // fisicamente (ver deleteAttendance + FK RESTRICT).
+  workflowInstances WorkflowInstance[]
 
   @@index([clientId])
   @@index([area])
@@ -1463,6 +1760,19 @@ model Setting {
   @@index([tenantId])
 }
 
+/// Atalhos de texto do chat de WhatsApp. Um escritório, uma lista.
+model WhatsAppQuickReply {
+  id        Int      @id @default(autoincrement())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  title     String
+  text      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([tenantId])
+}
+
 /// Advogado parceiro (externo ao escritório) — cadastro simples para
 /// vincular participação em processos. Não é um `User`: não acessa o painel.
 model Lawyer {
@@ -1477,10 +1787,20 @@ model Lawyer {
   notes    String?
   active   Boolean @default(true)
 
+  /// Percentual padrão (0–100) sugerido ao vincular o parceiro a um processo
+  /// (regra do escritório: Juliano 40, demais 50). Nulo = sem padrão.
+  defaultPercentage         Decimal? @db.Decimal(5, 2)
+  /// Sucumbência entra na divisão com o parceiro por padrão.
+  defaultIncludeSuccumbency Boolean  @default(true)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   participations ProcessPartnerLawyer[]
+
+  // Workflow jurídico — papéis operacionais em casos (ex.: EXECUTOR externo).
+  // NÃO é participação financeira: essa continua em ProcessPartnerLawyer.
+  caseAssignments CaseAssignment[]
 
   @@index([active])
   @@index([tenantId])
@@ -1564,7 +1884,7 @@ model ProcessPartnerLawyer {
   participationType  String // percentual_contratual | percentual_sucumbencia | percentual_ambos | fixo
   percentage         Decimal? @db.Decimal(5, 2)
   fixedAmount        Decimal? @db.Decimal(14, 2)
-  includeSuccumbency Boolean  @default(false)
+  includeSuccumbency Boolean  @default(true)
 
   agreementDate DateTime?
   notes         String?
@@ -1656,7 +1976,7 @@ model AgreementInstallment {
   agreementId       Int
   agreement         Agreement      @relation(fields: [agreementId], references: [id], onDelete: Cascade)
   financialEntryId  Int            @unique
-  financialEntry    FinancialEntry @relation(fields: [financialEntryId], references: [id], onDelete: Restrict)
+  financialEntry    FinancialEntry @relation("AgreementInstallmentEntry", fields: [financialEntryId], references: [id], onDelete: Restrict)
   installmentNumber Int
 
   // Composição do valor final (= baseAmount + adjustmentAmount - discountAmount,
@@ -1679,8 +1999,13 @@ model AgreementInstallment {
   // preservando a regra vigente até então: acordo sempre foi 100% honorário.
   feeAmount            Decimal @default(0) @db.Decimal(14, 2)
   succumbencyFeeAmount Decimal @default(0) @db.Decimal(14, 2)
+  /// Justificativa obrigatória quando `feeAmount` passa do valor final da
+  /// parcela (exceção consciente — nunca aceita sem motivo gravado).
+  feeOverrideReason    String?
 
-  clientReceipt ClientCaseReceipt?
+  clientReceipt  ClientCaseReceipt?
+  /// Repasses ao parceiro que quitam a parte dele nesta parcela.
+  partnerPayouts FinancialEntry[]   @relation("PartnerPayoutInstallment")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1727,6 +2052,62 @@ model ClientCaseReceipt {
 }
 
 /// Etapas configuráveis do Kanban de ações jurídicas.
+/// Fluxo (pipeline) de etapas do Kanban de Ações — um ou mais por área do
+/// Direito (ex.: Trabalhista judicial e pré-processual). Cada pipeline tem as
+/// SUAS etapas e repete as keys reservadas que o código procura (NOVA,
+/// PROTOCOLAR_INICIAL, PROTOCOLADA, CONCLUIDA, CANCELADA) — ver
+/// docs/painel/pipelines.md. "GERAL" (área nula) guarda as etapas de antes.
+/// kind (CHECK): GERAL | JUDICIAL | ADMINISTRATIVO | PRE_PROCESSUAL. No
+/// máximo UM pipeline padrão por área (índice único parcial, SQL manual).
+model LegalActionPipeline {
+  id               Int     @id @default(autoincrement())
+  /// Feature-025.1: fluxo POR escritório. Nulo = linha-modelo da migration da
+  /// Karine (GERAL e fluxos de área), nunca usada por tenant algum; cada
+  /// escritório ganha as próprias cópias (`ensureTenantPipelines`).
+  tenantId         String?
+  tenant           Tenant? @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  key              String
+  name             String
+  /// Slug da área (mesmo vocabulário de Process.area); nulo = Geral.
+  area             String?
+  kind             String  @default("JUDICIAL")
+  sortOrder        Int     @default(0)
+  active           Boolean @default(true)
+  isDefaultForArea Boolean @default(false)
+
+  stages LegalActionStage[]
+  rules  PipelineRule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, key])
+  @@index([tenantId, active, sortOrder])
+  @@index([area])
+}
+
+/// Regra "categoria da publicação → etapa" de UM pipeline (Fase C). Modo
+/// (CHECK): OBSERVAR (só registra o que faria) | SUGERIR (sugestão p/ aprovar)
+/// | AUTOMATICO (move na hora, com guardas, auditoria e "Desfazer").
+model PipelineRule {
+  id            Int                 @id @default(autoincrement())
+  pipelineId    Int
+  pipeline      LegalActionPipeline @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  category      String
+  targetStageId Int
+  targetStage   LegalActionStage    @relation("PipelineRuleTarget", fields: [targetStageId], references: [id], onDelete: Restrict)
+  mode          String              @default("SUGERIR")
+  active        Boolean             @default(true)
+  createdById   Int?
+  createdBy     User?               @relation("PipelineRuleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  suggestions PublicationSuggestion[]
+
+  @@unique([pipelineId, category])
+}
+
 model LegalActionStage {
   id        Int     @id @default(autoincrement())
   // LegisPro — Fase 1.1, nullable até backfill. Hoje é catálogo global
@@ -1740,16 +2121,29 @@ model LegalActionStage {
   sortOrder Int     @default(0)
   active    Boolean @default(true)
 
+  /// Feature-025.1: todo estágio pertence a um fluxo DO MESMO escritório.
+  pipelineId Int
+  pipeline   LegalActionPipeline @relation(fields: [pipelineId], references: [id], onDelete: Restrict)
+  /// Etapa de encerramento (ex.: "Encerrado"): automação nunca move para cá.
+  isClosing  Boolean             @default(false)
+
   actions     LegalAction[]
   historyFrom LegalActionStageHistory[] @relation("LegalActionHistoryFrom")
   historyTo   LegalActionStageHistory[] @relation("LegalActionHistoryTo")
 
+  publicationSuggestionsFrom PublicationSuggestion[] @relation("PublicationSuggestionFrom")
+  publicationSuggestionsTo   PublicationSuggestion[] @relation("PublicationSuggestionTo")
+  ruleTargets                PipelineRule[]          @relation("PipelineRuleTarget")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([tenantId, key])
+  // Era @@unique([tenantId, key]): com pipelines, cada fluxo repete as keys
+  // reservadas — a unicidade passa a ser por pipeline.
+  @@unique([pipelineId, key])
   @@index([active, sortOrder])
   @@index([tenantId])
+  @@index([pipelineId, active, sortOrder])
 }
 
 /// Ação/atividade jurídica vinculada obrigatoriamente a um cliente.
@@ -1785,12 +2179,22 @@ model LegalAction {
   contractId Int?      @unique
   contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
 
+  // Workflow jurídico — quando preenchido, esta ação é uma TAREFA (unidade de
+  // trabalho humano) do caso; o caso em si é a WorkflowInstance. Nulo = ação
+  // avulsa/legada, que continua funcionando exatamente como antes.
+  // `responsibleId` segue sendo sempre um User (responsável operacional no
+  // sistema) — executor externo (Lawyer) fica em CaseAssignment, de propósito.
+  workflowInstanceId Int?
+  workflowInstance   WorkflowInstance? @relation(fields: [workflowInstanceId], references: [id], onDelete: Restrict)
+
   createdById Int?
   createdBy   User? @relation("LegalActionCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   checklist    LegalActionChecklistItem[]
   stageHistory LegalActionStageHistory[]
   documents    GeneratedDocument[]        @relation("LegalActionDocuments")
+
+  publicationSuggestions PublicationSuggestion[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1803,17 +2207,39 @@ model LegalAction {
   @@index([tenantId])
   // Dashboard executivo: ações cadastradas por período.
   @@index([createdAt])
+  @@index([workflowInstanceId])
 }
 
+/// Item de checklist de uma ação. Atualizado de forma INCREMENTAL (ver
+/// src/lib/acoes/checklist-sync.ts): a linha preserva o id entre salvamentos
+/// e só sai da lista por pedido explícito — nunca "apaga tudo e recria".
+/// Remoção é LÓGICA (removedAt/removedById): a linha fica no banco como
+/// histórico, e as listas operacionais filtram `removedAt: null`.
 model LegalActionChecklistItem {
-  id        Int         @id @default(autoincrement())
-  actionId  Int
-  action    LegalAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
-  title     String
-  completed Boolean     @default(false)
-  position  Int         @default(0)
-  createdAt DateTime    @default(now())
-  updatedAt DateTime    @updatedAt
+  id            Int         @id @default(autoincrement())
+  actionId      Int
+  action        LegalAction @relation(fields: [actionId], references: [id], onDelete: Cascade)
+  title         String
+  completed     Boolean     @default(false)
+  position      Int         @default(0)
+  /// Obrigatório para concluir a etapa (ex.: DOCUMENTOS só conclui quando
+  /// todos os `required` estão concluídos; opcionais não bloqueiam). Default
+  /// true: itens existentes já eram apresentados como "necessários para
+  /// concluir a ação".
+  required      Boolean     @default(true)
+  /// Preenchidos na transição false → true e limpos na volta. Itens legados
+  /// já concluídos antes deste campo ficam com NULL (data real desconhecida).
+  completedAt   DateTime?
+  completedById Int?
+  completedBy   User?       @relation("ChecklistItemCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  /// Remoção lógica. Preenchidos quando o item é removido do checklist; o
+  /// sync nunca os limpa (item removido não "ressuscita"), e a conclusão
+  /// anterior (completedAt/completedById) é preservada.
+  removedAt     DateTime?
+  removedById   Int?
+  removedBy     User?       @relation("ChecklistItemRemovedBy", fields: [removedById], references: [id], onDelete: SetNull)
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
 
   @@index([actionId, position])
 }
@@ -1952,4 +2378,478 @@ model DataExportBatch {
   @@index([entityType, createdAt])
   @@index([userId, createdAt])
   @@index([tenantId])
+}
+
+// ============================================================================
+// Motor de Workflow Jurídico — fundação (Rodada 1)
+//
+// Nenhum destes 6 models tem tenantId, DE PROPÓSITO: o Sistema Karine não é
+// um SaaS multi-tenant — a camada tenant existente é compatibilidade legada e
+// não é ampliada aqui. Nenhum código da aplicação usa estes models ainda
+// (motor/decide/dispatch = Rodada 2+). Vocabulários em String seguem o padrão
+// do schema (sem enum Prisma). As poucas regras que o Prisma não expressa
+// (CHECKs e a imutabilidade de versão publicada) estão em SQL manual no fim
+// da migration `workflow_foundation`.
+// ============================================================================
+
+/// Template de workflow + versão (ex.: key "trabalhista", version 1). Versão
+/// fora de DRAFT (PUBLISHED/RETIRED) tem o conteúdo imutável — trigger no
+/// banco (WorkflowDefinition_immutable) além da regra de aplicação — e não
+/// pode ser apagada nem voltar a DRAFT. Instâncias apontam sempre para a
+/// versão exata com que nasceram.
+model WorkflowDefinition {
+  id      Int    @id @default(autoincrement())
+  key     String // identificador estável do template (ex.: trabalhista)
+  area    String // mesmas áreas de Process (civil | trabalhista | ...)
+  name    String
+  version Int
+  status  String @default("DRAFT") // DRAFT | PUBLISHED | RETIRED (CHECK)
+
+  /// Grafo do template (nós, opções, efeitos) — formato definido pelo motor.
+  definition    Json
+  /// Hash do `definition` canônico — obrigatório fora de DRAFT (CHECK).
+  checksum      String?
+  /// Versão do motor para a qual o `definition` foi escrito.
+  engineVersion Int     @default(1)
+
+  publishedAt   DateTime?
+  publishedById Int?
+  publishedBy   User?     @relation("WorkflowDefinitionPublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  instances WorkflowInstance[]
+
+  @@unique([key, version])
+  @@index([status])
+}
+
+/// Caso jurídico completo (futuro card do quadro). Nasce no Atendimento
+/// ("Abrir caso"), ANTES de existir Process: `clientId` é obrigatório desde o
+/// nascimento; `processId` só é preenchido quando o contrato é assinado e o
+/// pré-processo é criado (Rodada 4). Subfluxos futuros (perícia, recurso) são
+/// instâncias filhas via `parentInstanceId`.
+model WorkflowInstance {
+  /// Feature-025.3: o caso é DADO do escritório (a definição é global).
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  id       Int    @id @default(autoincrement())
+
+  definitionId Int
+  definition   WorkflowDefinition @relation(fields: [definitionId], references: [id], onDelete: Restrict)
+
+  clientId Int
+  client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  /// Atendimento de origem — opcional e NÃO único: um atendimento pode abrir
+  /// vários casos independentes.
+  attendanceId Int?
+  attendance   Attendance? @relation(fields: [attendanceId], references: [id], onDelete: Restrict)
+
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: Restrict)
+
+  /// Espelho de `processId` preenchido SÓ no caso raiz (parentInstanceId
+  /// nulo) e sempre nulo em subfluxos. O UNIQUE garante "no máximo um caso
+  /// raiz por Process" sem índice parcial; subfluxos podem referenciar
+  /// qualquer processo (inclusive o do pai). Consistência com
+  /// processId/parentInstanceId garantida por CHECK
+  /// (WorkflowInstance_root_process_check) — a aplicação grava os dois juntos.
+  rootProcessId Int? @unique
+
+  parentInstanceId Int?
+  parentInstance   WorkflowInstance?  @relation("WorkflowSubflows", fields: [parentInstanceId], references: [id], onDelete: Restrict)
+  subflows         WorkflowInstance[] @relation("WorkflowSubflows")
+  /// Tipo do subfluxo (ex.: PERICIA, RECURSO). Nulo se e só se caso raiz (CHECK).
+  subflowKey       String?
+  /// Ordinal entre irmãos do mesmo subfluxo (2º recurso = 2). 1 na raiz.
+  sequence         Int                @default(1)
+
+  status         String   @default("ACTIVE") // ACTIVE | PAUSED | CLOSED | CANCELED
+  currentNodeKey String
+  boardColumn    String
+  nodeEnteredAt  DateTime @default(now())
+  /// Quantas vezes o nó atual já foi visitado (laços, ex.: revisão/elaboração).
+  nodeVisit      Int      @default(1)
+  context        Json     @default("{}")
+  /// Trava otimista: cada transição incrementa; escrita com versão velha falha.
+  lockVersion    Int      @default(0)
+  /// Como o caso começou: ATTENDANCE | MANUAL | CONTRACT | MIGRATION | SUBFLOW
+  startedVia     String
+
+  /// Idempotência do START do caso RAIZ: chave estável gerada pela borda (UUID
+  /// da ação "Abrir caso", `migration:{source}:{sourceId}`...). NÃO é o
+  /// atendimento (um atendimento abre vários casos). Nula em subfluxos (já
+  /// protegidos pelo ledger SPAWN_SUBFLOW). O hash da intenção fica nos
+  /// metadados da transição START (`__workflow.startRequestHash`).
+  startRequestKey String?
+
+  // Encerramento
+  closedAt    DateTime?
+  closedById  Int?
+  closedBy    User?     @relation("WorkflowInstanceClosedBy", fields: [closedById], references: [id], onDelete: SetNull)
+  closeReason String? // código (ex.: ACORDO, SENTENCA_TRANSITADA, DESISTENCIA)
+  closeNote   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transitions           WorkflowTransition[]
+  effects               WorkflowEffect[]
+  assignments           CaseAssignment[]
+  tasks                 LegalAction[]
+  appliedJudicialEvents JudicialEvent[]      @relation("JudicialEventAppliedInstance")
+
+  // Também cobre as buscas por parentInstanceId (prefixo do índice).
+  @@unique([parentInstanceId, subflowKey, sequence])
+  @@unique([tenantId, startRequestKey])
+  @@index([tenantId, clientId])
+  @@index([clientId])
+  @@index([attendanceId])
+  @@index([processId])
+  @@index([definitionId])
+  // Quadro: casos ativos por coluna (status sozinho usa o prefixo).
+  @@index([status, boardColumn])
+}
+
+/// Histórico do workflow — append-oriented (a aplicação nunca edita nem apaga;
+/// sem updatedAt de propósito). Idempotência futura do dispatch: o mesmo
+/// sinal (signalKey) aplicado duas vezes à mesma instância esbarra no UNIQUE
+/// [instanceId, signalKey].
+model WorkflowTransition {
+  id Int @id @default(autoincrement())
+
+  instanceId Int
+  instance   WorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Restrict)
+
+  signalType  String // tipo do sinal do motor (START | DECISION_ANSWERED | SUBFLOW_ENDED | ...) ou AUTO
+  signalKey   String // chave de idempotência do sinal
+  fromNodeKey String? // nulo no START
+  toNodeKey   String
+  optionKey   String?
+  otherText   String? // texto livre quando a opção escolhida é "Outro"
+  note        String?
+  payload     Json?
+
+  judicialEventId Int?
+  judicialEvent   JudicialEvent? @relation(fields: [judicialEventId], references: [id], onDelete: Restrict)
+
+  actorId Int?
+  actor   User?  @relation("WorkflowTransitionActor", fields: [actorId], references: [id], onDelete: SetNull)
+  source  String // USER | SYSTEM | API | MIGRATION
+
+  createdAt DateTime @default(now())
+
+  effects WorkflowEffect[]
+
+  @@unique([instanceId, signalKey])
+  @@index([instanceId, createdAt])
+}
+
+/// Ledger de efeitos do motor (criar tarefa/prazo/audiência/lembrete...).
+/// UNIQUE [instanceId, effectKey] impede aplicar o mesmo efeito duas vezes
+/// (effectKey determinístico, ex.: "ELABORAR_INICIAL#1:task"). O alvo
+/// (targetType/targetId) é polimórfico — mesmo padrão de AuditLog/
+/// EntityReminder, sem FK real.
+model WorkflowEffect {
+  id Int @id @default(autoincrement())
+
+  instanceId Int
+  instance   WorkflowInstance @relation(fields: [instanceId], references: [id], onDelete: Restrict)
+
+  transitionId Int
+  transition   WorkflowTransition @relation(fields: [transitionId], references: [id], onDelete: Restrict)
+
+  effectKey  String
+  kind       String // CREATE_TASK | CREATE_DEADLINE | CREATE_HEARING | CREATE_REMINDER | ...
+  targetType String? // LegalAction | Deadline | Hearing | EntityReminder | ...
+  targetId   Int?
+
+  createdAt DateTime @default(now())
+
+  @@unique([instanceId, effectKey])
+  @@index([transitionId])
+}
+
+/// Evento judicial de um processo (intimação, sentença, laudo...). Hoje só
+/// entrada MANUAL; a ingestão por API (DJEN/DataJud) usará os mesmos campos
+/// depois. `dedupeKey` (única por processo) torna o registro idempotente.
+/// Triagem: PENDING → APPLIED (virou transição em `appliedInstance`) ou
+/// DISMISSED (com `reviewNote`).
+model JudicialEvent {
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  id       Int    @id @default(autoincrement())
+
+  processId Int
+  process   Process @relation(fields: [processId], references: [id], onDelete: Restrict)
+
+  type       String // INTIMACAO | SENTENCA | AUDIENCIA_DESIGNADA | LAUDO | ...
+  source     String  @default("MANUAL") // MANUAL | API
+  provider   String? // DJEN | DATAJUD | ... (nulo quando MANUAL)
+  externalId String? // id do evento no provedor
+  dedupeKey  String
+
+  occurredAt   DateTime
+  intimationAt DateTime?
+  payload      Json?
+  rawText      String?
+
+  status     String  @default("PENDING") // PENDING | APPLIED | DISMISSED
+  reviewNote String?
+
+  appliedInstanceId Int?
+  appliedInstance   WorkflowInstance? @relation("JudicialEventAppliedInstance", fields: [appliedInstanceId], references: [id], onDelete: Restrict)
+  appliedAt         DateTime?
+
+  createdById Int?
+  createdBy   User?    @relation("JudicialEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  transitions WorkflowTransition[]
+
+  // Publicação importada que originou este evento (promoção manual).
+  courtPublication CourtPublication?
+
+  @@unique([processId, dedupeKey])
+  @@index([processId, occurredAt])
+  @@index([tenantId, status])
+}
+
+/// Papel operacional de uma pessoa num CASO — ligado à WorkflowInstance, não
+/// ao Process (os papéis já existem antes do processo). Papéis: TITULAR |
+/// PROCESSUAL | EXECUTOR (CHECK). Parceiro FINANCEIRO não é papel daqui —
+/// continua em ProcessPartnerLawyer.
+///
+/// Pessoa: exatamente um de `userId` (usuário interno) ou `lawyerId` (advogado
+/// externo de Configurações) — CHECK. User e Lawyer não são equivalentes.
+///
+/// Histórico: nunca sobrescrever. Troca = encerrar o vigente (endedAt +
+/// activeSlot = NULL) e criar outro. `activeSlot` =
+/// "<workflowInstanceId>:<role>" enquanto vigente; o UNIQUE nele garante no
+/// máximo UM vínculo ativo por caso + papel sem índice parcial, e o CHECK
+/// (CaseAssignment_active_slot_check) impede slot fora do formato ou slot
+/// preenchido em vínculo encerrado.
+model CaseAssignment {
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  id       Int    @id @default(autoincrement())
+
+  workflowInstanceId Int
+  workflowInstance   WorkflowInstance @relation(fields: [workflowInstanceId], references: [id], onDelete: Restrict)
+
+  role String // TITULAR | PROCESSUAL | EXECUTOR
+
+  userId   Int?
+  user     User?   @relation("CaseAssignmentUser", fields: [userId], references: [id], onDelete: Restrict)
+  lawyerId Int?
+  lawyer   Lawyer? @relation(fields: [lawyerId], references: [id], onDelete: Restrict)
+
+  activeSlot String? @unique
+
+  startedAt DateTime  @default(now())
+  endedAt   DateTime?
+  reason    String?
+
+  createdById Int?
+  createdBy   User?    @relation("CaseAssignmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([workflowInstanceId, role])
+  // "Meus casos" (usuário interno) e casos de um parceiro externo.
+  @@index([tenantId, userId])
+  @@index([userId])
+  @@index([lawyerId])
+}
+
+/// Publicação/intimação importada de um provedor externo (hoje só SIJ —
+/// contrato real em docs/integrations/sij.md). Model próprio, e não
+/// JudicialEvent, porque a publicação pode chegar de processo ainda NÃO
+/// cadastrado (`processId` nulo) e precisa de triagem humana.
+///
+/// Idempotência: `@@unique([provider, externalId])`. A sincronização só
+/// atualiza metadados do provedor; `status`/`processId`/triagem são da
+/// pessoa e nunca são sobrescritos por uma nova execução.
+/// Status (CHECK): NOVA | VINCULADA | TRATADA | DESCARTADA.
+model CourtPublication {
+  id Int @id @default(autoincrement())
+
+  /// Feature-025.4: publicações são POR escritório.
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  provider   String // SIJ (CHECK)
+  externalId String // id do item no provedor (UUID no SIJ)
+
+  /// CNJ em 20 dígitos (mesma convenção de Process.processNumber); nulo se
+  /// o provedor mandar algo que não seja um CNJ.
+  processNumber String?
+  processId     Int?
+  process       Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  /// DATE-ONLY (meio-dia de São Paulo — ver src/lib/datas.ts): data de
+  /// disponibilização no diário.
+  availableAt     DateTime
+  tribunal        String?
+  orgao           String?
+  classe          String?
+  tipoComunicacao String?
+  tipoDocumento   String?
+  link            String?
+  text            String
+  textHash        String
+  /// Item bruto do provedor — preserva a origem para reprocessar/auditar.
+  payload         Json
+  /// `visualizado` no provedor — só informativo (o filtro do SIJ é falho).
+  remoteViewed    Boolean?
+
+  /// Classificação automática (src/lib/publicacoes/classify.ts).
+  category String
+
+  status      String    @default("NOVA")
+  handledById Int?
+  handledBy   User?     @relation("CourtPublicationHandledBy", fields: [handledById], references: [id], onDelete: SetNull)
+  handledAt   DateTime?
+  handleNote  String?
+
+  /// Evento judicial criado a partir desta publicação (promoção manual).
+  judicialEventId Int?           @unique
+  judicialEvent   JudicialEvent? @relation(fields: [judicialEventId], references: [id], onDelete: SetNull)
+
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  suggestions PublicationSuggestion[]
+  values      ProcessValue[]
+
+  @@unique([tenantId, provider, externalId])
+  @@index([tenantId, status, availableAt])
+  @@index([processId])
+  @@index([processNumber])
+}
+
+/// Sugestão de mudança de etapa de uma ação do Kanban, gerada por uma
+/// publicação. NUNCA aplicada sozinha: aceitar = moveLegalAction com
+/// `fromStageId` (409 se a ação já saiu dessa etapa → OBSOLETA).
+/// Status (CHECK): PENDENTE | ACEITA | RECUSADA | OBSOLETA.
+model PublicationSuggestion {
+  id Int @id @default(autoincrement())
+
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+
+  publicationId Int
+  publication   CourtPublication @relation(fields: [publicationId], references: [id], onDelete: Cascade)
+  actionId      Int
+  action        LegalAction      @relation(fields: [actionId], references: [id], onDelete: Cascade)
+
+  fromStageId Int
+  fromStage   LegalActionStage @relation("PublicationSuggestionFrom", fields: [fromStageId], references: [id], onDelete: Restrict)
+  toStageId   Int
+  toStage     LegalActionStage @relation("PublicationSuggestionTo", fields: [toStageId], references: [id], onDelete: Restrict)
+
+  /// Categoria da publicação que disparou a regra (ex.: SENTENCA).
+  ruleKey      String
+  ruleId       Int?
+  rule         PipelineRule? @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+  /// Modo da regra na geração (OBSERVAR | SUGERIR | AUTOMATICO).
+  mode         String        @default("SUGERIR")
+  /// Regra AUTOMATICO que caiu em sugestão: qual guarda barrou.
+  reason       String?
+  /// Movimento automático (status APLICADA) e o "Desfazer" (DESFEITA).
+  appliedAt    DateTime?
+  revertedAt   DateTime?
+  revertedById Int?
+  revertedBy   User?         @relation("PublicationSuggestionRevertedBy", fields: [revertedById], references: [id], onDelete: SetNull)
+
+  status      String    @default("PENDENTE")
+  decidedById Int?
+  decidedBy   User?     @relation("PublicationSuggestionDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([publicationId, actionId])
+  @@index([actionId, status])
+  @@index([tenantId, status])
+  @@index([status, appliedAt])
+}
+
+/// Execução de sincronização com um provedor externo (hoje só SIJ). Nunca
+/// guarda token — só metadados. Um índice único parcial (SQL manual) garante
+/// no máximo UMA execução RUNNING por provedor (cron × botão).
+/// Status (CHECK): RUNNING | OK | PARTIAL | FAILED.
+model IntegrationSyncRun {
+  id Int @id @default(autoincrement())
+
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  provider String // SIJ
+  trigger  String // CRON | MANUAL (CHECK)
+
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  status     String    @default("RUNNING")
+
+  /// Janela consultada (date-only, YYYY-MM-DD).
+  windowFrom String?
+  windowTo   String?
+
+  fetched   Int @default(0)
+  created   Int @default(0)
+  updated   Int @default(0)
+  skipped   Int @default(0)
+  linked    Int @default(0)
+  suggested Int @default(0)
+  applied   Int @default(0)
+
+  errorCode    String?
+  errorMessage String? // sanitizada — nunca token
+
+  triggeredById Int?
+  triggeredBy   User? @relation("IntegrationSyncRunTriggeredBy", fields: [triggeredById], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, provider, startedAt])
+}
+
+/// Valor jurídico de um processo com ORIGEM e CONFERÊNCIA (Fase E). Nunca
+/// vira lançamento financeiro, acordo ou pagamento sozinho.
+/// kind (CHECK): CAUSA | CONDENACAO | HOMOLOGADO | LIQUIDADO | ACORDO.
+/// source (CHECK): MANUAL | PUBLICACAO (extraído do texto — nasce A_CONFERIR).
+/// status (CHECK): A_CONFERIR | CONFIRMADO | DESCARTADO.
+model ProcessValue {
+  id Int @id @default(autoincrement())
+
+  tenantId      String
+  tenant        Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  processId     Int
+  process       Process           @relation(fields: [processId], references: [id], onDelete: Restrict)
+  kind          String
+  amount        Decimal           @db.Decimal(14, 2)
+  /// DATE-ONLY (meio-dia de São Paulo): data de referência do valor.
+  referenceDate DateTime?
+  source        String            @default("MANUAL")
+  publicationId Int?
+  publication   CourtPublication? @relation(fields: [publicationId], references: [id], onDelete: SetNull)
+  /// Trecho do texto de onde o valor foi extraído (conferência).
+  excerpt       String?
+  status        String            @default("A_CONFERIR")
+  note          String?
+  confirmedById Int?
+  confirmedBy   User?             @relation("ProcessValueConfirmedBy", fields: [confirmedById], references: [id], onDelete: SetNull)
+  confirmedAt   DateTime?
+  createdById   Int?
+  createdBy     User?             @relation("ProcessValueCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  /// Extração idempotente: a mesma publicação não gera o mesmo valor 2x.
+  @@unique([publicationId, kind, amount])
+  @@index([tenantId, processId, status])
 }

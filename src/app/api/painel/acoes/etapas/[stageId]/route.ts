@@ -23,8 +23,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }
     const stage = await updateLegalActionStage(
       parsePositiveId((await params).stageId, "Etapa"),
-      tenant.tenantId,
       parsed.data,
+      tenant.tenantId,
       user.id,
     );
     return NextResponse.json({ stage });

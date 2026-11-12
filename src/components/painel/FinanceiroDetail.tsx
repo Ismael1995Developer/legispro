@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import PanelBreadcrumbs from "@/components/painel/PanelBreadcrumbs";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   Loader2,
   CircleCheck,
   CircleDashed,
+  Repeat,
 } from "lucide-react";
 import {
   ENTRY_STATUS_META,
@@ -20,12 +22,19 @@ import {
   formatBRL,
 } from "@/lib/financeiro/labels";
 import type { EntryDetailResult } from "@/lib/financeiro/types";
+import { formatDateBR, parseDateInput, saoPauloDateKey } from "@/lib/datas";
+import { parseMoneyInput } from "@/lib/money";
+import { fetchWithConfirmation } from "@/lib/financeiro/confirm-client";
+import { OCCURRENCE_CANCEL_NOTE } from "@/lib/financeiro/recurrence/presentation";
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
-}
-
-export default function FinanceiroDetail({ entryId }: { entryId: number }) {
+export default function FinanceiroDetail({
+  entryId,
+  backHref = "/painel/financeiro",
+}: {
+  entryId: number;
+  /** Lista do Financeiro com o estado de onde o usuário veio. */
+  backHref?: string;
+}) {
   const router = useRouter();
   const [data, setData] = useState<EntryDetailResult | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,40 +60,75 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
   }, [load]);
 
   const setPaid = async (id: number, paid: boolean) => {
-    const target = data?.title.find((item) => item.id === id);
+    const target =
+      data?.title.find((item) => item.id === id) ??
+      (data?.entry.id === id ? data.entry : undefined);
     let payload: Record<string, unknown> = { paid };
     if (paid) {
-      const today = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "America/Sao_Paulo",
-      }).format(new Date());
-      const paidAt = window.prompt(
-        "Data efetiva do pagamento (AAAA-MM-DD):",
-        today,
+      const informed = window.prompt(
+        "Data efetiva do pagamento (DD/MM/AAAA):",
+        formatDateBR(saoPauloDateKey()),
       );
-      if (!paidAt) return;
-      const paidAmount = window.prompt(
-        "Valor efetivamente pago (R$):",
-        String(target?.amount ?? "").replace(".", ","),
+      if (!informed) return;
+      // O usuário informa DD/MM/AAAA; a API recebe o valor técnico YYYY-MM-DD.
+      const paidAt = parseDateInput(informed);
+      if (!paidAt) {
+        alert(
+          "Data inválida. Informe uma data que exista, no formato DD/MM/AAAA (ex.: 30/09/2026).",
+        );
+        return;
+      }
+      // Parcial: informa-se o que entrou agora; a API recebe o total pago.
+      const partial = target?.status === "parcial";
+      const alreadyPaid = partial ? (target?.paidAmount ?? 0) : 0;
+      const informedAmount = window.prompt(
+        partial
+          ? `Já pago ${formatBRL(alreadyPaid)}; saldo ${formatBRL(target?.remainingAmount ?? 0)}.\nValor recebido agora (R$):`
+          : "Valor efetivamente pago (R$) — menor que o valor deixa o lançamento parcial:",
+        String(
+          (partial ? target?.remainingAmount : target?.amount) ?? "",
+        ).replace(".", ","),
       );
-      if (!paidAmount) return;
-      payload = { paid: true, paidAt, paidAmount };
+      if (!informedAmount) return;
+      const nowPaid = parseMoneyInput(informedAmount);
+      if (!Number.isFinite(nowPaid) || nowPaid <= 0) {
+        alert("Valor inválido.");
+        return;
+      }
+      payload = {
+        paid: true,
+        paidAt,
+        paidAmount: Math.round((alreadyPaid + nowPaid) * 100) / 100,
+      };
     }
     setBusy(true);
     try {
-      const res = await fetch(`/api/painel/financeiro/${id}`, {
+      const {
+        res,
+        data: body,
+        declined,
+      } = await fetchWithConfirmation(`/api/painel/financeiro/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: payload,
       });
+      if (declined) return;
       if (res.ok) load();
-      else alert("Não foi possível atualizar.");
+      else alert((body.error as string) || "Não foi possível atualizar.");
     } finally {
       setBusy(false);
     }
   };
 
-  const cancelEntry = async (id: number) => {
-    const reason = window.prompt("Motivo do cancelamento:");
+  const cancelEntry = async (id: number, estorno = false) => {
+    const reason = window.prompt(
+      estorno
+        ? "Motivo do estorno:"
+        : data?.entry.recurrenceId
+          ? `${OCCURRENCE_CANCEL_NOTE}
+
+Motivo do cancelamento:`
+          : "Motivo do cancelamento:",
+    );
     if (!reason || !reason.trim()) return;
     setBusy(true);
     try {
@@ -96,7 +140,12 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
       if (res.ok) load();
       else {
         const d = await res.json().catch(() => ({}));
-        alert(d.error || "Não foi possível cancelar.");
+        alert(
+          d.error ||
+            (estorno
+              ? "Não foi possível estornar."
+              : "Não foi possível cancelar."),
+        );
       }
     } finally {
       setBusy(false);
@@ -115,12 +164,16 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
         { method: "DELETE" },
       );
       if (res.ok) {
-        router.push("/painel/financeiro");
+        router.push(backHref);
         router.refresh();
       } else if (res.status === 403) {
         alert("Apenas administradores podem excluir lançamentos.");
       } else {
-        alert("Não foi possível excluir.");
+        // 409 traz a orientação do domínio (ex.: pago ou recorrente → cancelar).
+        const d = await res.json().catch(() => ({}));
+        alert(
+          res.status === 409 && d.error ? d.error : "Não foi possível excluir.",
+        );
       }
     } finally {
       setBusy(false);
@@ -140,7 +193,7 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
       <div className="text-center py-20">
         <p className="text-gray-500">Lançamento não encontrado.</p>
         <Link
-          href="/painel/financeiro"
+          href={backHref}
           className="text-primary-dark hover:underline text-sm"
         >
           Voltar para a lista
@@ -149,8 +202,11 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
     );
   }
 
-  const { entry, title } = data;
+  const { entry, title, recurrence } = data;
+  const isRecurrent = entry.recurrenceId != null;
   const isReceita = entry.type === "receita";
+  const canReverseExpense =
+    !isReceita && (entry.status === "pago" || entry.status === "parcial");
   const isTitle = entry.installmentTotal > 1;
   const meta = ENTRY_STATUS_META[entry.status];
   const paidCount = title.filter((t) => t.status === "pago").length;
@@ -158,13 +214,23 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <button
-        type="button"
-        onClick={() => router.back()}
-        className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-gray-700"
-      >
-        <ArrowLeft className="w-4 h-4" /> Voltar
-      </button>
+      {/* Trilha + voltar explícitos: não dependem do histórico do navegador
+          e devolvem a lista com o mesmo período e filtros. */}
+      <div className="space-y-2">
+        <PanelBreadcrumbs
+          items={[
+            { label: "Início", href: "/painel" },
+            { label: "Financeiro", href: backHref },
+            { label: entry.description },
+          ]}
+        />
+        <Link
+          href={backHref}
+          className="inline-flex items-center gap-1.5 rounded text-sm text-gray-600 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+          <ArrowLeft className="w-4 h-4" aria-hidden /> Voltar para a lista
+        </Link>
+      </div>
 
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div>
@@ -172,8 +238,10 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
             <h1 className="text-xl font-bold text-gray-900">
               {entry.description}
             </h1>
+            {/* Despesa em rose (não bg-red-*: o globals.css força texto
+                branco nessas classes e o selo ficava ilegível). */}
             <span
-              className={`px-2 py-0.5 rounded-full text-xs font-medium ${isReceita ? "bg-emerald-100 text-emerald-700" : "bg-red-100 text-red-700"}`}
+              className={`px-2 py-0.5 rounded-full text-xs font-medium ${isReceita ? "bg-emerald-100 text-emerald-700" : "bg-rose-100 text-rose-800"}`}
             >
               {ENTRY_TYPE_LABELS[entry.type]}
             </span>
@@ -188,6 +256,19 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
             {isTitle &&
               ` · parcela ${entry.installmentNumber}/${entry.installmentTotal}`}
           </p>
+          {entry.status === "parcial" && (
+            <p className="text-sm text-sky-800 mt-1">
+              Pago {formatBRL(entry.paidAmount ?? 0)} · falta{" "}
+              {formatBRL(entry.remainingAmount)}
+            </p>
+          )}
+          {entry.canceledPaidAmount != null && (
+            <p className="text-sm text-gray-600 mt-1">
+              Cancelado com pagamento registrado:{" "}
+              {formatBRL(entry.canceledPaidAmount)} em{" "}
+              {formatDateBR(entry.canceledPaidAt)} (preservado para histórico)
+            </p>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -201,7 +282,11 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
             ) : (
               <CircleDashed className="w-4 h-4" />
             )}
-            {entry.status === "pago" ? "Reabrir" : "Dar baixa"}
+            {entry.status === "pago"
+              ? "Reabrir"
+              : entry.status === "parcial"
+                ? "Completar pagamento"
+                : "Dar baixa"}
           </button>
           <Link
             href={`/painel/financeiro/${entryId}/editar`}
@@ -209,30 +294,83 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
           >
             <Pencil className="w-4 h-4" /> Editar
           </Link>
-          {entry.status !== "cancelado" && entry.status !== "pago" && (
+          {canReverseExpense && (
             <button
-              onClick={() => cancelEntry(entry.id)}
+              onClick={() => cancelEntry(entry.id, true)}
               disabled={busy}
-              title="Cancela sem excluir — preserva o histórico"
+              title="Estorna a despesa paga — sai do caixa e guarda a baixa"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 text-amber-700 text-sm font-medium hover:bg-amber-50 transition-colors disabled:opacity-50"
             >
-              <Ban className="w-4 h-4" /> Cancelar
+              <Ban className="w-4 h-4" /> Estornar
             </button>
           )}
-          <button
-            onClick={() => remove(false)}
-            disabled={busy}
-            title={
-              entry.status === "pago"
-                ? "Lançamentos recebidos/pagos não podem ser excluídos"
-                : undefined
-            }
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors disabled:opacity-50"
-          >
-            <Trash2 className="w-4 h-4" /> Excluir
-          </button>
+          {entry.status !== "cancelado" &&
+            entry.status !== "pago" &&
+            !canReverseExpense && (
+              <button
+                onClick={() => cancelEntry(entry.id)}
+                disabled={busy}
+                title="Cancela sem excluir — preserva o histórico"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-amber-200 text-amber-700 text-sm font-medium hover:bg-amber-50 transition-colors disabled:opacity-50"
+              >
+                <Ban className="w-4 h-4" /> Cancelar
+              </button>
+            )}
+          {/* Ocorrência de despesa recorrente não é excluída: o período
+              seria recriado pela sincronização — cancela-se (pula o mês). */}
+          {!isRecurrent && (
+            <button
+              onClick={() => remove(false)}
+              disabled={busy}
+              title={
+                entry.status === "pago"
+                  ? "Lançamentos recebidos/pagos não podem ser excluídos"
+                  : undefined
+              }
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors disabled:opacity-50"
+            >
+              <Trash2 className="w-4 h-4" /> Excluir
+            </button>
+          )}
         </div>
       </div>
+
+      {isRecurrent && (
+        <div className="rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+          <p className="flex items-center gap-1.5 font-medium">
+            <Repeat className="w-4 h-4" aria-hidden /> Origem: despesa
+            recorrente
+          </p>
+          <p className="mt-1">
+            Recorrência: {recurrence?.description ?? entry.description}
+            {entry.recurrenceId && (
+              <>
+                {" · "}
+                <Link
+                  href={`/painel/financeiro/recorrencias/${entry.recurrenceId}`}
+                  className="font-semibold underline"
+                >
+                  Ver recorrência
+                </Link>
+                {entry.status !== "cancelado" && entry.status !== "pago" && (
+                  <>
+                    {" · "}
+                    <Link
+                      href={`/painel/financeiro/recorrencias/${entry.recurrenceId}/editar?de=${entry.dueDate.slice(5, 7)}-${entry.dueDate.slice(0, 4)}`}
+                      className="font-semibold underline"
+                    >
+                      Alterar esta e as próximas
+                    </Link>
+                  </>
+                )}
+              </>
+            )}
+          </p>
+          {entry.status !== "cancelado" && entry.status !== "pago" && (
+            <p className="mt-1 text-sky-800">{OCCURRENCE_CANCEL_NOTE}</p>
+          )}
+        </div>
+      )}
 
       {/* Ficha */}
       <div className="bg-white rounded-xl border border-gray-200 p-4">
@@ -252,7 +390,9 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
               </dd>
             </div>
           )}
-          {!entry.clientId && (
+          {/* Despesa recorrente é do escritório por definição (sem cliente):
+              o aviso de "vincular cliente" não se aplica a ela. */}
+          {!entry.clientId && !isRecurrent && (
             <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
               <dt className="text-xs font-semibold uppercase tracking-wide text-amber-700">
                 Cliente não vinculado
@@ -302,10 +442,14 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
                 : null
             }
           />
-          <Item label="Vencimento" value={formatDate(entry.dueDate)} />
+          <Item label="Vencimento" value={formatDateBR(entry.dueDate)} />
+          <Item
+            label="Competência"
+            value={entry.competenceMonth ?? "mês do vencimento"}
+          />
           <Item
             label="Pago em"
-            value={entry.paidAt ? formatDate(entry.paidAt) : null}
+            value={entry.paidAt ? formatDateBR(entry.paidAt) : null}
           />
           <Item label="Observações" value={entry.notes} wide />
         </dl>
@@ -347,7 +491,7 @@ export default function FinanceiroDetail({ entryId }: { entryId: number }) {
                       Parcela {t.installmentNumber}/{t.installmentTotal}
                     </Link>
                     <p className="text-xs text-gray-400">
-                      Vence {formatDate(t.dueDate)}
+                      Vence {formatDateBR(t.dueDate)}
                     </p>
                   </div>
                   <span className="text-sm text-gray-700">

@@ -155,6 +155,8 @@ describe("listAgreements — indicadores separados por natureza (escritório x c
       {
         feeAmount: 300,
         succumbencyFeeAmount: 100,
+        // Processo sem advogado parceiro — escritório fica com 100%.
+        agreement: { process: null },
         financialEntry: {
           amount: 1000,
           dueDate: new Date("2026-08-05T12:00:00-03:00"),
@@ -179,6 +181,7 @@ describe("listAgreements — indicadores separados por natureza (escritório x c
         // Vencida (sem pagamento) — cai em "atrasado".
         feeAmount: 200,
         succumbencyFeeAmount: 0,
+        agreement: { process: null },
         financialEntry: {
           amount: 500,
           dueDate: new Date("2020-01-01T12:00:00-03:00"),
@@ -195,6 +198,33 @@ describe("listAgreements — indicadores separados por natureza (escritório x c
     expect(result.totals.client.atrasado).toBe(300);
     expect(result.totals.office.pago).toBe(0);
     expect(result.totals.client.pago).toBe(0);
+  });
+
+  it("parcela paga em parte: o recebido vai para pago e o saldo continua a receber", async () => {
+    agreementInstallment.findMany.mockResolvedValue([
+      {
+        feeAmount: 300,
+        succumbencyFeeAmount: 100,
+        agreement: { process: null },
+        financialEntry: {
+          amount: 1000,
+          dueDate: new Date("2099-08-05T12:00:00-03:00"),
+          paidAt: new Date("2026-08-05T12:00:00-03:00"),
+          paidAmount: 250,
+          canceledAt: null,
+        },
+      },
+    ]);
+
+    const result = await listAgreements(filters(), TENANT);
+
+    // 25% recebido: escritório 400 -> 100 pago / 300 pendente; cliente 700
+    // -> 175 / 525.
+    expect(result.totals.office.pago).toBeCloseTo(100);
+    expect(result.totals.office.pendente).toBeCloseTo(300);
+    expect(result.totals.client.pago).toBeCloseTo(175);
+    expect(result.totals.client.pendente).toBeCloseTo(525);
+    expect(result.totals.office.previsto).toBe(400);
   });
 
   it("parcela cancelada não entra em nenhum dos dois totais", async () => {
@@ -390,6 +420,44 @@ describe("listAgreements — agrupamento por acordo (uma linha por acordo)", () 
     expect(result.rows[0].id).toBe(1);
   });
 
+  it("parcela paga em parte deixa o acordo 'parcial': soma o recebido, não conta como paga e segue no próximo vencimento", async () => {
+    const partialDue = new Date("2026-01-01T12:00:00-03:00");
+    agreement.findMany.mockResolvedValue([
+      agreementRow({
+        installments: [
+          installment({
+            id: 1,
+            financialEntry: {
+              amount: 100,
+              dueDate: partialDue,
+              paidAt: new Date("2026-01-01T12:00:00-03:00"),
+              paidAmount: 40,
+              canceledAt: null,
+            },
+          }),
+          installment({
+            id: 2,
+            financialEntry: {
+              amount: 100,
+              dueDate: new Date("2026-01-15T12:00:00-03:00"),
+              paidAt: new Date("2026-01-15T12:00:00-03:00"),
+              paidAmount: 100,
+              canceledAt: null,
+            },
+          }),
+        ],
+      }),
+    ]);
+
+    const result = await listAgreements(filters({ status: "parcial" }), TENANT);
+
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].status).toBe("parcial");
+    expect(result.rows[0].paidCount).toBe(1);
+    expect(result.rows[0].paidAmount).toBe(140);
+    expect(result.rows[0].nextDueDate).toBe(partialDue.toISOString());
+  });
+
   it("ordena por cliente A-Z por padrão", async () => {
     agreement.findMany.mockResolvedValue([
       agreementRow({ id: 1, client: { name: "Zeca", company: null } }),
@@ -429,7 +497,12 @@ describe("deleteAgreement — BUG-006 (nunca apaga acordo com parcela recebida, 
       id: 1,
       installments: entries.map((e) => ({
         financialEntryId: e.financialEntryId,
-        financialEntry: { id: e.financialEntryId, paidAt: e.paidAt },
+        financialEntry: {
+          id: e.financialEntryId,
+          paidAt: e.paidAt,
+          canceledPaidAt: null,
+        },
+        _count: { partnerPayouts: 0 },
       })),
     };
   }
@@ -448,7 +521,7 @@ describe("deleteAgreement — BUG-006 (nunca apaga acordo com parcela recebida, 
       where: { agreementId: 1 },
     });
     expect(financialEntry.deleteMany).toHaveBeenCalledWith({
-      where: { id: { in: [10, 11] }, paidAt: null },
+      where: { id: { in: [10, 11] }, paidAt: null, canceledPaidAt: null },
     });
     expect(agreement.delete).toHaveBeenCalledWith({ where: { id: 1 } });
   });
@@ -471,6 +544,73 @@ describe("deleteAgreement — BUG-006 (nunca apaga acordo com parcela recebida, 
     // real, o `agreementInstallment.deleteMany` já executado seria desfeito
     // junto pelo rollback da transação).
     expect(agreement.delete).not.toHaveBeenCalled();
+  });
+
+  it("acordo com todas as parcelas canceladas é apagado, inclusive o repasse", async () => {
+    const canceledAt = new Date("2026-10-20T15:00:00.000Z");
+    agreement.findFirst.mockResolvedValueOnce({
+      id: 1,
+      installments: [
+        {
+          id: 21,
+          financialEntryId: 10,
+          financialEntry: {
+            id: 10,
+            paidAt: null,
+            canceledAt,
+            canceledPaidAt: new Date("2026-10-01T15:00:00.000Z"),
+          },
+          _count: { partnerPayouts: 1 },
+        },
+      ],
+    });
+    financialEntry.deleteMany
+      .mockResolvedValueOnce({ count: 1 })
+      .mockResolvedValueOnce({ count: 1 });
+
+    await expect(deleteAgreement(1, TENANT, 9)).resolves.toBeUndefined();
+    expect(financialEntry.deleteMany).toHaveBeenNthCalledWith(1, {
+      where: { partnerPayoutInstallmentId: { in: [21] } },
+    });
+    expect(financialEntry.deleteMany).toHaveBeenNthCalledWith(2, {
+      where: { id: { in: [10] }, canceledAt: { not: null } },
+    });
+    expect(agreement.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+  });
+
+  it("parcela ainda viva no meio de canceladas continua bloqueada", async () => {
+    agreement.findFirst.mockResolvedValueOnce({
+      id: 1,
+      installments: [
+        {
+          id: 21,
+          financialEntryId: 10,
+          financialEntry: {
+            id: 10,
+            paidAt: null,
+            canceledAt: new Date("2026-10-20T15:00:00.000Z"),
+            canceledPaidAt: null,
+          },
+          _count: { partnerPayouts: 0 },
+        },
+        {
+          id: 22,
+          financialEntryId: 11,
+          financialEntry: {
+            id: 11,
+            paidAt: new Date("2026-10-02T15:00:00.000Z"),
+            canceledAt: null,
+            canceledPaidAt: null,
+          },
+          _count: { partnerPayouts: 0 },
+        },
+      ],
+    });
+
+    await expect(deleteAgreement(1, TENANT, 9)).rejects.toThrow(
+      /parcelas recebidas/,
+    );
+    expect(financialEntry.deleteMany).not.toHaveBeenCalled();
   });
 
   it("Fase 1.2: busca sempre filtrada por tenantId — nunca só por id (anti-IDOR)", async () => {

@@ -78,6 +78,10 @@ describe("POST /api/website/booking", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // Relógio fixo: as datas do teste (13/10/2026) precisam estar dentro da
+    // janela de 90 dias, independente do dia em que a suíte roda.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-10-01T12:00:00-03:00"));
     process.env.SMTP_HOST = "smtp.test.com";
     process.env.SMTP_USER = "user@test.com";
     process.env.SMTP_PASS = "senha-de-teste";
@@ -86,6 +90,7 @@ describe("POST /api/website/booking", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     process.env = { ...ORIGINAL_ENV };
   });
 

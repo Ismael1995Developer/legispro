@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BRAND } from "@/config/brand";
 import PanelNav from "./PanelNav";
 import UserMenu from "./UserMenu";
 import ReminderBell from "./reminders/ReminderBell";
@@ -16,6 +18,8 @@ interface PanelShellProps {
   /** Chaves `resource:action` concedidas ao usuário (template do cargo +
    * overrides), usadas por `PanelNav` para decidir o que mostrar. */
   permissions: string[];
+  /** Recursos fora do plano do tenant (escondidos do menu). */
+  disabledResources?: string[];
   initialSidebarCollapsed?: boolean;
   children: React.ReactNode;
 }
@@ -27,9 +31,13 @@ function Brand({ collapsed }: { collapsed: boolean }) {
       aria-label="Ir para o início do LegisPro"
       className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:ring-2 focus-visible:ring-primary"
     >
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-primary-dark">
-        <span className="text-sm font-bold text-white">LP</span>
-      </span>
+      <Image
+        src={BRAND.logo}
+        alt=""
+        width={BRAND.logoWidth}
+        height={BRAND.logoHeight}
+        className="h-10 w-auto shrink-0"
+      />
       <span className={collapsed ? "lg:hidden" : "min-w-0 leading-tight"}>
         <span className="block text-base font-bold text-primary-dark">
           LegisPro
@@ -45,6 +53,7 @@ function Brand({ collapsed }: { collapsed: boolean }) {
 export default function PanelShell({
   user,
   permissions,
+  disabledResources = [],
   initialSidebarCollapsed = false,
   children,
 }: PanelShellProps) {
@@ -130,6 +139,7 @@ export default function PanelShell({
           <PanelNav
             role={user.role}
             permissions={permissions}
+            disabledResources={disabledResources}
             collapsed={collapsed}
             onNavigate={() => setMobileOpen(false)}
           />

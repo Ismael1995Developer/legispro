@@ -34,6 +34,8 @@ import { formatBRL } from "@/lib/financeiro/labels";
 import { downloadExport } from "@/components/painel/dados/download-export";
 import { dateKeyInSaoPaulo } from "@/lib/dashboard/date";
 import { cn } from "@/lib/utils";
+import { BrDateInput } from "@/components/ui/BrDateInput";
+import { formatDateBR } from "@/lib/datas";
 
 const STATUS: Record<
   AgreementAggregateStatus,
@@ -44,6 +46,7 @@ const STATUS: Record<
     label: "Em andamento",
     className: "bg-amber-50 text-amber-700",
   },
+  parcial: { label: "Parcial", className: "bg-orange-50 text-orange-700" },
   quitado: { label: "Quitado", className: "bg-emerald-50 text-emerald-700" },
   atrasado: { label: "Atrasado", className: "bg-red-100 text-red-800" },
   cancelado: { label: "Cancelado", className: "bg-gray-100 text-gray-600" },
@@ -57,6 +60,7 @@ const INSTALLMENT_STATUS: Record<
 > = {
   previsto: { label: "Previsto", className: "bg-blue-50 text-blue-700" },
   pendente: { label: "Pendente", className: "bg-amber-50 text-amber-700" },
+  parcial: { label: "Parcial", className: "bg-orange-50 text-orange-700" },
   pago: { label: "Pago", className: "bg-emerald-50 text-emerald-700" },
   atrasado: { label: "Atrasado", className: "bg-red-100 text-red-800" },
   cancelado: { label: "Cancelado", className: "bg-gray-100 text-gray-600" },
@@ -164,13 +168,6 @@ const DEFAULT_SORT_VALUE = "client-asc";
 const inputClass =
   "w-full min-w-0 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
 
-function formatDate(iso: string | null) {
-  if (!iso) return "—";
-  return new Intl.DateTimeFormat("pt-BR", {
-    timeZone: "America/Sao_Paulo",
-  }).format(new Date(iso));
-}
-
 function currentSaoPauloParts(): { month: number; year: number } {
   const [year, month] = dateKeyInSaoPaulo().split("-").map(Number);
   return { month, year };
@@ -229,6 +226,35 @@ function officeIndicatorItems(totals: AgreementTotals | undefined) {
     },
     {
       label: "Pago (lucro realizado)",
+      value: totals?.pago ?? 0,
+      icon: CheckCircle2,
+      tone: "text-emerald-700",
+    },
+    {
+      label: "Pendente",
+      value: totals?.pendente ?? 0,
+      icon: Clock3,
+      tone: "text-amber-700",
+    },
+    {
+      label: "Atrasado",
+      value: totals?.atrasado ?? 0,
+      icon: AlertTriangle,
+      tone: "text-red-700",
+    },
+  ];
+}
+
+function partnerIndicatorItems(totals: AgreementTotals | undefined) {
+  return [
+    {
+      label: "Previsto",
+      value: totals?.previsto ?? 0,
+      icon: HandCoins,
+      tone: "text-blue-700",
+    },
+    {
+      label: "Repassado (parcela paga)",
       value: totals?.pago ?? 0,
       icon: CheckCircle2,
       tone: "text-emerald-700",
@@ -335,7 +361,7 @@ function ExpandedInstallments({
                   {item.installmentNumber}/{item.installmentTotal}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2">
-                  {formatDate(item.dueDate)}
+                  {formatDateBR(item.dueDate)}
                 </td>
                 <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                   {formatBRL(item.amount)}
@@ -348,7 +374,7 @@ function ExpandedInstallments({
                   </span>
                 </td>
                 <td className="whitespace-nowrap px-3 py-2">
-                  {formatDate(item.paidAt)}
+                  {formatDateBR(item.paidAt)}
                 </td>
               </tr>
             ))}
@@ -662,6 +688,9 @@ export default function AcordosList({
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
               Escritório
+              <span className="ml-2 font-normal normal-case tracking-normal text-gray-400">
+                receita líquida, já sem a participação dos parceiros
+              </span>
             </h3>
             <IndicatorCards
               items={officeIndicatorItems(data?.totals.office)}
@@ -669,6 +698,22 @@ export default function AcordosList({
               hasData={Boolean(data)}
             />
           </div>
+          {(data?.totals.partner.previsto ?? 0) > 0 && (
+            <div>
+              <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
+                Advogados parceiros
+                <span className="ml-2 font-normal normal-case tracking-normal text-gray-400">
+                  participação herdada do processo — já descontada do bloco
+                  Escritório
+                </span>
+              </h3>
+              <IndicatorCards
+                items={partnerIndicatorItems(data?.totals.partner)}
+                loading={loading}
+                hasData={Boolean(data)}
+              />
+            </div>
+          )}
           <div>
             <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-500">
               Cliente
@@ -762,22 +807,20 @@ export default function AcordosList({
               Vencimento
             </span>
             <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
-              <input
+              <BrDateInput
                 aria-label="Vencimento inicial"
-                type="date"
                 value={from}
-                onChange={(e) => {
-                  setFrom(e.target.value);
+                onChange={(value) => {
+                  setFrom(value);
                   setPage(1);
                 }}
                 className={inputClass}
               />
-              <input
+              <BrDateInput
                 aria-label="Vencimento final"
-                type="date"
                 value={to}
-                onChange={(e) => {
-                  setTo(e.target.value);
+                onChange={(value) => {
+                  setTo(value);
                   setPage(1);
                 }}
                 className={inputClass}
@@ -789,22 +832,20 @@ export default function AcordosList({
               Criado em
             </span>
             <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
-              <input
+              <BrDateInput
                 aria-label="Criado a partir de"
-                type="date"
                 value={createdFrom}
-                onChange={(e) => {
-                  setCreatedFrom(e.target.value);
+                onChange={(value) => {
+                  setCreatedFrom(value);
                   setPage(1);
                 }}
                 className={inputClass}
               />
-              <input
+              <BrDateInput
                 aria-label="Criado até"
-                type="date"
                 value={createdTo}
-                onChange={(e) => {
-                  setCreatedTo(e.target.value);
+                onChange={(value) => {
+                  setCreatedTo(value);
                   setPage(1);
                 }}
                 className={inputClass}
@@ -907,7 +948,7 @@ export default function AcordosList({
                               {formatBRL(row.totalAmount)}
                             </td>
                             <td className="whitespace-nowrap px-4 py-3">
-                              {formatDate(row.nextDueDate)}
+                              {formatDateBR(row.nextDueDate)}
                             </td>
                             {hasDespesaLegado && (
                               <td className="whitespace-nowrap px-4 py-3">
@@ -989,7 +1030,7 @@ export default function AcordosList({
                           {row.paidCount} de {row.installmentCount} pagas
                         </span>
                         <span className="text-right text-gray-500">
-                          Próx.: {formatDate(row.nextDueDate)}
+                          Próx.: {formatDateBR(row.nextDueDate)}
                         </span>
                       </div>
                       <div className="mt-3 flex items-center justify-between gap-3 border-t border-gray-100 pt-3">

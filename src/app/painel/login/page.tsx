@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail, Loader2 } from "lucide-react";
 
@@ -117,6 +118,14 @@ export default function PainelLoginPage() {
               {loading ? "Entrando..." : "Entrar"}
             </button>
           </form>
+          <p className="mt-4 text-center text-sm">
+            <Link
+              href="/painel/recuperar-senha"
+              className="text-gray-500 underline hover:text-primary"
+            >
+              Esqueci minha senha
+            </Link>
+          </p>
         </div>
       </div>
     </div>

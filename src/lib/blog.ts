@@ -16,7 +16,7 @@ export interface PublicPost {
   status: string;
 }
 
-const FALLBACK_IMAGE = "/images/social-share-1200x630.webp";
+const FALLBACK_IMAGE = "/brand/logo.png";
 
 type PostWithAuthor = {
   slug: string;

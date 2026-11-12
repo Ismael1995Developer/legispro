@@ -6,16 +6,9 @@ import { Button } from "@/components/ui/button";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { marketingChannelLabel } from "@/lib/marketing/channels";
 import type { ClientProfitabilityRow } from "@/lib/rentabilidade/types";
-import { SEM_DADOS, formatBRLOrNA } from "./format";
+import { SEM_DADOS, apiErrorMessage, formatBRLOrNA } from "./format";
 import ClienteDrillDown from "./ClienteDrillDown";
-
-function formatDate(iso: string | null): string {
-  return iso
-    ? new Date(iso).toLocaleDateString("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-      })
-    : "—";
-}
+import { formatDateBR } from "@/lib/datas";
 
 export default function ClientesTab({ query }: { query: string }) {
   const [rows, setRows] = useState<ClientProfitabilityRow[]>([]);
@@ -44,7 +37,7 @@ export default function ClientesTab({ query }: { query: string }) {
         `/api/painel/rentabilidade/exportar/clientes?${query}`,
       );
       if (!res.ok) {
-        alert("Não foi possível exportar.");
+        alert(await apiErrorMessage(res, "Não foi possível exportar."));
         return;
       }
       const blob = await res.blob();
@@ -155,7 +148,7 @@ export default function ClientesTab({ query }: { query: string }) {
                       {row.origem ? marketingChannelLabel(row.origem) : "—"}
                     </td>
                     <td className="px-4 py-3 text-gray-500">
-                      {formatDate(row.ultimaReceitaEm)}
+                      {formatDateBR(row.ultimaReceitaEm)}
                     </td>
                   </tr>
                 ))

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import SijSettingsCard from "@/components/painel/publicacoes/SijSettingsCard";
 import {
   Loader2,
   Plus,
@@ -357,6 +358,7 @@ function Integracoes() {
         <DjenCard />
         <GoogleCard />
         <MetaAdsCard />
+        <SijSettingsCard />
       </div>
     </section>
   );

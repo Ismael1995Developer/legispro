@@ -1,28 +1,32 @@
-# Postgres para desenvolvimento local.
-# Suba com:  docker compose -f docker-compose.dev.yml up -d
-# (ou use o Makefile: `make db-up` / `make dev`)
+# Postgres de desenvolvimento do LEGISPRO — próprio, separado do banco da
+# Karine (karine_pg_dev, porta 5433) e do banco paralelo de testes de
+# integração (docker-compose.legispro-paralelo.yml, porta 5434).
 #
-# DATABASE_URL local correspondente (coloque no seu .env):
-#   postgresql://karine:karine_dev_pw@localhost:5433/karine_dev?schema=public
+# Suba com:  docker compose -f docker-compose.dev.yml up -d
+#
+# DATABASE_URL correspondente (no seu .env local, nunca versionado):
+#   postgresql://legispro:legispro_dev_pw@localhost:5435/legispro_dev?schema=public
+
+name: legispro-dev
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: karine_pg_dev
+    container_name: legispro_pg_dev
     restart: unless-stopped
     environment:
-      POSTGRES_USER: karine
-      POSTGRES_PASSWORD: karine_dev_pw
-      POSTGRES_DB: karine_dev
+      POSTGRES_USER: legispro
+      POSTGRES_PASSWORD: legispro_dev_pw
+      POSTGRES_DB: legispro_dev
     ports:
-      - "5433:5432"  # 5432 é do Postgres do LeadForge
+      - "5435:5432" # 5432 = LeadForge, 5433 = Karine, 5434 = testes do Legispro
     volumes:
-      - karine_pg_dev_data:/var/lib/postgresql/data
+      - legispro_pg_dev_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U karine -d karine_dev"]
+      test: ["CMD-SHELL", "pg_isready -U legispro -d legispro_dev"]
       interval: 5s
       timeout: 3s
       retries: 10
 
 volumes:
-  karine_pg_dev_data:
+  legispro_pg_dev_data:

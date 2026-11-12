@@ -14,15 +14,8 @@ import {
   UserRound,
 } from "lucide-react";
 import type { LegalActionDTO } from "@/lib/acoes/types";
-
-function dateLabel(value: string | null) {
-  return value
-    ? new Intl.DateTimeFormat("pt-BR", {
-        timeZone: "America/Sao_Paulo",
-        dateStyle: "short",
-      }).format(new Date(value))
-    : "—";
-}
+import { formatDateBR, formatDateTimeBR } from "@/lib/datas";
+import ActionPipelineSwitcher from "./acoes/ActionPipelineSwitcher";
 
 export default function AcaoDetail({ actionId }: { actionId: number }) {
   const router = useRouter();
@@ -54,6 +47,7 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
   async function toggleChecklist(index: number) {
     if (!action) return;
     const checklist = action.checklist.map((item, itemIndex) => ({
+      id: item.id,
       title: item.title,
       completed: itemIndex === index ? !item.completed : item.completed,
     }));
@@ -134,6 +128,9 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
           </div>
           <h1 className="text-xl font-bold text-gray-900">{action.title}</h1>
           <p className="text-sm text-gray-500">{action.actionType}</p>
+          <div className="mt-2">
+            <ActionPipelineSwitcher action={action} onChanged={setAction} />
+          </div>
         </div>
         <div className="flex gap-2">
           <Link
@@ -275,14 +272,16 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
                   className={`mt-1 flex items-center gap-1 ${action.isLate ? "font-semibold text-red-600" : ""}`}
                 >
                   <CalendarDays className="h-4 w-4" />{" "}
-                  {dateLabel(action.dueDate)}
+                  {formatDateBR(action.dueDate)}
                 </dd>
               </div>
               <div>
                 <dt className="text-xs uppercase text-gray-400">
                   Contrato assinado em
                 </dt>
-                <dd className="mt-1">{dateLabel(action.contractSignedAt)}</dd>
+                <dd className="mt-1">
+                  {formatDateBR(action.contractSignedAt)}
+                </dd>
               </div>
             </dl>
           </section>
@@ -301,7 +300,7 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
                     <strong>{item.toStage}</strong>
                   </p>
                   <p className="text-xs text-gray-400">
-                    {dateLabel(item.createdAt)}
+                    {formatDateTimeBR(item.createdAt)}
                     {item.changedBy ? ` · ${item.changedBy}` : ""}
                   </p>
                 </div>
@@ -311,9 +310,9 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
         </aside>
       </div>
       <div className="grid grid-cols-2 gap-3 text-xs text-gray-500">
-        <span>Criada em {dateLabel(action.createdAt)}</span>
+        <span>Criada em {formatDateTimeBR(action.createdAt)}</span>
         <span className="text-right">
-          Atualizada em {dateLabel(action.updatedAt)}
+          Atualizada em {formatDateTimeBR(action.updatedAt)}
         </span>
       </div>
     </div>

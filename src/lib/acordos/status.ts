@@ -1,6 +1,10 @@
+import { dateOnlyKey, saoPauloDateKey } from "@/lib/datas";
+import { isPartialPayment } from "@/lib/financeiro/entry-status";
+
 export const AGREEMENT_STATUSES = [
   "previsto",
   "pendente",
+  "parcial",
   "pago",
   "atrasado",
   "cancelado",
@@ -8,29 +12,29 @@ export const AGREEMENT_STATUSES = [
 
 export type AgreementStatus = (typeof AGREEMENT_STATUSES)[number];
 
-function dateKey(date: Date): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Sao_Paulo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(date);
-  const get = (type: Intl.DateTimeFormatPartTypes) =>
-    parts.find((part) => part.type === type)?.value ?? "";
-  return `${get("year")}-${get("month")}-${get("day")}`;
-}
+type Money = number | { toString(): string } | null;
 
+/** `amounts` informado: baixa com valor pago menor que o da parcela é
+ * "parcial" (mesma regra do Financeiro — `computeEntryStatus`). */
 export function computeAgreementStatus(
   dueDate: Date,
   paidAt: Date | null,
   canceledAt: Date | null,
   now = new Date(),
+  amounts?: { amount: Money; paidAmount: Money },
 ): AgreementStatus {
   if (canceledAt) return "cancelado";
-  if (paidAt) return "pago";
+  if (paidAt) {
+    return amounts &&
+      isPartialPayment(amounts.amount, paidAt, amounts.paidAmount)
+      ? "parcial"
+      : "pago";
+  }
 
-  const due = dateKey(dueDate);
-  const today = dateKey(now);
+  // Vencimento é date-only (dia gravado, inclusive o legado 00:00Z); "hoje"
+  // é o dia civil de São Paulo — a mesma leitura de `computeEntryStatus`.
+  const due = dateOnlyKey(dueDate) ?? "";
+  const today = saoPauloDateKey(now);
   if (due < today) return "atrasado";
   if (due === today) return "pendente";
   return "previsto";
@@ -39,6 +43,7 @@ export function computeAgreementStatus(
 export const AGREEMENT_AGGREGATE_STATUSES = [
   "pendente",
   "em_andamento",
+  "parcial",
   "quitado",
   "atrasado",
   "cancelado",
@@ -54,7 +59,8 @@ export type AgreementAggregateStatus =
  *
  * Não confundir com `AgreementStatus` (por parcela): aqui "pendente" quer
  * dizer "nenhuma parcela paga e nenhuma atrasada", o que inclui parcelas
- * individualmente "previsto" ou "pendente".
+ * individualmente "previsto" ou "pendente". "parcial" = alguma parcela
+ * recebida em parte (saldo em aberto) e nenhuma atrasada — nunca "quitado".
  */
 export function computeAgreementAggregateStatus(
   installmentStatuses: AgreementStatus[],
@@ -63,6 +69,7 @@ export function computeAgreementAggregateStatus(
   if (active.length === 0) return "cancelado";
 
   if (active.some((status) => status === "atrasado")) return "atrasado";
+  if (active.some((status) => status === "parcial")) return "parcial";
 
   const paidCount = active.filter((status) => status === "pago").length;
   if (paidCount === active.length) return "quitado";

@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { cookies } from "next/headers";
+import { resolveTenantContext } from "@/lib/tenant/context";
+import { RESOURCE_MODULE } from "@/lib/modules/catalog";
+import { isResourceEnabled } from "@/lib/modules/entitlements";
 import PanelShell from "@/components/painel/PanelShell";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +38,19 @@ export default async function PanelLayout({
     (await getEffectivePermissions(user.id)).keys(),
   );
 
+  // Plano do tenant: recursos de módulos não contratados somem do menu. Sem
+  // tenant resolvido (ex.: >1 workspace sem seleção) não limita aqui — as
+  // rotas continuam checando o módulo no servidor.
+  let disabledResources: string[] = [];
+  try {
+    const tenant = await resolveTenantContext(user.id);
+    disabledResources = Object.keys(RESOURCE_MODULE).filter(
+      (resource) => !isResourceEnabled(tenant.modules, resource),
+    );
+  } catch {
+    disabledResources = [];
+  }
+
   return (
     <PanelShell
       user={{
@@ -44,6 +60,7 @@ export default async function PanelLayout({
         avatar: user.avatar ?? null,
       }}
       permissions={permissions}
+      disabledResources={disabledResources}
       initialSidebarCollapsed={initialSidebarCollapsed}
     >
       {children}

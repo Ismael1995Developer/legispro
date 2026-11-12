@@ -12,6 +12,7 @@ import PageViewTrackerClient from "@/components/PageViewTrackerClient";
 import BehaviorTrackerClient from "@/components/BehaviorTrackerClient";
 import BehaviorIntelligenceProvider from "@/components/BehaviorIntelligenceProvider";
 import { env } from "@/config/env";
+import { BRAND } from "@/config/brand";
 
 // Viewport deve ser exportado separadamente no Next.js 15
 export const viewport = {
@@ -36,6 +37,7 @@ export const metadata: Metadata = {
     follow: false,
   },
   manifest: "/manifest.json",
+  icons: { icon: BRAND.logo, apple: BRAND.logo },
   alternates: {
     // Canonical removido do global - será definido por página
     languages: {

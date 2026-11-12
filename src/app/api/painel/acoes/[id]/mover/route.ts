@@ -49,9 +49,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
     }
     const action = await moveLegalAction(
       id,
-      tenant.tenantId,
       parsed.data.stageId,
+      tenant.tenantId,
       user.id,
+      undefined,
+      parsed.data.fromStageId,
     );
     return NextResponse.json({ action });
   } catch (error) {
