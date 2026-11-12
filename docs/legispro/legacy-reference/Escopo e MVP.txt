@@ -1,0 +1,192 @@
+# 📁 Documento 2 — Escopo e MVP
+
+## 1. Introdução
+
+Este documento define o escopo inicial do sistema jurídico e estabelece o MVP (Produto Mínimo Viável), com foco em validação rápida, estabilidade e redução de retrabalho.
+
+O objetivo é garantir que o produto evolua de forma controlada, priorizando valor real para o usuário.
+
+---
+
+## 2. Objetivo do MVP
+
+O MVP tem como objetivo principal entregar um ERP jurídico funcional que permita a gestão completa do escritório sem dependência de planilhas ou ferramentas dispersas.
+
+Meta central:
+
+> Permitir que o escritório opere 100% dentro do sistema.
+
+---
+
+## 3. Funcionalidades Essenciais (MVP)
+
+As seguintes funcionalidades são obrigatórias para a primeira versão estável:
+
+### 3.1 Gestão Jurídica
+
+* Cadastro de clientes
+* Cadastro de processos
+* Controle de prazos
+* Agenda integrada
+* Gestão de contratos e documentos
+* Histórico de atendimentos
+
+### 3.2 Gestão Comercial (CRM)
+
+* Funil de clientes
+* Registro de contatos
+* Acompanhamento de oportunidades
+
+### 3.3 Gestão Financeira Básica
+
+* Controle de entradas
+* Controle de saídas
+* Relatórios financeiros simples
+* Visão mensal
+
+### 3.4 Visualização e Controle
+
+* Dashboard resumido
+* Indicadores principais
+* Alertas básicos
+
+---
+
+## 4. Ferramentas Atuais Substituídas
+
+O sistema deve substituir progressivamente:
+
+* Planilhas (Excel)
+* Anotações manuais
+* Controle via WhatsApp
+* Registros em papel
+
+A consolidação das informações é prioridade.
+
+---
+
+## 5. Funcionalidades Futuras (Pós-MVP)
+
+Estas funcionalidades serão consideradas apenas após validação do MVP:
+
+* Integração com tribunais
+* Assinatura digital
+* Recursos de IA
+* Automação avançada
+* Chatbot
+* Emissão automática de contratos
+
+Essas funcionalidades dependem de maturidade técnica e validação de mercado.
+
+---
+
+## 6. Funcionalidades Fora do Escopo Inicial
+
+Não fazem parte da fase inicial:
+
+* Marketplace
+* Multi-idioma
+* Aplicativo nativo
+* Contabilidade completa
+* Folha de pagamento
+
+Esses recursos só serão avaliados em fases avançadas.
+
+---
+
+## 7. Limites de Escopo
+
+Para evitar sobrecarga e retrabalho, são definidos os seguintes limites:
+
+* Não desenvolver funcionalidades sem validação
+* Evitar acúmulo de recursos experimentais
+* Priorizar estabilidade
+* Manter backlog controlado
+
+Principal risco identificado: crescimento desordenado de funcionalidades.
+
+---
+
+## 8. Definição do MVP Operacional
+
+Em até 90 dias, o sistema deve permitir:
+
+> Operar como um ERP jurídico completo, sem uso de planilhas externas.
+
+Requisitos mínimos:
+
+* Fluxo contínuo de clientes
+* Controle financeiro funcional
+* Organização centralizada
+* Agenda confiável
+
+---
+
+## 9. Modelo Inicial de Monetização
+
+Preço de referência inicial:
+
+> R$ 79,90 por mês
+
+Este valor será utilizado em fase piloto e poderá ser ajustado conforme validação.
+
+---
+
+## 10. Priorização de Desenvolvimento
+
+A ordem estratégica de desenvolvimento será:
+
+1. Organização
+2. Financeiro
+3. Atendimento
+4. Captação
+5. Relatórios
+6. Automação
+
+Essa priorização deve orientar o roadmap técnico.
+
+---
+
+## 11. Estratégia de Qualidade
+
+O produto deve priorizar:
+
+* Poucas funcionalidades bem implementadas
+* Baixa taxa de bugs
+* Boa experiência do usuário
+* Performance adequada
+* Manutenibilidade
+
+Qualidade é fator crítico de diferenciação.
+
+---
+
+## 12. Critérios de Validação do MVP
+
+O MVP será considerado validado quando:
+
+* A usuária deixar de utilizar Excel
+* Todas as operações estiverem centralizadas
+* Houver indicação espontânea
+* O sistema for utilizado diariamente
+
+Esses indicadores devem ser monitorados.
+
+---
+
+## 13. Evolução do Escopo
+
+Após validação, o escopo será revisto trimestralmente, considerando:
+
+* Feedback real
+* Métricas de uso
+* Viabilidade técnica
+* Retorno financeiro
+
+Nenhuma expansão será feita sem análise prévia.
+
+---
+
+**Status do Documento:** Versão Inicial — v1.0
+**Responsável:** Ismael
+**Última Atualização:** Janeiro/2026

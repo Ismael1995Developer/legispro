@@ -1,0 +1,187 @@
+# 📁 Documento 11 — Segurança e LGPD
+
+## 1. Introdução
+
+Este documento define as diretrizes de segurança da informação e conformidade com a LGPD para o sistema jurídico.
+
+Considerando o tratamento de dados sensíveis, a proteção e a governança são pilares fundamentais do produto.
+
+---
+
+## 2. Tipos de Dados Tratados
+
+O sistema armazena e processa os seguintes dados:
+
+* CPF e CNPJ
+* Endereços
+* Documentos pessoais e jurídicos
+* Dados bancários (quando aplicável)
+* Informações de processos
+
+Esses dados são classificados como sensíveis.
+
+---
+
+## 3. Princípios da LGPD
+
+O sistema deve atender aos princípios:
+
+* Finalidade
+* Adequação
+* Necessidade
+* Transparência
+* Segurança
+* Prevenção
+* Responsabilização
+
+---
+
+## 4. Base Legal
+
+O tratamento dos dados ocorre com base em:
+
+* Execução de contrato
+* Cumprimento de obrigação legal
+* Consentimento do titular
+
+Essas bases devem ser documentadas.
+
+---
+
+## 5. Armazenamento de Dados
+
+### 5.1 Banco de Dados
+
+* Criptografia em repouso (quando possível)
+* Acesso restrito
+* Backups protegidos
+
+### 5.2 Arquivos
+
+* Armazenamento em servidor próprio
+* Diretórios isolados por tenant
+* Controle de acesso
+* Proteção contra acesso direto
+
+---
+
+## 6. Controle de Acesso
+
+Medidas obrigatórias:
+
+* Autenticação forte
+* RBAC
+* Logs de acesso
+* Revisão periódica de permissões
+
+---
+
+## 7. Proteção de Dados
+
+* Hash de senhas
+* HTTPS obrigatório
+* Criptografia de tokens
+* Proteção contra vazamento
+* Validação de uploads
+
+---
+
+## 8. Gestão de Incidentes
+
+Fluxo:
+
+1. Identificação
+2. Contenção
+3. Análise
+4. Correção
+5. Comunicação
+6. Registro
+
+Incidentes relevantes devem ser documentados.
+
+---
+
+## 9. Direitos dos Titulares
+
+O sistema deve permitir:
+
+* Acesso aos dados
+* Correção
+* Exclusão
+* Portabilidade
+* Revogação de consentimento
+
+Essas solicitações devem ser registradas.
+
+---
+
+## 10. Políticas e Termos
+
+### 10.1 Situação Atual
+
+Existe política básica no site institucional, necessitando padronização para o ERP.
+
+### 10.2 Plano de Padronização
+
+* Política de Privacidade unificada
+* Termos de Uso
+* Contrato de processamento de dados
+* Atualização periódica
+
+---
+
+## 11. Retenção e Descarte
+
+Regras:
+
+* Dados mantidos apenas pelo tempo necessário
+* Política de arquivamento
+* Exclusão segura
+* Registro de descarte
+
+---
+
+## 12. Auditoria e Conformidade
+
+* Auditorias internas semestrais
+* Relatórios de acesso
+* Revisão de processos
+* Checklists LGPD
+
+---
+
+## 13. Riscos Jurídicos
+
+* Vazamento de dados
+* Uso indevido
+* Falhas contratuais
+* Multas
+
+Mitigação: governança contínua.
+
+---
+
+## 14. Treinamento e Conscientização
+
+* Boas práticas
+* Segurança básica
+* Atualizações periódicas
+
+Mesmo em equipe pequena, é essencial.
+
+---
+
+## 15. Evolução da Governança
+
+A política de segurança será revisada anualmente considerando:
+
+* Mudanças legais
+* Crescimento
+* Incidentes
+* Novas tecnologias
+
+---
+
+**Status do Documento:** Versão Inicial — v1.0
+**Responsável:** Ismael
+**Última Atualização:** Janeiro/2026
