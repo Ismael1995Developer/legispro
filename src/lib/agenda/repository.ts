@@ -6,11 +6,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { computeDeadlineStatus } from "@/lib/processos/deadline-status";
-import {
-  getUpcomingGoogleEvents,
-  getGoogleStatus,
-} from "@/lib/integracoes/google";
-import { upsertGoogleShadow } from "./google-shadow";
+import { pullGoogleShadows } from "./google-pull";
 import { bookingUrgencyToPriority } from "./kanban-status";
 import { dateKeyInSaoPaulo, startOfToday } from "@/lib/dashboard/date";
 import {
@@ -124,6 +120,10 @@ function bookingIso(dateYmd: string, timeHm: string): string {
  * como em `FinancialEntry`; Booking/AgendaEvent via `tenantId` direto) —
  * nunca buscar global e filtrar depois em JS.
  *
+ * Feature-025.8 — a leitura do Google mora em `google-pull.ts` (por tenant):
+ * grava só sombra que mudou, retira a apagada no Google e não duplica o que
+ * o próprio sistema publicou.
+ *
  * Fase 1.2E (MT-4) — `getUpcomingGoogleEvents(tenantId)` agora também é por
  * tenant: a conexão Google Agenda (credenciais/refresh token) passou a
  * viver em `Setting` com `tenantId`, fechando o gap documentado em
@@ -138,131 +138,56 @@ export async function getAgenda(
   const today = startOfToday(now);
   const todayKey = dateKeyInSaoPaulo(now);
 
-  const [
-    deadlines,
-    hearings,
-    bookings,
-    internalAgendaEvents,
-    existingShadows,
-    googleEvents,
-  ] = await Promise.all([
-    prisma.deadline.findMany({
-      where: { completedAt: null, process: { tenantId } },
-      orderBy: { dueDate: "asc" },
-      take: 100,
-      include: {
-        process: processSel,
-        responsible: { select: { name: true } },
-      },
-    }),
-    prisma.hearing.findMany({
-      where: {
-        status: "agendada",
-        date: { gte: today },
-        process: { tenantId },
-      },
-      orderBy: { date: "asc" },
-      take: 100,
-      include: {
-        process: processSel,
-        responsible: { select: { name: true } },
-      },
-    }),
-    prisma.booking.findMany({
-      where: {
-        tenantId,
-        status: { in: ["NOVO", "CONFIRMADO"] },
-        preferredDate: { gte: todayKey },
-      },
-      orderBy: { preferredDate: "asc" },
-      take: 100,
-    }),
-    // Eventos avulsos criados no próprio sistema (Reunião/Perícia/Outro).
-    prisma.agendaEvent.findMany({
-      where: {
-        tenantId,
-        origin: "INTERNO",
-        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
-        start: { gte: today },
-      },
-      orderBy: { start: "asc" },
-      take: 100,
-      include: agendaEventInclude,
-    }),
-    // "Sombras" já existentes de eventos nativos do Google — usadas tanto
-    // para preservar categoria manual/responsável/status ao re-sincronizar
-    // quanto como fallback de exibição se o Google não devolver o evento
-    // neste ciclo (desconectado, falha pontual etc.) — sem isso, um
-    // problema passageiro no Google faria eventos já importados sumirem.
-    prisma.agendaEvent.findMany({
-      where: {
-        tenantId,
-        origin: "GOOGLE",
-        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
-        start: { gte: today },
-      },
-      orderBy: { start: "asc" },
-      take: 100,
-      include: agendaEventInclude,
-    }),
-    getUpcomingGoogleEvents(tenantId),
-  ]);
+  const [deadlines, hearings, bookings, internalAgendaEvents, googlePull] =
+    await Promise.all([
+      prisma.deadline.findMany({
+        where: { completedAt: null, process: { tenantId } },
+        orderBy: { dueDate: "asc" },
+        take: 100,
+        include: {
+          process: processSel,
+          responsible: { select: { name: true } },
+        },
+      }),
+      prisma.hearing.findMany({
+        where: {
+          status: "agendada",
+          date: { gte: today },
+          process: { tenantId },
+        },
+        orderBy: { date: "asc" },
+        take: 100,
+        include: {
+          process: processSel,
+          responsible: { select: { name: true } },
+        },
+      }),
+      prisma.booking.findMany({
+        where: {
+          tenantId,
+          status: { in: ["NOVO", "CONFIRMADO"] },
+          preferredDate: { gte: todayKey },
+        },
+        orderBy: { preferredDate: "asc" },
+        take: 100,
+      }),
+      // Eventos avulsos criados no próprio sistema (Reunião/Perícia/Outro).
+      prisma.agendaEvent.findMany({
+        where: {
+          tenantId,
+          origin: "INTERNO",
+          status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+          start: { gte: today },
+        },
+        orderBy: { start: "asc" },
+        take: 100,
+        include: agendaEventInclude,
+      }),
+      // Google Agenda → sombras, por escritório (ver google-pull.ts).
+      pullGoogleShadows(tenantId, now),
+    ]);
 
-  // Tudo que O SISTEMA já publicou no Google (prazo/audiência/agendamento/
-  // evento avulso) não deve ser tratado como "novo evento externo" — evita
-  // duplicar e evita colidir com a constraint única ao criar uma sombra.
-  const ownedGoogleIds = new Set(
-    [...deadlines, ...hearings, ...bookings, ...internalAgendaEvents]
-      .map((r) => r.googleEventId)
-      .filter((id): id is string => Boolean(id)),
-  );
-  const externalGoogleEvents = googleEvents.filter(
-    (e) => !ownedGoogleIds.has(e.id),
-  );
-
-  const shadowByGoogleId = new Map(
-    existingShadows
-      .filter((s) => s.googleEventId)
-      .map((s) => [s.googleEventId as string, s]),
-  );
-  const { calendarId } = await getGoogleStatus(tenantId);
-
-  // allSettled: uma falha pontual ao gravar uma sombra não pode derrubar a
-  // agenda inteira — o evento cai no fallback "google_event" abaixo.
-  const shadowOutcomes = await Promise.allSettled(
-    externalGoogleEvents.map((event) =>
-      upsertGoogleShadow(
-        event,
-        calendarId,
-        shadowByGoogleId.get(event.id),
-        tenantId,
-      ),
-    ),
-  );
-  const shadowedRows = shadowOutcomes
-    .filter(
-      (
-        r,
-      ): r is PromiseFulfilledResult<
-        Awaited<ReturnType<typeof upsertGoogleShadow>>
-      > => r.status === "fulfilled",
-    )
-    .map((r) => r.value);
-  const touchedGoogleIds = new Set(shadowedRows.map((r) => r.googleEventId));
-  const failedEventIds = new Set(
-    externalGoogleEvents
-      .filter((_, i) => shadowOutcomes[i].status === "rejected")
-      .map((e) => e.id),
-  );
-  const fallbackGoogleEvents = externalGoogleEvents.filter((e) =>
-    failedEventIds.has(e.id),
-  );
-  // Sombras que já existiam mas não foram tocadas neste ciclo (Google não
-  // devolveu o evento agora — desconectado, falha pontual etc.): mostra os
-  // dados já salvos em vez de deixar o item sumir da Agenda.
-  const untouchedShadows = existingShadows.filter(
-    (s) => !s.googleEventId || !touchedGoogleIds.has(s.googleEventId),
-  );
+  const { shadowedRows, untouchedShadows, fallbackGoogleEvents } = googlePull;
 
   const items: AgendaItem[] = [
     ...deadlines.map((d) => ({

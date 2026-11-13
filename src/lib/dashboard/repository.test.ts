@@ -18,13 +18,24 @@ const dashboardModels = vi.hoisted(() => ({
   legalAction: { count: vi.fn() },
   agreement: { count: vi.fn() },
   entityReminder: { count: vi.fn() },
+  agendaEvent: { findMany: vi.fn() },
 }));
+const refreshGoogle = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/prisma", () => ({
   prisma: { financialEntry, ...dashboardModels },
 }));
+// A leitura do Google tem teste próprio (google-pull); aqui só se confere
+// que o Dashboard pede a atualização do escritório certo.
+vi.mock("@/lib/agenda/google-pull", () => ({
+  refreshGoogleShadowsIfStale: (...args: unknown[]) => refreshGoogle(...args),
+}));
 
-import { computeDashboardFinance, getDashboard } from "./repository";
+import {
+  computeDashboardFinance,
+  countAgendaEvents,
+  getDashboard,
+} from "./repository";
 
 describe("computeDashboardFinance", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -167,15 +178,36 @@ describe("getDashboard", () => {
       .mockResolvedValueOnce(15)
       .mockResolvedValueOnce(16);
     dashboardModels.agreement.count.mockResolvedValue(17);
+    refreshGoogle.mockResolvedValue(true);
 
     const now = new Date("2026-08-05T15:00:00.000Z");
     const periods = dashboardPeriods(now);
+    // Um compromisso (Google) hoje e um prazo vindo do Google daqui a 3 dias.
+    dashboardModels.agendaEvent.findMany.mockResolvedValueOnce([
+      {
+        category: "REUNIAO",
+        start: new Date(periods.todayStart.getTime() + 3_600_000),
+      },
+      {
+        category: "PRAZO",
+        start: new Date(periods.todayStart.getTime() + 3 * 86_400_000),
+      },
+    ]);
     const result = await getDashboard(TENANT, now);
+    expect(refreshGoogle).toHaveBeenCalledWith(TENANT);
+    expect(dashboardModels.agendaEvent.findMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: TENANT,
+        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+        start: { gte: periods.todayStart, lt: periods.next30Start },
+      },
+      select: { category: true, start: true },
+    });
 
     expect(result.kpis).toEqual({
       clientesAtivos: 3,
       processosAtivos: 2,
-      prazos7dias: 7,
+      prazos7dias: 8,
       prazosVencidos: 1,
       audienciasProximas: 8,
       leadsQuentes: 10,
@@ -186,6 +218,7 @@ describe("getDashboard", () => {
       audiencias: 9,
       atendimentos: 13,
       agendamentos: 12,
+      compromissos: 1,
       acoes: 15,
       protocolosPendentes: 18,
       lembretesVencidos: 19,
@@ -212,6 +245,34 @@ describe("getDashboard", () => {
     });
     expect(dashboardModels.lead.count).toHaveBeenCalledWith({
       where: { tenantId: TENANT, temperature: "hot", isBot: false },
+    });
+  });
+});
+
+describe("countAgendaEvents", () => {
+  it("separa por categoria e janela e ignora o que já passou", () => {
+    const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
+    const at = (days: number) =>
+      new Date(periods.todayStart.getTime() + days * 86_400_000 + 3_600_000);
+    expect(
+      countAgendaEvents(
+        [
+          { category: "PRAZO", start: at(0) },
+          { category: "AUDIENCIA", start: at(10) },
+          { category: "AGENDAMENTO", start: at(0) },
+          { category: "PERICIA", start: at(0) },
+          { category: "OUTRO", start: at(2) },
+          { category: "PRAZO", start: at(-1) },
+        ],
+        periods,
+      ),
+    ).toEqual({
+      prazosHoje: 1,
+      audienciasHoje: 0,
+      agendamentosHoje: 1,
+      compromissosHoje: 1,
+      prazos7dias: 1,
+      audiencias30dias: 1,
     });
   });
 });

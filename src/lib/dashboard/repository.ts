@@ -14,6 +14,62 @@ import {
   type DashboardPeriods,
 } from "./date";
 import type { DashboardData, DashboardFinance } from "./types";
+import { refreshGoogleShadowsIfStale } from "@/lib/agenda/google-pull";
+
+/** Categorias de compromisso que não têm tabela própria (só AgendaEvent). */
+const COMPROMISSO_CATEGORIES = new Set(["REUNIAO", "PERICIA", "OUTRO"]);
+
+export interface AgendaEventCounts {
+  prazosHoje: number;
+  audienciasHoje: number;
+  agendamentosHoje: number;
+  compromissosHoje: number;
+  prazos7dias: number;
+  audiencias30dias: number;
+}
+
+/**
+ * Conta os eventos da Agenda (criados aqui ou vindos do Google) por
+ * categoria e janela (Feature-025.8, da Karine). Função pura — o Dashboard
+ * contava só as tabelas de prazo/audiência/agendamento, enquanto o link de
+ * cada card abre a Agenda, que mostra também esses eventos: o número não
+ * batia com a lista.
+ */
+export function countAgendaEvents(
+  rows: { category: string; start: Date }[],
+  periods: Pick<
+    DashboardPeriods,
+    "todayStart" | "tomorrowStart" | "next7Start" | "next30Start"
+  >,
+): AgendaEventCounts {
+  const counts: AgendaEventCounts = {
+    prazosHoje: 0,
+    audienciasHoje: 0,
+    agendamentosHoje: 0,
+    compromissosHoje: 0,
+    prazos7dias: 0,
+    audiencias30dias: 0,
+  };
+  for (const { category, start } of rows) {
+    const t = start.getTime();
+    if (t < periods.todayStart.getTime()) continue;
+    const today = t < periods.tomorrowStart.getTime();
+    const in7 = t < periods.next7Start.getTime();
+    const in30 = t < periods.next30Start.getTime();
+    if (category === "PRAZO") {
+      if (today) counts.prazosHoje++;
+      if (in7) counts.prazos7dias++;
+    } else if (category === "AUDIENCIA") {
+      if (today) counts.audienciasHoje++;
+      if (in30) counts.audiencias30dias++;
+    } else if (category === "AGENDAMENTO") {
+      if (today) counts.agendamentosHoje++;
+    } else if (COMPROMISSO_CATEGORIES.has(category) && today) {
+      counts.compromissosHoje++;
+    }
+  }
+  return counts;
+}
 
 async function sumAmount(
   where: Prisma.FinancialEntryWhereInput,
@@ -132,6 +188,10 @@ export async function getDashboard(
     stage: { key: { notIn: [...TERMINAL_ACTION_STAGE_KEYS] } },
   } satisfies Prisma.LegalActionWhereInput;
 
+  // Atualiza os eventos vindos do Google antes de contar (no máximo a cada
+  // 5 min por escritório; nunca segura o Dashboard por mais de 4 s).
+  await refreshGoogleShadowsIfStale(tenantId).catch(() => false);
+
   const [
     clientesAtivos,
     processosAtivos,
@@ -157,6 +217,7 @@ export async function getDashboard(
     mesProcessos,
     mesAcoes,
     mesAcordos,
+    agendaEvents,
   ] = await Promise.all([
     prisma.client.count({ where: { tenantId, isActive: true } }),
     prisma.process.count({ where: { tenantId, status: "em_andamento" } }),
@@ -251,7 +312,18 @@ export async function getDashboard(
     prisma.process.count({ where: { tenantId, createdAt: monthRange } }),
     prisma.legalAction.count({ where: { tenantId, createdAt: monthRange } }),
     prisma.agreement.count({ where: { tenantId, createdAt: monthRange } }),
+    // Eventos da Agenda do escritório (Reunião/Perícia/Outro criados aqui +
+    // os vindos do Google) dos próximos 30 dias.
+    prisma.agendaEvent.findMany({
+      where: {
+        tenantId,
+        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+        start: { gte: periods.todayStart, lt: periods.next30Start },
+      },
+      select: { category: true, start: true },
+    }),
   ]);
+  const agenda = countAgendaEvents(agendaEvents, periods);
 
   return {
     meta: {
@@ -268,9 +340,9 @@ export async function getDashboard(
     kpis: {
       clientesAtivos,
       processosAtivos,
-      prazos7dias,
+      prazos7dias: prazos7dias + agenda.prazos7dias,
       prazosVencidos,
-      audienciasProximas,
+      audienciasProximas: audienciasProximas + agenda.audiencias30dias,
       leadsQuentes,
       agendamentosNovos,
     },
@@ -313,10 +385,11 @@ export async function getDashboard(
       lastSeenAt: lead.lastSeenAt.toISOString(),
     })),
     foco: {
-      prazos: prazosHoje,
-      audiencias: audienciasHoje,
+      prazos: prazosHoje + agenda.prazosHoje,
+      audiencias: audienciasHoje + agenda.audienciasHoje,
       atendimentos: atendimentosHoje,
-      agendamentos: agendamentosHoje,
+      agendamentos: agendamentosHoje + agenda.agendamentosHoje,
+      compromissos: agenda.compromissosHoje,
       acoes: acoesHoje,
       protocolosPendentes,
       lembretesVencidos,
