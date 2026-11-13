@@ -46,3 +46,16 @@ para etapas sem pipeline. A Feature-025 deve tornar esses modelos tenant-scoped
   percorre os escritórios ativos com módulo de Processos (a OAB de cada um decide o
   que recebe).
 - **Validado contra o SIJ real em 2026-11-13** com o token da plataforma: resposta 200 e o leitor do Legispro entende a página (`cases` + `pagination`). Status visível ao Master pela ponte `GET /api/platform/sij/status` (só status; o token segue em variável de ambiente, nunca no banco).
+
+## Auditoria 025.7 (2026-11-13) — atualizações da Karine nos módulos compartilhados
+
+Comparação arquivo a arquivo (ignorando fim de linha) entre
+`website-juridico-karine/src/lib` e o Legispro:
+
+| Módulo                | O que a Karine tem a mais                                                                                    | Decisão                                                                                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Usuários / Permissões | Usuário "agente de IA" (`User.kind = AI`, `AI_BLOCKED_RESOURCES`) e o recurso `chat`                         | **Não portar**: chaves de IA de cliente canceladas (IA será a Feature-027, modelos da plataforma + saldo de tokens) e chat/WhatsApp adiados. O resto da diferença é o isolamento por escritório que só o Legispro tem |
+| Atendimentos          | Recusa de processo `pre_protocolo` no assistente; lançamentos do assistente com `skipWarnings`               | **Portado** (2026-11-13), com testes                                                                                                                                                                                  |
+| Ações / Pipelines     | Mesmo comportamento; a diferença é o filtro por escritório do Legispro                                       | Nada a portar                                                                                                                                                                                                         |
+| Dados (importação)    | Ajustes de adaptadores (acordos, clientes, processos) e formato BR                                           | Avaliar com planilhas reais do primeiro cliente; sem planilha de referência, portar às cegas arrisca dado errado                                                                                                      |
+| Agenda / Google       | Leitura Google → sistema reorganizada (`google-pull.ts`, sombras, atualização a cada 5 min para o Dashboard) | **Precisa de desenho por escritório** antes: a integração Google da Karine é de um escritório só. Etapa própria (025.8) junto com o painel processual do Dashboard                                                    |
