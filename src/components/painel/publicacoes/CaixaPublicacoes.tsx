@@ -32,6 +32,7 @@ import {
   PUBLICATION_CATEGORIES,
   PUBLICATION_CATEGORY_LABELS,
 } from "@/lib/publicacoes/classify";
+import { ResumoPublicacaoIA } from "@/components/painel/ia/IaAssistente";
 
 type Tab = "ABERTAS" | "NOVA" | "VINCULADA" | "TRATADA" | "DESCARTADA";
 
@@ -494,6 +495,15 @@ function PublicationItem({
             >
               {publication.text}
             </p>
+          )}
+          {publication.text && isOpen && (
+            <ResumoPublicacaoIA
+              publicationId={publication.id}
+              onUseAsNote={(text) => {
+                setNote(text);
+                setMode("handle");
+              }}
+            />
           )}
           {publication.handleNote && (
             <p className="mt-1 text-xs text-gray-500">
