@@ -95,11 +95,13 @@ describe("runAttendanceWizard — BUG-013", () => {
       expect.anything(),
     );
     // Honorários recebeu clientId E processId injetados, mais o tenantId.
+    // Sem tela de confirmação de avisos no wizard: as recusas duras seguem.
     expect(createEntries).toHaveBeenCalledWith(
       expect.objectContaining({ clientId: 100, processId: 200 }),
       TENANT,
       9,
       expect.anything(),
+      { skipWarnings: true },
     );
     // Atendimento recebeu os dois também, mais o tenantId.
     expect(createAttendance).toHaveBeenCalledWith(
@@ -138,6 +140,22 @@ describe("runAttendanceWizard — BUG-013", () => {
         9,
       ),
     ).rejects.toThrow(AttendanceWizardError);
+    expect(createAttendance).not.toHaveBeenCalled();
+  });
+
+  it("processo pré-processual é recusado: caso novo nasce no workflow, não como processo", async () => {
+    createClient.mockResolvedValue({ id: 100 });
+
+    await expect(
+      runAttendanceWizard(
+        validPayload({ process: { status: "pre_protocolo" } }),
+        TENANT,
+        9,
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+
+    expect(createProcess).not.toHaveBeenCalled();
+    expect(createEntries).not.toHaveBeenCalled();
     expect(createAttendance).not.toHaveBeenCalled();
   });
 

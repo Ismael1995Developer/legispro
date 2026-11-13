@@ -17,6 +17,8 @@ import {
   FileSpreadsheet,
   Handshake,
   ChevronRight,
+  CreditCard,
+  ExternalLink,
 } from "lucide-react";
 import {
   OPTION_KINDS,
@@ -26,9 +28,14 @@ import {
 import type { LegalActionStageDTO } from "@/lib/acoes/types";
 import type { TagDTO } from "@/lib/tags/types";
 
-export default function ConfiguracoesHome() {
+export default function ConfiguracoesHome({
+  planoUrl = null,
+}: {
+  planoUrl?: string | null;
+}) {
   return (
     <div className="space-y-8 max-w-3xl">
+      {planoUrl ? <PlanoExtrasCard href={planoUrl} /> : null}
       <ImportacaoExportacaoCard />
 
       <ParceirosCard />
@@ -295,6 +302,36 @@ function ActionStageSettings() {
         </button>
       </div>
     </section>
+  );
+}
+
+/* ---------------------------- Plano e extras ---------------------------- */
+
+/**
+ * Plano, recursos extras e serviços (Feature-029.5). A cobrança é da
+ * LeadForge (autoridade de preço e pagamento): o cartão abre a área do
+ * titular lá, com a mesma conta (mesmo e-mail) do cadastro.
+ */
+function PlanoExtrasCard({ href }: { href: string }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 transition-colors hover:border-primary hover:bg-primary/5"
+    >
+      <span className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
+        <CreditCard className="h-5 w-5" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-medium text-gray-900">Plano, extras e serviços</p>
+        <p className="text-xs text-gray-500">
+          Mude de plano, contrate usuários, processos e armazenamento extras,
+          implantação e treinamento. Abre a área do titular na LeadForge.
+        </p>
+      </div>
+      <ExternalLink className="h-5 w-5 shrink-0 text-gray-400" />
+    </a>
   );
 }
 
