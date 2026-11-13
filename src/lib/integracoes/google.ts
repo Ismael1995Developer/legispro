@@ -435,7 +435,6 @@ export interface CalendarEventInput {
 
 /** Data YYYY-MM-DD no fuso de São Paulo (evita deslocar o dia por UTC). */
 function ymdInSaoPaulo(d: Date): string {
-   
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: TIME_ZONE,
     year: "numeric",

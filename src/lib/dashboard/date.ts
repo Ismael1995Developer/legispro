@@ -7,7 +7,6 @@ const SAO_PAULO_OFFSET = "-03:00";
 const DAY_MS = 86_400_000;
 
 export function dateKeyInSaoPaulo(value = new Date()): string {
-   
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: DASHBOARD_TIME_ZONE,
     year: "numeric",
