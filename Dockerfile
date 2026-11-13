@@ -55,8 +55,8 @@ FROM base AS runner
 WORKDIR /app
 
 # Rastreabilidade (Fase 1.3C — DELIVERY-2/CD-1): permite descobrir, a partir
-# de `docker inspect ismaelcodedev/legispro:stable`, qual commit SHA está
-# promovido em produção, sem depender de nenhum registro externo. Nunca um
+# de `docker inspect ismaelcodedev/legispro:latest`, qual commit SHA está
+# em produção, sem depender de nenhum registro externo. Nunca um
 # segredo — só o SHA (já público em qualquer log do GitHub Actions) e a URL
 # do repositório.
 ARG GIT_SHA=unknown

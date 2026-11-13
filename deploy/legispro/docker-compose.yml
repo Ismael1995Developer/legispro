@@ -32,23 +32,21 @@ name: legispro
 # Fase 1.3C (DELIVERY-2/CD-1) — DUAS imagens diferentes, de propósito:
 #   *legispro-image-sha*    → migrate/bootstrap_master. SHA explícito
 #                              (LEGISPRO_IMAGE_TAG, obrigatório, escolhido
-#                              pelo operador) — nunca "stable": uma migration
-#                              precisa rodar contra o SHA exato que está
-#                              prestes a ser promovido, nunca contra "o que
-#                              estiver em stable agora" (ver DEPLOYMENT_VPS.md
-#                              seção 8, fluxo de release).
-#   *legispro-image-stable* → legispro_app. SEMPRE ":stable" — tag que só
-#                              muda por promoção manual explícita
-#                              (.github/workflows/docker-promote-stable.yml),
-#                              nunca publicada automaticamente pelo build
-#                              (ver docker-publish.yml). É o que o
-#                              legispro_watchtower observa (ver serviço
-#                              abaixo) — nunca aponta para LEGISPRO_IMAGE_TAG.
+#                              pelo operador) — nunca "latest": uma migration
+#                              precisa rodar contra o SHA exato que vai entrar
+#                              em produção, nunca contra "o que estiver em
+#                              latest agora" (ver DEPLOYMENT_VPS.md seção 8).
+#   *legispro-image-latest* → legispro_app. SEMPRE ":latest", publicada pelo
+#                              docker-publish.yml (opção publicar_latest).
+#                              É o que o legispro_watchtower observa (ver
+#                              serviço abaixo): publicar latest = deploy.
+#                              Desde 2026-11-13; antes era ":stable", com
+#                              promoção manual (workflow removido).
 x-legispro-image-sha: &legispro-image-sha
   image: "${LEGISPRO_IMAGE_REPOSITORY:-ismaelcodedev/legispro}:${LEGISPRO_IMAGE_TAG:?defina LEGISPRO_IMAGE_TAG (tag imutável = commit SHA — nunca 'latest') em deploy/legispro/.env}"
 
-x-legispro-image-stable: &legispro-image-stable
-  image: "${LEGISPRO_IMAGE_REPOSITORY:-ismaelcodedev/legispro}:stable"
+x-legispro-image-latest: &legispro-image-latest
+  image: "${LEGISPRO_IMAGE_REPOSITORY:-ismaelcodedev/legispro}:latest"
 
 # Diretório protegido (mode 600 nos arquivos, fora do repositório) com os 3
 # secret files — nunca criados aqui, nunca com conteúdo no .env.example.
@@ -57,7 +55,7 @@ x-legispro-secrets-mount: &legispro-secrets-mount "${LEGISPRO_SECRETS_DIR:-/opt/
 services:
   # === Aplicação ===
   legispro_app:
-    <<: *legispro-image-stable
+    <<: *legispro-image-latest
     container_name: legispro_app
     restart: unless-stopped
 
@@ -257,8 +255,8 @@ services:
   #     antigas no disco da VPS para rollback (ver DEPLOYMENT_VPS.md seção
   #     15) — reativar exige justificativa técnica (espaço em disco) e
   #     revisão, nunca default.
-  #   - Intervalo de 300s (5min): `stable` só muda por promoção manual
-  #     (docker-promote-stable.yml), não há necessidade de polling agressivo.
+  #   - Intervalo de 300s (5min): `latest` só muda quando o docker-publish.yml
+  #     é disparado (manual), não há necessidade de polling agressivo.
   #   - NUNCA roda migration/bootstrap — Watchtower só troca a imagem do
   #     container e reinicia; migration continua 100% manual (ver
   #     DEPLOYMENT_VPS.md seção 8). Rollback de imagem NÃO é rollback de
