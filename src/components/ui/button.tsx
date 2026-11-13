@@ -5,18 +5,27 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
-  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2",
+  // Foco dourado: `secondary-dark` sobre fundo claro (o dourado da marca não
+  // atinge 3:1 sobre branco); `ghostInverse` usa o dourado pleno sobre o
+  // azul-marinho.
+  "inline-flex min-h-10 items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-dark focus-visible:ring-offset-2 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-60 aria-pressed:ring-2 aria-pressed:ring-primary aria-pressed:ring-offset-2",
   {
     variants: {
       variant: {
         primary:
-          "bg-primary text-white shadow-sm hover:bg-primary-dark active:bg-primary-dark",
+          "bg-primary text-white shadow-sm hover:bg-primary-hover active:bg-primary-dark",
+        /** Destaque/CTA: dourado com texto azul-marinho (5,8:1). */
+        accent:
+          "bg-secondary text-primary shadow-sm hover:bg-secondary-light active:bg-secondary",
         secondary:
           "border border-gray-200 bg-gray-100 text-gray-900 hover:bg-gray-200 active:bg-gray-300",
         outline:
           "border border-primary bg-white text-primary hover:bg-primary hover:text-white active:bg-primary-dark active:text-white",
         ghost:
           "bg-transparent text-gray-700 hover:bg-gray-100 hover:text-gray-950 active:bg-gray-200",
+        /** Ghost sobre superfície azul-marinho (sidebar, topbar). */
+        ghostInverse:
+          "bg-transparent text-legis-mist hover:bg-white/10 hover:text-white active:bg-white/15 focus-visible:ring-secondary focus-visible:ring-offset-primary",
         danger:
           "bg-danger text-white shadow-sm hover:bg-danger-hover active:bg-danger-hover",
         link: "min-h-0 rounded-none p-0 text-primary underline-offset-4 hover:underline",

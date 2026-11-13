@@ -87,8 +87,9 @@ export default function RecuperarSenhaPage() {
     "w-full rounded-lg border border-gray-300 px-3 py-2.5 text-gray-900 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30";
 
   return (
-    <div className="flex min-h-[70vh] items-center justify-center bg-gradient-to-br from-slate-950 via-[#0b2a55] to-slate-800 px-4 py-16">
-      <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
+    <div className="flex min-h-[100vh] items-center justify-center bg-gradient-to-br from-legis-navy to-legis-blue px-4 py-16">
+      {/* bg-neutral-white: ver o comentário na tela de login. */}
+      <div className="w-full max-w-md rounded-2xl border-t-4 border-secondary bg-neutral-white p-8 shadow-2xl">
         <div className="mb-6 text-center">
           <Image
             src={BRAND.logo}

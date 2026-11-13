@@ -24,25 +24,33 @@ interface PanelShellProps {
   children: React.ReactNode;
 }
 
+/**
+ * Marca sobre a sidebar/topbar azul-marinho: o logo (fundo branco) vai num
+ * bloco branco; o nome repete o logo — "Legis" claro, "Pro" dourado.
+ * `text-neutral-white` em vez de `text-white`: o globals.css força sombra
+ * preta em `.text-white`.
+ */
 function Brand({ collapsed }: { collapsed: boolean }) {
   return (
     <Link
       href="/painel"
       aria-label="Ir para o início do LegisPro"
-      className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:ring-2 focus-visible:ring-primary"
+      className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:ring-2 focus-visible:ring-secondary"
     >
-      <Image
-        src={BRAND.logo}
-        alt=""
-        width={BRAND.logoWidth}
-        height={BRAND.logoHeight}
-        className="h-10 w-auto shrink-0"
-      />
+      <span className="flex h-10 shrink-0 items-center rounded-lg bg-neutral-white px-1">
+        <Image
+          src={BRAND.logo}
+          alt=""
+          width={BRAND.logoWidth}
+          height={BRAND.logoHeight}
+          className="h-9 w-auto"
+        />
+      </span>
       <span className={collapsed ? "lg:hidden" : "min-w-0 leading-tight"}>
-        <span className="block text-base font-bold text-primary-dark">
-          LegisPro
+        <span className="block text-base font-bold text-neutral-white">
+          Legis<span className="text-secondary">Pro</span>
         </span>
-        <span className="block truncate text-xs text-gray-500">
+        <span className="block truncate text-xs text-legis-mist">
           Painel de gestão
         </span>
       </span>
@@ -91,23 +99,24 @@ export default function PanelShell({
   };
 
   return (
-    <div className="min-h-screen overflow-x-hidden bg-gray-50">
+    <div className="min-h-[100vh] overflow-x-hidden bg-legis-canvas">
       <aside
         id="panel-sidebar"
         aria-label="Menu principal"
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-gray-200 bg-white transition-[width,transform] duration-200 ease-out lg:translate-x-0 ${
+        data-surface="dark"
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-white/10 bg-legis-navy transition-[width,transform] duration-200 ease-out lg:translate-x-0 ${
           collapsed ? "lg:w-20" : "lg:w-64"
         } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
       >
         <div
-          className={`flex h-16 shrink-0 items-center border-b border-gray-200 px-4 ${
+          className={`flex h-16 shrink-0 items-center border-b border-white/10 px-4 ${
             collapsed ? "lg:justify-center lg:px-2" : "justify-between"
           }`}
         >
           <Brand collapsed={collapsed} />
           <Button
             type="button"
-            variant="ghost"
+            variant="ghostInverse"
             size="icon"
             onClick={() => setMobileOpen(false)}
             className="ml-auto lg:hidden"
@@ -117,7 +126,7 @@ export default function PanelShell({
           </Button>
           <Button
             type="button"
-            variant="ghost"
+            variant="ghostInverse"
             size="icon"
             onClick={toggleCollapsed}
             className="hidden lg:inline-flex"
@@ -162,11 +171,12 @@ export default function PanelShell({
       >
         <header
           data-panel-header
-          className="sticky top-0 z-30 flex h-16 items-center border-b border-gray-200 bg-white px-4 sm:px-6 lg:px-8"
+          data-surface="dark"
+          className="sticky top-0 z-30 flex h-16 items-center border-b-2 border-secondary bg-legis-navy px-4 sm:px-6 lg:px-8"
         >
           <Button
             type="button"
-            variant="ghost"
+            variant="ghostInverse"
             size="icon"
             onClick={() => setMobileOpen(true)}
             className="mr-2 lg:hidden"

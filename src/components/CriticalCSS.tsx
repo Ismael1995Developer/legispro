@@ -69,14 +69,6 @@ export default function CriticalCSS() {
           padding: 0 1rem;
         }
         
-        /* Estilos críticos do Hero (elemento LCP) - Inline para reduzir render-blocking */
-        /* Garantir que o Hero seja renderizado rapidamente */
-        section[style*="background-color: #8B0000"],
-        section[style*="background-color: #8b0000"] {
-          background-color: #8B0000 !important;
-          color: #ffffff !important;
-        }
-        
         /* Estilos críticos de texto do Hero */
         .text-white {
           color: #ffffff !important;
