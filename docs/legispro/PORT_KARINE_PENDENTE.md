@@ -45,4 +45,4 @@ para etapas sem pipeline. A Feature-025 deve tornar esses modelos tenant-scoped
 - Agendador: `POST /api/cron/sij-publications` (header `x-cron-secret`, 2x/dia)
   percorre os escritórios ativos com módulo de Processos (a OAB de cada um decide o
   que recebe).
-- **Falta validar contra o SIJ real** com o token de um escritório.
+- **Validado contra o SIJ real em 2026-11-13** com o token da plataforma: resposta 200 e o leitor do Legispro entende a página (`cases` + `pagination`). Status visível ao Master pela ponte `GET /api/platform/sij/status` (só status; o token segue em variável de ambiente, nunca no banco).
