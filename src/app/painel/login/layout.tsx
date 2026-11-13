@@ -4,8 +4,8 @@ import { env } from "@/config/env";
 /**
  * Metadados da tela de login (a página é client component e não exporta
  * `metadata`). O canonical é relativo: o `metadataBase` do layout raiz o
- * completa com `NEXT_PUBLIC_SITE_URL`, gravada no BUILD da imagem (ver
- * README, "URL pública no build").
+ * completa com a URL pública (APP_URL/SITE_URL em runtime, ou
+ * NEXT_PUBLIC_SITE_URL do build; em produção nunca cai em 127.0.0.1).
  */
 export const metadata: Metadata = {
   title: "Entrar",
