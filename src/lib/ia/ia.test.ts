@@ -42,17 +42,15 @@ describe("ponte de IA: cliente", () => {
   });
 
   it("manda o segredo no cabeçalho e devolve o erro da LeadForge", async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            error: "Saldo de IA insuficiente.",
-            code: "INSUFFICIENT_BALANCE",
-          }),
-          { status: 402 },
-        ),
-      );
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          error: "Saldo de IA insuficiente.",
+          code: "INSUFFICIENT_BALANCE",
+        }),
+        { status: 402 },
+      ),
+    );
     const result = await runIaTask(
       config,
       {
