@@ -1,3 +1,5 @@
+import { resolvePublicUrl } from "./public-url";
+
 // DECOUPLE-SEC-01 (docs/legispro/decoupling/KARINE_SITE_INVENTORY.md):
 // nenhum valor aqui deve assumir a identidade da Karine Paulino Advocacia
 // como padrão do LegisPro. Cada tenant/ambiente que precisar de analytics,
@@ -14,13 +16,12 @@ export const env = {
   FB_PIXEL_ID: process.env.NEXT_PUBLIC_FB_PIXEL_ID || "",
   GA_ADS_ID: process.env.NEXT_PUBLIC_GA_ADS_ID || "",
   GOOGLE_MAPS_API_KEY: process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "",
-  // SITE_URL alimenta lógica real (ex.: redirect URI da integração Google
-  // em src/lib/integracoes/google.ts) — por isso precisa de um valor válido
-  // para o construtor URL() mesmo sem configuração explícita. O fallback é
-  // deliberadamente local/neutro: cada ambiente real (produção, staging)
-  // DEVE definir NEXT_PUBLIC_SITE_URL explicitamente; nunca usar aqui um
-  // domínio de um tenant específico.
-  SITE_URL: process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
+  // SITE_URL alimenta lógica real (metadataBase, canonical, hreflang,
+  // e-mails, redirect URI do Google). resolvePublicUrl() lê APP_URL/SITE_URL
+  // em runtime no servidor e NEXT_PUBLIC_SITE_URL do build. Em produção,
+  // localhost/127.0.0.1 são ignorados e o fallback é o domínio do produto
+  // (nunca o de um tenant).
+  SITE_URL: resolvePublicUrl(),
   // Token de verificação do Google Search Console é amarrado à propriedade
   // (site) verificada — o da Karine não serve para nenhum outro domínio.
   GOOGLE_SITE_VERIFICATION:

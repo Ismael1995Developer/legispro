@@ -31,9 +31,10 @@ COPY . .
 # Desabilitar telemetria do Next.js durante build
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Build args para variáveis NEXT_PUBLIC_* (precisam existir no build do Next)
-ARG NEXT_PUBLIC_SITE_URL
-ARG NEXT_PUBLIC_API_URL
+# Build args para variáveis NEXT_PUBLIC_* (precisam existir no build do Next).
+# Padrão = domínio público de produção, nunca 127.0.0.1/localhost.
+ARG NEXT_PUBLIC_SITE_URL=https://legispro.leadforgedigital.com.br
+ARG NEXT_PUBLIC_API_URL=https://legispro.leadforgedigital.com.br
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
