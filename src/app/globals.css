@@ -10,10 +10,11 @@
     --card-foreground: 222.2 84% 4.9%;
     --popover: 0 0% 100%;
     --popover-foreground: 222.2 84% 4.9%;
-    --primary: 0 100% 27%;
+    /* Identidade do LegisPro (src/config/brand.ts — BRAND_COLORS). */
+    --primary: 218 71% 21%; /* #0F2A5A azul-marinho */
     --primary-foreground: 0 0% 100%;
-    --secondary: 38 42% 95%;
-    --secondary-foreground: 0 44% 18%;
+    --secondary: 46 68% 47%; /* #C9A227 dourado */
+    --secondary-foreground: 218 71% 21%; /* azul-marinho sobre o dourado */
     --muted: 210 40% 96%;
     --muted-foreground: 215.4 16.3% 46.9%;
     --accent: 210 40% 96%;
@@ -22,21 +23,20 @@
     --destructive-foreground: 210 40% 98%;
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
-    --ring: 0 100% 27%;
-    --success: 160 84% 30%;
+    --ring: 46 77% 31%; /* #8A6D12 dourado escuro: foco visível sobre fundo claro */
+    --success: 140 61% 30%; /* #1E7A3C verde do escudo */
     --warning: 35 92% 38%;
     --error: 0 72% 42%;
     --info: 199 89% 40%;
     --disabled: 215 16% 80%;
     --radius: 0.5rem;
 
-    /* Tokens semânticos do painel (ERP) — vermelho institucional forte e
-       consistente, separado do "danger" de ações destrutivas. Não altera
-       primary/primary-dark/primary-light (usados nas páginas de marketing). */
-    --brand-primary: 0 100% 27%; /* #8b0000 */
-    --brand-primary-hover: 0 100% 21%; /* #6b0000 */
-    --brand-primary-active: 0 100% 15%; /* #4a0000 */
-    --brand-primary-light: 0 65% 95%; /* fundo de seleção com contraste real */
+    /* Tokens semânticos do painel (ERP) — azul-marinho da marca, separado do
+       "danger" de ações destrutivas. */
+    --brand-primary: 218 71% 21%; /* #0F2A5A */
+    --brand-primary-hover: 218 65% 29%; /* #1A3D7A, levemente mais claro */
+    --brand-primary-active: 219 74% 15%; /* #0A1E42 */
+    --brand-primary-light: 216 48% 94%; /* #E8EEF7 fundo de seleção */
     --brand-primary-foreground: 0 0% 100%;
     --danger: 0 72% 42%; /* #b91c1c */
     --danger-hover: 0 74% 33%; /* #991b1b */
@@ -113,12 +113,12 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #8b0000;
+  background: #0f2a5a;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #6b0000;
+  background: #1d4e89;
 }
 
 /* Scrollbar personalizado para menu mobile */
@@ -139,16 +139,22 @@ body {
   background: #f3f4f6;
 }
 
-/* Focus styles for accessibility */
+/* Foco dourado. Sobre fundo claro, o dourado escuro (#8A6D12, 4,9:1); o
+   dourado da marca (#C9A227) só alcança 2,4:1 sobre branco. */
 *:focus {
-  outline: 2px solid #8b0000;
+  outline: 2px solid #8a6d12;
   outline-offset: 2px;
 }
 
-/* Focus styles for better accessibility */
 *:focus-visible {
-  outline: 2px solid #8b0000;
+  outline: 2px solid #8a6d12;
   outline-offset: 2px;
+}
+
+/* Superfícies azul-marinho (sidebar, topbar): o dourado da marca (5,8:1). */
+[data-surface="dark"] :focus,
+[data-surface="dark"] :focus-visible {
+  outline-color: #c9a227;
 }
 
 /* Smooth transitions */
@@ -222,8 +228,8 @@ select {
 input:focus,
 textarea:focus,
 select:focus {
-  border-color: #8b0000;
-  box-shadow: 0 0 0 3px rgba(139, 0, 0, 0.1);
+  border-color: #8a6d12;
+  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.25);
 }
 
 /* Utility classes */
@@ -234,7 +240,7 @@ select:focus {
 }
 
 .text-gradient {
-  background: linear-gradient(135deg, #8b0000, #d4af37);
+  background: linear-gradient(135deg, #0f2a5a, #c9a227);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -704,29 +710,6 @@ img {
     text-shadow: 0 2px 4px rgba(0, 0, 0, 1) !important;
   }
 
-  /* Correção específica para text-shadow em elementos vermelhos */
-  /* Garantir contraste 3:1 entre texto e shadow */
-  [style*="background-color: #8B0000"] .text-white,
-  [style*="background-color: #8b0000"] .text-white,
-  [class*="bg-[#8B0000]"] .text-white,
-  [class*="bg-[#8b0000]"] .text-white {
-    color: #ffffff !important;
-    /* Shadow preto sólido para máximo contraste */
-    text-shadow:
-      0 2px 4px rgba(0, 0, 0, 1),
-      0 1px 2px rgba(0, 0, 0, 1) !important;
-  }
-
-  /* Remover text-shadow problemático de elementos com cores vermelhas específicas */
-  /* Essas cores (#ab4646, #8d0401) não devem ter shadow vermelho escuro */
-  [style*="color: #ab4646"],
-  [style*="color: #8d0401"],
-  [style*="color: rgb(171, 70, 70)"],
-  [style*="color: rgb(141, 4, 1)"] {
-    /* Remover shadow ou usar shadow preto para contraste adequado */
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8) !important;
-  }
-
   /* Garantir contraste mínimo em overlays */
   .bg-black\/90 {
     background-color: rgba(0, 0, 0, 0.95) !important;
@@ -734,96 +717,6 @@ img {
 
   .bg-black\/95 {
     background-color: rgba(0, 0, 0, 0.98) !important;
-  }
-
-  /* Melhorar contraste em elementos com fundo vermelho escuro */
-  [style*="background-color: #8B0000"] {
-    background-color: #8b0000 !important;
-  }
-
-  [style*="background-color: #940202"] {
-    background-color: #8b0000 !important;
-  }
-
-  /* Correção específica para cores vermelhas com baixo contraste */
-  /* Texto vermelho escuro sobre fundo vermelho (#810203, #840507, #820304 sobre #941515) */
-  [style*="background-color: #941515"],
-  [style*="background-color: rgb(148, 21, 21)"],
-  [class*="bg-[#941515]"] {
-    color: #ffffff !important; /* Força texto branco para contraste adequado */
-  }
-
-  /* Correção para #a33535 (background) - força texto branco */
-  [style*="background-color: #a33535"],
-  [style*="background-color: rgb(163, 53, 53)"],
-  [class*="bg-[#a33535]"] {
-    color: #ffffff !important; /* Força texto branco para contraste adequado */
-  }
-
-  /* Correção para textos vermelhos escuros sobre fundo #a33535 */
-  /* #710508, #790e11, #74090c sobre #a33535 */
-  [style*="background-color: #a33535"] *,
-  [style*="background-color: rgb(163, 53, 53)"] *,
-  [class*="bg-[#a33535]"] * {
-    color: #ffffff !important; /* Força texto branco quando sobre fundo #a33535 */
-  }
-
-  /* Correção específica para cores de texto problemáticas sobre #a33535 */
-  [style*="color: #710508"],
-  [style*="color: #790e11"],
-  [style*="color: #74090c"],
-  [style*="color: rgb(113, 5, 8)"],
-  [style*="color: rgb(121, 14, 17)"],
-  [style*="color: rgb(116, 9, 12)"] {
-    /* Se estiver sobre fundo vermelho, usar branco */
-  }
-
-  /* Forçar branco quando #710508, #790e11, #74090c estão sobre #a33535 */
-  [style*="background-color: #a33535"] [style*="color: #710508"],
-  [style*="background-color: #a33535"] [style*="color: #790e11"],
-  [style*="background-color: #a33535"] [style*="color: #74090c"],
-  [style*="background-color: rgb(163, 53, 53)"]
-    [style*="color: rgb(113, 5, 8)"],
-  [style*="background-color: rgb(163, 53, 53)"]
-    [style*="color: rgb(121, 14, 17)"],
-  [style*="background-color: rgb(163, 53, 53)"]
-    [style*="color: rgb(116, 9, 12)"],
-  [class*="bg-[#a33535]"] [style*="color: #710508"],
-  [class*="bg-[#a33535]"] [style*="color: #790e11"],
-  [class*="bg-[#a33535]"] [style*="color: #74090c"] {
-    color: #ffffff !important;
-  }
-
-  /* Correção para #a33535 sobre #650000 (background) */
-  [style*="background-color: #650000"],
-  [style*="background-color: rgb(101, 0, 0)"],
-  [class*="bg-[#650000]"] {
-    color: #ffffff !important; /* Força texto branco para contraste adequado */
-  }
-
-  /* Correção para texto #a33535 sobre fundo #650000 */
-  [style*="background-color: #650000"] [style*="color: #a33535"],
-  [style*="background-color: rgb(101, 0, 0)"]
-    [style*="color: rgb(163, 53, 53)"],
-  [class*="bg-[#650000]"] [style*="color: #a33535"] {
-    color: #ffffff !important;
-  }
-
-  /* Texto vermelho sobre fundo vermelho muito escuro (#941515 sobre #690000) */
-  [style*="background-color: #690000"],
-  [style*="background-color: rgb(105, 0, 0)"],
-  [class*="bg-[#690000]"] {
-    color: #ffffff !important; /* Força texto branco para contraste adequado */
-  }
-
-  /* Correção para elementos com cores específicas mencionadas nos erros */
-  [style*="color: #810203"],
-  [style*="color: #840507"],
-  [style*="color: #820304"],
-  [style*="color: rgb(129, 2, 3)"],
-  [style*="color: rgb(132, 5, 7)"],
-  [style*="color: rgb(130, 3, 4)"] {
-    color: #ffffff !important; /* Força texto branco quando sobre fundo vermelho */
   }
 
   /* Garantir contraste em elementos com text-red-700 e text-red-800 sobre fundos vermelhos */
@@ -947,29 +840,6 @@ img {
   .text-white[class*="drop-shadow"],
   .text-white[style*="text-shadow"] {
     /* Shadow preto sólido para máximo contraste */
-    text-shadow:
-      0 2px 4px rgba(0, 0, 0, 1),
-      0 1px 2px rgba(0, 0, 0, 1) !important;
-  }
-
-  /* Remover ou corrigir text-shadow problemático em cores vermelhas específicas */
-  [style*="color: #ab4646"],
-  [style*="color: #8d0401"],
-  [style*="color: rgb(171, 70, 70)"],
-  [style*="color: rgb(141, 4, 1)"],
-  [style*="color: #5e0000"],
-  [style*="color: #590000"],
-  [style*="color: rgb(94, 0, 0)"],
-  [style*="color: rgb(89, 0, 0)"] {
-    /* Usar shadow preto para contraste adequado (3:1+) */
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9) !important;
-  }
-
-  /* Garantir que elementos com fundo vermelho tenham text-shadow adequado */
-  [style*="background-color: #8B0000"] *,
-  [style*="background-color: #8b0000"] *,
-  [class*="bg-[#8B0000]"] *,
-  [class*="bg-[#8b0000]"] * {
     text-shadow:
       0 2px 4px rgba(0, 0, 0, 1),
       0 1px 2px rgba(0, 0, 0, 1) !important;
@@ -1381,7 +1251,7 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 2px solid #8b0000;
+  outline: 2px solid #8a6d12; /* dourado escuro; ver *:focus-visible */
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
@@ -1611,9 +1481,9 @@ a[class*="bg-red-"]:not([class*="bg-white"]) {
   color: #ffffff !important;
 }
 
-/* Forçar texto vermelho em CardTitle e CardDescription com !text-primary */
+/* Forçar a cor primária em CardTitle e CardDescription com !text-primary */
 [class*="!text-primary"],
 h3[class*="!text-primary"],
 p[class*="!text-primary"] {
-  color: #8b0000 !important; /* Vermelho primário do site */
+  color: #0f2a5a !important; /* azul-marinho da marca */
 }

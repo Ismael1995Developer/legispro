@@ -258,11 +258,11 @@ export async function POST(request: NextRequest) {
           <style>
             body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
             .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-            .header { background-color: #2B1208; color: white; padding: 20px; text-align: center; }
+            .header { background-color: #0F2A5A; color: white; padding: 20px; text-align: center; }
             .content { background-color: #f9f9f9; padding: 20px; margin-top: 20px; }
             .block { margin-bottom: 16px; }
-            .title { font-weight: bold; color: #2B1208; margin-bottom: 6px; }
-            .value { margin-top: 5px; padding: 10px; background-color: white; border-left: 3px solid #2B1208; }
+            .title { font-weight: bold; color: #0F2A5A; margin-bottom: 6px; }
+            .value { margin-top: 5px; padding: 10px; background-color: white; border-left: 3px solid #0F2A5A; }
             .footer { margin-top: 20px; padding: 15px; background-color: #f0f0f0; font-size: 12px; color: #666; text-align: center; }
             .mono { white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; }
           </style>
@@ -381,9 +381,9 @@ LegisPro
         <style>
           body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
           .container { max-width: 600px; margin: 0 auto; padding: 20px; }
-          .header { background-color: #2B1208; color: white; padding: 20px; text-align: center; }
+          .header { background-color: #0F2A5A; color: white; padding: 20px; text-align: center; }
           .content { background-color: #f9f9f9; padding: 20px; margin-top: 20px; }
-          .box { margin-top: 16px; padding: 14px; background: #fff; border-left: 3px solid #2B1208; }
+          .box { margin-top: 16px; padding: 14px; background: #fff; border-left: 3px solid #0F2A5A; }
           .footer { margin-top: 20px; padding: 15px; background-color: #f0f0f0; font-size: 12px; color: #666; text-align: center; }
         </style>
       </head>

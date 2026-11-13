@@ -104,6 +104,12 @@ As credenciais de acesso são configuradas via variáveis de ambiente na VPS (n�
 
 **CI / Delivery**: GitHub Actions + Docker Hub privado (`ismaelcodedev/legispro`). Cada build oficial (`.github/workflows/docker-publish.yml`, disparo manual) valida o código, builda e testa a imagem, e publica **somente** `ismaelcodedev/legispro:<commit SHA completo>` — nunca `:latest`, nunca `:stable` diretamente.
 
+**URL pública no build**: `NEXT_PUBLIC_SITE_URL` (lida em `src/config/env.ts`) alimenta o `metadataBase`, o canonical, os `hreflang` e os links absolutos. Por ser `NEXT_PUBLIC_*`, o Next grava o valor **no build da imagem**; mudar a env no container depois não tem efeito. O workflow `docker-publish.yml` a recebe pelo input `public_url`, cujo padrão ainda é `http://127.0.0.1`. Ao publicar para produção, informe:
+
+    public_url = https://legispro.leadforgedigital.com.br
+
+Sem isso, o HTML sai com `http://127.0.0.1` nos links absolutos (era o caso em 2026-11-13). Conferir depois do deploy: `curl -s https://legispro.leadforgedigital.com.br/painel/login | grep -o 'rel="canonical"[^>]*'` deve mostrar o domínio.
+
 **Versionamento**: SHA imutável (nunca sobrescrito) + tag `stable` de promoção manual. `stable` só muda quando `.github/workflows/docker-promote-stable.yml` é disparado deliberadamente para um SHA específico — sem rebuild, o mesmo digest é apenas retaggeado (`pull` → `tag` → `push`), com verificação automática de que o digest bate antes e depois.
 
 **Migrations**: sempre explícitas, nunca automáticas. Uma versão que precisa de migration exige rodá-la manualmente contra o SHA-alvo (`docker compose run --rm migrate`) **antes** de promovê-lo para `stable` — o próprio workflow de promoção exige o input `migration_status` (`NO_MIGRATION` ou `MIGRATION_ALREADY_APPLIED`) como gate.

@@ -134,7 +134,7 @@ export default function ReminderBell() {
         }
         aria-haspopup="true"
         aria-expanded={open}
-        className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+        className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-legis-mist hover:bg-white/10 hover:text-neutral-white"
       >
         <Bell className="h-5 w-5" />
         {badgeCount > 0 && (

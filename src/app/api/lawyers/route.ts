@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 // lista era global (mesma para todo tenant) e ainda é — não existe hoje um
 // modelo de "áreas de atuação por tenant" no schema, e criar um seria uma
 // migração fora do escopo desta fase. O que ERA um vazamento de dados real
-// (achado #2 do inventário) era a cor de marca da Karine (#8B0000) embutida
+// (achado #2 do inventário) era a cor de marca da Karine (o vinho) embutida
 // aqui; a categoria jurídica em si (trabalhista/família/criminal) não é PII
 // nem identidade de tenant.
 const FIRM_SPECIALIZATIONS = [
