@@ -48,21 +48,38 @@ module.exports = {
         "9xl": ["8rem", { lineHeight: "1" }],
       },
       colors: {
-        // Paleta de cores do site com melhor contraste
+        // Identidade do LegisPro (logo oficial). Fonte única:
+        // src/config/brand.ts (BRAND_COLORS); brand-palette.test.ts compara.
         primary: {
-          dark: "#2d0000", // Mais escuro para melhor contraste
-          DEFAULT: "#8b0000", // Vermelho mais escuro para melhor contraste
-          light: "#a8774a",
+          dark: "#0A1E42", // azul-marinho pressionado
+          DEFAULT: "#0F2A5A", // azul-marinho ("Legis", pórtico)
+          hover: "#1A3D7A", // hover levemente mais claro
+          light: "#1D4E89", // azul do escudo
         },
         secondary: {
-          dark: "#6b4c00", // Mais escuro para melhor contraste
-          DEFAULT: "#d4af37", // Dourado mais claro para melhor contraste
-          light: "#f4e4bc",
+          // Dourado escuro: texto/foco dourado sobre fundo claro (AA)
+          dark: "#8A6D12",
+          DEFAULT: "#C9A227", // dourado ("Pro", balança)
+          light: "#E3C766", // realce/hover sobre fundo escuro
+        },
+        legis: {
+          navy: "#0F2A5A",
+          "navy-hover": "#1A3D7A",
+          "navy-dark": "#0A1E42",
+          blue: "#1D4E89",
+          gold: "#C9A227",
+          "gold-light": "#E3C766",
+          "gold-dark": "#8A6D12",
+          green: "#1E7A3C",
+          canvas: "#F7F8FA",
+          ink: "#0F2A5A",
+          muted: "#5B6B82",
+          mist: "#B9C4D6",
         },
         neutral: {
           white: "#ffffff",
-          cream: "#f6f2ec",
-          light: "#eedbbb",
+          cream: "#F7F8FA", // fundo claro da marca (era bege do site antigo)
+          light: "#E8EEF7",
         },
         // shadcn/ui colors
         border: "hsl(var(--border))",

@@ -12,7 +12,7 @@ import PageViewTrackerClient from "@/components/PageViewTrackerClient";
 import BehaviorTrackerClient from "@/components/BehaviorTrackerClient";
 import BehaviorIntelligenceProvider from "@/components/BehaviorIntelligenceProvider";
 import { env } from "@/config/env";
-import { BRAND } from "@/config/brand";
+import { BRAND, BRAND_COLORS } from "@/config/brand";
 
 // Viewport deve ser exportado separadamente no Next.js 15
 export const viewport = {
@@ -20,6 +20,8 @@ export const viewport = {
   initialScale: 1,
   maximumScale: 5,
   userScalable: true,
+  // <meta name="theme-color">; mesmo valor do manifest.json.
+  themeColor: BRAND_COLORS.navy,
 };
 
 export const metadata: Metadata = {
@@ -37,7 +39,14 @@ export const metadata: Metadata = {
     follow: false,
   },
   manifest: "/manifest.json",
-  icons: { icon: BRAND.logo, apple: BRAND.logo },
+  icons: {
+    icon: [
+      { url: BRAND.icons.favicon, sizes: "any" },
+      { url: BRAND.icons.favicon32, sizes: "32x32", type: "image/png" },
+      { url: BRAND.icons.icon192, sizes: "192x192", type: "image/png" },
+    ],
+    apple: { url: BRAND.icons.apple, sizes: "180x180" },
+  },
   alternates: {
     // Canonical removido do global - será definido por página
     languages: {

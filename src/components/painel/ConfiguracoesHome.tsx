@@ -27,6 +27,7 @@ import {
 } from "@/lib/config/options";
 import type { LegalActionStageDTO } from "@/lib/acoes/types";
 import type { TagDTO } from "@/lib/tags/types";
+import { BRAND_COLORS } from "@/config/brand";
 
 export default function ConfiguracoesHome({
   planoUrl = null,
@@ -58,7 +59,7 @@ export default function ConfiguracoesHome({
 function TagSettings() {
   const [tags, setTags] = useState<TagDTO[] | null>(null);
   const [name, setName] = useState("");
-  const [color, setColor] = useState("#8b0000");
+  const [color, setColor] = useState<string>(BRAND_COLORS.navy);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -617,7 +618,7 @@ function DjenCard() {
             value={numero}
             onChange={(e) => setNumero(e.target.value)}
             inputMode="numeric"
-            placeholder="137760"
+            placeholder="Ex.: 123456"
             className="w-36 px-3 py-2 rounded-lg border border-gray-200 text-sm"
           />
         </div>

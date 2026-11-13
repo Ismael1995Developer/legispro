@@ -194,6 +194,12 @@ const sections: NavSection[] = [
 
 const linkBase =
   "flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors";
+// Sidebar azul-marinho: inativo em `mist` (7,9:1); ativo em dourado claro com
+// barra dourada à esquerda. `text-neutral-white` evita a sombra forçada que o
+// globals.css põe em `.text-white`.
+const linkIdle = "text-legis-mist hover:bg-white/10 hover:text-neutral-white";
+const linkActive =
+  "bg-white/10 font-semibold text-secondary-light shadow-[inset_3px_0_0_#C9A227]";
 
 export default function PanelNav({
   role,
@@ -231,7 +237,7 @@ export default function PanelNav({
         return (
           <div key={section.label}>
             <p
-              className={`px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-gray-400 ${
+              className={`px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-legis-mist/80 ${
                 collapsed ? "lg:sr-only" : ""
               }`}
             >
@@ -245,7 +251,7 @@ export default function PanelNav({
                   return (
                     <span
                       key={item.name}
-                      className={`${linkBase} text-gray-400 cursor-not-allowed select-none ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
+                      className={`${linkBase} text-legis-mist/50 cursor-not-allowed select-none ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
                       title="Em breve"
                     >
                       <Icon className="w-5 h-5 shrink-0" />
@@ -253,7 +259,7 @@ export default function PanelNav({
                         {item.name}
                       </span>
                       <span
-                        className={`text-[10px] font-semibold uppercase bg-gray-100 text-gray-400 px-1.5 py-0.5 rounded ${collapsed ? "lg:hidden" : ""}`}
+                        className={`text-[10px] font-semibold uppercase bg-white/10 text-legis-mist px-1.5 py-0.5 rounded ${collapsed ? "lg:hidden" : ""}`}
                       >
                         em breve
                       </span>
@@ -271,7 +277,7 @@ export default function PanelNav({
                       onClick={onNavigate}
                       aria-label={item.name}
                       title={collapsed ? item.name : undefined}
-                      className={`${linkBase} text-gray-700 hover:bg-gray-100 ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
+                      className={`${linkBase} ${linkIdle} ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
                     >
                       <Icon className="w-5 h-5 shrink-0" />
                       <span className={collapsed ? "lg:sr-only" : ""}>
@@ -290,11 +296,9 @@ export default function PanelNav({
                     aria-current={active ? "page" : undefined}
                     aria-label={item.name}
                     title={collapsed ? item.name : undefined}
-                    className={`${linkBase} ${
-                      active
-                        ? "bg-primary text-white"
-                        : "text-gray-700 hover:bg-gray-100"
-                    } ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
+                    className={`${linkBase} ${active ? linkActive : linkIdle} ${
+                      collapsed ? "lg:justify-center lg:px-0" : ""
+                    }`}
                   >
                     <Icon className="w-5 h-5 shrink-0" />
                     <span className={collapsed ? "lg:sr-only" : ""}>
@@ -308,7 +312,7 @@ export default function PanelNav({
         );
       })}
 
-      <div className="pt-2 border-t border-gray-100">
+      <div className="pt-2 border-t border-white/10">
         <a
           href="/"
           target="_blank"
@@ -316,7 +320,7 @@ export default function PanelNav({
           onClick={onNavigate}
           aria-label="Ver site público"
           title={collapsed ? "Ver site" : undefined}
-          className={`${linkBase} text-gray-700 hover:bg-gray-100 ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
+          className={`${linkBase} ${linkIdle} ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
         >
           <ExternalLink className="w-5 h-5 shrink-0" />
           <span className={collapsed ? "lg:sr-only" : ""}>Ver site</span>

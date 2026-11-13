@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { Lawyer, LawyerSpecialization } from "@/types/lawyers";
 import { bookingService, Lawyer as ApiLawyer } from "@/services/booking";
+import { BRAND_COLORS } from "@/config/brand";
 
 interface LawyerSelectorProps {
   selectedLawyer: Lawyer | null;
@@ -35,7 +36,7 @@ function mapApiLawyerToLocal(apiLawyer: ApiLawyer): Lawyer {
               name: apiLawyer.specialization,
               slug: apiLawyer.specialization.toLowerCase().replace(/\s+/g, "-"),
               description: `Especialista em ${apiLawyer.specialization}`,
-              color: "#8B0000",
+              color: BRAND_COLORS.navy,
               is_active: true,
             },
           ]
