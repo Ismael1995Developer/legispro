@@ -10,5 +10,11 @@ export default async function ConfiguracoesPage() {
   if (!user || user.role !== "ADMIN") {
     redirect("/painel/dashboard");
   }
-  return <ConfiguracoesHome />;
+  // Feature-029.5: área do titular na LeadForge (plano, extras e serviços).
+  const planoUrl = process.env.LEADFORGE_PLANO_URL?.trim();
+  return (
+    <ConfiguracoesHome
+      planoUrl={planoUrl && /^https?:\/\//i.test(planoUrl) ? planoUrl : null}
+    />
+  );
 }

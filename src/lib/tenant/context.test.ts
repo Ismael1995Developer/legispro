@@ -23,9 +23,14 @@ const authMock = vi.hoisted(() => {
 vi.mock("@/lib/auth", () => authMock);
 
 const tenantMembershipMock = vi.hoisted(() => ({ findMany: vi.fn() }));
+const tenantMock = vi.hoisted(() => ({ findFirst: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { tenantMembership: tenantMembershipMock },
+  prisma: { tenantMembership: tenantMembershipMock, tenant: tenantMock },
 }));
+
+// Claim de suporte da sessão (Feature-030): por padrão, fora do modo suporte.
+const supportMock = vi.hoisted(() => ({ readSupportClaim: vi.fn() }));
+vi.mock("@/lib/platform/support-session", () => supportMock);
 
 const permRepoMock = vi.hoisted(() => ({ getDepartmentPeerIds: vi.fn() }));
 vi.mock("@/lib/permissions/repository", () => permRepoMock);
@@ -73,7 +78,8 @@ describe("resolveTenantContext", () => {
     tenantMembershipMock.findMany.mockResolvedValue([membership("karine")]);
     const tenant = await resolveTenantContext(1);
     expect(tenant.tenantId).toBe("karine");
-    expect(cookieStoreMock.get).not.toHaveBeenCalled();
+    // Não consulta a DICA de tenant ativo (o cookie da sessão é outra coisa).
+    expect(cookieStoreMock.get).not.toHaveBeenCalledWith("active_tenant_id");
   });
 
   it(">1 memberships + cookie válido → usa o tenant do cookie", async () => {
@@ -272,5 +278,54 @@ describe("requireTenantPermission — módulos do plano (Feature-024)", () => {
     await expect(
       requireTenantPermission("processes", "VIEW"),
     ).resolves.toBeDefined();
+  });
+});
+
+describe("resolveTenantContext — modo suporte do Master (Feature-030)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("PLATFORM_ADMIN_USER_IDS", "7");
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("Master da plataforma entra no escritório do claim, sem vínculo", async () => {
+    supportMock.readSupportClaim.mockResolvedValue({
+      tenantId: "cliente-x",
+      entryId: "entry-1",
+    });
+    tenantMock.findFirst.mockResolvedValue({
+      id: "cliente-x",
+      slug: "cliente-x",
+      name: "Cliente X",
+      entitlements: null,
+    });
+    const tenant = await resolveTenantContext(7);
+    expect(tenant).toMatchObject({
+      tenantId: "cliente-x",
+      membershipRole: "support",
+      membershipId: "support:entry-1",
+    });
+    expect(tenantMembershipMock.findMany).not.toHaveBeenCalled();
+  });
+
+  it("claim de suporte em conta fora da allowlist é recusado", async () => {
+    supportMock.readSupportClaim.mockResolvedValue({
+      tenantId: "cliente-x",
+      entryId: "entry-1",
+    });
+    await expect(resolveTenantContext(8)).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("escritório inativo ou inexistente é recusado", async () => {
+    supportMock.readSupportClaim.mockResolvedValue({
+      tenantId: "sumiu",
+      entryId: "entry-2",
+    });
+    tenantMock.findFirst.mockResolvedValue(null);
+    await expect(resolveTenantContext(7)).rejects.toMatchObject({
+      status: 403,
+    });
   });
 });

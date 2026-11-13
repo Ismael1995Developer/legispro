@@ -130,8 +130,17 @@ export async function runAttendanceWizard(
     }
 
     // ---- 2) Processo (opcional) ----
+    // Só para processo judicial JÁ existente, com CNJ. Caso novo, ainda
+    // pré-processual, nasce como caso no workflow — nunca como um Process
+    // "pre_protocolo" criado aqui (esse nasce da assinatura do contrato).
     let processId: number | null = null;
     if (input.process) {
+      if (input.process.status === "pre_protocolo") {
+        throw new AttendanceWizardError(
+          "A etapa Processo do atendimento é só para processo judicial já existente, com número CNJ.",
+          400,
+        );
+      }
       let processData;
       try {
         processData = createProcessSchema.parse({
@@ -157,7 +166,11 @@ export async function runAttendanceWizard(
       } catch (error) {
         throw toWizardError(error, "honorários");
       }
-      await createEntries(entryData, tenantId, userId, tx);
+      // O wizard não tem tela de confirmação de avisos: a recusa dura
+      // (pagamento no futuro) continua valendo pelo schema.
+      await createEntries(entryData, tenantId, userId, tx, {
+        skipWarnings: true,
+      });
     }
 
     // ---- 4) Atendimento ----

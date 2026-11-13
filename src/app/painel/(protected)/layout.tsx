@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, getSupportContext } from "@/lib/auth";
+import SupportBanner from "@/components/painel/SupportBanner";
 import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { cookies } from "next/headers";
 import { resolveTenantContext } from "@/lib/tenant/context";
@@ -42,8 +43,10 @@ export default async function PanelLayout({
   // tenant resolvido (ex.: >1 workspace sem seleção) não limita aqui — as
   // rotas continuam checando o módulo no servidor.
   let disabledResources: string[] = [];
+  let supportTenantName: string | null = null;
   try {
     const tenant = await resolveTenantContext(user.id);
+    if (await getSupportContext()) supportTenantName = tenant.tenantName;
     disabledResources = Object.keys(RESOURCE_MODULE).filter(
       (resource) => !isResourceEnabled(tenant.modules, resource),
     );
@@ -63,6 +66,9 @@ export default async function PanelLayout({
       disabledResources={disabledResources}
       initialSidebarCollapsed={initialSidebarCollapsed}
     >
+      {supportTenantName ? (
+        <SupportBanner tenantName={supportTenantName} />
+      ) : null}
       {children}
     </PanelShell>
   );
