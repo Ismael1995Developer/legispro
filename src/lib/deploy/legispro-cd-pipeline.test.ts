@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 // Fase 1.3C (DELIVERY-2/CD-1) — prova, por leitura estática dos artefatos de
-// CD reais (não simulados), as 15 propriedades exigidas do novo pipeline:
-// SHA imutável, promoção `stable` sem rebuild, e Watchtower com escopo
-// restrito. Leitura de texto simples (sem parser de YAML) de propósito —
-// nenhuma dependência nova só para isto, e o formato dos 3 arquivos é
-// estável o bastante para regex/extração de bloco.
+// CD reais (não simulados), as propriedades exigidas do pipeline: SHA
+// imutável, `:latest` publicada a partir da MESMA imagem testada (sem
+// rebuild) e Watchtower com escopo restrito. Desde 2026-11-13 não existe
+// mais a promoção manual `:stable` (docker-promote-stable.yml removido): o
+// app roda `:latest`. Leitura de texto simples (sem parser de YAML) de
+// propósito — nenhuma dependência nova só para isto.
 
 const repoRoot = path.resolve(__dirname, "../../..");
 
@@ -23,9 +24,6 @@ function readNormalized(relativePath: string): string {
 }
 
 const dockerPublish = readNormalized(".github/workflows/docker-publish.yml");
-const dockerPromoteStable = readNormalized(
-  ".github/workflows/docker-promote-stable.yml",
-);
 const dockerCompose = readNormalized("deploy/legispro/docker-compose.yml");
 
 /** Extrai o bloco de um serviço do docker-compose.yml (services: indentado 2 espaços). */
@@ -53,101 +51,74 @@ function stripComments(block: string): string {
     .join("\n");
 }
 
-describe("Fase 1.3C — docker-publish.yml (build, SHA-only)", () => {
-  it("1. nunca publica :stable", () => {
+describe("docker-publish.yml (SHA imutável + :latest da mesma imagem)", () => {
+  it("1. não usa mais :stable (promoção removida em 2026-11-13)", () => {
     expect(stripComments(dockerPublish)).not.toContain(":stable");
+    expect(
+      existsSync(
+        path.join(repoRoot, ".github/workflows/docker-promote-stable.yml"),
+      ),
+    ).toBe(false);
   });
 
-  it("2. nunca publica :latest", () => {
-    expect(stripComments(dockerPublish)).not.toContain(":latest");
-  });
-
-  it("publica exclusivamente a tag do commit SHA", () => {
+  it("publica a tag do commit SHA", () => {
     expect(dockerPublish).toMatch(
       /IMAGE:\s*ismaelcodedev\/legispro:\$\{\{\s*github\.sha\s*\}\}/,
     );
     expect(dockerPublish).toMatch(/docker push\s+"\$IMAGE"/);
   });
-});
 
-describe("Fase 1.3C — docker-promote-stable.yml (promoção sem rebuild)", () => {
-  it("3. exige image_sha como input obrigatório", () => {
-    const inputBlock = dockerPromoteStable.match(
-      /image_sha:\n([\s\S]*?)(?=\n {6}\S|\n {4}\S)/,
+  it("2. :latest é só uma etiqueta da imagem já testada (docker tag, sem rebuild)", () => {
+    const active = stripComments(dockerPublish);
+    expect(active).toMatch(
+      /docker tag "\$IMAGE" ismaelcodedev\/legispro:latest/,
     );
-    expect(inputBlock).not.toBeNull();
-    expect(inputBlock![0]).toMatch(/required:\s*true/);
+    expect(active).toMatch(/docker push ismaelcodedev\/legispro:latest/);
+    // Um único build no workflow, e ele não publica (push: false + load).
+    expect(active.match(/build-push-action/g) ?? []).toHaveLength(1);
+    expect(active).toMatch(/push:\s*false/);
   });
 
-  it("exige migration_status como choice controlado (não texto livre)", () => {
-    const inputBlock = dockerPromoteStable.match(
-      /migration_status:\n([\s\S]*?)(?=\npermissions:)/,
+  it("3. :latest sai DEPOIS do push do SHA e dos testes da imagem", () => {
+    const active = stripComments(dockerPublish);
+    const testes = active.indexOf("Testar imagem");
+    const pushSha = active.search(/docker push\s+"\$IMAGE"/);
+    const pushLatest = active.indexOf(
+      "docker push ismaelcodedev/legispro:latest",
     );
-    expect(inputBlock).not.toBeNull();
-    expect(inputBlock![0]).toMatch(/required:\s*true/);
-    expect(inputBlock![0]).toMatch(/type:\s*choice/);
-    expect(inputBlock![0]).toContain("NO_MIGRATION");
-    expect(inputBlock![0]).toContain("MIGRATION_ALREADY_APPLIED");
+    expect(testes).toBeGreaterThan(-1);
+    expect(pushSha).toBeGreaterThan(testes);
+    expect(pushLatest).toBeGreaterThan(pushSha);
   });
 
-  it("valida migration_status de novo no job (defesa em profundidade, não só a UI do choice)", () => {
-    expect(dockerPromoteStable).toMatch(/case "\$MIGRATION_STATUS" in/);
-  });
-
-  it("4. nunca reconstrói a imagem (nenhum docker build/buildx build/build-push-action)", () => {
-    const active = stripComments(dockerPromoteStable);
-    expect(active).not.toMatch(/docker\s+build/);
-    expect(active).not.toMatch(/buildx\s+build/);
-    expect(active).not.toContain("build-push-action");
-  });
-
-  it("promove via pull → tag → push do MESMO SHA, com verificação de digest", () => {
-    expect(dockerPromoteStable).toMatch(
-      /docker pull "\$\{IMAGE_REPO\}:\$\{TARGET_SHA\}"/,
+  it("4. publicar :latest depende da opção publicar_latest (versão com migration publica só o SHA)", () => {
+    const input = dockerPublish.match(/publicar_latest:\n([\s\S]*?)(?=\n\S)/);
+    expect(input).not.toBeNull();
+    expect(input![0]).toMatch(/type:\s*boolean/);
+    expect(input![0]).toMatch(/default:\s*true/);
+    expect(dockerPublish).toMatch(
+      /if:\s*\$\{\{\s*inputs\.publicar_latest\s*\}\}/,
     );
-    expect(dockerPromoteStable).toMatch(
-      /docker tag "\$\{IMAGE_REPO\}:\$\{TARGET_SHA\}" "\$\{IMAGE_REPO\}:stable"/,
-    );
-    expect(dockerPromoteStable).toMatch(
-      /docker push "\$\{IMAGE_REPO\}:stable"/,
-    );
-    expect(dockerPromoteStable).toMatch(/NEW_DIGEST.*!=.*TARGET_DIGEST/);
   });
 
-  it("confirma CI do SHA via GitHub Checks API antes de promover", () => {
-    expect(dockerPromoteStable).toContain("/check-runs");
-  });
-
-  it("exclui os próprios check-runs (execução atual E tentativas anteriores) do gate de CI", () => {
-    // Regressão: sem isso, (a) a execução atual sempre aparece como
-    // "in_progress" enquanto roda, e (b) uma tentativa anterior que falhou
-    // (por este mesmo motivo, ou qualquer outro) deixa um check-run
-    // "failure" permanentemente associado ao SHA — ambos bloqueiam a
-    // promoção para sempre (paradoxo de autorreferência). Filtrar só pela
-    // execução atual (ex.: GITHUB_RUN_ID) não basta — precisa ser pelo nome
-    // do job, fixo em toda execução deste workflow.
-    expect(dockerPromoteStable).toContain('SELF_NAME="Validar e promover');
-    expect(dockerPromoteStable).toMatch(/select\(\.name != \$self\)/);
-  });
-
-  it("registra TARGET_SHA/TARGET_DIGEST/MIGRATION_STATUS no log, sem imprimir secrets", () => {
-    expect(dockerPromoteStable).toContain("TARGET_SHA");
-    expect(dockerPromoteStable).toContain("TARGET_DIGEST");
-    expect(dockerPromoteStable).toContain("MIGRATION_STATUS");
-    expect(dockerPromoteStable).not.toMatch(
-      /secrets\.DOCKERHUB_TOKEN\s*\}\}[^\n]*echo/,
+  it("public_url padrão é o domínio de produção (nunca 127.0.0.1)", () => {
+    const input = dockerPublish.match(/public_url:\n([\s\S]*?)(?=\n {6}\S)/);
+    expect(input![0]).toMatch(
+      /default:\s*"https:\/\/legispro\.leadforgedigital\.com\.br"/,
     );
+    expect(stripComments(dockerPublish)).not.toContain("127.0.0.1");
   });
 });
 
 describe("Fase 1.3C — docker-compose.yml (imagens/labels/rede)", () => {
-  it("5. legispro_app usa a imagem :stable", () => {
+  it("5. legispro_app usa a imagem :latest (a que o Watchtower observa)", () => {
     const block = extractServiceBlock(dockerCompose, "legispro_app");
-    expect(block).toMatch(/<<:\s*\*legispro-image-stable/);
+    expect(block).toMatch(/<<:\s*\*legispro-image-latest/);
     const anchor = dockerCompose.match(
-      /x-legispro-image-stable:[\s\S]*?image:\s*"([^"]+)"/,
+      /x-legispro-image-latest:[\s\S]*?image:\s*"([^"]+)"/,
     );
-    expect(anchor![1]).toMatch(/:stable"?$/);
+    expect(anchor![1]).toMatch(/:latest"?$/);
+    expect(stripComments(dockerCompose)).not.toContain(":stable");
   });
 
   it("6. migrate usa a imagem SHA explícita (LEGISPRO_IMAGE_TAG)", () => {
@@ -240,20 +211,20 @@ describe("Fase 1.3C — docker-compose.yml (imagens/labels/rede)", () => {
 });
 
 describe("Fase 1.3C — higiene geral dos workflows/compose", () => {
-  it("13. docker-promote-stable.yml não faz nenhuma referência à Karine", () => {
-    expect(dockerPromoteStable.toLowerCase()).not.toContain("karine");
+  it("13. a configuração ativa do docker-publish.yml não referencia a Karine (comentários históricos à parte)", () => {
+    expect(stripComments(dockerPublish).toLowerCase()).not.toContain("karine");
   });
 
-  it("14. nenhum SSH/deploy para VPS nos workflows de build/promoção", () => {
-    for (const content of [dockerPublish, dockerPromoteStable]) {
+  it("14. nenhum SSH/deploy para VPS no workflow de publicação", () => {
+    for (const content of [dockerPublish]) {
       expect(content).not.toMatch(/uses:\s*\S*ssh\S*/i);
       expect(content).not.toMatch(/ssh\s+[\w.-]+@[\w.-]+/);
       expect(content).not.toMatch(/appleboy\/ssh-action/i);
     }
   });
 
-  it("15. nenhum secret do Docker Hub hardcoded nos workflows", () => {
-    for (const content of [dockerPublish, dockerPromoteStable]) {
+  it("15. nenhum secret do Docker Hub hardcoded no workflow", () => {
+    for (const content of [dockerPublish]) {
       expect(content).not.toMatch(/dckr_pat_[A-Za-z0-9_-]+/);
       // username/password do docker/login-action sempre vêm de secrets.*
       const loginBlocks = content.match(/username:.*\n\s*password:.*/g) ?? [];
@@ -264,8 +235,8 @@ describe("Fase 1.3C — higiene geral dos workflows/compose", () => {
     }
   });
 
-  it("nenhum dos dois workflows dispara automaticamente em push (só workflow_dispatch)", () => {
-    for (const content of [dockerPublish, dockerPromoteStable]) {
+  it("o workflow de publicação não dispara automaticamente em push (só workflow_dispatch)", () => {
+    for (const content of [dockerPublish]) {
       const onBlock = content.match(/\non:\n([\s\S]*?)\n\S/);
       expect(onBlock).not.toBeNull();
       expect(onBlock![1]).toContain("workflow_dispatch");

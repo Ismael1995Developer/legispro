@@ -1,10 +1,16 @@
 name: Docker Publish - LegisPro (Private Image)
 
 # Publica ismaelcodedev/legispro:<commit SHA completo> no Docker Hub
-# PRIVADO (Fase 1.3B). NUNCA publica ":latest" — cada imagem é identificada
-# só pelo SHA completo do commit, imutável e rastreável. NUNCA faz deploy —
-# este workflow só constrói/testa/publica a imagem; quem faz `pull` na VPS
-# decide manualmente quando e qual tag usar (ver docs/legispro/DEPLOYMENT_VPS.md).
+# PRIVADO (Fase 1.3B) e, por padrão, também ":latest" (2026-11-13: a
+# promoção manual ":stable" foi removida). O SHA continua imutável e
+# rastreável; ":latest" é o que o legispro_app da VPS roda, e o
+# legispro_watchtower o recria sozinho quando ":latest" muda — publicar com
+# latest É fazer deploy.
+#
+# Versão com migration nova: dispare com publicar_latest desmarcado (só o
+# SHA), rode o `migrate` na VPS com esse SHA e só então dispare de novo
+# marcado. Sem isso o app novo sobe antes do banco migrado
+# (docs/legispro/DEPLOYMENT_VPS.md, seções 3B e 8).
 #
 # PRÉ-REQUISITO OPERACIONAL — este workflow NÃO consegue verificar nem
 # garantir isso via API com segurança (não inventamos confirmação aqui):
@@ -20,9 +26,14 @@ on:
   workflow_dispatch:
     inputs:
       public_url:
-        description: "URL usada para compilar NEXT_PUBLIC_SITE_URL/NEXT_PUBLIC_API_URL (sem domínio público ainda — deixe o default)"
+        description: "URL pública gravada no build (NEXT_PUBLIC_SITE_URL/NEXT_PUBLIC_API_URL: canonical, hreflang, links absolutos)"
         required: false
-        default: "http://127.0.0.1"
+        default: "https://legispro.leadforgedigital.com.br"
+      publicar_latest:
+        description: "Publicar também :latest (deploy automático na VPS). Desmarque quando houver migration nova: publique só o SHA, rode o migrate e dispare de novo marcado."
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: read
@@ -137,5 +148,14 @@ jobs:
 
       # Só chega aqui se os testes acima passaram — nenhum rebuild, só
       # publica a imagem que já foi carregada e testada localmente.
-      - name: Publicar imagem no Docker Hub (PRIVADO — nunca 'latest')
+      - name: Publicar imagem do SHA no Docker Hub (PRIVADO)
         run: docker push "$IMAGE"
+
+      # :latest = o MESMO conteúdo do SHA acima (docker tag, sem rebuild).
+      # O legispro_watchtower da VPS recria o legispro_app quando ela muda.
+      - name: Publicar :latest (deploy automático na VPS)
+        if: ${{ inputs.publicar_latest }}
+        run: |
+          docker tag "$IMAGE" ismaelcodedev/legispro:latest
+          docker push ismaelcodedev/legispro:latest
+          echo "Publicado :latest = ${{ github.sha }}"
