@@ -23,6 +23,7 @@ import {
 import { createClientSchema } from "@/lib/clientes/validation";
 import { maskCpf, maskCnpj } from "@/lib/clientes/cpf-cnpj";
 import { MARITAL_STATUSES, type ClientDTO } from "@/lib/clientes/types";
+import { applicableCadastroFields } from "@/lib/ia/proposal";
 import { fetchAddressByCep, cepDigits } from "@/lib/cep";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
@@ -31,6 +32,10 @@ import {
   MARKETING_CHANNEL_LABELS,
   type MarketingChannel,
 } from "@/lib/marketing/channels";
+import {
+  CorrigirTextoIA,
+  PreencherCadastroIA,
+} from "@/components/painel/ia/IaAssistente";
 
 interface FormValues {
   type: "PF" | "PJ";
@@ -274,6 +279,23 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
           Cancelar
         </Link>
       </div>
+
+      {/* Feature-027.5: a IA propõe, a pessoa marca o que aplicar e salva. */}
+      <PreencherCadastroIA
+        onApply={(fields) => {
+          const textKeys = Object.keys(EMPTY).filter(
+            (k) => typeof EMPTY[k as keyof FormValues] === "string",
+          );
+          for (const [key, value] of applicableCadastroFields(
+            fields,
+            textKeys,
+          )) {
+            setValue(key as keyof FormValues, value as never, {
+              shouldDirty: true,
+            });
+          }
+        }}
+      />
 
       {/* Tipo PF / PJ */}
       <div className="flex gap-2">
@@ -539,6 +561,10 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
       <Section title="Observações" icon={FileText} defaultOpen={false}>
         <Field full label="Anotações internas" error={errors.notes?.message}>
           <textarea {...register("notes")} rows={4} className={inputClass} />
+          <CorrigirTextoIA
+            value={watch("notes")}
+            onApply={(text) => setValue("notes", text, { shouldDirty: true })}
+          />
         </Field>
         {isEdit && (
           <Field full label="" error={errors.isActive?.message}>

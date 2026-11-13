@@ -1,0 +1,135 @@
+/**
+ * Cliente da ponte Legispro → LeadForge para a IA (Feature-027.5).
+ *
+ * A IA mora na LeadForge (catálogo de modelos, saldo, termos, roteador). O
+ * Legispro só pede uma TAREFA da lista fechada para o escritório (slug
+ * `org-<id>`), autenticado por `x-platform-secret` (LEGISPRO_PLATFORM_SECRET).
+ * O texto vai na requisição e não é gravado nem logado aqui.
+ */
+
+export const IA_TASKS = [
+  "resumo_publicacao",
+  "corrigir_texto",
+  "preencher_cadastro",
+] as const;
+export type IaTask = (typeof IA_TASKS)[number];
+
+export interface IaBridgeConfig {
+  baseUrl: string;
+  secret: string;
+}
+
+/** Sem `LEADFORGE_BRIDGE_URL` e segredo, a IA aparece como indisponível. */
+export function readIaBridgeConfig(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): IaBridgeConfig | null {
+  const baseUrl = env.LEADFORGE_BRIDGE_URL?.trim().replace(/\/+$/, "");
+  const secret = env.LEGISPRO_PLATFORM_SECRET?.trim();
+  if (!baseUrl || !secret || !/^https?:\/\//i.test(baseUrl)) return null;
+  return { baseUrl, secret };
+}
+
+export interface IaModel {
+  id: string;
+  label: string;
+  inputCentsPerMTok: number;
+  outputCentsPerMTok: number;
+}
+
+export interface IaStatus {
+  enabled: boolean;
+  termsAccepted: boolean;
+  balanceCents: number;
+  models: IaModel[];
+}
+
+export interface IaRunResult {
+  task: IaTask;
+  model: { id: string; label: string };
+  output: string;
+  cadastro?: Record<string, string>;
+  tokens: { input: number; output: number };
+  costCents: number;
+  balanceCents: number;
+}
+
+export type IaBridgeResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; status: number; code: string; error: string };
+
+const UNREACHABLE = {
+  ok: false as const,
+  status: 503,
+  code: "UNREACHABLE",
+  error: "A IA está indisponível agora.",
+};
+
+async function call<T>(
+  config: IaBridgeConfig,
+  path: string,
+  init: RequestInit,
+  timeoutMs: number,
+  fetchImpl: typeof fetch,
+): Promise<IaBridgeResult<T>> {
+  try {
+    const res = await fetchImpl(`${config.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        "content-type": "application/json",
+        "x-platform-secret": config.secret,
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const body = (await res.json().catch(() => ({}))) as Record<
+      string,
+      unknown
+    >;
+    if (res.ok) return { ok: true, data: body as T };
+    return {
+      ok: false,
+      status: res.status,
+      code: typeof body.code === "string" ? body.code : "ERROR",
+      error:
+        typeof body.error === "string"
+          ? body.error
+          : "Não foi possível usar a IA agora.",
+    };
+  } catch {
+    return UNREACHABLE;
+  }
+}
+
+export function fetchIaStatus(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<IaStatus>> {
+  return call<IaStatus>(
+    config,
+    `/api/platform/legispro/ia?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+export function runIaTask(
+  config: IaBridgeConfig,
+  input: {
+    tenantSlug: string;
+    task: IaTask;
+    text: string;
+    modelRef?: string | null;
+    requestId: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<IaRunResult>> {
+  return call<IaRunResult>(
+    config,
+    "/api/platform/legispro/ia",
+    { method: "POST", body: JSON.stringify(input) },
+    75_000,
+    fetchImpl,
+  );
+}
