@@ -4,6 +4,11 @@ import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getJwtSecret } from "@/lib/jwt-secret";
+import { isPlatformAdmin } from "@/lib/platform/admins";
+import {
+  readSupportClaim,
+  type SupportClaim,
+} from "@/lib/platform/support-session";
 import {
   getEffectivePermissions,
   countActiveUsersManagers,
@@ -26,7 +31,18 @@ export interface JWTPayload {
    * sessões" (sessionsInvalidatedAt vs. iat) em getCurrentUser. */
   iat?: number;
   exp?: number;
+  /**
+   * Sessão de SUPORTE do Master da LeadForge (Feature-030): escritório
+   * escolhido e a entrada que a abriu. Somente leitura, curta (1 h) e só para
+   * usuário da allowlist de plataforma; exige o cookie-marca
+   * `SUPPORT_FLAG_COOKIE` (sem ele a sessão não vale).
+   */
+  support?: { tenantId: string; entryId: string };
 }
+
+/** Marca do modo suporte: o middleware recusa escrita em `/api` com ela. */
+export const SUPPORT_FLAG_COOKIE = "lp_support";
+export const SUPPORT_SESSION_MAX_AGE = 60 * 60; // 1 h
 
 /* ---------- Senhas ---------- */
 
@@ -72,9 +88,33 @@ export async function setSessionCookie(payload: JWTPayload): Promise<void> {
   });
 }
 
+/** Abre a sessão de suporte (somente leitura, 1 h) e grava o cookie-marca. */
+export async function setSupportSessionCookie(
+  payload: JWTPayload & { support: { tenantId: string; entryId: string } },
+): Promise<void> {
+  const token = jwt.sign(payload, getJwtSecret(), {
+    expiresIn: SUPPORT_SESSION_MAX_AGE,
+  });
+  const cookieStore = await cookies();
+  const base = {
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: SUPPORT_SESSION_MAX_AGE,
+  };
+  cookieStore.set(COOKIE_NAME, token, { ...base, httpOnly: true });
+  cookieStore.set(SUPPORT_FLAG_COOKIE, "1", { ...base, httpOnly: true });
+}
+
 export async function clearSessionCookie(): Promise<void> {
   const cookieStore = await cookies();
   cookieStore.delete(COOKIE_NAME);
+  cookieStore.delete(SUPPORT_FLAG_COOKIE);
+}
+
+/** Escritório do modo suporte, ou `null` fora dele. */
+export async function getSupportContext(): Promise<SupportClaim | null> {
+  return readSupportClaim();
 }
 
 export async function getSession(): Promise<JWTPayload | null> {
@@ -114,6 +154,12 @@ export interface CurrentUser {
 export async function getCurrentUser(): Promise<CurrentUser | null> {
   const session = await getSession();
   if (!session) return null;
+  if (session.support) {
+    // Modo suporte: só usuário da allowlist de plataforma, e só com a marca
+    // que faz o middleware recusar escrita. Sem ela, a sessão não vale.
+    const flag = (await cookies()).get(SUPPORT_FLAG_COOKIE)?.value;
+    if (flag !== "1" || !isPlatformAdmin(session.userId)) return null;
+  }
 
   const user = await prisma.user.findUnique({
     where: { id: session.userId },
@@ -263,6 +309,10 @@ export async function requirePermission(
 ): Promise<{ user: CurrentUser; scope: PermissionScope }> {
   const user = await requireAuth();
   requireNoPendingPasswordChange(user);
+  // Modo suporte (Feature-030): somente leitura, para qualquer papel.
+  if (action !== "VIEW" && (await getSupportContext())) {
+    throw new AuthError("Modo suporte: somente leitura.", 403);
+  }
   if (user.role === "ADMIN") return { user, scope: "ALL" };
 
   const permissions = await getEffectivePermissions(user.id);

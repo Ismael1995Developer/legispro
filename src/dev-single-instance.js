@@ -3,7 +3,9 @@ const net = require("net");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { spawn } = require("child_process");
 
-const PORT = 3000;
+// 3200 por padrão: o painel da LeadForge usa a 3000 no mesmo computador
+// (Feature-030.1). `PORT` no ambiente troca.
+const PORT = Number(process.env.PORT) || 3200;
 const HOST = "127.0.0.1";
 
 function startNextDev() {

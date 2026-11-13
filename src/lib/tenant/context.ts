@@ -20,6 +20,7 @@
  */
 
 import { cookies } from "next/headers";
+import { isPlatformAdmin as isPlatformAdminUser } from "@/lib/platform/admins";
 import { prisma } from "@/lib/prisma";
 import {
   requireAuth,
@@ -27,6 +28,7 @@ import {
   AuthError,
   type CurrentUser,
 } from "@/lib/auth";
+import { readSupportClaim } from "@/lib/platform/support-session";
 import {
   assertResourceEnabled,
   parseEntitlements,
@@ -116,6 +118,28 @@ async function findActiveMemberships(userId: number): Promise<MembershipRow[]> {
 export async function resolveTenantContext(
   userId: number,
 ): Promise<TenantContext> {
+  // Modo suporte (Feature-030): o escritório vem da sessão assinada e só vale
+  // para usuário da allowlist de plataforma. Nunca de cookie/corpo/header.
+  const support = await readSupportClaim();
+  if (support) {
+    if (!isPlatformAdminUser(userId)) {
+      throw new AuthError("Sessão de suporte inválida.", 403);
+    }
+    const tenant = await prisma.tenant.findFirst({
+      where: { id: support.tenantId, status: "ACTIVE" },
+      select: { id: true, slug: true, name: true, entitlements: true },
+    });
+    if (!tenant) throw new AuthError("Escritório indisponível.", 403);
+    return {
+      tenantId: tenant.id,
+      tenantSlug: tenant.slug,
+      tenantName: tenant.name,
+      membershipId: `support:${support.entryId}`,
+      membershipRole: "support",
+      modules: parseEntitlements(tenant.entitlements),
+    };
+  }
+
   const memberships = await findActiveMemberships(userId);
 
   if (memberships.length === 0) {
@@ -196,19 +220,4 @@ export async function requireTenantPermission(
   return { user, scope, tenant, scopeCtx };
 }
 
-/**
- * PLATFORM_ADMIN — Fase 1.2D/1.2T. Projeto mínimo, NENHUMA rota usa isto
- * ainda. Nunca um bypass tipo `role === "ADMIN"`: allowlist explícita por id
- * de usuário, fora do banco (variável de ambiente), auditável por quem tem
- * acesso ao deploy — não uma coluna que qualquer TENANT_ADMIN possa alterar
- * em si mesmo. Distinto de `TenantMembership.role === "owner"` (que é
- * "administra A CONTA DESTE tenant", nunca acesso entre tenants).
- */
-export function isPlatformAdmin(userId: number): boolean {
-  const raw = process.env.PLATFORM_ADMIN_USER_IDS ?? "";
-  const ids = raw
-    .split(",")
-    .map((v) => Number(v.trim()))
-    .filter((v) => Number.isInteger(v) && v > 0);
-  return ids.includes(userId);
-}
+export { isPlatformAdmin } from "@/lib/platform/admins";

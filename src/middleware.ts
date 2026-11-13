@@ -1,7 +1,33 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
+/** Métodos que não alteram nada. */
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+/** Únicas escritas permitidas no modo suporte: sair dele. */
+const SUPPORT_WRITE_ALLOWLIST = new Set(["/api/auth/logout"]);
+
+/**
+ * Modo suporte do Master da LeadForge (Feature-030): somente leitura. Com o
+ * cookie-marca `lp_support`, toda escrita (qualquer caminho) é recusada aqui, antes de
+ * qualquer rota — segunda camada além da recusa em `requirePermission`. A marca
+ * é obrigatória para a sessão de suporte valer (`getCurrentUser`), então
+ * apagá-la encerra a sessão em vez de liberar escrita.
+ */
+export function supportWriteBlocked(request: NextRequest): boolean {
+  return (
+    request.cookies.get("lp_support")?.value === "1" &&
+    !SAFE_METHODS.has(request.method) &&
+    !SUPPORT_WRITE_ALLOWLIST.has(request.nextUrl.pathname)
+  );
+}
+
 export function middleware(request: NextRequest) {
+  if (supportWriteBlocked(request)) {
+    return NextResponse.json(
+      { error: "Modo suporte: somente leitura." },
+      { status: 403 },
+    );
+  }
   const response = NextResponse.next();
 
   // Headers de segurança
