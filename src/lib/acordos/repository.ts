@@ -685,7 +685,8 @@ export async function collectCreateWarnings(
   const processNumber = input.processId
     ? ((
         await prisma.process.findFirst({
-          where: { id: input.processId },
+          // Só o número do processo do próprio escritório entra no aviso.
+          where: { id: input.processId, ...(tenantId ? { tenantId } : {}) },
           select: { processNumber: true },
         })
       )?.processNumber ?? null)

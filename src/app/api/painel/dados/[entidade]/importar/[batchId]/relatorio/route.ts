@@ -11,7 +11,12 @@ import {
   xlsxResponse,
 } from "@/lib/dados/route-helpers";
 import { buildSummaryReportWorkbook } from "@/lib/dados/reports";
-import { ENTITY_LABELS, type EntityKind } from "@/lib/dados/types";
+import {
+  ENTITY_LABELS,
+  REVIEW_PREFIX,
+  type EntityKind,
+} from "@/lib/dados/types";
+import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,8 +41,15 @@ export async function GET(_req: NextRequest, { params }: Params) {
         { status: 404 },
       );
 
+    const reviewRows = await prisma.dataImportRow.count({
+      where: {
+        batchId,
+        status: "CREATED",
+        errorMessage: { startsWith: REVIEW_PREFIX },
+      },
+    });
     const buffer = await buildSummaryReportWorkbook(
-      batch,
+      { ...batch, reviewRows },
       ENTITY_LABELS[entityType as EntityKind],
       batch.user?.name ?? null,
     );

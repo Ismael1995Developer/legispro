@@ -10,8 +10,10 @@
  * A exportação ainda mostra o total e a situação das parcelas, só como
  * referência de leitura (reimportar essas colunas não faz nada).
  */
+import { formatInstantDateBR } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import {
+  collectCreateWarnings,
   createAgreement,
   deleteAgreement,
   getAgreement,
@@ -666,11 +668,22 @@ export const agreementAdapter: EntityAdapter<
     return computeFieldChanges(flatExisting, input, FIELD_LABELS);
   },
 
+  async createWarnings(input, tenantId) {
+    const warnings = await collectCreateWarnings(
+      input as unknown as Parameters<typeof collectCreateWarnings>[0],
+      tenantId,
+    );
+    return warnings.map((warning) => warning.message);
+  },
+
+  // Os avisos já viraram "revisar" na linha (`createWarnings` +
+  // row-processor): aqui não bloqueiam (antes a linha caía com 409).
   async create(input, tenantId, actorId) {
     return createAgreement(
       input as unknown as Parameters<typeof createAgreement>[0],
       tenantId,
       actorId,
+      { skipWarnings: true },
     );
   },
 
@@ -759,7 +772,8 @@ export const agreementAdapter: EntityAdapter<
       notes: record.notes ?? "",
       status: summarizeStatuses(record.installments),
       lastPaymentDate: lastPaymentDate ? formatBrDate(lastPaymentDate) : "",
-      createdAt: formatBrDate(record.createdAt),
+      // Instante: dia de São Paulo (createdAt às 22h não vira o dia seguinte).
+      createdAt: formatInstantDateBR(record.createdAt, ""),
     };
   },
 };
