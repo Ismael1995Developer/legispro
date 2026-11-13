@@ -13,9 +13,10 @@ export default async function TrocarSenhaPage() {
   if (!user) redirect("/painel/login");
 
   return (
-    <div className="flex items-center justify-center bg-gradient-to-br from-primary-dark via-primary to-primary-light px-4 py-16 md:py-24 min-h-[70vh]">
+    <div className="flex min-h-[100vh] items-center justify-center bg-gradient-to-br from-legis-navy to-legis-blue px-4 py-16 md:py-24">
       <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-2xl p-8">
+        {/* bg-neutral-white: ver o comentário na tela de login. */}
+        <div className="rounded-2xl border-t-4 border-secondary bg-neutral-white p-8 shadow-2xl">
           <div className="text-center mb-8">
             <div className="mx-auto w-14 h-14 bg-primary rounded-full flex items-center justify-center mb-4">
               <svg

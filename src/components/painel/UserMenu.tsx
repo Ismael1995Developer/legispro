@@ -58,7 +58,9 @@ function Avatar({
 
   return (
     <span
-      className="flex shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+      // Dourado com iniciais em azul-marinho (5,8:1): legível na topbar
+      // azul-marinho e no menu branco.
+      className="flex shrink-0 items-center justify-center rounded-full bg-secondary text-primary"
       style={{ width: size, height: size }}
       aria-hidden
     >
@@ -145,7 +147,7 @@ export default function UserMenu({ name, email, role, avatar }: UserMenuProps) {
       <Button
         ref={triggerRef}
         type="button"
-        variant="ghost"
+        variant="ghostInverse"
         size="icon"
         onClick={() => setOpen((current) => !current)}
         aria-label={`Abrir menu de ${name}`}

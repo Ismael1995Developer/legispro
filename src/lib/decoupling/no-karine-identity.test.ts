@@ -73,3 +73,44 @@ describe("nenhuma identidade da Karine em src/app/** (runtime real)", () => {
     }
   });
 });
+
+/**
+ * Identidade visual: o vinho/bordô do site da Karine (primário #8B0000 e os
+ * tons das "correções de contraste" que o acompanhavam) foi trocado pela
+ * paleta do logo do LegisPro (src/config/brand.ts). Vale também para CSS,
+ * Tailwind e manifest. Comentários contam a história; código não usa a cor.
+ */
+const WINE_COLOR_PATTERNS: RegExp[] = [
+  /#(8b0000|6b0000|4a0000|2d0000|650000|690000|5e0000|590000|940202|941515|a33535|ab4646|8d0401|840507|820304|810203|790e11|74090c|710508|2b1208)\b/i,
+  /rgba?\(\s*139\s*,\s*0\s*,\s*0\b/, // #8B0000 em rgb()
+  /\b0 100% (27|21|15)%/, // #8B0000 e variações em HSL (CSS variables)
+];
+
+function listStyleFiles(dir: string): string[] {
+  let out: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) out = out.concat(listStyleFiles(full));
+    else if (/\.css$/.test(entry)) out.push(full);
+  }
+  return out;
+}
+
+describe("nenhuma cor vinho do site antigo (identidade visual do LegisPro)", () => {
+  const files = [
+    ...SCAN_DIRS.flatMap((dir) => listFiles(join(ROOT, dir))),
+    ...listStyleFiles(join(ROOT, "src")),
+    join(ROOT, "tailwind.config.js"),
+    join(ROOT, "public/manifest.json"),
+  ];
+
+  it.each(files)("%s não usa tons vinho", (file) => {
+    const content = stripComments(readFileSync(file, "utf8"));
+    for (const pattern of WINE_COLOR_PATTERNS) {
+      expect(
+        pattern.test(content),
+        `${file} usa cor vinho (padrão ${pattern})`,
+      ).toBe(false);
+    }
+  });
+});
