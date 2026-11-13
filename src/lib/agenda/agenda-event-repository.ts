@@ -3,6 +3,11 @@
  * fluxo antigo (que só criava direto no Google, sem persistir), o registro
  * local é sempre a fonte de verdade — o push ao Google é best-effort e nunca
  * impede salvar/editar/excluir localmente.
+ *
+ * Legispro: toda leitura e escrita é do escritório (`tenantId`); cliente e
+ * processo vinculados precisam ser do mesmo escritório. Feature-025.8 trouxe
+ * da Karine: cancelar tira do Google, reabrir republica, título sem prefixo
+ * em evento nativo do Google e troca de agenda sem evento órfão.
  */
 
 import { prisma } from "@/lib/prisma";
@@ -14,7 +19,11 @@ import {
   type CalendarEventInput,
 } from "@/lib/integracoes/google";
 import { notifyAgendaEvent, type AgendaEventNotice } from "./notify";
-import { AGENDA_CATEGORY_LABELS, type AgendaCategory } from "./labels";
+import {
+  AGENDA_CATEGORY_LABELS,
+  agendaWhenLabel,
+  type AgendaCategory,
+} from "./labels";
 import { syncReminders, cancelReminders } from "./reminder-repository";
 import type {
   CreateAgendaEventInput,
@@ -61,7 +70,19 @@ function buildStartEnd(input: {
   return { start, end };
 }
 
-function summaryFor(category: string, title: string): string {
+/**
+ * Título do evento no Google. Evento criado AQUI ganha o prefixo da
+ * categoria ("[Reunião] ..."). Evento NATIVO do Google (origin=GOOGLE) vai
+ * com o título como está: o título local é relido do Google a cada abertura
+ * da Agenda, então prefixar fazia o prefixo acumular a cada edição
+ * ("[Reunião] [Reunião] Almoço") e ainda renomeava o evento do usuário.
+ */
+export function summaryFor(
+  category: string,
+  title: string,
+  origin: string = "INTERNO",
+): string {
+  if (origin === "GOOGLE") return title;
   const label = AGENDA_CATEGORY_LABELS[category as AgendaCategory] ?? category;
   return `[${label}] ${title}`;
 }
@@ -72,6 +93,7 @@ async function pushToGoogle(
   tenantId: string,
   existingEventId: string | null,
   wantMeet: boolean,
+  existingCalendarId: string | null = null,
 ): Promise<{
   googleEventId: string | null;
   googleCalendarId: string | null;
@@ -94,6 +116,7 @@ async function pushToGoogle(
         calendarInput,
         tenantId,
         existingEventId,
+        existingCalendarId,
       );
     }
 
@@ -124,12 +147,6 @@ async function pushToGoogle(
       syncError: err instanceof Error ? err.message : "Falha ao sincronizar.",
     };
   }
-}
-
-function whenLabel(start: Date, allDay: boolean): string {
-  return allDay
-    ? start.toLocaleDateString("pt-BR")
-    : start.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 }
 
 /** Fase 1.2D (MT-3) — `Client`/`Process` opcionais precisam do MESMO tenant
@@ -222,7 +239,7 @@ export async function createAgendaEvent(
   await notifyAgendaEvent({
     kind: NOTICE_KIND[input.category] ?? "outro",
     title: input.title,
-    whenLabel: whenLabel(start, input.allDay),
+    whenLabel: agendaWhenLabel(start, input.allDay),
     clientName: null,
     location: updated.location,
     extraTo: [updated.responsible?.email],
@@ -272,30 +289,38 @@ export async function updateAgendaEvent(
     },
   });
 
-  const calendarInput: CalendarEventInput = {
-    summary: summaryFor(input.category, input.title),
-    description: input.description || undefined,
-    location: online ? "Online" : input.location || undefined,
-    start,
-    end,
-    allDay: input.allDay,
-  };
-  const sync = await pushToGoogle(
-    calendarInput,
-    tenantId,
-    existing.googleEventId,
-    false,
-  );
+  // Cancelado sai do Google; qualquer outro status publica/atualiza (um
+  // evento que estava cancelado volta a ser publicado).
+  const syncData =
+    input.status === "CANCELADO"
+      ? await removeFromGoogle(existing, tenantId)
+      : await (async () => {
+          const sync = await pushToGoogle(
+            {
+              summary: summaryFor(input.category, input.title, existing.origin),
+              description: input.description || undefined,
+              location: online ? "Online" : input.location || undefined,
+              start,
+              end,
+              allDay: input.allDay,
+            },
+            tenantId,
+            existing.googleEventId,
+            false,
+            existing.googleCalendarId,
+          );
+          return {
+            googleEventId: sync.googleEventId,
+            googleCalendarId:
+              sync.googleCalendarId ?? existing.googleCalendarId,
+            syncStatus: sync.syncStatus,
+            syncError: sync.syncError,
+          };
+        })();
 
   const result = await prisma.agendaEvent.update({
     where: { id },
-    data: {
-      googleEventId: sync.googleEventId,
-      googleCalendarId: sync.googleCalendarId ?? existing.googleCalendarId,
-      lastSyncedAt: new Date(),
-      syncStatus: sync.syncStatus,
-      syncError: sync.syncError,
-    },
+    data: { ...syncData, lastSyncedAt: new Date() },
     include: { responsible: responsibleSelect },
   });
 
@@ -308,26 +333,145 @@ export async function updateAgendaEvent(
   return result;
 }
 
+/**
+ * Evento CANCELADO sai do Google Agenda (decisão de 05/11/2026 — antes
+ * ficava lá como se fosse acontecer). Devolve os campos de sincronização a
+ * gravar. Evento criado aqui perde o vínculo (se for reaberto, é publicado
+ * de novo); evento nativo do Google mantém o id, para que reabri-lo
+ * restaure o mesmo evento lá.
+ */
+async function removeFromGoogle(
+  row: {
+    origin: string;
+    googleEventId: string | null;
+    googleCalendarId: string | null;
+  },
+  tenantId: string,
+): Promise<{
+  googleEventId: string | null;
+  googleCalendarId: string | null;
+  syncStatus: string | null;
+  syncError: string | null;
+}> {
+  if (!row.googleEventId) {
+    return {
+      googleEventId: null,
+      googleCalendarId: row.googleCalendarId,
+      syncStatus: null,
+      syncError: null,
+    };
+  }
+  const removed = await deleteCalendarEvent(
+    row.googleEventId,
+    tenantId,
+    row.googleCalendarId,
+  ).catch(() => false);
+  if (!removed) {
+    return {
+      googleEventId: row.googleEventId,
+      googleCalendarId: row.googleCalendarId,
+      syncStatus: "ERRO",
+      syncError:
+        "Cancelado aqui, mas não foi possível remover do Google Agenda. Use Sincronizar agora.",
+    };
+  }
+  const keepLink = row.origin === "GOOGLE";
+  return {
+    googleEventId: keepLink ? row.googleEventId : null,
+    googleCalendarId: keepLink ? row.googleCalendarId : null,
+    syncStatus: "OK",
+    syncError: null,
+  };
+}
+
+/** Remove do Google um evento já cancelado (re-tentativa do "Sincronizar
+ * agora" quando a remoção falhou). Retorna true se saiu do Google. */
+export async function removeCancelledAgendaEventFromGoogle(
+  id: number,
+  tenantId: string,
+): Promise<boolean> {
+  const row = await prisma.agendaEvent.findFirst({ where: { id, tenantId } });
+  if (!row || row.status !== "CANCELADO") return false;
+  const data = await removeFromGoogle(row, tenantId);
+  await prisma.agendaEvent.update({
+    where: { id },
+    data: { ...data, lastSyncedAt: new Date() },
+  });
+  return data.syncStatus !== "ERRO";
+}
+
+/**
+ * Republica no Google um evento já salvo. Usado pelo "Sincronizar agora"
+ * (re-tenta os que falharam — só os criados aqui, origin=INTERNO) e ao
+ * reabrir um evento cancelado pelo Kanban (`includeGoogleOrigin`: o evento
+ * nativo do Google é restaurado lá). Retorna o id no Google, ou null.
+ */
+export async function resyncAgendaEventToGoogle(
+  id: number,
+  tenantId: string,
+  { includeGoogleOrigin = false }: { includeGoogleOrigin?: boolean } = {},
+): Promise<string | null> {
+  const row = await prisma.agendaEvent.findFirst({ where: { id, tenantId } });
+  if (!row) return null;
+  if (row.origin !== "INTERNO" && !includeGoogleOrigin) return null;
+
+  const sync = await pushToGoogle(
+    {
+      summary: summaryFor(row.category, row.title, row.origin),
+      description: row.description || undefined,
+      location: row.location || undefined,
+      start: row.start,
+      end: row.end,
+      allDay: row.allDay,
+    },
+    tenantId,
+    row.googleEventId,
+    false,
+    row.googleCalendarId,
+  );
+  await prisma.agendaEvent.update({
+    where: { id },
+    data: {
+      googleEventId: sync.googleEventId,
+      googleCalendarId: sync.googleCalendarId ?? row.googleCalendarId,
+      lastSyncedAt: new Date(),
+      syncStatus: sync.syncStatus,
+      syncError: sync.syncError,
+    },
+  });
+  return sync.syncStatus === "OK" ? sync.googleEventId : null;
+}
+
 /** Usada pelo Kanban (Fase 8) — move só o status, sem reenviar o formulário.
- * Fase 1.2D (MT-3) — `tenantId` obrigatório: antes fazia `update({ where:
- * { id } })` cru, sem nem checar se o card existia, muito menos o tenant. */
+ * Fase 1.2D (MT-3) — `tenantId` obrigatório: confere o card no escritório. */
 export async function updateAgendaEventStatus(
   id: number,
   tenantId: string,
   status: string,
 ) {
-  const existing = await prisma.agendaEvent.findFirst({
+  const previous = await prisma.agendaEvent.findFirst({
     where: { id, tenantId },
-    select: { id: true },
+    select: { status: true },
   });
-  if (!existing) throw new AgendaEventError("Evento não encontrado");
-
+  if (!previous) throw new AgendaEventError("Evento não encontrado");
   const updated = await prisma.agendaEvent.update({
     where: { id },
     data: { status },
   });
   if (status === "CONCLUIDO" || status === "CANCELADO") {
     await cancelReminders("agendaEvent", id);
+  }
+  // Espelha no Google (best-effort: falha lá nunca desfaz o movimento).
+  try {
+    if (status === "CANCELADO") {
+      await removeCancelledAgendaEventFromGoogle(id, tenantId);
+    } else if (previous.status === "CANCELADO") {
+      await resyncAgendaEventToGoogle(id, tenantId, {
+        includeGoogleOrigin: true,
+      });
+    }
+  } catch (err) {
+    console.error("Kanban: status salvo, mas falha ao sincronizar:", err);
   }
   return updated;
 }
@@ -338,13 +482,15 @@ export async function deleteAgendaEvent(
 ): Promise<boolean> {
   const existing = await prisma.agendaEvent.findFirst({
     where: { id, tenantId },
-    select: { googleEventId: true },
+    select: { googleEventId: true, googleCalendarId: true },
   });
   if (!existing) return false;
   if (existing.googleEventId) {
-    await deleteCalendarEvent(existing.googleEventId, tenantId).catch(
-      () => false,
-    );
+    await deleteCalendarEvent(
+      existing.googleEventId,
+      tenantId,
+      existing.googleCalendarId,
+    ).catch(() => false);
   }
   await cancelReminders("agendaEvent", id);
   await prisma.agendaEvent.delete({ where: { id } });

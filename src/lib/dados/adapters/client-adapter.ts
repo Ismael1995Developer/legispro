@@ -3,6 +3,7 @@
  * genérico às regras REAIS do módulo de clientes (nunca reimplementa
  * validação/criação). Fonte de verdade: `src/lib/clientes/*`.
  */
+import { formatInstantDateBR } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import {
   createClient,
@@ -615,7 +616,8 @@ export const clientAdapter: EntityAdapter<
       dependents: record.dependents,
       isActive: record.isActive ? "Sim" : "Não",
       notes: record.notes ?? "",
-      createdAt: formatBrDate(record.createdAt),
+      // Instante: dia de São Paulo (createdAt às 22h não vira o dia seguinte).
+      createdAt: formatInstantDateBR(record.createdAt, ""),
     };
   },
 };

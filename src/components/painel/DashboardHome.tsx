@@ -28,6 +28,7 @@ import {
   Scale,
   ShieldAlert,
   UserSquare2,
+  Users,
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -349,7 +350,14 @@ export default function DashboardHome() {
               icon={CalendarDays}
               label="Agendamentos hoje"
               value={data.foco.agendamentos}
-              title="Agendamentos novos ou confirmados para hoje"
+              title="Agendamentos novos ou confirmados para hoje (inclusive Google)"
+            />
+            <Stat
+              href={`/painel/agenda?${todayAgenda}`}
+              icon={Users}
+              label="Compromissos hoje"
+              value={data.foco.compromissos}
+              title="Reuniões, perícias e outros compromissos de hoje (inclusive Google)"
             />
             <Stat
               href={`/painel/acoes?dueFrom=${periods.today}&dueTo=${periods.today}`}

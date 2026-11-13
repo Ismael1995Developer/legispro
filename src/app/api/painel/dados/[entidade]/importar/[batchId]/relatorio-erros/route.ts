@@ -11,7 +11,7 @@ import {
   xlsxResponse,
 } from "@/lib/dados/route-helpers";
 import { buildErrorReportWorkbook } from "@/lib/dados/reports";
-import type { EntityKind } from "@/lib/dados/types";
+import { errorOrReviewRowsWhere, type EntityKind } from "@/lib/dados/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,7 +30,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const adapter = getAdapter(entityType as EntityKind);
 
     const rows = await prisma.dataImportRow.findMany({
-      where: { batchId, status: "ERROR" },
+      // Erros e linhas importadas para revisar (Feature-025.8). O lote já foi
+      // conferido no escritório por `requireBatchForEntity`.
+      where: errorOrReviewRowsWhere(batchId),
       orderBy: { rowNumber: "asc" },
     });
     if (rows.length === 0) {

@@ -7,12 +7,11 @@
  * não está conectado (retornam null e não alteram o banco). As `pushAndNotify*`
  * também disparam o e-mail interno ao escritório.
  *
- * Fase 1.2E (MT-4) — `tenantId` obrigatório em toda função: fecha dois gaps
- * ao mesmo tempo — (1) a credencial do Google Agenda agora é por tenant
- * (`src/lib/integracoes/google.ts`), (2) os lookups de Deadline/Hearing/
- * Booking por `id` cru eram um IDOR real (qualquer id de QUALQUER tenant
- * conseguia disparar push/remoção no Google) — agora `findFirst` com o
- * tenant confirmado antes de qualquer chamada à API do Google.
+ * Fase 1.2E (MT-4) — `tenantId` obrigatório em toda função: cada registro é
+ * lido já filtrado pelo escritório (prazo/audiência pelo processo) e a conexão
+ * Google é a do próprio escritório. Feature-025.8 trouxe da Karine: "hoje" em
+ * São Paulo, desvincular depois de apagar, conciliação por estado, re-tentativa
+ * de eventos avulsos e de cancelados que não saíram do Google.
  */
 
 import { prisma } from "@/lib/prisma";
@@ -22,21 +21,22 @@ import {
   getGoogleStatus,
   type CalendarEventInput,
 } from "@/lib/integracoes/google";
+import {
+  formatDateBR,
+  formatDateTimeBR,
+  saoPauloDateKey,
+  startOfDateOnlyDay,
+} from "@/lib/datas";
+import { startOfToday } from "@/lib/dashboard/date";
 import { notifyAgendaEvent } from "./notify";
+import {
+  removeCancelledAgendaEventFromGoogle,
+  resyncAgendaEventToGoogle,
+} from "./agenda-event-repository";
 
 const processSel = {
   select: { processNumber: true, client: { select: { name: true } } },
 };
-
-function fmtDate(d: Date): string {
-  return d.toLocaleDateString("pt-BR", { dateStyle: "short" } as never);
-}
-function fmtDateTime(d: Date): string {
-  return d.toLocaleString("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  } as never);
-}
 
 /** Combina "YYYY-MM-DD" + "HH:MM" num Date no fuso do Brasil (-03:00). */
 function combineDateTime(dateYmd: string, timeHm: string): Date {
@@ -51,10 +51,11 @@ async function persist(
   tenantId: string,
   eventId: string | null,
 ): Promise<void> {
+  const status = await getGoogleStatus(tenantId);
   const data = eventId
     ? {
         googleEventId: eventId,
-        googleCalendarId: (await getGoogleStatus(tenantId)).calendarId,
+        googleCalendarId: status.calendarId,
         lastSyncedAt: new Date(),
         syncStatus: "OK",
         syncError: null,
@@ -62,11 +63,42 @@ async function persist(
     : {
         lastSyncedAt: new Date(),
         syncStatus: "ERRO",
-        syncError: "Google Agenda não conectado ou falha ao sincronizar.",
+        syncError: syncFailureMessage(status),
       };
-  // A posse (tenant) já foi confirmada por quem chamou `persist` ao buscar o
-  // registro (findFirst com o tenant) — o update por `id` cru aqui é seguro
-  // pelo mesmo motivo de sempre: mesma requisição, sem TOCTOU.
+  if (model === "deadline") {
+    await prisma.deadline.update({ where: { id }, data });
+  } else if (model === "hearing") {
+    await prisma.hearing.update({ where: { id }, data });
+  } else {
+    await prisma.booking.update({ where: { id }, data });
+  }
+}
+
+/** Motivo legível de uma falha de push (antes era sempre a mesma frase). */
+export function syncFailureMessage(status: {
+  connected: boolean;
+  lastSyncError: string | null;
+}): string {
+  if (!status.connected) return "Google Agenda não conectado.";
+  return (
+    status.lastSyncError ||
+    "O Google recusou a sincronização. Tente de novo em instantes."
+  );
+}
+
+/** Desfaz o vínculo depois de apagar o evento no Google — sem isso, reabrir
+ * o prazo/reagendar a audiência fazia PATCH num evento já apagado. */
+async function unlink(
+  model: "deadline" | "hearing" | "booking",
+  id: number,
+): Promise<void> {
+  const data = {
+    googleEventId: null,
+    googleCalendarId: null,
+    lastSyncedAt: new Date(),
+    syncStatus: null,
+    syncError: null,
+  };
   if (model === "deadline") {
     await prisma.deadline.update({ where: { id }, data });
   } else if (model === "hearing") {
@@ -159,6 +191,7 @@ export async function syncDeadline(
     deadlineEvent(d),
     tenantId,
     d.googleEventId,
+    d.googleCalendarId,
   );
   await persist("deadline", id, tenantId, eventId);
   return eventId;
@@ -178,12 +211,13 @@ export async function pushAndNotifyDeadline(
     deadlineEvent(d),
     tenantId,
     d.googleEventId,
+    d.googleCalendarId,
   );
   await persist("deadline", id, tenantId, eventId);
   await notifyAgendaEvent({
     kind: "prazo",
     title: d.title,
-    whenLabel: fmtDate(d.dueDate),
+    whenLabel: formatDateBR(d.dueDate),
     processNumber: d.process.processNumber,
     clientName: d.process.client?.name ?? null,
     googleSynced: Boolean(eventId),
@@ -196,9 +230,28 @@ export async function removeDeadlineEvent(
 ): Promise<void> {
   const d = await prisma.deadline.findFirst({
     where: { id, process: { tenantId } },
-    select: { googleEventId: true },
+    select: { googleEventId: true, googleCalendarId: true },
   });
-  if (d?.googleEventId) await deleteCalendarEvent(d.googleEventId, tenantId);
+  if (!d?.googleEventId) return;
+  if (
+    await deleteCalendarEvent(d.googleEventId, tenantId, d.googleCalendarId)
+  ) {
+    await unlink("deadline", id);
+  }
+}
+
+/** Espelha o estado atual do prazo: concluído sai do Google, aberto entra. */
+export async function reconcileDeadline(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const d = await prisma.deadline.findFirst({
+    where: { id, process: { tenantId } },
+    select: { completedAt: true },
+  });
+  if (!d) return;
+  if (d.completedAt) await removeDeadlineEvent(id, tenantId);
+  else await syncDeadline(id, tenantId);
 }
 
 /* ----------------------------- Audiências ---------------------------- */
@@ -216,6 +269,7 @@ export async function syncHearing(
     hearingEvent(h),
     tenantId,
     h.googleEventId,
+    h.googleCalendarId,
   );
   await persist("hearing", id, tenantId, eventId);
   return eventId;
@@ -238,12 +292,13 @@ export async function pushAndNotifyHearing(
     hearingEvent(h),
     tenantId,
     h.googleEventId,
+    h.googleCalendarId,
   );
   await persist("hearing", id, tenantId, eventId);
   await notifyAgendaEvent({
     kind: "audiencia",
     title: h.type,
-    whenLabel: fmtDateTime(h.date),
+    whenLabel: formatDateTimeBR(h.date),
     processNumber: h.process.processNumber,
     clientName: h.process.client?.name ?? null,
     location: h.location ?? h.court ?? null,
@@ -258,9 +313,28 @@ export async function removeHearingEvent(
 ): Promise<void> {
   const h = await prisma.hearing.findFirst({
     where: { id, process: { tenantId } },
-    select: { googleEventId: true },
+    select: { googleEventId: true, googleCalendarId: true },
   });
-  if (h?.googleEventId) await deleteCalendarEvent(h.googleEventId, tenantId);
+  if (!h?.googleEventId) return;
+  if (
+    await deleteCalendarEvent(h.googleEventId, tenantId, h.googleCalendarId)
+  ) {
+    await unlink("hearing", id);
+  }
+}
+
+/** Só audiência "agendada" fica no Google; as demais saem. */
+export async function reconcileHearing(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const h = await prisma.hearing.findFirst({
+    where: { id, process: { tenantId } },
+    select: { status: true },
+  });
+  if (!h) return;
+  if (h.status === "agendada") await syncHearing(id, tenantId);
+  else await removeHearingEvent(id, tenantId);
 }
 
 /* --------------------------- Agendamentos ---------------------------- */
@@ -275,6 +349,7 @@ export async function syncBooking(
     bookingEvent(b),
     tenantId,
     b.googleEventId,
+    b.googleCalendarId,
   );
   await persist("booking", id, tenantId, eventId);
   return eventId;
@@ -291,12 +366,15 @@ export async function pushAndNotifyBooking(
     bookingEvent(b),
     tenantId,
     b.googleEventId,
+    b.googleCalendarId,
   );
   await persist("booking", id, tenantId, eventId);
   await notifyAgendaEvent({
     kind: "agendamento",
     title: b.clientName,
-    whenLabel: `${fmtDate(combineDateTime(b.preferredDate, b.preferredTime))} às ${b.preferredTime}`,
+    // Dia civil já escolhido pelo cliente ("YYYY-MM-DD") — formatar o
+    // instante em UTC trocava o dia de consultas marcadas após 21:00.
+    whenLabel: `${formatDateBR(b.preferredDate)} às ${b.preferredTime}`,
     clientName: b.clientName,
     location: b.consultationType === "online" ? "Online" : "Presencial",
     googleSynced: Boolean(eventId),
@@ -309,52 +387,110 @@ export async function removeBookingEvent(
 ): Promise<void> {
   const b = await prisma.booking.findFirst({
     where: { id, tenantId },
-    select: { googleEventId: true },
+    select: { googleEventId: true, googleCalendarId: true },
   });
-  if (b?.googleEventId) await deleteCalendarEvent(b.googleEventId, tenantId);
+  if (!b?.googleEventId) return;
+  if (
+    await deleteCalendarEvent(b.googleEventId, tenantId, b.googleCalendarId)
+  ) {
+    await unlink("booking", id);
+  }
+}
+
+/** Mesma regra da rota de agendamentos: confirmado é publicado/atualizado,
+ * cancelado sai do Google; os demais (concluído etc.) ficam como estão. */
+export async function reconcileBooking(
+  id: number,
+  tenantId: string,
+): Promise<void> {
+  const b = await prisma.booking.findFirst({
+    where: { id, tenantId },
+    select: { status: true },
+  });
+  if (!b) return;
+  if (b.status === "CONFIRMADO") await syncBooking(id, tenantId);
+  else if (b.status === "CANCELADO") await removeBookingEvent(id, tenantId);
 }
 
 /* ------------------------------ Batch -------------------------------- */
 
 /**
  * Sincroniza tudo que está em aberto (prazos não concluídos, audiências
- * agendadas e agendamentos confirmados) DE UM tenant. Idempotente. Retorna a
- * contagem.
+ * agendadas, agendamentos confirmados e eventos avulsos do escritório) a
+ * partir de hoje. Idempotente. Retorna a contagem.
  */
 export async function syncAllToGoogle(tenantId: string): Promise<{
   created: number;
   updated: number;
   failed: number;
 }> {
-  const now = new Date();
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
+  // "Hoje" do escritório (São Paulo). `setHours(0)` usava o fuso do
+  // servidor (UTC no container) e o recorte começava às 21h do dia anterior.
+  const todayKey = saoPauloDateKey();
+  // Prazo é date-only (convenções em src/lib/datas.ts); audiência e evento
+  // avulso são instantes — começo do dia em São Paulo.
+  const todayDateOnly = startOfDateOnlyDay(todayKey);
+  const today = startOfToday();
 
-  const [deadlines, hearings, bookings] = await Promise.all([
-    prisma.deadline.findMany({
-      where: {
-        completedAt: null,
-        dueDate: { gte: today },
-        process: { tenantId },
-      },
-      select: { id: true, googleEventId: true },
-      take: 250,
-    }),
-    prisma.hearing.findMany({
-      where: {
-        status: "agendada",
-        date: { gte: today },
-        process: { tenantId },
-      },
-      select: { id: true, googleEventId: true },
-      take: 250,
-    }),
-    prisma.booking.findMany({
-      where: { status: "CONFIRMADO", tenantId },
-      select: { id: true, googleEventId: true },
-      take: 250,
-    }),
-  ]);
+  const [deadlines, hearings, bookings, agendaEvents, cancelledPending] =
+    await Promise.all([
+      prisma.deadline.findMany({
+        where: {
+          completedAt: null,
+          dueDate: { gte: todayDateOnly },
+          process: { tenantId },
+        },
+        select: { id: true, googleEventId: true },
+        orderBy: { dueDate: "asc" },
+        take: 250,
+      }),
+      prisma.hearing.findMany({
+        where: {
+          status: "agendada",
+          date: { gte: today },
+          process: { tenantId },
+        },
+        select: { id: true, googleEventId: true },
+        orderBy: { date: "asc" },
+        take: 250,
+      }),
+      // Antes sem recorte de data nem ordem: re-sincronizava consultas antigas
+      // e, passando de 250, podia deixar as FUTURAS de fora.
+      prisma.booking.findMany({
+        where: {
+          tenantId,
+          status: "CONFIRMADO",
+          preferredDate: { gte: todayKey },
+        },
+        select: { id: true, googleEventId: true },
+        orderBy: { preferredDate: "asc" },
+        take: 250,
+      }),
+      // Eventos avulsos (Reunião/Perícia/Outro) que falharam ao publicar
+      // nunca eram re-tentados pelo "Sincronizar agora".
+      prisma.agendaEvent.findMany({
+        where: {
+          tenantId,
+          origin: "INTERNO",
+          status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+          start: { gte: today },
+        },
+        select: { id: true, googleEventId: true },
+        orderBy: { start: "asc" },
+        take: 250,
+      }),
+      // Cancelados cuja remoção do Google falhou (Google fora do ar etc.).
+      prisma.agendaEvent.findMany({
+        where: {
+          tenantId,
+          status: "CANCELADO",
+          googleEventId: { not: null },
+          syncStatus: "ERRO",
+        },
+        select: { id: true },
+        take: 250,
+      }),
+    ]);
 
   let created = 0;
   let updated = 0;
@@ -376,6 +512,10 @@ export async function syncAllToGoogle(tenantId: string): Promise<{
   await run(deadlines, syncDeadline);
   await run(hearings, syncHearing);
   await run(bookings, syncBooking);
+  await run(agendaEvents, (id, t) => resyncAgendaEventToGoogle(id, t));
+  for (const { id } of cancelledPending) {
+    if (!(await removeCancelledAgendaEventFromGoogle(id, tenantId))) failed++;
+  }
 
   return { created, updated, failed };
 }

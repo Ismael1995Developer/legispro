@@ -3,6 +3,7 @@
  * assistente). A planilha de erros reaproveita as MESMAS colunas do modelo
  * de importação — dá para corrigir direto nela e reimportar.
  */
+import { formatDateTimeBR } from "@/lib/datas";
 import ExcelJS from "exceljs";
 import type { DataImportRow } from "@prisma/client";
 import type { EntityAdapter } from "./types";
@@ -24,7 +25,7 @@ export async function buildErrorReportWorkbook(
       key: c.key,
       width: c.width ?? 20,
     })),
-    { header: "Erro", key: "_error", width: 70 },
+    { header: "Erro / revisar", key: "_error", width: 70 },
   ];
   const headerRow = sheet.getRow(1);
   headerRow.font = { bold: true, color: { argb: "FFFFFFFF" } };
@@ -57,6 +58,8 @@ export interface SummaryBatchInfo {
   updatedRows: number;
   skippedRows: number;
   errorRows: number;
+  /** Criadas com aviso, marcadas "revisar" (já contadas em createdRows). */
+  reviewRows?: number;
   startedAt: Date | null;
   finishedAt: Date | null;
 }
@@ -94,9 +97,11 @@ export async function buildSummaryReportWorkbook(
     ["Registros atualizados", batch.updatedRows],
     ["Sem alteração / ignorados", batch.skippedRows],
     ["Linhas com erro", batch.errorRows],
+    ["Criados com aviso (revisar)", batch.reviewRows ?? 0],
     ["Responsável pela importação", userName ?? "—"],
-    ["Início", batch.startedAt ? batch.startedAt.toLocaleString("pt-BR") : "—"],
-    ["Fim", batch.finishedAt ? batch.finishedAt.toLocaleString("pt-BR") : "—"],
+    // Hora de São Paulo (planilha montada no servidor, que roda em UTC).
+    ["Início", formatDateTimeBR(batch.startedAt)],
+    ["Fim", formatDateTimeBR(batch.finishedAt)],
     [
       "Duração",
       durationMs != null ? `${(durationMs / 1000).toFixed(1)} s` : "—",

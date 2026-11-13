@@ -4,6 +4,7 @@
  * `src/lib/processos/*`. O vínculo com o cliente é resolvido por ID/código
  * externo/CPF-CNPJ do CLIENTE (nunca pelo nome) — ver `resolveClientReference`.
  */
+import { formatInstantDateBR } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import {
   countProcessDependents,
@@ -31,7 +32,6 @@ import { formatCnj } from "@/lib/processos/cnj";
 import { listOptions } from "@/lib/config/options-repository";
 import { formatBRL } from "@/lib/financeiro/labels";
 import {
-  formatBrDate,
   parseDigitsCell,
   parseIntCell,
   parseMoneyCell,
@@ -589,7 +589,8 @@ export const processAdapter: EntityAdapter<
       responsibleLawyerId: record.responsibleLawyerName ?? "",
       description: record.description ?? "",
       notes: record.notes ?? "",
-      createdAt: formatBrDate(record.createdAt),
+      // Instante: dia de São Paulo (createdAt às 22h não vira o dia seguinte).
+      createdAt: formatInstantDateBR(record.createdAt, ""),
     };
   },
 };

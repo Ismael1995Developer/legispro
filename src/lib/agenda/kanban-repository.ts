@@ -12,6 +12,13 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { isPastDateOnly } from "@/lib/datas";
+import {
+  pushAndNotifyBooking,
+  reconcileBooking,
+  reconcileDeadline,
+  reconcileHearing,
+} from "./google-sync";
 import { processSel, agendaEventInclude } from "./repository-shared";
 import {
   deadlineStatusToKanban,
@@ -96,7 +103,8 @@ export async function getKanbanItems(
       clientName: d.process.client?.name ?? null,
       responsibleId: d.responsibleId,
       responsibleName: d.responsible?.name ?? null,
-      isLate: !d.completedAt && d.dueDate.getTime() < now.getTime(),
+      // Prazo é dia civil: atrasado só a partir do dia seguinte em SP.
+      isLate: !d.completedAt && isPastDateOnly(d.dueDate, now),
     })),
     ...hearings.map((h) => ({
       kind: "audiencia" as const,
@@ -149,7 +157,10 @@ export async function getKanbanItems(
       responsibleName: e.responsible?.name ?? null,
       isLate:
         !["CONCLUIDO", "CANCELADO"].includes(e.status) &&
-        e.start.getTime() < now.getTime(),
+        // Dia inteiro é dia civil; evento com hora é instante.
+        (e.allDay
+          ? isPastDateOnly(e.start, now)
+          : e.start.getTime() < now.getTime()),
     })),
   ];
 
@@ -159,6 +170,21 @@ export async function getKanbanItems(
 export interface MoveResult {
   ok: boolean;
   error?: string;
+}
+
+/**
+ * Espelha no Google a mudança feita pelo Kanban, igual às rotas de edição
+ * (prazo concluído sai, audiência não-agendada sai, agendamento cancelado
+ * sai). Antes o Kanban só mexia no banco: o evento ficava no Google e voltava
+ * duplicado como evento "do Google". Best-effort: falha no Google nunca
+ * desfaz o movimento (Feature-025.8, da Karine).
+ */
+async function mirrorToGoogle(fn: () => Promise<void>): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    console.error("Kanban: status salvo, mas falha ao sincronizar:", err);
+  }
 }
 
 /** Aplica o novo status do Kanban no modelo nativo do card. Rejeita (ok:false)
@@ -191,6 +217,7 @@ export async function moveKanbanItem(
       if (result.count === 0) {
         return { ok: false, error: "Prazo não encontrado." };
       }
+      await mirrorToGoogle(() => reconcileDeadline(id, tenantId));
       return { ok: true };
     }
     case "audiencia": {
@@ -205,6 +232,7 @@ export async function moveKanbanItem(
       if (result.count === 0) {
         return { ok: false, error: "Audiência não encontrada." };
       }
+      await mirrorToGoogle(() => reconcileHearing(id, tenantId));
       return { ok: true };
     }
     case "agendamento": {
@@ -212,6 +240,10 @@ export async function moveKanbanItem(
       if (!data) {
         return { ok: false, error: "Coluna não aplicável a agendamentos." };
       }
+      const previous = await prisma.booking.findFirst({
+        where: { id, tenantId },
+        select: { status: true },
+      });
       const result = await prisma.booking.updateMany({
         where: { id, tenantId },
         data,
@@ -219,6 +251,15 @@ export async function moveKanbanItem(
       if (result.count === 0) {
         return { ok: false, error: "Agendamento não encontrado." };
       }
+      // Confirmou agora pelo Kanban: publica no Google E avisa o escritório,
+      // igual à tela de agendamento.
+      const becameConfirmed =
+        previous?.status !== "CONFIRMADO" && data.status === "CONFIRMADO";
+      await mirrorToGoogle(() =>
+        becameConfirmed
+          ? pushAndNotifyBooking(id, tenantId)
+          : reconcileBooking(id, tenantId),
+      );
       return { ok: true };
     }
     case "agenda_event": {
