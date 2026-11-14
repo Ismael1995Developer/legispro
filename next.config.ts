@@ -68,67 +68,6 @@ const nextConfig: NextConfig = {
     ],
   },
 
-  // Redirects
-  async redirects() {
-    return [
-      {
-        source: "/blog/direitos-fundamentais-cidadao.html",
-        destination: "/blog/direitos-fundamentais-cidadao",
-        permanent: true,
-      },
-      {
-        source: "/blog/defesa-criminal-processo.html",
-        destination: "/blog/defesa-criminal-processo",
-        permanent: true,
-      },
-      {
-        source: "/blog/:slug*.html",
-        destination: "/blog/:slug*",
-        permanent: true,
-      },
-      {
-        source: "/entenda-seus-direitos",
-        destination: "/blog",
-        permanent: true,
-      },
-      {
-        source: "/servicosgeral/direito-civil",
-        destination: "/servicos/civel",
-        permanent: true,
-      },
-      {
-        source: "/servicosgeral/:path*",
-        destination: "/servicos",
-        permanent: true,
-      },
-      {
-        source: "/advogado-familiarista-caxias-do-sul",
-        destination: "/servicos/familia",
-        permanent: true,
-      },
-      {
-        source: "/como-surgiu-a-lei-maria-da-penha",
-        destination: "/blog/lei-maria-da-penha",
-        permanent: true,
-      },
-      {
-        source: "/adultizacao-digital",
-        destination: "/blog",
-        permanent: true,
-      },
-      {
-        source: "/acordos-extrajudiciais",
-        destination: "/servicos",
-        permanent: true,
-      },
-      {
-        source: "/ganhar-dinheiro-com-blog-juridico",
-        destination: "/blog",
-        permanent: true,
-      },
-    ];
-  },
-
   // Headers
   async headers() {
     const isDev = process.env.NODE_ENV === "development";

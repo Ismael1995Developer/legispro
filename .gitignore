@@ -226,7 +226,6 @@ docs/*
 #scripts
 scripts/*
 # Scripts necessários no repositório (build Docker / seed do blog)
-!scripts/init-db.js
 !scripts/generate-seed-posts.mjs
 !scripts/migrate-sqlite-to-postgres.js
 # Scripts do `make check`/`make ship`
@@ -260,3 +259,6 @@ modules/*
 # Nunca consumido por src/, build ou CI — perder o diretório localmente só
 # significa rodar o comando acima de novo.
 .claude/skills/
+
+# Gerado pelo next-sitemap no postbuild
+/public/sitemap.xml

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requirePlatformAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { metaAdsProvider } from "@/lib/marketing/meta-provider";
 
@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 /** GET — status da integração Meta (Épico 06). Nunca devolve token. */
 export async function GET() {
   try {
-    await requireAdmin();
+    await requirePlatformAdmin();
     const result = await metaAdsProvider.healthCheck();
     return NextResponse.json(result);
   } catch (error) {

@@ -2,15 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 import "../styles/fonts.css";
 import PerformanceOptimizer from "@/components/PerformanceOptimizer";
-import PerformanceMonitor from "@/components/PerformanceMonitor";
-import CookieBanner from "@/components/CookieBanner";
-import ConditionalScripts from "@/components/ConditionalScripts";
 import CriticalCSS from "@/components/CriticalCSS";
 import ResourcePreloader from "@/components/ResourcePreloader";
-import GoogleAnalyticsClient from "@/components/GoogleAnalyticsClient";
-import PageViewTrackerClient from "@/components/PageViewTrackerClient";
-import BehaviorTrackerClient from "@/components/BehaviorTrackerClient";
-import BehaviorIntelligenceProvider from "@/components/BehaviorIntelligenceProvider";
 import { env } from "@/config/env";
 import { BRAND, BRAND_COLORS } from "@/config/brand";
 
@@ -98,19 +91,9 @@ export default function RootLayout({
           crossOrigin="anonymous"
         />
 
-        {/* Google Analytics - Inicializar apenas dataLayer no head */}
-        {/* Script será carregado apenas após consentimento para melhor performance */}
-        {/* suppressHydrationWarning necessário porque new Date() gera valores diferentes entre servidor e cliente */}
-        <script
-          suppressHydrationWarning
-          dangerouslySetInnerHTML={{
-            __html: `
-              window.dataLayer = window.dataLayer || [];
-              function gtag(){dataLayer.push(arguments);}
-              // Script será carregado dinamicamente após consentimento
-            `,
-          }}
-        />
+        {/* Feature-031.2: sem GA, pixel da Meta, banner de cookies nem
+            rastreadores de comportamento — eram do site de marketing da
+            Karine e não têm lugar num painel autenticado de escritórios. */}
 
         {/* Preload da imagem LCP: NÃO fazer manualmente aqui.
             O <Image priority> do Hero já gera o preload correto (com
@@ -126,28 +109,18 @@ export default function RootLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
       </head>
       <body className="font-sans antialiased">
-        <BehaviorIntelligenceProvider>
-          {/* Skip to Content - Acessibilidade */}
-          <a
-            href="#main-content"
-            className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-primary focus:text-white focus:rounded-lg focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
-          >
-            Pular para o conteúdo principal
-          </a>
+        {/* Skip to Content - Acessibilidade */}
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-primary focus:text-white focus:rounded-lg focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+        >
+          Pular para o conteúdo principal
+        </a>
 
-          <CriticalCSS />
-          <ResourcePreloader />
-          {/* DESABILITADO: AccessibilityAudit causa violações de setTimeout via polyfill requestidlecallback */}
-          {/* {process.env.NODE_ENV === "development" && <AccessibilityAudit />} */}
-          <PerformanceOptimizer />
-          <PerformanceMonitor />
-          <GoogleAnalyticsClient />
-          <ConditionalScripts />
-          {children}
-          <CookieBanner />
-          <PageViewTrackerClient />
-          <BehaviorTrackerClient />
-        </BehaviorIntelligenceProvider>
+        <CriticalCSS />
+        <ResourcePreloader />
+        <PerformanceOptimizer />
+        {children}
       </body>
     </html>
   );
