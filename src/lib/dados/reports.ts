@@ -36,8 +36,17 @@ export async function buildErrorReportWorkbook(
   };
   headerRow.alignment = { vertical: "middle" };
 
+  const idKey = adapter.columns.find((c) => c.key === "id")?.key;
+
   for (const row of rows) {
-    const raw = (row.rawData ?? {}) as Record<string, unknown>;
+    const raw = { ...((row.rawData ?? {}) as Record<string, unknown>) };
+    // Feature-031.4 — linha CRIADA para revisar: a planilha diz "corrija aqui
+    // e reimporte", mas o `rawData` é o original, sem o ID. Sem o ID, a
+    // reimportação criava o registro (acordo, cliente sem CPF) outra vez. Com
+    // o "ID do sistema" preenchido ela ATUALIZA o que já foi criado.
+    if (row.status === "CREATED" && row.entityId && idKey) {
+      raw[idKey] = row.entityId;
+    }
     const added = sheet.addRow({
       _rowNumber: row.rowNumber,
       ...raw,

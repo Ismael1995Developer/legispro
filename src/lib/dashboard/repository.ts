@@ -2,12 +2,17 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { computeDeadlineStatus } from "@/lib/processos/deadline-status";
 import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
-import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import { decimalToNumberOrNull, decimalToNumber, sumMoney } from "@/lib/money";
 import {
   officeRevenueAmount,
   officeRevenuePaidAmount,
   officeRevenueRelation,
+  openFraction,
 } from "@/lib/financeiro/office-revenue";
+import {
+  openBalanceWhere,
+  sumOpenBalance,
+} from "@/lib/financeiro/payment-where";
 import {
   DASHBOARD_TIME_ZONE,
   dashboardPeriods,
@@ -71,16 +76,6 @@ export function countAgendaEvents(
   return counts;
 }
 
-async function sumAmount(
-  where: Prisma.FinancialEntryWhereInput,
-): Promise<number> {
-  const result = await prisma.financialEntry.aggregate({
-    _sum: { amount: true },
-    where,
-  });
-  return decimalToNumber(result._sum.amount);
-}
-
 /**
  * Fase 1.2C — `tenantId` sempre o PRIMEIRO campo do `where`, nunca opcional:
  * cada chamada abaixo já garantia `type`/`paidAt`/`canceledAt` explicitamente,
@@ -102,9 +97,22 @@ export async function computeDashboardFinance(
   // não sabe distinguir bruto de receita real).
   const [receitasAbertas, receitasPagas, aPagar, despesasPagas, vencidas] =
     await Promise.all([
+      // Em aberto = sem baixa OU baixa parcial (o saldo continua a receber),
+      // como no Financeiro. Antes `paidAt: null` deixava o saldo de um
+      // pagamento parcial de fora (R$ 1.000 com R$ 400 pagos aparecia R$ 0).
       prisma.financialEntry.findMany({
-        where: { tenantId, type: "receita", paidAt: null, canceledAt: null },
-        select: { amount: true, ...officeRevenueRelation },
+        where: {
+          tenantId,
+          type: "receita",
+          canceledAt: null,
+          ...openBalanceWhere(),
+        },
+        select: {
+          amount: true,
+          paidAt: true,
+          paidAmount: true,
+          ...officeRevenueRelation,
+        },
       }),
       prisma.financialEntry.findMany({
         where: {
@@ -115,7 +123,7 @@ export async function computeDashboardFinance(
         },
         select: { amount: true, paidAmount: true, ...officeRevenueRelation },
       }),
-      sumAmount({ tenantId, type: "despesa", paidAt: null, canceledAt: null }),
+      sumOpenBalance({ tenantId, type: "despesa", canceledAt: null }),
       prisma.financialEntry.findMany({
         where: {
           tenantId,
@@ -129,32 +137,30 @@ export async function computeDashboardFinance(
         where: {
           tenantId,
           type: "receita",
-          paidAt: null,
           canceledAt: null,
           dueDate: { lt: periods.todayStart },
+          ...openBalanceWhere(),
         },
-        select: { amount: true, ...officeRevenueRelation },
+        select: {
+          amount: true,
+          paidAt: true,
+          paidAmount: true,
+          ...officeRevenueRelation,
+        },
       }),
     ]);
-  const aReceber = receitasAbertas.reduce(
-    (total, entry) => total + officeRevenueAmount(entry),
-    0,
+  // `sumMoney` arredonda cada parcela ao centavo e soma em centavos inteiros,
+  // a mesma regra do Financeiro (as telas não divergem em centavos).
+  const openRevenue = (entry: (typeof receitasAbertas)[number]) =>
+    officeRevenueAmount(entry) * openFraction(entry);
+  const aReceber = sumMoney(receitasAbertas, openRevenue);
+  const recebido = sumMoney(receitasPagas, officeRevenuePaidAmount);
+  const despesaPaga = sumMoney(
+    despesasPagas,
+    (entry) =>
+      decimalToNumberOrNull(entry.paidAmount) ?? decimalToNumber(entry.amount),
   );
-  const recebido = receitasPagas.reduce(
-    (total, entry) => total + officeRevenuePaidAmount(entry),
-    0,
-  );
-  const despesaPaga = despesasPagas.reduce(
-    (total, entry) =>
-      total +
-      (decimalToNumberOrNull(entry.paidAmount) ??
-        decimalToNumber(entry.amount)),
-    0,
-  );
-  const vencido = vencidas.reduce(
-    (total, entry) => total + officeRevenueAmount(entry),
-    0,
-  );
+  const vencido = sumMoney(vencidas, openRevenue);
   return {
     aReceber,
     recebido,

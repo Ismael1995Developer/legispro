@@ -3,11 +3,21 @@
  * formato BR ("1.500,00" — ponto de milhar, vírgula decimal) quanto o
  * simples ("1500" ou "1500.50"). Retorna NaN se não for parseável; quem
  * chama decide como tratar (Zod rejeita, UI mostra erro).
+ *
+ * Sem vírgula, ponto seguido de exatamente 3 dígitos em todos os grupos
+ * ("1.500", "12.345.678") é separador de MILHAR, como se escreve no Brasil:
+ * antes "1.500" virava R$ 1,50 em silêncio (Feature-031.4). Centavo tem 2
+ * casas, então "1500.50" e "1.5" continuam decimais.
  */
+const THOUSANDS_ONLY_RE = /^\d{1,3}(\.\d{3})+$/;
+
 export function parseMoneyInput(v: string): number {
   const s = v.trim();
   if (s.includes(",")) {
     return Number(s.replace(/\./g, "").replace(",", "."));
+  }
+  if (THOUSANDS_ONLY_RE.test(s)) {
+    return Number(s.replace(/\./g, ""));
   }
   return Number(s);
 }

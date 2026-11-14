@@ -3,7 +3,7 @@ import { requireImportAccess } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { runExecution } from "@/lib/dados/batch-runner";
-import { getImportBatch, setBatchStatus } from "@/lib/dados/repository";
+import { claimBatchForExecution, getImportBatch } from "@/lib/dados/repository";
 import {
   parseBatchId,
   requireBatchForEntity,
@@ -50,12 +50,19 @@ export async function POST(_req: NextRequest, { params }: Params) {
       );
     }
 
+    // Feature-031.4: só um pedido executa o lote (clique duplo / reenvio).
+    if (!(await claimBatchForExecution(batchId, tenant.tenantId))) {
+      return NextResponse.json(
+        { error: "Este lote já está em processamento ou foi processado." },
+        { status: 409 },
+      );
+    }
+
     const runsSync =
       batch.totalRows <= SYNC_ROW_LIMIT[entityType as EntityKind];
     if (runsSync) {
       await runExecution(batchId, tenant.tenantId, user.id);
     } else {
-      await setBatchStatus(batchId, "PROCESSING", { startedAt: new Date() });
       after(() => runExecution(batchId, tenant.tenantId, user.id));
     }
 
