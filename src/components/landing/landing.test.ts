@@ -1,0 +1,305 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("next/image", () => ({
+  default: (props: { src: string; alt: string }) =>
+    createElement("img", { src: props.src, alt: props.alt }),
+}));
+
+import { buildLandingJsonLd } from "@/lib/landing/json-ld";
+import type { LandingOffer, LandingPackage } from "@/lib/landing/offer";
+import { LandingPlans } from "./LandingPlans";
+import {
+  LandingAddons,
+  LandingFaq,
+  LandingFeatures,
+  LandingFinalCta,
+  LandingFooter,
+  LandingHero,
+  LandingMonitoring,
+  LandingProblems,
+  LandingSteps,
+} from "./LandingSections";
+
+const BASE = "https://lf.test";
+
+const modules = (users: number, processes: number, gb: number) => [
+  {
+    label: "Essencial",
+    write: true,
+    planned: false,
+    limits: [{ label: "Usuários", unit: null, amount: users }],
+  },
+  {
+    label: "Processos",
+    write: true,
+    planned: false,
+    limits: [{ label: "Processos ativos", unit: null, amount: processes }],
+  },
+  {
+    label: "Documentos",
+    write: true,
+    planned: false,
+    limits: [{ label: "Armazenamento", unit: "GB", amount: gb }],
+  },
+];
+
+const pkg = (over: Partial<LandingPackage>): LandingPackage => ({
+  code: "plus",
+  label: "Plus",
+  monthlyCents: 18900,
+  yearlyCents: 210000,
+  modules: modules(5, 300, 20),
+  ...over,
+});
+
+const OFFER: LandingOffer = {
+  productKey: "erp_juridico",
+  versionNumber: 4,
+  currency: "BRL",
+  packages: [
+    pkg({
+      code: "free",
+      label: "Basic",
+      monthlyCents: 5990,
+      yearlyCents: 65900,
+      modules: modules(1, 30, 2),
+    }),
+    pkg({}),
+    pkg({
+      code: "premium",
+      label: "Premium",
+      monthlyCents: 38900,
+      yearlyCents: 445900,
+      modules: modules(10, 2000, 300),
+    }),
+  ],
+  addons: [],
+};
+
+const html = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
+  renderToStaticMarkup(el).replace(/\s+/g, " ");
+
+const plans = (
+  result: Parameters<typeof LandingPlans>[0]["result"],
+  base: string | null = BASE,
+) => html(createElement(LandingPlans, { result, base }));
+
+describe("Planos (Feature-032.2)", () => {
+  it("mostra os 3 planos da oferta, com preço, limites e link de assinatura com plano e ciclo", () => {
+    const out = plans({ status: "ok", offer: OFFER });
+
+    for (const nome of ["Basic", "Plus", "Premium"])
+      expect(out).toContain(nome);
+    expect(out).toContain("R$ 59,90");
+    expect(out).toContain("R$ 189,00");
+    expect(out).toContain("R$ 389,00");
+    expect(out).toContain("30 processos ativos");
+    expect(out).toContain("2.000 processos ativos");
+    expect(out).toContain("300 GB de armazenamento");
+    expect(out).toContain("Assinar Plus");
+    expect(out).toContain(
+      "https://lf.test/cadastro?produto=erp_juridico&amp;plano=plus&amp;ciclo=monthly",
+    );
+  });
+
+  it("o preço da página é o da oferta: mudar o valor na oferta muda a página", () => {
+    const cara: LandingOffer = {
+      ...OFFER,
+      packages: OFFER.packages.map((p) =>
+        p.code === "plus" ? { ...p, monthlyCents: 24900 } : p,
+      ),
+    };
+    const out = plans({ status: "ok", offer: cara });
+    expect(out).toContain("R$ 249,00");
+    expect(out).not.toContain("R$ 189,00");
+  });
+
+  it("o link de assinar nunca leva o preço", () => {
+    const out = plans({ status: "ok", offer: OFFER });
+    const hrefs = [...out.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
+    for (const h of hrefs)
+      expect(h).not.toMatch(/18900|189|price|preco|valor/i);
+  });
+
+  it("destaca o Plus e não inventa promoção", () => {
+    const out = plans({ status: "ok", offer: OFFER });
+    expect(out).toContain("Em destaque");
+    expect(out).not.toMatch(/%\s*off|desconto de|promoção|grátis/i);
+  });
+
+  it("sem oferta (erro ou não publicada): mensagem clara, retry, e NENHUM preço nem botão de assinar", () => {
+    for (const reason of [
+      "error",
+      "not_published",
+      "not_configured",
+    ] as const) {
+      const out = plans({ status: "unavailable", reason });
+      expect(out).toContain("Tentar novamente");
+      expect(out).not.toMatch(/R\$/);
+      expect(out).not.toContain("Assinar");
+      expect(out).not.toContain("/cadastro");
+    }
+    expect(plans({ status: "unavailable", reason: "not_published" })).toContain(
+      "ainda não foram publicados",
+    );
+  });
+
+  it("plano sem preço publicado não tem botão de contratar", () => {
+    const sem: LandingOffer = {
+      ...OFFER,
+      packages: OFFER.packages.map((p) =>
+        p.code === "free" ? { ...p, monthlyCents: null, yearlyCents: null } : p,
+      ),
+    };
+    const out = plans({ status: "ok", offer: sem });
+    expect(out).toContain("Valor não publicado");
+    expect(out).toContain("Contratação indisponível");
+    expect(out).not.toContain("Assinar Basic");
+  });
+
+  it("sem a base da LeadForge o plano aparece, mas não há link de contratação", () => {
+    const out = plans({ status: "ok", offer: OFFER }, null);
+    expect(out).toContain("R$ 189,00");
+    expect(out).not.toContain("/cadastro");
+    expect(out).toContain("Contratação indisponível");
+  });
+
+  it("acompanhamento do SIJ só aparece em plano que inclui o módulo Processos", () => {
+    const semProcessos: LandingOffer = {
+      ...OFFER,
+      packages: OFFER.packages.map((p) =>
+        p.code === "free"
+          ? { ...p, modules: p.modules.filter((m) => m.label !== "Processos") }
+          : p,
+      ),
+    };
+    const out = plans({ status: "ok", offer: semProcessos });
+    // 2 planos com Processos, 1 sem
+    expect(out.match(/Acompanhamento de publicações do SIJ/g)).toHaveLength(2);
+  });
+});
+
+describe("Recursos adicionais", () => {
+  it("com extras publicados mostra nome e preço da oferta", () => {
+    const out = html(
+      createElement(LandingAddons, {
+        offer: {
+          ...OFFER,
+          addons: [
+            {
+              key: "usuario_extra",
+              label: "Usuário extra",
+              summary: "+1 usuários",
+              packages: ["plus"],
+              monthlyCents: 2900,
+              yearlyCents: null,
+            },
+          ],
+        },
+      }),
+    );
+    expect(out).toContain("Usuário extra");
+    expect(out).toContain("R$ 29,00");
+  });
+
+  it("sem extras publicados fica só o conceito, sem preço", () => {
+    const out = html(createElement(LandingAddons, { offer: null }));
+    expect(out).toContain("Usuários adicionais");
+    expect(out).not.toMatch(/R\$/);
+  });
+});
+
+describe("Página inteira: marca, navegação e promessas", () => {
+  const page = html(
+    createElement("div", null, [
+      createElement(LandingHero, { key: 1 }),
+      createElement(LandingProblems, { key: 2 }),
+      createElement(LandingFeatures, { key: 3 }),
+      createElement(LandingMonitoring, { key: 4 }),
+      createElement(LandingSteps, { key: 5 }),
+      createElement(LandingPlans, {
+        key: 6,
+        result: { status: "ok", offer: OFFER },
+        base: BASE,
+      }),
+      createElement(LandingAddons, { key: 7, offer: OFFER }),
+      createElement(LandingFaq, { key: 8 }),
+      createElement(LandingFinalCta, { key: 9 }),
+      createElement(LandingFooter, { key: 10, legalBase: BASE }),
+    ]),
+  );
+
+  it("não tem navbar nem a marca LeadForge no conteúdo visível", () => {
+    expect(page).not.toMatch(/<nav[\s>]/);
+    expect(page).not.toMatch(/<footer[\s>]/); // o CSS global herdado força cor no rodapé
+    // idem <header>: regra global o deixa branco, fixo no topo e com sombra
+    expect(page).not.toMatch(/<header[\s>]/);
+    const visivel = page.replace(/<[^>]+>/g, " ");
+    expect(visivel).not.toMatch(/leadforge/i);
+  });
+
+  it("tem um único h1 com a promessa e a marca LegisPro", () => {
+    expect(page.match(/<h1/g)).toHaveLength(1);
+    expect(page).toContain("Sua advocacia mais organizada");
+    expect(page).toContain('alt="LegisPro"');
+  });
+
+  it("os botões do hero rolam até as seções que existem", () => {
+    expect(page).toContain('href="#planos"');
+    expect(page).toContain('href="#funcionalidades"');
+    expect(page).toContain('id="planos"');
+    expect(page).toContain('id="funcionalidades"');
+  });
+
+  it("FAQ com as 10 perguntas em acordeão", () => {
+    expect(page.match(/<details/g)).toHaveLength(10);
+  });
+
+  it("não promete o que o produto não faz", () => {
+    const visivel = page.replace(/<[^>]+>/g, " ");
+    expect(visivel).not.toMatch(/tempo real/i);
+    expect(visivel).not.toMatch(/todos os tribunais/i);
+    expect(visivel).not.toMatch(/rudu/i);
+    expect(visivel).not.toMatch(/contagem autom[aá]tica/i);
+    expect(visivel).not.toMatch(/\b100%\b/);
+    // O aviso de responsabilidade do advogado está na seção de monitoramento.
+    expect(visivel).toContain("O advogado continua responsável");
+    expect(visivel).toContain("Demonstração ilustrativa");
+  });
+
+  it("login para quem já é cliente, rodapé com Termos e Privacidade", () => {
+    expect(page).toContain('href="/painel/login"');
+    expect(page).toContain("Termos de Uso");
+    expect(page).toContain("Política de Privacidade");
+    expect(page).toContain("https://lf.test/politicas/termos");
+  });
+
+  it("sem a base da LeadForge o rodapé não mostra link legal quebrado", () => {
+    const out = html(createElement(LandingFooter, { legalBase: null }));
+    expect(out).not.toContain("Termos");
+    expect(out).toContain("LegisPro");
+  });
+});
+
+describe("JSON-LD", () => {
+  it("sem oferta não afirma preço", () => {
+    const json = buildLandingJsonLd("https://x.test", null);
+    expect(JSON.parse(json)).not.toHaveProperty("offers");
+  });
+
+  it("com oferta usa o valor mensal real de cada plano e não deixa fechar o script", () => {
+    const json = buildLandingJsonLd("https://x.test", OFFER);
+    const data = JSON.parse(json);
+    expect(data["@type"]).toBe("SoftwareApplication");
+    expect(data.offers.map((o: { price: string }) => o.price)).toEqual([
+      "59.90",
+      "189.00",
+      "389.00",
+    ]);
+    const hostil = buildLandingJsonLd("https://x.test</script><b>", null);
+    expect(hostil).not.toContain("</script>");
+  });
+});

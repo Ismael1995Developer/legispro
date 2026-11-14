@@ -1,0 +1,230 @@
+/**
+ * Oferta comercial da landing do Legispro (Feature-032.2).
+ *
+ * Os planos, preços e limites NÃO moram aqui: vêm da Gestão SaaS da LeadForge,
+ * por `GET {LEADFORGE_BRIDGE_URL}/api/public/saas/ofertas/erp_juridico`
+ * (rota pública de leitura, sem credencial). Esta camada só busca, VALIDA e
+ * formata. Sem resposta válida a landing mostra "planos indisponíveis": nunca
+ * um valor guardado no código nem um preço antigo.
+ */
+
+import { z } from "zod";
+
+const limitSchema = z.object({
+  label: z.string().min(1).max(80),
+  unit: z.string().max(10).nullable(),
+  amount: z.number().nonnegative(),
+});
+
+const moduleSchema = z.object({
+  label: z.string().min(1).max(80),
+  write: z.boolean(),
+  planned: z.boolean(),
+  limits: z.array(limitSchema).max(12),
+});
+
+const priceCents = z.number().int().nonnegative().max(100_000_000).nullable();
+
+const packageSchema = z.object({
+  code: z.enum(["free", "plus", "premium"]),
+  label: z.string().min(1).max(40),
+  monthlyCents: priceCents,
+  yearlyCents: priceCents,
+  modules: z.array(moduleSchema).max(12),
+});
+
+const addonSchema = z.object({
+  key: z.string().min(1).max(60),
+  label: z.string().min(1).max(80),
+  summary: z.string().max(120).nullable(),
+  packages: z.array(z.enum(["free", "plus", "premium"])),
+  monthlyCents: z.number().int().nonnegative(),
+  yearlyCents: priceCents,
+});
+
+/** Forma pública devolvida pela LeadForge (`PublicOffer`). Campo desconhecido é ignorado. */
+export const landingOfferSchema = z.object({
+  productKey: z.literal("erp_juridico"),
+  versionNumber: z.number().int().positive(),
+  currency: z.literal("BRL"),
+  packages: z.array(packageSchema).min(1).max(3),
+  addons: z.array(addonSchema).max(30).default([]),
+});
+
+export type LandingOffer = z.infer<typeof landingOfferSchema>;
+export type LandingPackage = LandingOffer["packages"][number];
+export type BillingCycle = "monthly" | "yearly";
+
+export type OfferResult =
+  | { status: "ok"; offer: LandingOffer }
+  | {
+      status: "unavailable";
+      reason: "not_configured" | "not_published" | "error";
+    };
+
+/** Base da LeadForge (sem barra final), ou `null` se não configurada/inválida. */
+export function readLeadforgeBase(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+  const base = env.LEADFORGE_BRIDGE_URL?.trim().replace(/\/+$/, "");
+  return base && /^https?:\/\//i.test(base) ? base : null;
+}
+
+const SUCCESS_TTL_MS = 5 * 60_000;
+const FAILURE_TTL_MS = 30_000;
+const TIMEOUT_MS = 4_000;
+
+let cache: { at: number; result: OfferResult } | null = null;
+
+export function resetOfferCache(): void {
+  cache = null;
+}
+
+/**
+ * Busca a oferta. NUNCA lança. O resultado fica em memória por 5 min quando
+ * deu certo e 30 s quando falhou: a rota pública da LeadForge limita por IP
+ * (60/min) e todas as consultas do servidor saem do mesmo IP, então uma rajada
+ * de visitas não pode virar uma rajada de consultas.
+ */
+export async function fetchLandingOffer(
+  fetchImpl: typeof fetch = fetch,
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  now: number = Date.now(),
+): Promise<OfferResult> {
+  const base = readLeadforgeBase(env);
+  if (!base) return { status: "unavailable", reason: "not_configured" };
+
+  if (cache) {
+    const ttl = cache.result.status === "ok" ? SUCCESS_TTL_MS : FAILURE_TTL_MS;
+    if (now - cache.at < ttl) return cache.result;
+  }
+
+  const result = await request(fetchImpl, base);
+  cache = { at: now, result };
+  return result;
+}
+
+async function request(
+  fetchImpl: typeof fetch,
+  base: string,
+): Promise<OfferResult> {
+  try {
+    const res = await fetchImpl(
+      `${base}/api/public/saas/ofertas/erp_juridico`,
+      {
+        headers: { accept: "application/json" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    if (res.status === 404) {
+      const body = (await res.json().catch(() => null)) as {
+        indisponivel?: boolean;
+      } | null;
+      return {
+        status: "unavailable",
+        reason: body?.indisponivel ? "not_published" : "error",
+      };
+    }
+    if (!res.ok) return { status: "unavailable", reason: "error" };
+    const parsed = landingOfferSchema.safeParse(await res.json());
+    if (!parsed.success) return { status: "unavailable", reason: "error" };
+    return { status: "ok", offer: parsed.data };
+  } catch {
+    return { status: "unavailable", reason: "error" };
+  }
+}
+
+/* ----------------------------- formatação ----------------------------- */
+
+const BRL = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
+
+/** Centavos → "R$ 59,90". */
+export function formatBRL(cents: number): string {
+  return BRL.format(cents / 100);
+}
+
+/** Preço do ciclo, ou `null` quando o plano não o publica. */
+export function priceFor(
+  pkg: Pick<LandingPackage, "monthlyCents" | "yearlyCents">,
+  cycle: BillingCycle,
+): number | null {
+  return cycle === "monthly" ? pkg.monthlyCents : pkg.yearlyCents;
+}
+
+/**
+ * Economia do anual sobre 12 mensalidades, SÓ com os dois valores vindos da
+ * oferta. `null` quando não há economia real (não inventa desconto).
+ */
+export function annualSavings(
+  pkg: Pick<LandingPackage, "monthlyCents" | "yearlyCents">,
+): { cents: number; percent: number } | null {
+  const { monthlyCents, yearlyCents } = pkg;
+  if (!monthlyCents || !yearlyCents) return null;
+  const full = monthlyCents * 12;
+  const cents = full - yearlyCents;
+  if (cents <= 0) return null;
+  return { cents, percent: Math.round((cents / full) * 100) };
+}
+
+/** Singular dos rótulos de limite que o catálogo publica no plural. */
+const SINGULAR: Record<string, string> = {
+  usuários: "usuário",
+  "processos ativos": "processo ativo",
+};
+
+/** Um limite do plano em texto: "5 usuários", "1 usuário", "20 GB de armazenamento". */
+export function limitText(limit: {
+  label: string;
+  unit: string | null;
+  amount: number;
+}): string {
+  const amount = limit.amount.toLocaleString("pt-BR");
+  const lower = limit.label.toLocaleLowerCase("pt-BR");
+  const label = limit.amount === 1 ? (SINGULAR[lower] ?? lower) : lower;
+  return limit.unit
+    ? `${amount} ${limit.unit} de ${label}`
+    : `${amount} ${label}`;
+}
+
+/** Limites de todos os módulos do plano, sem repetição, na ordem da oferta. */
+export function packageLimits(pkg: LandingPackage): string[] {
+  const seen = new Set<string>();
+  const lines: string[] = [];
+  for (const planModule of pkg.modules) {
+    for (const limit of planModule.limits) {
+      const text = limitText(limit);
+      if (!seen.has(text)) {
+        seen.add(text);
+        lines.push(text);
+      }
+    }
+  }
+  return lines;
+}
+
+/** O plano inclui um módulo pelo nome (ex.: "Processos")? Só o que a oferta traz. */
+export function hasModule(pkg: LandingPackage, label: string): boolean {
+  return pkg.modules.some((m) => m.label === label && !m.planned);
+}
+
+/**
+ * Link do botão "Assinar": cadastro da LeadForge com plano e ciclo. O PREÇO
+ * nunca vai na URL — o servidor cota de novo ao contratar.
+ */
+export function subscribeUrl(
+  base: string | null,
+  code: LandingPackage["code"],
+  cycle: BillingCycle,
+): string | null {
+  if (!base) return null;
+  const query = new URLSearchParams({
+    produto: "erp_juridico",
+    plano: code,
+    ciclo: cycle,
+  });
+  return `${base}/cadastro?${query.toString()}`;
+}
