@@ -11,6 +11,7 @@ import {
 import {
   DASHBOARD_TIME_ZONE,
   dashboardPeriods,
+  toDateOnlyRange,
   type DashboardPeriods,
 } from "./date";
 import type { DashboardData, DashboardFinance } from "./types";
@@ -91,10 +92,12 @@ export async function computeDashboardFinance(
   periods: DashboardPeriods,
   tenantId: string,
 ): Promise<DashboardFinance> {
-  const paidThisMonth = {
+  // `paidAt` é dia civil (date-only): recortar pela meia-noite de São Paulo
+  // jogava o legado gravado às 00:00Z do dia 1º no mês anterior (Feature-031.3).
+  const paidThisMonth = toDateOnlyRange({
     gte: periods.monthStart,
     lt: periods.nextMonthStart,
-  };
+  });
   // Receita própria do escritório: parcelas de acordo com repasse ao cliente
   // têm `amount` bruto (o valor do acordo) — só honorários + honorários
   // sucumbenciais contam como receita (ver officeRevenueAmount). Por isso

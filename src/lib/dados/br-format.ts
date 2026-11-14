@@ -17,7 +17,7 @@ function dateOnlyUTC(year: number, monthIndex: number, day: number): Date {
 
 /** Serial de data do Excel (dias desde 1899-12-30) → Date (meio-dia UTC). */
 function fromExcelSerial(serial: number): Date {
-  const ms = Date.UTC(1899, 11, 30) + Math.round(serial) * 86_400_000;
+  const ms = Date.UTC(1899, 11, 30) + Math.floor(serial) * 86_400_000;
   const d = new Date(ms);
   return dateOnlyUTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 }
