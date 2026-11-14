@@ -7,10 +7,11 @@ name: Docker Publish - LegisPro (Private Image)
 # legispro_watchtower o recria sozinho quando ":latest" muda — publicar com
 # latest É fazer deploy.
 #
-# Versão com migration nova: dispare com publicar_latest desmarcado (só o
-# SHA), rode o `migrate` na VPS com esse SHA e só então dispare de novo
-# marcado. Sem isso o app novo sobe antes do banco migrado
-# (docs/legispro/DEPLOYMENT_VPS.md, seções 3B e 8).
+# Migration nova (Feature-031.6): o legispro_app roda `prisma migrate deploy`
+# ANTES de subir o servidor (deploy/legispro/docker-compose.yml) — se a
+# migration falhar, o container não sobe e o healthcheck acusa. Por isso
+# publicar ":latest" com migration nova deixou de ser perigoso. ":latest" só
+# é publicado a partir da `main`: um branch de feature nunca vira produção.
 #
 # PRÉ-REQUISITO OPERACIONAL — este workflow NÃO consegue verificar nem
 # garantir isso via API com segurança (não inventamos confirmação aqui):
@@ -30,7 +31,7 @@ on:
         required: false
         default: "https://legispro.leadforgedigital.com.br"
       publicar_latest:
-        description: "Publicar também :latest (deploy automático na VPS). Desmarque quando houver migration nova: publique só o SHA, rode o migrate e dispare de novo marcado."
+        description: "Publicar também :latest (deploy automático na VPS). Só vale a partir da branch main; em qualquer outra, publica só o SHA."
         type: boolean
         required: false
         default: true
@@ -58,7 +59,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
           cache: "npm"
 
       - name: Instalar dependências
@@ -154,7 +155,7 @@ jobs:
       # :latest = o MESMO conteúdo do SHA acima (docker tag, sem rebuild).
       # O legispro_watchtower da VPS recria o legispro_app quando ela muda.
       - name: Publicar :latest (deploy automático na VPS)
-        if: ${{ inputs.publicar_latest }}
+        if: ${{ inputs.publicar_latest && github.ref == 'refs/heads/main' }}
         run: |
           docker tag "$IMAGE" ismaelcodedev/legispro:latest
           docker push ismaelcodedev/legispro:latest

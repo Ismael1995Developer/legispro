@@ -1,0 +1,7 @@
+# Feature-031.6: fim de linha LF em arquivos executados no Linux (container,
+# CI, psql). Com core.autocrlf no Windows, `docker build` local gerava
+# entrypoint com CRLF ("/bin/sh^M: bad interpreter").
+*.sh text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf
+docker-entrypoint*.sh text eol=lf

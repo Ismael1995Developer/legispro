@@ -21,6 +21,32 @@ export function supportWriteBlocked(request: NextRequest): boolean {
   );
 }
 
+/** Cache só para o que é ESTÁTICO e público. Páginas (/login, /health, a raiz)
+ * e o que o usuário enviou (/uploads: fotos de perfil) nunca ficam em cache
+ * público de proxy; antes o "resto" caía em `public, max-age=3600` e as fotos
+ * (.png/.jpg) em `public` por 1 ano (Feature-031.6). */
+export function cacheControlFor(pathname: string): string {
+  const noStore = "private, no-store, no-cache, must-revalidate";
+  if (pathname.startsWith("/api/") || pathname.startsWith("/painel")) {
+    return noStore;
+  }
+  if (pathname.startsWith("/uploads/")) {
+    return "private, max-age=300";
+  }
+  if (
+    pathname.startsWith("/_next/static/") ||
+    pathname.startsWith("/fonts/") ||
+    pathname.startsWith("/images/") ||
+    /\.(woff2|woff|ttf|otf|eot)$/.test(pathname)
+  ) {
+    return "public, max-age=31536000, immutable";
+  }
+  if (/\.(jpg|jpeg|png|gif|webp|avif|svg|ico)$/.test(pathname)) {
+    return "public, max-age=31536000, stale-while-revalidate=63072000";
+  }
+  return noStore;
+}
+
 export function middleware(request: NextRequest) {
   if (supportWriteBlocked(request)) {
     return NextResponse.json(
@@ -34,55 +60,16 @@ export function middleware(request: NextRequest) {
   response.headers.set("X-DNS-Prefetch-Control", "on");
   response.headers.set("X-Frame-Options", "SAMEORIGIN");
   response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("X-XSS-Protection", "1; mode=block");
   response.headers.set("Referrer-Policy", "origin-when-cross-origin");
   response.headers.set(
     "Permissions-Policy",
     "camera=(), microphone=(), geolocation=()",
   );
 
-  // Cache headers otimizados por tipo de conteúdo
   const { pathname } = request.nextUrl;
-
-  // Assets estáticos - cache de 1 ano
-  if (pathname.startsWith("/api/") || pathname.startsWith("/painel")) {
-    response.headers.set(
-      "Cache-Control",
-      "private, no-store, no-cache, must-revalidate",
-    );
-    response.headers.set("Pragma", "no-cache");
-  } else if (
-    pathname.startsWith("/_next/static/") ||
-    pathname.startsWith("/fonts/") ||
-    pathname.startsWith("/images/") ||
-    pathname.match(/\.(woff2|woff|ttf|otf|eot)$/)
-  ) {
-    response.headers.set(
-      "Cache-Control",
-      "public, max-age=31536000, immutable",
-    );
-  }
-  // Imagens - cache de 1 ano com revalidação
-  else if (pathname.match(/\.(jpg|jpeg|png|gif|webp|avif|svg|ico)$/)) {
-    response.headers.set(
-      "Cache-Control",
-      "public, max-age=31536000, stale-while-revalidate=63072000",
-    );
-  }
-  // Páginas HTML - cache com revalidação
-  else if (pathname.endsWith("/") || pathname.match(/\.(html)$/)) {
-    response.headers.set(
-      "Cache-Control",
-      "public, max-age=3600, stale-while-revalidate=7200",
-    );
-  }
-  // Outros recursos - cache moderado
-  else {
-    response.headers.set(
-      "Cache-Control",
-      "public, max-age=3600, stale-while-revalidate=7200",
-    );
-  }
+  const cache = cacheControlFor(pathname);
+  response.headers.set("Cache-Control", cache);
+  if (cache.includes("no-store")) response.headers.set("Pragma", "no-cache");
 
   return response;
 }

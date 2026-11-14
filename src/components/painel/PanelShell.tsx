@@ -200,7 +200,10 @@ export default function PanelShell({
           </div>
         </header>
 
-        <main className="min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
+        {/* id: alvo do link "Pular para o conteúdo" do layout raiz */}
+        <main id="main-content" className="min-w-0 p-4 sm:p-6 lg:p-8">
+          {children}
+        </main>
       </div>
 
       <ReminderPopup />

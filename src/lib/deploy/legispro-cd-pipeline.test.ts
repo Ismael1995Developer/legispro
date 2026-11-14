@@ -91,13 +91,15 @@ describe("docker-publish.yml (SHA imutável + :latest da mesma imagem)", () => {
     expect(pushLatest).toBeGreaterThan(pushSha);
   });
 
-  it("4. publicar :latest depende da opção publicar_latest (versão com migration publica só o SHA)", () => {
+  it("4. publicar :latest depende da opção publicar_latest E só vale a partir da main (Feature-031.6)", () => {
     const input = dockerPublish.match(/publicar_latest:\n([\s\S]*?)(?=\n\S)/);
     expect(input).not.toBeNull();
     expect(input![0]).toMatch(/type:\s*boolean/);
     expect(input![0]).toMatch(/default:\s*true/);
+    // Branch de feature nunca vira produção: o Watchtower recria o app a cada
+    // `:latest` novo, então publicar de outro branch seria deploy.
     expect(dockerPublish).toMatch(
-      /if:\s*\$\{\{\s*inputs\.publicar_latest\s*\}\}/,
+      /if:\s*\$\{\{\s*inputs\.publicar_latest\s*&&\s*github\.ref\s*==\s*'refs\/heads\/main'\s*\}\}/,
     );
   });
 
@@ -260,5 +262,44 @@ describe("Fase 1.3C — Dockerfile (rastreabilidade OCI)", () => {
 
   it("docker-publish.yml passa GIT_SHA=github.sha como build-arg", () => {
     expect(dockerPublish).toMatch(/GIT_SHA=\$\{\{\s*github\.sha\s*\}\}/);
+  });
+});
+
+describe("Feature-031.6 — o app migra antes de subir e o cron tem agendador", () => {
+  it("legispro_app roda `migrate deploy` e só então o servidor (se a migration falhar, não sobe)", () => {
+    const block = stripComments(
+      extractServiceBlock(dockerCompose, "legispro_app"),
+    );
+    const command = block.match(/command:[\s\S]*?(?=\n {4}\S)/);
+    expect(command).not.toBeNull();
+    expect(command![0]).toMatch(/migrate deploy && exec node server\.js/);
+  });
+
+  it("legispro_cron chama as 4 rotas de cron, sem label do Watchtower", () => {
+    const block = extractServiceBlock(dockerCompose, "legispro_cron");
+    for (const route of [
+      "agenda-reminders",
+      "financial-recurrences",
+      "sij-publications",
+      "crm-retention",
+    ]) {
+      expect(block).toContain(route);
+    }
+    expect(block).toContain("x-cron-secret");
+    expect(stripComments(block)).not.toMatch(/watchtower/);
+  });
+
+  it("o compose repassa ao app as variáveis da ponte e do SIJ", () => {
+    const block = stripComments(
+      extractServiceBlock(dockerCompose, "legispro_app"),
+    );
+    for (const name of [
+      "LEGISPRO_PLATFORM_SECRET",
+      "LEADFORGE_BRIDGE_URL",
+      "SIJ_API_TOKEN",
+      "CRON_SECRET",
+    ]) {
+      expect(block).toContain(name);
+    }
   });
 });

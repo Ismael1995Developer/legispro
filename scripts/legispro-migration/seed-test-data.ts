@@ -5,12 +5,13 @@
  * (mesma trava de segurança do backfill).
  */
 import { PrismaClient } from "@prisma/client";
+import { isSafeTestDatabase } from "../../src/lib/test-support/database-guard";
 
 const prisma = new PrismaClient();
 
 async function main() {
   const dbUrl = process.env.DATABASE_URL ?? "";
-  if (!/legispro|paralelo/i.test(dbUrl)) {
+  if (!isSafeTestDatabase(dbUrl)) {
     throw new Error(
       "[seed] DATABASE_URL não parece ser o banco paralelo. Abortando.",
     );

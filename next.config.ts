@@ -60,12 +60,11 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 31536000,
     dangerouslyAllowSVG: true,
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "**",
-      },
-    ],
+    // Feature-031.6: nenhum host remoto. Com `hostname: "**"` qualquer pessoa
+    // usava `/_next/image?url=https://qualquer-host/...` como proxy aberto
+    // (banda e CPU do container de 512 MB, e saída de rede pela VPS). As
+    // imagens do produto são todas locais.
+    remotePatterns: [],
   },
 
   // Headers
@@ -82,7 +81,13 @@ const nextConfig: NextConfig = {
           { key: "X-DNS-Prefetch-Control", value: "on" },
           { key: "X-Frame-Options", value: "SAMEORIGIN" },
           { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-XSS-Protection", value: "1; mode=block" },
+          // Feature-031.6: HSTS (o app só é servido por HTTPS atrás do proxy).
+          // `X-XSS-Protection` saiu: obsoleto, e em navegadores antigos o
+          // "filtro" abria brechas em vez de fechar.
+          {
+            key: "Strict-Transport-Security",
+            value: "max-age=31536000; includeSubDomains",
+          },
           {
             key: "Referrer-Policy",
             value: "origin-when-cross-origin",
@@ -105,8 +110,9 @@ const nextConfig: NextConfig = {
           //
           // PRODUÇÃO:
           // - SEM 'unsafe-eval': Bloqueia eval(), new Function(), etc. (segurança máxima)
-          // - 'unsafe-inline': Necessário apenas para dataLayer do Google Analytics
-          //   (poderia ser substituído por nonce em futura otimização)
+          // - 'unsafe-inline': Necessário para os scripts inline de hidratação
+          //   do Next.js (não há mais Google Analytics nem pixel). Só sai com
+          //   nonce por requisição — futura otimização.
           {
             key: "Content-Security-Policy",
             value: isDev
@@ -114,12 +120,12 @@ const nextConfig: NextConfig = {
                 // 'unsafe-eval' é necessário apenas para Hot Module Replacement
                 // http://127.0.0.1:7242 é necessário para debug logging em desenvolvimento
                 "default-src 'self'; " +
-                "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://static.cloudflareinsights.com; " +
+                "script-src 'self' 'unsafe-eval' 'unsafe-inline'; " +
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
-                "connect-src 'self' http://127.0.0.1:7242 https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.facebook.com https://connect.facebook.net https://cloudflareinsights.com https://static.cloudflareinsights.com; " +
-                "frame-src 'self' https://www.googletagmanager.com https://calendar.app.google; " +
+                "connect-src 'self' http://127.0.0.1:7242; " +
+                "frame-src 'self' https://calendar.app.google; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
                 "form-action 'self' https://calendar.app.google;"
@@ -127,12 +133,12 @@ const nextConfig: NextConfig = {
                 // Bloqueia eval(), new Function(), setTimeout(string), setInterval(string)
                 // Protege contra XSS e injeção de código malicioso
                 "default-src 'self'; " +
-                "script-src 'self' 'unsafe-inline' https://www.googletagmanager.com https://www.google-analytics.com https://connect.facebook.net https://static.cloudflareinsights.com; " +
+                "script-src 'self' 'unsafe-inline'; " +
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
-                "connect-src 'self' https://www.google-analytics.com https://www.googletagmanager.com https://www.google.com https://www.facebook.com https://connect.facebook.net https://cloudflareinsights.com https://static.cloudflareinsights.com; " +
-                "frame-src 'self' https://www.googletagmanager.com https://calendar.app.google; " +
+                "connect-src 'self'; " +
+                "frame-src 'self' https://calendar.app.google; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
                 "form-action 'self' https://calendar.app.google;",

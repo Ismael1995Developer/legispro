@@ -16,6 +16,7 @@
  */
 
 import { PrismaClient } from "@prisma/client";
+import { isSafeTestDatabase } from "../../src/lib/test-support/database-guard";
 
 const prisma = new PrismaClient();
 
@@ -60,11 +61,11 @@ async function main() {
     `[backfill] Iniciando — alvo: ${process.env.DATABASE_URL?.replace(/:[^:@]+@/, ":***@")}`,
   );
 
-  // Trava de segurança: nunca rodar sem um DATABASE_URL que aponte para algo
+  // Trava de segurança: nunca rodar sem um DATABASE_URL de banco LOCAL *_dev/*_test ou paralelo
   // com "paralelo" ou "legispro" no nome — evita rodar sem querer contra o
   // banco de dev normal (karine_dev) ou produção por engano de shell.
   const dbUrl = process.env.DATABASE_URL ?? "";
-  if (!/legispro|paralelo/i.test(dbUrl)) {
+  if (!isSafeTestDatabase(dbUrl)) {
     throw new Error(
       "[backfill] DATABASE_URL não parece ser o banco paralelo (não contém " +
         '"legispro"/"paralelo" no nome). Abortando por segurança — este ' +

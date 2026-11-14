@@ -14,10 +14,11 @@
  * migração (exige "legispro" ou "paralelo" no nome da URL).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isSafeTestDatabase } from "@/lib/test-support/database-guard";
 import { PrismaClient } from "@prisma/client";
 
 const dbUrl = process.env.DATABASE_URL ?? "";
-const isParaleloDb = /legispro|paralelo/i.test(dbUrl);
+const isParaleloDb = isSafeTestDatabase(dbUrl);
 
 describe.skipIf(!isParaleloDb)(
   "Fase 1.1 — isolamento multi-tenant (banco paralelo)",
@@ -34,7 +35,7 @@ describe.skipIf(!isParaleloDb)(
     beforeAll(async () => {
       // Confirma de novo, dentro do próprio teste, que não é produção nem o
       // banco de dev normal — defesa em profundidade além do skipIf acima.
-      if (!/legispro|paralelo/i.test(process.env.DATABASE_URL ?? "")) {
+      if (!isSafeTestDatabase(process.env.DATABASE_URL ?? "")) {
         throw new Error(
           "Recusando rodar: DATABASE_URL não é o banco paralelo.",
         );
