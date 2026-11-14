@@ -1,5 +1,90 @@
-# *
+# robots.txt do LegisPro. Só a landing (/) é pública e indexável.
 User-agent: *
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+# Robôs de IA: permitidos de forma explícita (cada grupo repete os Disallow do *).
+User-agent: GPTBot
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: anthropic-ai
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: Perplexity-User
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: Applebot-Extended
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: CCBot
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: meta-externalagent
+Allow: /
+Disallow: /painel/
+Disallow: /api/
+Disallow: /admin/
+
+User-agent: DuckAssistBot
 Allow: /
 Disallow: /painel/
 Disallow: /api/

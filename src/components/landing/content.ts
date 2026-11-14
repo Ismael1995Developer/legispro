@@ -4,6 +4,17 @@
  * prazo. Preço e limites NÃO ficam aqui: vêm da oferta (`lib/landing/offer`).
  */
 
+/**
+ * Frase canônica do produto (SEO/GEO): a MESMA na meta description, na
+ * descrição do JSON-LD, na citação do /llms.txt e na 1ª resposta do FAQ.
+ * Um teste trava a igualdade.
+ */
+export const CANONICAL_SENTENCE =
+  "O LegisPro é um software de gestão jurídica para advogados e escritórios, que organiza processos, clientes, prazos, documentos e finanças em um só lugar.";
+
+export const SEO_TITLE =
+  "LegisPro | Software Jurídico para Escritórios de Advocacia";
+
 export const HERO = {
   title:
     "Sua advocacia mais organizada. Seu tempo dedicado ao que realmente importa.",
@@ -167,6 +178,10 @@ export const ADDONS = {
 } as const;
 
 export const FAQ = [
+  {
+    q: "O que é o LegisPro?",
+    a: CANONICAL_SENTENCE,
+  },
   {
     q: "O LegisPro é indicado para advogados autônomos?",
     a: "Sim. Há planos para quem advoga sozinho e para pequenos escritórios, com número de usuários, processos e armazenamento definidos em cada plano.",

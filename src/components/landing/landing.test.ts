@@ -254,8 +254,8 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page).toContain('id="funcionalidades"');
   });
 
-  it("FAQ com as 10 perguntas em acordeão", () => {
-    expect(page.match(/<details/g)).toHaveLength(10);
+  it("FAQ com as 11 perguntas em acordeão", () => {
+    expect(page.match(/<details/g)).toHaveLength(11);
   });
 
   it("não promete o que o produto não faz", () => {
@@ -287,13 +287,17 @@ describe("Página inteira: marca, navegação e promessas", () => {
 describe("JSON-LD", () => {
   it("sem oferta não afirma preço", () => {
     const json = buildLandingJsonLd("https://x.test", null);
-    expect(JSON.parse(json)).not.toHaveProperty("offers");
+    const software = JSON.parse(json)["@graph"].find(
+      (n: { "@type": string }) => n["@type"] === "SoftwareApplication",
+    );
+    expect(software).not.toHaveProperty("offers");
   });
 
   it("com oferta usa o valor mensal real de cada plano e não deixa fechar o script", () => {
     const json = buildLandingJsonLd("https://x.test", OFFER);
-    const data = JSON.parse(json);
-    expect(data["@type"]).toBe("SoftwareApplication");
+    const data = JSON.parse(json)["@graph"].find(
+      (n: { "@type": string }) => n["@type"] === "SoftwareApplication",
+    );
     expect(data.offers.map((o: { price: string }) => o.price)).toEqual([
       "59.90",
       "189.00",

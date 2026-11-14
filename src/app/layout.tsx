@@ -40,13 +40,6 @@ export const metadata: Metadata = {
     ],
     apple: { url: BRAND.icons.apple, sizes: "180x180" },
   },
-  alternates: {
-    // Canonical removido do global - será definido por página
-    languages: {
-      "pt-BR": env.SITE_URL,
-      "x-default": env.SITE_URL,
-    },
-  },
   verification: {
     google: env.GOOGLE_SITE_VERIFICATION || undefined,
   },
@@ -60,10 +53,6 @@ export default function RootLayout({
   return (
     <html lang="pt-BR" data-scroll-behavior="smooth">
       <head>
-        {/* Hreflang Tags - SEO Internacional */}
-        <link rel="alternate" hrefLang="pt-BR" href={env.SITE_URL} />
-        <link rel="alternate" hrefLang="x-default" href={env.SITE_URL} />
-
         {/* Preconnect removido: Google Analytics carrega apenas após consentimento, não precisa de preconnect inicial */}
 
         {/* Preload de fontes críticas - Reduz LCP delay e critical path latency */}
