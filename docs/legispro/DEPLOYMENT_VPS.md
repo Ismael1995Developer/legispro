@@ -8,6 +8,15 @@
 >
 > **Regra permanente**: este ambiente NUNCA compartilha infraestrutura com a Karine — repositório diferente (`website-jur-dico-karine`), compose diferente, rede Docker diferente, volumes diferentes, banco diferente, domínio diferente (nenhum ainda). Nada aqui altera `docker-compose.yml`/`docker-entrypoint.sh`/`scripts/init-db.js` da raiz do repo (que continuam existindo só como herança do fork original — não são o deploy real da Karine, que vive no outro repositório, mas mesmo assim ficam intocados por precaução).
 
+> **Atualização 2026-11-14 (Feature-031.6) — vale sobre o que estiver em contrário nas seções 3B e 8:**
+>
+> - **O `legispro_app` migra sozinho ao subir.** O comando do serviço é `prisma migrate deploy && exec node server.js`: com o Watchtower recriando o container a cada `:latest`, uma migration nova roda ANTES do servidor. Se a migration falhar, o container não sobe (fica reiniciando) em vez de rodar quebrado. Por isso **não é mais preciso desmarcar `publicar_latest`** quando há migration nova. O serviço `migrate` continua existindo para rodar uma migration à mão contra um SHA específico.
+> - **`/api/health` falha (503)** quando a imagem traz migration que o banco não aplicou (responde só a contagem). O healthcheck do Docker passa a acusar isso.
+> - **`:latest` só é publicado a partir da `main`.** Disparar o workflow de outro branch publica só o SHA.
+> - **Há um serviço `legispro_cron`** que chama `/api/cron/*` (lembretes a cada 15 min, recorrências por hora, SIJ a cada 12 h, retenção do CRM por dia) com o `CRON_SECRET`. Sem ele nada disso rodava.
+> - **Variáveis repassadas ao app** (vazio = recurso desligado): `LEGISPRO_PLATFORM_SECRET`, `LEADFORGE_BRIDGE_URL`, `LEADFORGE_PLANO_URL`, `SIJ_API_TOKEN`, `SIJ_BASE_URL`, `TURNSTILE_SECRET_KEY`, `BOOKING_NOTIFY_EMAIL` — ver `deploy/legispro/.env.example`.
+> - Node 22 na imagem e no CI.
+
 ## 1. Arquitetura
 
 ```

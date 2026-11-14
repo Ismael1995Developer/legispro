@@ -15,6 +15,7 @@
  * request real neste teste de integração mesmo).
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isSafeTestDatabase } from "@/lib/test-support/database-guard";
 import { PrismaClient } from "@prisma/client";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { getClient } from "@/lib/clientes/client-repository";
@@ -22,7 +23,7 @@ import { getEntry } from "@/lib/financeiro/finance-repository";
 import { getAgreement } from "@/lib/acordos/repository";
 
 const dbUrl = process.env.DATABASE_URL ?? "";
-const isParaleloDb = /legispro|paralelo/i.test(dbUrl);
+const isParaleloDb = isSafeTestDatabase(dbUrl);
 
 describe.skipIf(!isParaleloDb)(
   "Fase 1.2B — TENANT_ADMIN real entre dois tenants (banco paralelo)",
@@ -39,7 +40,7 @@ describe.skipIf(!isParaleloDb)(
     let clientB: { id: number };
 
     beforeAll(async () => {
-      if (!/legispro|paralelo/i.test(process.env.DATABASE_URL ?? "")) {
+      if (!isSafeTestDatabase(process.env.DATABASE_URL ?? "")) {
         throw new Error(
           "Recusando rodar: DATABASE_URL não é o banco paralelo.",
         );

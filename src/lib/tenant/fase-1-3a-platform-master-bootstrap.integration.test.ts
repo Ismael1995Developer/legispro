@@ -7,6 +7,7 @@
  *     npx vitest run src/lib/tenant/fase-1-3a-platform-master-bootstrap.integration.test.ts
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { isSafeTestDatabase } from "@/lib/test-support/database-guard";
 import { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import {
@@ -21,7 +22,7 @@ import {
 import { allPermissionPairs } from "@/lib/permissions/catalog";
 
 const dbUrl = process.env.DATABASE_URL ?? "";
-const isParaleloDb = /legispro|paralelo/i.test(dbUrl);
+const isParaleloDb = isSafeTestDatabase(dbUrl);
 
 function assertCreated(
   result: BootstrapMasterResult,
@@ -45,7 +46,7 @@ describe.skipIf(!isParaleloDb)(
     const email = `master-1-3a-${Date.now()}@teste-audit.local`;
 
     beforeAll(() => {
-      if (!/legispro|paralelo/i.test(process.env.DATABASE_URL ?? "")) {
+      if (!isSafeTestDatabase(process.env.DATABASE_URL ?? "")) {
         throw new Error(
           "Recusando rodar: DATABASE_URL não é o banco paralelo.",
         );

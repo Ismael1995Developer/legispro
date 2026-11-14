@@ -14,6 +14,7 @@
  *     npx vitest run src/lib/tenant/mt1-cross-tenant.integration.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isSafeTestDatabase } from "@/lib/test-support/database-guard";
 import { PrismaClient } from "@prisma/client";
 import {
   getClient,
@@ -34,7 +35,7 @@ import {
 } from "@/lib/atendimentos/repository";
 
 const dbUrl = process.env.DATABASE_URL ?? "";
-const isParaleloDb = /legispro|paralelo/i.test(dbUrl);
+const isParaleloDb = isSafeTestDatabase(dbUrl);
 
 describe.skipIf(!isParaleloDb)(
   "Fase 1.2 — anti-IDOR onda MT-1 (banco paralelo)",
@@ -49,7 +50,7 @@ describe.skipIf(!isParaleloDb)(
     let attendanceB: { id: number };
 
     beforeAll(async () => {
-      if (!/legispro|paralelo/i.test(process.env.DATABASE_URL ?? "")) {
+      if (!isSafeTestDatabase(process.env.DATABASE_URL ?? "")) {
         throw new Error(
           "Recusando rodar: DATABASE_URL não é o banco paralelo.",
         );

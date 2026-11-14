@@ -69,17 +69,29 @@ services:
       com.centurylinklabs.watchtower.scope: "legispro"
 
     # Entrypoint mínimo do LegisPro (monta DATABASE_URL a partir do secret
-    # file, nunca migra/semeia/faz bootstrap — ver o próprio arquivo e
-    # DEPLOY-3); `command:` é o único trabalho de verdade deste serviço.
+    # file; nunca semeia nem faz bootstrap — ver o próprio arquivo e
+    # DEPLOY-3).
+    #
+    # Feature-031.6: o app roda `prisma migrate deploy` ANTES de subir o
+    # servidor. Com o Watchtower recriando o container a cada `:latest` novo,
+    # uma imagem com migration nova subia antes do banco migrado (P2021/P2022
+    # em produção) e o healthcheck só testava `SELECT 1`. Se a migration
+    # falhar, o container NÃO sobe (`&&`) e fica reiniciando — visível, em vez
+    # de rodando quebrado. O `/api/health` também passa a acusar migration
+    # pendente. O serviço `migrate` abaixo continua existindo para rodar uma
+    # migration à mão contra um SHA específico, quando se quiser.
     entrypoint: ["/app/docker-entrypoint-legispro.sh"]
-    command: ["node", "server.js"]
+    command:
+      - "sh"
+      - "-c"
+      - "node node_modules/prisma/build/index.js migrate deploy && exec node server.js"
 
     depends_on:
       legispro_postgres:
         condition: service_healthy
-      # Nenhuma dependência automática do serviço `migrate`/`bootstrap_master`
-      # aqui de propósito — rodar cada um é uma decisão do operador (ou da
-      # IA da VPS), nunca implícita (ver DEPLOY-2).
+      # Nenhuma dependência do serviço `migrate`/`bootstrap_master`: a
+      # migration roda no próprio comando do app (acima); o bootstrap do
+      # Master continua sendo uma decisão do operador (ver DEPLOY-2).
 
     environment:
       NODE_ENV: "production"
@@ -100,6 +112,19 @@ services:
       JWT_SECRET_FILE: "/run/secrets/jwt_secret"
 
       CRON_SECRET: "${CRON_SECRET:-}"
+
+      # Feature-031.6 — o app lê estas, mas o compose não as repassava: sem
+      # elas a ponte LeadForge→LegisPro (módulos do plano, entrada de suporte
+      # do Master) responde 401/503, a IA e o cartão "Plano" ficam
+      # desligados e o SIJ não sincroniza. Vazio = recurso desligado (não
+      # impede o boot). Os valores ficam no .env da VPS, nunca no repositório.
+      LEGISPRO_PLATFORM_SECRET: "${LEGISPRO_PLATFORM_SECRET:-}"
+      LEADFORGE_BRIDGE_URL: "${LEADFORGE_BRIDGE_URL:-}"
+      LEADFORGE_PLANO_URL: "${LEADFORGE_PLANO_URL:-}"
+      SIJ_API_TOKEN: "${SIJ_API_TOKEN:-}"
+      SIJ_BASE_URL: "${SIJ_BASE_URL:-}"
+      TURNSTILE_SECRET_KEY: "${TURNSTILE_SECRET_KEY:-}"
+      BOOKING_NOTIFY_EMAIL: "${BOOKING_NOTIFY_EMAIL:-}"
 
       # Sem estas duas: as rotas SMTP silenciosamente não enviam e-mail
       # (não bloqueia o boot) — preencher quando o SMTP do ambiente existir.
@@ -160,7 +185,47 @@ services:
       retries: 3
       start_period: 20s
 
-  # === Migration — operação EXPLÍCITA, nunca automática ===
+  # === Agendador das rotas /api/cron/* (Feature-031.6) ===
+  # Nada chamava essas rotas: sem agendador, nenhum lembrete de agenda saía,
+  # nenhuma recorrência financeira era gerada e o SIJ nunca sincronizava.
+  # Container mínimo (a mesma imagem, que já tem `curl`) que chama as rotas
+  # por HTTP dentro da rede interna, com o segredo no cabeçalho
+  # `x-cron-secret`. Sem CRON_SECRET as rotas respondem 503 — o agendador
+  # avisa no log e segue. Cadência (ciclo de 15 min): lembretes a cada
+  # ciclo; recorrências a cada hora; SIJ a cada 12 h; retenção do CRM
+  # diária. Falha numa chamada vira linha de log, nunca derruba o loop.
+  legispro_cron:
+    <<: *legispro-image-latest
+    container_name: legispro_cron
+    restart: unless-stopped
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        if [ -z "$$CRON_SECRET" ]; then echo "[cron] CRON_SECRET vazio: as rotas respondem 503"; fi
+        call() {
+          curl -fsS -m 300 -X POST -H "x-cron-secret: $$CRON_SECRET" "http://legispro_app:3000/api/cron/$$1" >/dev/null \
+            && echo "[cron] $$1 ok" || echo "[cron] $$1 FALHOU"
+        }
+        i=0
+        while true; do
+          call agenda-reminders
+          [ $$((i % 4)) -eq 0 ] && call financial-recurrences
+          [ $$((i % 48)) -eq 0 ] && call sij-publications
+          [ $$((i % 96)) -eq 0 ] && call crm-retention
+          i=$$((i + 1))
+          sleep 900
+        done
+    environment:
+      CRON_SECRET: "${CRON_SECRET:-}"
+    networks:
+      - legispro_internal
+    depends_on:
+      legispro_app:
+        condition: service_healthy
+    mem_limit: 64m
+    cpus: 0.1
+
+  # === Migration — operação EXPLÍCITA, para um SHA específico ===
   # Uso:  docker compose -f deploy/legispro/docker-compose.yml run --rm migrate
   # Nunca sobe com `up` (nenhum outro serviço depende dele, não tem
   # restart:) — se `prisma migrate deploy` falhar, o processo termina com

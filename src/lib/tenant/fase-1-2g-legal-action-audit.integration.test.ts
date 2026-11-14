@@ -11,6 +11,7 @@
  */
 import { createTestStage } from "@/lib/test-support/stages";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isSafeTestDatabase } from "@/lib/test-support/database-guard";
 import { PrismaClient } from "@prisma/client";
 import {
   createLegalAction,
@@ -20,7 +21,7 @@ import {
 } from "@/lib/acoes/repository";
 
 const dbUrl = process.env.DATABASE_URL ?? "";
-const isParaleloDb = /legispro|paralelo/i.test(dbUrl);
+const isParaleloDb = isSafeTestDatabase(dbUrl);
 
 describe.skipIf(!isParaleloDb)(
   "Fase 1.2G — LegalAction.documents/responsible cross-tenant (banco paralelo)",
@@ -57,7 +58,7 @@ describe.skipIf(!isParaleloDb)(
     });
 
     beforeAll(async () => {
-      if (!/legispro|paralelo/i.test(process.env.DATABASE_URL ?? "")) {
+      if (!isSafeTestDatabase(process.env.DATABASE_URL ?? "")) {
         throw new Error(
           "Recusando rodar: DATABASE_URL não é o banco paralelo.",
         );

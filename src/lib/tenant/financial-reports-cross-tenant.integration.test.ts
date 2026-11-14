@@ -10,6 +10,7 @@
  *     npx vitest run src/lib/tenant/financial-reports-cross-tenant.integration.test.ts
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { isSafeTestDatabase } from "@/lib/test-support/database-guard";
 import { PrismaClient } from "@prisma/client";
 import { computeDashboardFinance } from "@/lib/dashboard/repository";
 import { dashboardPeriods } from "@/lib/dashboard/date";
@@ -20,7 +21,7 @@ import {
 import { resolveRentabilidadePeriod } from "@/lib/rentabilidade/period";
 
 const dbUrl = process.env.DATABASE_URL ?? "";
-const isParaleloDb = /legispro|paralelo/i.test(dbUrl);
+const isParaleloDb = isSafeTestDatabase(dbUrl);
 
 describe.skipIf(!isParaleloDb)(
   "Fase 1.2C — relatórios financeiros tenant-safe (banco paralelo)",
@@ -42,7 +43,7 @@ describe.skipIf(!isParaleloDb)(
     let processA: { id: number };
 
     beforeAll(async () => {
-      if (!/legispro|paralelo/i.test(process.env.DATABASE_URL ?? "")) {
+      if (!isSafeTestDatabase(process.env.DATABASE_URL ?? "")) {
         throw new Error(
           "Recusando rodar: DATABASE_URL não é o banco paralelo.",
         );

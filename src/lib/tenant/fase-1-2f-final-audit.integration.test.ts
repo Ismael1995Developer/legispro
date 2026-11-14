@@ -12,6 +12,7 @@
  * `NextRequest` real — o resto do arquivo usa PrismaClient de verdade.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { isSafeTestDatabase } from "@/lib/test-support/database-guard";
 import { PrismaClient } from "@prisma/client";
 
 const cookieStore = vi.hoisted(() => {
@@ -69,7 +70,7 @@ const { createImportBatch, getImportBatch, listHistory } = await import(
 const { requireBatchForEntity } = await import("@/lib/dados/route-helpers");
 
 const dbUrl = process.env.DATABASE_URL ?? "";
-const isParaleloDb = /legispro|paralelo/i.test(dbUrl);
+const isParaleloDb = isSafeTestDatabase(dbUrl);
 
 describe.skipIf(!isParaleloDb)(
   "Fase 1.2F — Auditoria final multi-tenant (banco paralelo)",
@@ -90,7 +91,7 @@ describe.skipIf(!isParaleloDb)(
     let clientA: { id: number };
 
     beforeAll(async () => {
-      if (!/legispro|paralelo/i.test(process.env.DATABASE_URL ?? "")) {
+      if (!isSafeTestDatabase(process.env.DATABASE_URL ?? "")) {
         throw new Error(
           "Recusando rodar: DATABASE_URL não é o banco paralelo.",
         );
