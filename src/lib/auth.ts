@@ -229,6 +229,9 @@ export async function requireAdmin() {
   if (user.role !== "ADMIN") {
     throw new AuthError("Acesso restrito a administradores", 403);
   }
+  // Feature-031.1: senha temporária (convite/reset) não abre integrações nem
+  // configurações pela API — só a troca de senha, que usa `requireAuth()`.
+  requireNoPendingPasswordChange(user);
   return user;
 }
 
@@ -423,6 +426,7 @@ export async function requireExportAccess() {
  */
 export async function requireProfitabilityAccess() {
   const user = await requireAuth();
+  requireNoPendingPasswordChange(user);
   if (user.role === "ADMIN") return user;
   const { allowed } = await hasPermission(user.id, "profitability", "VIEW");
   if (!allowed) {

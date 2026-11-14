@@ -14,7 +14,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
     const { user, tenant } = await requireTenantPermission("users", "MANAGE");
     const { id } = await params;
     const numId = parsePositiveId(id);
-    await revokeUserSessions(numId, user.id, tenant.tenantId);
+    await revokeUserSessions(numId, user.id, tenant.tenantId, user.role);
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

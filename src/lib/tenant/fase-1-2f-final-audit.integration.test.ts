@@ -260,14 +260,14 @@ describe.skipIf(!isParaleloDb)(
 
       it("resetUserPassword/revokeUserSessions/deleteUser: Admin A não consegue agir sobre User B", async () => {
         await expect(
-          resetUserPassword(adminB.id, adminA.id, T_A),
+          resetUserPassword(adminB.id, adminA.id, T_A, "ADMIN"),
         ).rejects.toThrow(UserRepositoryError);
         await expect(
-          revokeUserSessions(adminB.id, adminA.id, T_A),
+          revokeUserSessions(adminB.id, adminA.id, T_A, "ADMIN"),
         ).rejects.toThrow(UserRepositoryError);
-        await expect(deleteUser(adminB.id, adminA.id, T_A)).rejects.toThrow(
-          UserRepositoryError,
-        );
+        await expect(
+          deleteUser(adminB.id, adminA.id, T_A, "ADMIN"),
+        ).rejects.toThrow(UserRepositoryError);
       });
 
       it("transferResponsibilities: Admin A não transfere de/para User B", async () => {

@@ -18,6 +18,10 @@ import type {
 } from "@prisma/client";
 import { isValidCnjFormat, onlyDigits } from "./cnj";
 import { resolveRemindersByTarget } from "@/lib/reminders/repository";
+import {
+  assertActiveMembers,
+  assertAllFound,
+} from "@/lib/tenant/assert-in-tenant";
 import { computeDeadlineStatus } from "./deadline-status";
 import type {
   DeadlineDTO,
@@ -39,6 +43,37 @@ import type {
 const PAGE_SIZE = 20;
 
 type ProcessDb = PrismaClient | Prisma.TransactionClient;
+
+/** Feature-031.1 — partes contrárias, etiquetas e advogado responsável
+ * recebidos do corpo precisam ser do escritório da sessão (a FK sozinha só
+ * garante que o id existe, não de quem ele é). */
+async function assertProcessRelations(
+  db: ProcessDb,
+  tenantId: string,
+  rel: {
+    adversePartyIds?: number[] | null;
+    tagIds?: number[] | null;
+    responsibleLawyerId?: number | null;
+  },
+): Promise<void> {
+  const parties = rel.adversePartyIds ?? [];
+  if (parties.length) {
+    const found = await db.adverseParty.findMany({
+      where: { id: { in: parties }, tenantId },
+      select: { id: true },
+    });
+    assertAllFound(parties, found, "Parte contrária não encontrada");
+  }
+  const tags = rel.tagIds ?? [];
+  if (tags.length) {
+    const found = await db.tag.findMany({
+      where: { id: { in: tags }, tenantId },
+      select: { id: true },
+    });
+    assertAllFound(tags, found, "Etiqueta não encontrada");
+  }
+  await assertActiveMembers(db, tenantId, [rel.responsibleLawyerId]);
+}
 
 /** Erro de recurso inexistente — `handleApiError` o mapeia para HTTP 404. */
 export class NotFoundError extends Error {
@@ -318,6 +353,11 @@ export async function createProcess(
       select: { id: true },
     });
     if (!client) throw new NotFoundError("Cliente não encontrado");
+    await assertProcessRelations(db, tenantId, {
+      adversePartyIds: input.adversePartyIds,
+      tagIds: input.tagIds,
+      responsibleLawyerId: input.responsibleLawyerId,
+    });
   }
   const { adversePartyIds, tagIds, ...data } = input;
   const p = await db.process.create({
@@ -357,6 +397,21 @@ export async function updateProcess(
       select: { id: true },
     });
     if (!owned) throw new NotFoundError("Processo não encontrado");
+    if (typeof data.clientId === "number") {
+      const client = await db.client.findFirst({
+        where: { id: data.clientId, tenantId },
+        select: { id: true },
+      });
+      if (!client) throw new NotFoundError("Cliente não encontrado");
+    }
+    await assertProcessRelations(db, tenantId, {
+      adversePartyIds: adversePartyIds as number[] | undefined,
+      tagIds: tagIds as number[] | undefined,
+      responsibleLawyerId:
+        typeof data.responsibleLawyerId === "number"
+          ? data.responsibleLawyerId
+          : undefined,
+    });
   }
 
   if (data.status !== undefined || data.processNumber !== undefined) {
@@ -585,6 +640,7 @@ export async function addDeadline(
   input: DeadlineCreateInput,
 ): Promise<DeadlineDTO> {
   await ensureProcess(processId, tenantId);
+  await assertActiveMembers(prisma, tenantId, [input.responsibleId]);
   const d = await prisma.deadline.create({
     data: {
       processId,
@@ -614,6 +670,7 @@ export async function updateDeadline(
     select: { id: true },
   });
   if (!existing) throw new NotFoundError("Prazo não encontrado");
+  await assertActiveMembers(prisma, tenantId, [input.responsibleId]);
 
   const data: Prisma.DeadlineUncheckedUpdateInput = {};
   if (input.title !== undefined) data.title = input.title;
@@ -684,6 +741,7 @@ export async function addHearing(
   input: HearingCreateInput,
 ): Promise<HearingDTO> {
   await ensureProcess(processId, tenantId);
+  await assertActiveMembers(prisma, tenantId, [input.responsibleId]);
   const h = await prisma.hearing.create({
     data: {
       processId,
@@ -734,6 +792,7 @@ export async function updateHearing(
     select: { id: true },
   });
   if (!existing) throw new NotFoundError("Audiência não encontrada");
+  await assertActiveMembers(prisma, tenantId, [input.responsibleId]);
 
   const data: Prisma.HearingUncheckedUpdateInput = {};
   if (input.date !== undefined) data.date = new Date(input.date);

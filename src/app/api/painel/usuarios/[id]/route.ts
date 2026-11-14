@@ -78,7 +78,13 @@ export async function DELETE(req: NextRequest, { params }: Params) {
     const { id } = await params;
     const raw = req.nextUrl.searchParams.get("transferContentTo");
     const transferTo = raw ? parsePositiveId(raw) : undefined;
-    await deleteUser(parsePositiveId(id), user.id, tenant.tenantId, transferTo);
+    await deleteUser(
+      parsePositiveId(id),
+      user.id,
+      tenant.tenantId,
+      user.role,
+      transferTo,
+    );
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof UserHasContentError) {

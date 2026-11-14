@@ -29,9 +29,11 @@ vi.mock("@/lib/audit", () => ({ recordAudit }));
 
 import {
   changeOwnPassword,
+  createUser,
   deleteUser,
   resetUserPassword,
   revokeUserSessions,
+  updateUser,
   UserRepositoryError,
 } from "./repository";
 
@@ -94,7 +96,7 @@ describe("resetUserPassword / revokeUserSessions — BUG-022 (update + audit at�
 
   it("resetUserPassword: update e audit na mesma transação", async () => {
     user.update.mockResolvedValueOnce({});
-    await resetUserPassword(5, 10, "t1");
+    await resetUserPassword(5, 10, "t1", "ADMIN");
 
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(user.update).toHaveBeenCalledWith(
@@ -108,7 +110,7 @@ describe("resetUserPassword / revokeUserSessions — BUG-022 (update + audit at�
 
   it("revokeUserSessions: update e audit na mesma transação", async () => {
     user.update.mockResolvedValueOnce({});
-    await revokeUserSessions(5, 10, "t1");
+    await revokeUserSessions(5, 10, "t1", "ADMIN");
 
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(recordAudit).toHaveBeenCalledWith(
@@ -124,7 +126,7 @@ describe("isolamento por tenant (MT-4) — TenantAdmin A não administra User B"
   it("resetUserPassword rejeita um id de usuário que não é membro do tenant do admin — nunca troca a senha", async () => {
     tenantMembership.findFirst.mockResolvedValueOnce(null); // não é membro de t1
 
-    await expect(resetUserPassword(5, 10, "t1")).rejects.toThrow(
+    await expect(resetUserPassword(5, 10, "t1", "ADMIN")).rejects.toThrow(
       UserRepositoryError,
     );
     expect(tenantMembership.findFirst).toHaveBeenCalledWith({
@@ -138,7 +140,7 @@ describe("isolamento por tenant (MT-4) — TenantAdmin A não administra User B"
   it("revokeUserSessions rejeita um id de usuário de outro tenant — nunca revoga", async () => {
     tenantMembership.findFirst.mockResolvedValueOnce(null);
 
-    await expect(revokeUserSessions(5, 10, "t2")).rejects.toThrow(
+    await expect(revokeUserSessions(5, 10, "t2", "ADMIN")).rejects.toThrow(
       UserRepositoryError,
     );
     expect(user.update).not.toHaveBeenCalled();
@@ -147,7 +149,9 @@ describe("isolamento por tenant (MT-4) — TenantAdmin A não administra User B"
   it("deleteUser rejeita um id de usuário de outro tenant — nunca chega a checar auto-exclusão nem abre transação", async () => {
     tenantMembership.findFirst.mockResolvedValueOnce(null);
 
-    await expect(deleteUser(3, 10, "t2")).rejects.toThrow(UserRepositoryError);
+    await expect(deleteUser(3, 10, "t2", "ADMIN")).rejects.toThrow(
+      UserRepositoryError,
+    );
     expect(user.findUnique).not.toHaveBeenCalled();
     expect($transaction).not.toHaveBeenCalled();
   });
@@ -171,7 +175,7 @@ describe("deleteUser — BUG-022 (sem mais audit fantasma antes do delete)", () 
     });
     user.delete.mockResolvedValueOnce({});
 
-    await deleteUser(3, 10, "t1");
+    await deleteUser(3, 10, "t1", "ADMIN");
 
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(user.delete).toHaveBeenCalledWith({ where: { id: 3 } });
@@ -202,7 +206,109 @@ describe("deleteUser — BUG-022 (sem mais audit fantasma antes do delete)", () 
       roleId: null,
     });
 
-    await expect(deleteUser(10, 10, "t1")).rejects.toThrow(UserRepositoryError);
+    await expect(deleteUser(10, 10, "t1", "ADMIN")).rejects.toThrow(
+      UserRepositoryError,
+    );
+    expect($transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em administrador", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tenantMembership.findFirst.mockResolvedValue({ id: "m1" });
+  });
+
+  it("resetUserPassword: quem não é ADMIN não reseta a senha de um administrador", async () => {
+    user.findUnique.mockResolvedValueOnce({ role: "ADMIN" });
+
+    await expect(
+      resetUserPassword(5, 10, "t1", "AUTHOR"),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(user.update).not.toHaveBeenCalled();
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("revokeUserSessions: quem não é ADMIN não revoga as sessões de um administrador", async () => {
+    user.findUnique.mockResolvedValueOnce({ role: "ADMIN" });
+
+    await expect(
+      revokeUserSessions(5, 10, "t1", "LAWYER"),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(user.update).not.toHaveBeenCalled();
+  });
+
+  it("deleteUser: quem não é ADMIN não exclui um administrador", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 3,
+      name: "Titular",
+      email: "t@x.com",
+      status: "ACTIVE",
+      roleId: null,
+      role: "ADMIN",
+    });
+
+    await expect(deleteUser(3, 10, "t1", "AUTHOR")).rejects.toMatchObject({
+      status: 403,
+    });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("createUser: quem não é ADMIN não cria usuário com o cargo Administrador", async () => {
+    user.findUnique.mockResolvedValueOnce(null); // e-mail livre
+    role.findFirst.mockResolvedValueOnce({ id: 7, name: "Administrador" });
+
+    await expect(
+      createUser(
+        { email: "novo@x.com", jobRoleId: 7 } as never,
+        10,
+        "t1",
+        "AUTHOR",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("updateUser: quem não é ADMIN não se promove nem promove outro ao cargo Administrador", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 5,
+      email: "gestor@x.com",
+      role: "AUTHOR",
+      status: "ACTIVE",
+      roleId: null,
+    });
+    role.findFirst.mockResolvedValueOnce({ id: 7, name: "Administrador" });
+
+    await expect(
+      updateUser(
+        5,
+        { email: "gestor@x.com", status: "ACTIVE", jobRoleId: 7 } as never,
+        10,
+        "AUTHOR",
+        "t1",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("updateUser: quem não é ADMIN não edita um administrador existente", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 5,
+      email: "titular@x.com",
+      role: "ADMIN",
+      status: "ACTIVE",
+      roleId: null,
+    });
+
+    await expect(
+      updateUser(
+        5,
+        { email: "outro@x.com", status: "ACTIVE" } as never,
+        10,
+        "AUTHOR",
+        "t1",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
     expect($transaction).not.toHaveBeenCalled();
   });
 });
