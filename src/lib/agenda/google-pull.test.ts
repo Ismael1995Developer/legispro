@@ -33,6 +33,7 @@ vi.mock("./reminder-repository", () => ({
 }));
 
 import {
+  isExternalGoogleEvent,
   pullGoogleShadows,
   refreshGoogleShadowsIfStale,
   resetGooglePullState,
@@ -119,5 +120,23 @@ describe("pullGoogleShadows", () => {
     const result = await pullGoogleShadows("t1");
     expect(updateMany).not.toHaveBeenCalled();
     expect(result.untouchedShadows).toHaveLength(1);
+  });
+});
+
+describe("isExternalGoogleEvent (Feature-031.5)", () => {
+  const owned = new Set(["ja-no-banco"]);
+
+  it("evento de terceiro (sem marca, id desconhecido) é externo", () => {
+    expect(isExternalGoogleEvent({ id: "x1" }, owned)).toBe(true);
+  });
+
+  it("evento cujo id está no banco não é externo", () => {
+    expect(isExternalGoogleEvent({ id: "ja-no-banco" }, owned)).toBe(false);
+  });
+
+  it("evento publicado pelo LegisPro e já excluído aqui (id fora do banco) NÃO volta como externo", () => {
+    expect(
+      isExternalGoogleEvent({ id: "orfao", createdByLegispro: true }, owned),
+    ).toBe(false);
   });
 });

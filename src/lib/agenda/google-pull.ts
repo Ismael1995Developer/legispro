@@ -40,6 +40,21 @@ export interface GooglePullResult {
 
 const SHADOW_BATCH = 10;
 
+/**
+ * Evento "do Google" de verdade: não é do sistema (o id está num prazo,
+ * audiência, agendamento ou evento interno) NEM foi publicado por ele (marca
+ * em `extendedProperties`). A marca cobre o que o id não cobre: se o Google
+ * estava fora do ar quando o item foi excluído aqui, a linha local some, o
+ * evento fica no Google, e sem a marca voltava como "evento externo"
+ * (Feature-031.5).
+ */
+export function isExternalGoogleEvent(
+  event: { id: string; createdByLegispro?: boolean },
+  ownedGoogleIds: ReadonlySet<string>,
+): boolean {
+  return !ownedGoogleIds.has(event.id) && !event.createdByLegispro;
+}
+
 export async function pullGoogleShadows(
   tenantId: string,
   now: Date = new Date(),
@@ -119,8 +134,8 @@ export async function pullGoogleShadows(
       .map((r) => r.googleEventId)
       .filter((id): id is string => Boolean(id)),
   );
-  const externalGoogleEvents = googleEvents.filter(
-    (e) => !ownedGoogleIds.has(e.id),
+  const externalGoogleEvents = googleEvents.filter((e) =>
+    isExternalGoogleEvent(e, ownedGoogleIds),
   );
 
   const shadowByGoogleId = new Map(
