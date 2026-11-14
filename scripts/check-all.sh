@@ -40,10 +40,6 @@ run_step "Lint (ESLint)" npm run lint
 run_step "Testes (Vitest)" npm run test
 run_step "Build (Next.js)" npm run build
 
-# `next-sitemap` (postbuild) reescreve public/sitemap.xml com timestamps
-# novos a cada build — não é uma mudança real, não deve virar diff/commit.
-git checkout -- public/sitemap.xml 2>/dev/null || true
-
 if [ "$FAILED" -eq 1 ]; then
   echo
   echo "Validacao falhou. Erros completos em: $REPORT"

@@ -5,9 +5,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Users,
-  CalendarDays,
-  Flame,
-  ExternalLink,
   UserSquare2,
   Scale,
   Wallet,
@@ -121,23 +118,6 @@ const sections: NavSection[] = [
         href: "/painel/agenda",
         icon: CalendarClock,
         permission: { resource: "agenda", action: "VIEW" },
-      },
-    ],
-  },
-  {
-    label: "Relacionamento",
-    items: [
-      {
-        name: "CRM · Leads",
-        href: "/painel/crm",
-        icon: Flame,
-        permission: { resource: "crm", action: "VIEW" },
-      },
-      {
-        name: "Agendamentos",
-        href: "/painel/agendamentos",
-        icon: CalendarDays,
-        permission: { resource: "appointments", action: "VIEW" },
       },
     ],
   },
@@ -291,21 +271,6 @@ export default function PanelNav({
           </div>
         );
       })}
-
-      <div className="pt-2 border-t border-white/10">
-        <a
-          href="/"
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={onNavigate}
-          aria-label="Ver site público"
-          title={collapsed ? "Ver site" : undefined}
-          className={`${linkBase} ${linkIdle} ${collapsed ? "lg:justify-center lg:px-0" : ""}`}
-        >
-          <ExternalLink className="w-5 h-5 shrink-0" />
-          <span className={collapsed ? "lg:sr-only" : ""}>Ver site</span>
-        </a>
-      </div>
     </nav>
   );
 }

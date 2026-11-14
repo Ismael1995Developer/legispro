@@ -94,13 +94,4 @@ describe("padrões de build não deixam 127.0.0.1", () => {
       /ARG NEXT_PUBLIC_API_URL=https:\/\/legispro\.leadforgedigital\.com\.br/,
     );
   });
-
-  it("next-sitemap usa a mesma regra de produção", () => {
-    const sitemap = readFileSync(
-      resolve(ROOT, "next-sitemap.config.js"),
-      "utf8",
-    );
-    expect(sitemap).toContain(PRODUCTION_PUBLIC_URL);
-    expect(sitemap).toMatch(/NODE_ENV === ["']production["']/);
-  });
 });

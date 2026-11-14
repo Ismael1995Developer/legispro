@@ -11,6 +11,7 @@ import {
   LandingProblems,
   LandingSteps,
 } from "@/components/landing/LandingSections";
+import { CANONICAL_SENTENCE, SEO_TITLE } from "@/components/landing/content";
 import { LandingPlans } from "@/components/landing/LandingPlans";
 import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
@@ -20,10 +21,8 @@ import { buildLandingJsonLd } from "@/lib/landing/json-ld";
 // "indisponível" (sem a LeadForge configurada) e só mudaria depois do 1º acesso.
 export const dynamic = "force-dynamic";
 
-const TITLE =
-  "LegisPro | Software Jurídico para Gestão de Processos e Escritórios";
-const DESCRIPTION =
-  "Organize processos, clientes, prazos, documentos e finanças em um só lugar. Conheça o LegisPro, software de gestão jurídica para advogados.";
+const TITLE = SEO_TITLE;
+const DESCRIPTION = CANONICAL_SENTENCE;
 
 /**
  * A raiz do domínio é a única página pública indexável; o painel e o login
@@ -43,10 +42,10 @@ export const metadata: Metadata = {
     description: DESCRIPTION,
     images: [
       {
-        url: "/brand/logo-original.png",
-        width: 1448,
-        height: 1086,
-        alt: "LegisPro",
+        url: "/brand/og-legispro.png",
+        width: 1200,
+        height: 630,
+        alt: "LegisPro, software de gestão jurídica para advogados e escritórios",
       },
     ],
   },
@@ -54,7 +53,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: TITLE,
     description: DESCRIPTION,
-    images: ["/brand/logo-original.png"],
+    images: ["/brand/og-legispro.png"],
   },
 };
 
