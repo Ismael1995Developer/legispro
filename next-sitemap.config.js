@@ -51,6 +51,9 @@ module.exports = {
   generateRobotsTxt: false, // Desabilitado para usar o arquivo manual (public/robots.txt)
   generateIndexSitemap: false,
   exclude: ["/painel/*", "/api/*", "/admin/*"],
+  // A raiz é a landing do produto (Feature-032.2) e é dinâmica (lê os planos a
+  // cada requisição), então o next-sitemap não a descobre sozinho.
+  additionalPaths: async (config) => [await config.transform(config, "/")],
   robotsTxtOptions: {
     policies: [
       {

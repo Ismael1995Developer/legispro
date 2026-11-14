@@ -4,3 +4,5 @@ Allow: /
 Disallow: /painel/
 Disallow: /api/
 Disallow: /admin/
+
+Sitemap: https://legispro.leadforgedigital.com.br/sitemap.xml

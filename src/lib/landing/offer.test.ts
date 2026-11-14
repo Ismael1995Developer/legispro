@@ -1,0 +1,216 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  annualSavings,
+  fetchLandingOffer,
+  formatBRL,
+  hasModule,
+  landingOfferSchema,
+  limitText,
+  packageLimits,
+  priceFor,
+  readLeadforgeBase,
+  resetOfferCache,
+  subscribeUrl,
+  type LandingPackage,
+} from "./offer";
+
+const ENV = { LEADFORGE_BRIDGE_URL: "https://lf.test/" };
+
+function pkg(over: Partial<LandingPackage> = {}): LandingPackage {
+  return {
+    code: "plus",
+    label: "Plus",
+    monthlyCents: 18900,
+    yearlyCents: 210000,
+    modules: [
+      {
+        label: "Essencial",
+        write: true,
+        planned: false,
+        limits: [{ label: "Usuários", unit: null, amount: 5 }],
+      },
+      {
+        label: "Processos",
+        write: true,
+        planned: false,
+        limits: [{ label: "Processos ativos", unit: null, amount: 300 }],
+      },
+      {
+        label: "Documentos",
+        write: true,
+        planned: false,
+        limits: [{ label: "Armazenamento", unit: "GB", amount: 20 }],
+      },
+    ],
+    ...over,
+  };
+}
+
+const OFFER = {
+  productKey: "erp_juridico",
+  versionNumber: 4,
+  currency: "BRL",
+  packages: [
+    pkg({ code: "free", label: "Basic" }),
+    pkg(),
+    pkg({ code: "premium", label: "Premium" }),
+  ],
+  addons: [],
+  services: [],
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status });
+
+describe("readLeadforgeBase", () => {
+  it("exige URL http(s) e tira a barra final", () => {
+    expect(readLeadforgeBase(ENV)).toBe("https://lf.test");
+    expect(readLeadforgeBase({})).toBeNull();
+    expect(readLeadforgeBase({ LEADFORGE_BRIDGE_URL: "ftp://x" })).toBeNull();
+    expect(
+      readLeadforgeBase({ LEADFORGE_BRIDGE_URL: "javascript:1" }),
+    ).toBeNull();
+  });
+});
+
+describe("fetchLandingOffer", () => {
+  beforeEach(() => resetOfferCache());
+
+  it("sem a URL da LeadForge: indisponível (not_configured), sem chamar a rede", async () => {
+    const f = vi.fn();
+    expect(await fetchLandingOffer(f as never, {})).toEqual({
+      status: "unavailable",
+      reason: "not_configured",
+    });
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("oferta válida: chama a rota pública certa, sem credencial", async () => {
+    const f = vi.fn().mockResolvedValue(json(OFFER));
+
+    const result = await fetchLandingOffer(f as never, ENV);
+
+    expect(result.status).toBe("ok");
+    const [url, init] = f.mock.calls[0];
+    expect(url).toBe("https://lf.test/api/public/saas/ofertas/erp_juridico");
+    expect(JSON.stringify(init.headers)).not.toMatch(/secret|authorization/i);
+  });
+
+  it("404 indisponivel: not_published (nada de preço)", async () => {
+    const f = vi.fn().mockResolvedValue(json({ indisponivel: true }, 404));
+    expect(await fetchLandingOffer(f as never, ENV)).toEqual({
+      status: "unavailable",
+      reason: "not_published",
+    });
+  });
+
+  it("falha de rede, 500 e JSON fora do formato: indisponível (error), sem lançar", async () => {
+    for (const f of [
+      vi.fn().mockRejectedValue(new Error("down")),
+      vi.fn().mockResolvedValue(json({}, 500)),
+      vi.fn().mockResolvedValue(json({ productKey: "leadforge_flow" })),
+      vi.fn().mockResolvedValue(new Response("não é json", { status: 200 })),
+    ]) {
+      resetOfferCache();
+      expect(await fetchLandingOffer(f as never, ENV)).toEqual({
+        status: "unavailable",
+        reason: "error",
+      });
+    }
+  });
+
+  it("recusa oferta de outro produto ou moeda", () => {
+    expect(
+      landingOfferSchema.safeParse({ ...OFFER, productKey: "leadforge_flow" })
+        .success,
+    ).toBe(false);
+    expect(
+      landingOfferSchema.safeParse({ ...OFFER, currency: "USD" }).success,
+    ).toBe(false);
+  });
+
+  it("guarda o sucesso por 5 min e a falha por 30 s (a rota pública limita por IP)", async () => {
+    const ok = vi.fn().mockResolvedValue(json(OFFER));
+    await fetchLandingOffer(ok as never, ENV, 1_000);
+    await fetchLandingOffer(ok as never, ENV, 200_000);
+    expect(ok).toHaveBeenCalledTimes(1);
+    await fetchLandingOffer(ok as never, ENV, 1_000 + 5 * 60_000 + 1);
+    expect(ok).toHaveBeenCalledTimes(2);
+
+    resetOfferCache();
+    const bad = vi.fn().mockRejectedValue(new Error("down"));
+    await fetchLandingOffer(bad as never, ENV, 1_000);
+    await fetchLandingOffer(bad as never, ENV, 20_000);
+    expect(bad).toHaveBeenCalledTimes(1);
+    await fetchLandingOffer(bad as never, ENV, 1_000 + 31_000);
+    expect(bad).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("formatação e regras de preço", () => {
+  it("formatBRL em reais", () => {
+    expect(formatBRL(5990).replace(/\s/g, " ")).toBe("R$ 59,90");
+    expect(formatBRL(210000).replace(/\s/g, " ")).toBe("R$ 2.100,00");
+  });
+
+  it("priceFor devolve o valor do ciclo (ou null)", () => {
+    expect(priceFor(pkg(), "monthly")).toBe(18900);
+    expect(priceFor(pkg(), "yearly")).toBe(210000);
+    expect(priceFor(pkg({ yearlyCents: null }), "yearly")).toBeNull();
+  });
+
+  it("economia anual só com os dois valores e só quando existe de verdade", () => {
+    // 18900 × 12 = 226800; anual 210000 → 16800 (7%)
+    expect(annualSavings(pkg())).toEqual({ cents: 16800, percent: 7 });
+    expect(annualSavings(pkg({ yearlyCents: null }))).toBeNull();
+    expect(annualSavings(pkg({ monthlyCents: null }))).toBeNull();
+    expect(annualSavings(pkg({ yearlyCents: 226800 }))).toBeNull();
+    expect(annualSavings(pkg({ yearlyCents: 300000 }))).toBeNull();
+  });
+
+  it("limites do plano em texto, sem repetição", () => {
+    expect(limitText({ label: "Armazenamento", unit: "GB", amount: 20 })).toBe(
+      "20 GB de armazenamento",
+    );
+    expect(packageLimits(pkg())).toEqual([
+      "5 usuários",
+      "300 processos ativos",
+      "20 GB de armazenamento",
+    ]);
+  });
+
+  it("módulo incluído só se a oferta o traz e não é 'em breve'", () => {
+    expect(hasModule(pkg(), "Processos")).toBe(true);
+    expect(hasModule(pkg(), "Financeiro e honorários")).toBe(false);
+    const planned = pkg({
+      modules: [{ label: "Processos", write: true, planned: true, limits: [] }],
+    });
+    expect(hasModule(planned, "Processos")).toBe(false);
+  });
+
+  it("link de assinar leva plano e ciclo, NUNCA o preço", () => {
+    const url = subscribeUrl("https://lf.test", "plus", "yearly")!;
+    expect(url).toBe(
+      "https://lf.test/cadastro?produto=erp_juridico&plano=plus&ciclo=yearly",
+    );
+    expect(url).not.toMatch(/preco|price|valor|cents/i);
+    expect(subscribeUrl(null, "plus", "monthly")).toBeNull();
+  });
+});
+
+describe("limitText — singular (Feature-032.2)", () => {
+  it("1 usuário e 1 processo ativo no singular; o resto no plural", () => {
+    expect(limitText({ label: "Usuários", unit: null, amount: 1 })).toBe(
+      "1 usuário",
+    );
+    expect(
+      limitText({ label: "Processos ativos", unit: null, amount: 1 }),
+    ).toBe("1 processo ativo");
+    expect(limitText({ label: "Usuários", unit: null, amount: 5 })).toBe(
+      "5 usuários",
+    );
+    expect(limitText({ label: "Armazenamento", unit: "GB", amount: 1 })).toBe(
+      "1 GB de armazenamento",
+    );
+  });
+});
