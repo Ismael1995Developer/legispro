@@ -120,6 +120,49 @@ export async function setBatchStatus(
   });
 }
 
+/**
+ * Feature-031.4 — reivindica o lote para execução, de forma atômica:
+ * VALIDATED → PROCESSING numa única instrução. Sem isso, dois POSTs seguidos
+ * (clique duplo, nova tentativa depois de um timeout) passavam os dois pela
+ * checagem de status e executavam todas as linhas — acordo não tem identidade
+ * natural e era criado em dobro, com parcelas em dobro no Financeiro.
+ * `false` = outro pedido já pegou (ou o lote não está validado).
+ */
+export async function claimBatchForExecution(
+  batchId: number,
+  tenantId: string,
+): Promise<boolean> {
+  const { count } = await prisma.dataImportBatch.updateMany({
+    where: { id: batchId, tenantId, status: "VALIDATED" },
+    data: { status: "PROCESSING", startedAt: new Date(), finishedAt: null },
+  });
+  return count === 1;
+}
+
+/** Mesma reivindicação para a importação completa: as 3 planilhas passam
+ * juntas para PROCESSING ou nenhuma passa (transação). */
+export async function claimGroupForExecution(
+  groupId: string,
+  tenantId: string,
+  expected: number,
+): Promise<boolean> {
+  try {
+    await prisma.$transaction(async (tx) => {
+      const { count } = await tx.dataImportBatch.updateMany({
+        where: { groupId, tenantId, status: "VALIDATED" },
+        data: { status: "PROCESSING", startedAt: new Date(), finishedAt: null },
+      });
+      if (count !== expected) throw new ClaimLostError();
+    });
+    return true;
+  } catch (error) {
+    if (error instanceof ClaimLostError) return false;
+    throw error;
+  }
+}
+
+class ClaimLostError extends Error {}
+
 export async function recordExportBatch(input: {
   entityType: string;
   fileName: string;

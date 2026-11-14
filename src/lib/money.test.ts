@@ -11,6 +11,18 @@ describe("parseMoneyInput", () => {
     expect(parseMoneyInput("1.500,50")).toBe(1500.5);
     expect(parseMoneyInput("1500,50")).toBe(1500.5);
   });
+
+  it("ponto de milhar sem vírgula não vira centavo (Feature-031.4)", () => {
+    expect(parseMoneyInput("1.500")).toBe(1500);
+    expect(parseMoneyInput("12.345.678")).toBe(12_345_678);
+    expect(parseMoneyInput("  2.000  ")).toBe(2000);
+  });
+
+  it("ponto com 1 ou 2 casas continua decimal", () => {
+    expect(parseMoneyInput("1.5")).toBe(1.5);
+    expect(parseMoneyInput("1500.5")).toBe(1500.5);
+    expect(parseMoneyInput("0.99")).toBe(0.99);
+  });
 });
 
 describe("parsePastedAmount", () => {

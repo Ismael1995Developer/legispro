@@ -2,7 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
-import { prisma } from "@/lib/prisma";
+import { claimGroupForExecution } from "@/lib/dados/repository";
 import { getGroupBatches, runGroupExecution } from "@/lib/dados/full-import";
 import { SYNC_ROW_LIMIT } from "@/lib/dados/limits";
 import { fullImportConfirmSchema } from "@/lib/dados/validation";
@@ -45,6 +45,16 @@ export async function POST(req: NextRequest, { params }: Params) {
       await req.json().catch(() => ({})),
     );
 
+    // Feature-031.4: as 3 planilhas são reivindicadas juntas, uma única vez.
+    if (!(await claimGroupForExecution(groupId, tenant.tenantId, 3))) {
+      return NextResponse.json(
+        {
+          error: "Esta importação já está em processamento ou foi processada.",
+        },
+        { status: 409 },
+      );
+    }
+
     const runsSync = batches.every(
       (b) => b.totalRows <= SYNC_ROW_LIMIT[b.entityType as EntityKind],
     );
@@ -56,10 +66,6 @@ export async function POST(req: NextRequest, { params }: Params) {
         blockOnAnyError,
       );
     } else {
-      await prisma.dataImportBatch.updateMany({
-        where: { groupId },
-        data: { status: "PROCESSING", startedAt: new Date() },
-      });
       after(() =>
         runGroupExecution(groupId, tenant.tenantId, user.id, blockOnAnyError),
       );

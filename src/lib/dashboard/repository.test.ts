@@ -6,6 +6,8 @@ const TENANT = "karine";
 const financialEntry = vi.hoisted(() => ({
   aggregate: vi.fn(),
   findMany: vi.fn(),
+  // `openBalanceWhere()` compara `paidAmount` com a coluna `amount`.
+  fields: { amount: { __field: "amount" } },
 }));
 const dashboardModels = vi.hoisted(() => ({
   client: { count: vi.fn() },
@@ -38,7 +40,13 @@ import {
 } from "./repository";
 
 describe("computeDashboardFinance", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // padrão: nenhum saldo parcial em aberto
+    financialEntry.aggregate.mockResolvedValue({
+      _sum: { amount: 0, paidAmount: 0 },
+    });
+  });
 
   it("separa carteira aberta, pagos no mês, saldo e recebíveis vencidos", async () => {
     financialEntry.findMany
@@ -276,5 +284,47 @@ describe("countAgendaEvents", () => {
       prazos7dias: 1,
       audiencias30dias: 1,
     });
+  });
+});
+
+describe("computeDashboardFinance — pagamento parcial (Feature-031.4)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    financialEntry.aggregate.mockResolvedValue({
+      _sum: { amount: 0, paidAmount: 0 },
+    });
+  });
+
+  it("parcela de R$ 1.000 com R$ 400 pagos entra como R$ 600 a receber e R$ 600 vencidos", async () => {
+    const parcial = {
+      amount: 1_000,
+      paidAt: new Date("2026-08-01T12:00:00.000Z"),
+      paidAmount: 400,
+      agreementInstallment: null,
+    };
+    financialEntry.findMany
+      .mockResolvedValueOnce([parcial]) // receitasAbertas
+      .mockResolvedValueOnce([]) // receitasPagas
+      .mockResolvedValueOnce([]) // despesasPagas
+      .mockResolvedValueOnce([parcial]); // vencidas
+
+    const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
+    const result = await computeDashboardFinance(periods, TENANT);
+
+    expect(result.aReceber).toBe(600);
+    expect(result.vencido).toBe(600);
+  });
+
+  it("a consulta de em aberto inclui baixa parcial (não só `paidAt: null`) e o a pagar usa o saldo", async () => {
+    financialEntry.findMany.mockResolvedValue([]);
+    financialEntry.aggregate
+      .mockResolvedValueOnce({ _sum: { amount: 300 } }) // despesas sem baixa
+      .mockResolvedValueOnce({ _sum: { amount: 500, paidAmount: 200 } }); // parcial
+
+    const periods = dashboardPeriods(new Date("2026-08-05T15:00:00.000Z"));
+    const result = await computeDashboardFinance(periods, TENANT);
+
+    expect(financialEntry.findMany.mock.calls[0][0].where).toHaveProperty("OR");
+    expect(result.aPagar).toBe(600); // 300 + (500 - 200)
   });
 });
