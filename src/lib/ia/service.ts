@@ -12,6 +12,11 @@
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import type { PermissionScope } from "@/lib/permissions/catalog";
+import {
+  isOwnerInScope,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import {
   IA_TASKS,
   readIaBridgeConfig,
@@ -57,18 +62,61 @@ export class IaRequestError extends Error {
   }
 }
 
+/** Escopo da permissão `processes:VIEW` de quem pediu (Feature-031.7). */
+export interface IaAccess {
+  scope: PermissionScope;
+  ctx: ScopeContext;
+}
+
 /** Texto que vai para a IA, já conferido contra o escritório. */
 export async function resolveIaText(
   request: IaRunRequest,
   tenantId: string,
+  access?: IaAccess,
 ): Promise<string> {
   if (request.task !== "resumo_publicacao") return request.text;
   const publication = await prisma.courtPublication.findFirst({
     where: { id: request.publicationId, tenantId },
-    select: { text: true, process: { select: { segredoJustica: true } } },
+    select: {
+      text: true,
+      processNumber: true,
+      process: {
+        select: { segredoJustica: true, responsibleLawyerId: true },
+      },
+    },
   });
   if (!publication) throw new IaRequestError("Publicação não encontrada.", 404);
-  if (publication.process?.segredoJustica) {
+
+  // Escopo: quem só vê "os seus" processos não resume publicação de processo
+  // alheio (nem a que não está ligada a processo nenhum) só por ter
+  // `processes:VIEW` de qualquer escopo.
+  if (
+    access &&
+    !isOwnerInScope(
+      access.scope,
+      publication.process?.responsibleLawyerId ?? null,
+      access.ctx,
+    )
+  ) {
+    throw new IaRequestError("Sem acesso a esta publicação.", 403);
+  }
+
+  // Segredo de justiça: o vínculo (`processId`) pode faltar (CNJ ambíguo ou
+  // processo ainda não cadastrado). Sem vínculo, confere pelo NÚMERO se o
+  // escritório tem algum processo sigiloso com esse CNJ.
+  const sigiloso =
+    publication.process?.segredoJustica ||
+    (!publication.process &&
+      publication.processNumber &&
+      (await prisma.process.findFirst({
+        where: {
+          tenantId,
+          processNumber: publication.processNumber,
+          segredoJustica: true,
+        },
+        select: { id: true },
+      })));
+  if (sigiloso) {
     throw new IaRequestError(
       "Processo em segredo de justiça: a IA não é usada.",
       403,
@@ -84,6 +132,7 @@ export async function runIa(
   request: IaRunRequest,
   tenant: { tenantId: string; tenantSlug: string },
   fetchImpl: typeof fetch = fetch,
+  access?: IaAccess,
 ): Promise<IaBridgeResult<IaRunResult>> {
   const config = readIaBridgeConfig();
   if (!config) {
@@ -94,7 +143,7 @@ export async function runIa(
       error: "A IA não está configurada neste servidor.",
     };
   }
-  const text = await resolveIaText(request, tenant.tenantId);
+  const text = await resolveIaText(request, tenant.tenantId, access);
   return runIaTask(
     config,
     {

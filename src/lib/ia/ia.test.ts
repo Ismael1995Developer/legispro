@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const findFirst = vi.fn();
+const processFindFirst = vi.fn();
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     courtPublication: { findFirst: (...a: unknown[]) => findFirst(...a) },
+    process: { findFirst: (...a: unknown[]) => processFindFirst(...a) },
   },
 }));
 
@@ -22,7 +24,10 @@ import {
 
 const config = { baseUrl: "https://lf.test", secret: "s".repeat(40) };
 
-beforeEach(() => findFirst.mockReset());
+beforeEach(() => {
+  findFirst.mockReset();
+  processFindFirst.mockReset();
+});
 
 describe("ponte de IA: cliente", () => {
   it("sem URL ou segredo a ponte fica desligada", () => {
@@ -168,5 +173,96 @@ describe("proposta na tela", () => {
       ["name", "Maria"],
       ["cpf", "123.456.789-09"],
     ]);
+  });
+});
+
+describe("serviço de IA: escopo e segredo de justiça (Feature-031.7)", () => {
+  const ctx = { userId: 5, departmentPeerIds: [5, 6] };
+
+  it("quem só vê os SEUS processos não resume publicação de processo alheio", async () => {
+    findFirst.mockResolvedValue({
+      text: "Intime-se.",
+      processNumber: "00012345620268210001",
+      process: { segredoJustica: false, responsibleLawyerId: 99 },
+    });
+    await expect(
+      resolveIaText({ task: "resumo_publicacao", publicationId: 7 }, "t", {
+        scope: "SELF",
+        ctx,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("escopo SELF libera o processo do próprio usuário; ALL libera qualquer um", async () => {
+    findFirst.mockResolvedValue({
+      text: "Intime-se.",
+      processNumber: null,
+      process: { segredoJustica: false, responsibleLawyerId: 5 },
+    });
+    await expect(
+      resolveIaText({ task: "resumo_publicacao", publicationId: 7 }, "t", {
+        scope: "SELF",
+        ctx,
+      }),
+    ).resolves.toBe("Intime-se.");
+
+    findFirst.mockResolvedValue({
+      text: "Outro.",
+      processNumber: null,
+      process: { segredoJustica: false, responsibleLawyerId: 99 },
+    });
+    await expect(
+      resolveIaText({ task: "resumo_publicacao", publicationId: 8 }, "t", {
+        scope: "ALL",
+        ctx,
+      }),
+    ).resolves.toBe("Outro.");
+  });
+
+  it("publicação SEM processo vinculado nega escopo não-ALL", async () => {
+    findFirst.mockResolvedValue({
+      text: "Solta.",
+      processNumber: null,
+      process: null,
+    });
+    await expect(
+      resolveIaText({ task: "resumo_publicacao", publicationId: 7 }, "t", {
+        scope: "SELF",
+        ctx,
+      }),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
+  it("publicação sem vínculo, mas com CNJ de processo SIGILOSO do escritório, nunca vai para a IA", async () => {
+    findFirst.mockResolvedValue({
+      text: "Conteúdo sigiloso.",
+      processNumber: "00012345620268210001",
+      process: null,
+    });
+    processFindFirst.mockResolvedValue({ id: 3 });
+
+    await expect(
+      resolveIaText(
+        { task: "resumo_publicacao", publicationId: 7 },
+        "tenant-a",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect(processFindFirst.mock.calls[0]![0].where).toEqual({
+      tenantId: "tenant-a",
+      processNumber: "00012345620268210001",
+      segredoJustica: true,
+    });
+  });
+
+  it("sem vínculo e sem processo sigiloso com aquele CNJ: segue normalmente", async () => {
+    findFirst.mockResolvedValue({
+      text: "Intime-se.",
+      processNumber: "00012345620268210001",
+      process: null,
+    });
+    processFindFirst.mockResolvedValue(null);
+    await expect(
+      resolveIaText({ task: "resumo_publicacao", publicationId: 7 }, "t"),
+    ).resolves.toBe("Intime-se.");
   });
 });

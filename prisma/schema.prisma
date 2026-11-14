@@ -48,12 +48,15 @@ model SupportEntry {
   id          String   @id @default(cuid())
   jti         String   @unique
   tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
   userId      Int
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   masterEmail String
   expiresAt   DateTime
   createdAt   DateTime @default(now())
 
   @@index([tenantId, createdAt])
+  @@index([userId])
 }
 
 model Tenant {
@@ -71,6 +74,9 @@ model Tenant {
   /// Módulos do plano (`{ "modules": ["essencial", ...] }`), gravado pela ponte
   /// com o LeadForge. null = tenant sem plano registrado (todos os módulos).
   entitlements Json?
+
+  /// Trilha das entradas de suporte do Master neste escritório (Feature-030).
+  supportEntries SupportEntry[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -205,26 +211,28 @@ model UserApiKey {
 
 /// Autores/administradores do blog. Cadastro é restrito (somente admin convida).
 model User {
-  id           Int      @id @default(autoincrement())
-  name         String
-  email        String   @unique
-  passwordHash String
+  id             Int            @id @default(autoincrement())
+  name           String
+  email          String         @unique
+  passwordHash   String
+  /// Entradas de suporte feitas por este usuário (Master da plataforma).
+  supportEntries SupportEntry[]
   /// LEGADO — mantido em sincronia automática com `jobRole`/`status` sempre
   /// que estes mudam (nunca editado direto fora dessa sincronia). Existe
   /// porque dezenas de rotas (`requireAdmin`/`requireStaff`) e componentes
   /// ainda leem este campo; removê-lo exigiria reescrever cada um deles.
   /// ADMIN | AUTHOR | LAWYER
-  role         String   @default("AUTHOR")
-  bio          String?
-  avatar       String?
+  role           String         @default("AUTHOR")
+  bio            String?
+  avatar         String?
   /// LEGADO — mantido em sincronia com `status` (true quando ACTIVE, false
   /// quando INACTIVE/SUSPENDED). Mesma razão do `role` acima.
-  active       Boolean  @default(true)
+  active         Boolean        @default(true)
   // Se aparece na seleção de advogados do agendamento. Atributo manual e
   // independente do cargo (Épico 57) — o cargo só sugere um padrão inicial.
-  bookable     Boolean  @default(false)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  bookable       Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
 
   // ---------------- RBAC / organização (novo) ----------------
   phone      String?

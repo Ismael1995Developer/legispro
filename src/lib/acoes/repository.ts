@@ -623,10 +623,22 @@ export async function moveLegalAction(
   }
   if (existing.stageId !== stageId) {
     await runInTransaction(db, async (tx) => {
-      await tx.legalAction.updateMany({
-        where: { id, tenantId },
+      // Feature-031.7 — o UPDATE só vale se a ação ainda está na etapa que lemos
+      // (`existing.stageId`). A checagem de `expectedFromStageId` lá em cima é
+      // uma leitura separada: duas pessoas movendo ao mesmo tempo passavam as
+      // duas, as duas recebiam 200 e o histórico registrava duas transições a
+      // partir da mesma etapa. Quem perde a corrida leva 409 e a transação é
+      // desfeita (nada de histórico nem auditoria órfãos).
+      const moved = await tx.legalAction.updateMany({
+        where: { id, tenantId, stageId: existing.stageId },
         data: { stageId },
       });
+      if (moved.count !== 1) {
+        throw new LegalActionError(
+          "Esta ação foi movida por outra pessoa enquanto você a movia. O quadro foi atualizado.",
+          409,
+        );
+      }
       await tx.legalActionStageHistory.create({
         data: {
           actionId: id,

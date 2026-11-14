@@ -130,15 +130,32 @@ export async function confirmPasswordReset(
     return { ok: false, reason: "INVALID_CODE" };
   }
 
+  // Feature-031.7 — a tentativa é reivindicada ANTES de comparar, com o limite
+  // na própria instrução (`attempts < máximo` + incremento atômico). Antes era
+  // "lê, soma 1, grava": requisições em paralelo liam o mesmo valor e passavam
+  // de 5 tentativas. Agora, com N em paralelo, no máximo RESET_MAX_ATTEMPTS
+  // chegam a comparar o código.
+  const claimedAttempt = await prisma.passwordResetCode.updateMany({
+    where: {
+      id: record.id,
+      usedAt: null,
+      attempts: { lt: RESET_MAX_ATTEMPTS },
+    },
+    data: { attempts: { increment: 1 } },
+  });
+  if (claimedAttempt.count !== 1) {
+    return { ok: false, reason: "INVALID_CODE" };
+  }
+
   if (!safeEqualHex(record.codeHash, hashResetCode(code, user.id))) {
-    // Conta a tentativa; ao esgotar, o código deixa de valer.
-    const attempts = record.attempts + 1;
-    await prisma.passwordResetCode.update({
-      where: { id: record.id },
-      data: {
-        attempts,
-        ...(attempts >= RESET_MAX_ATTEMPTS ? { usedAt: now } : {}),
+    // Ao esgotar as tentativas, o código deixa de valer.
+    await prisma.passwordResetCode.updateMany({
+      where: {
+        id: record.id,
+        usedAt: null,
+        attempts: { gte: RESET_MAX_ATTEMPTS },
       },
+      data: { usedAt: now },
     });
     return { ok: false, reason: "INVALID_CODE" };
   }

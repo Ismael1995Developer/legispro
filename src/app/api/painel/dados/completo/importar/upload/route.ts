@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
+import { rejectOversizedUpload } from "@/lib/uploads/body-limit";
 import { ALL_ADAPTERS } from "@/lib/dados/adapters";
 import {
   autoMapHeaders,
@@ -35,6 +36,13 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireImportAccess();
     const tenant = await resolveTenantContext(user.id);
+
+    const tooLarge = rejectOversizedUpload(
+      req,
+      MAX_FILE_BYTES,
+      "Arquivo muito grande (máximo 10 MB).",
+    );
+    if (tooLarge) return tooLarge;
 
     const form = await req.formData();
     const file = form.get("file");
