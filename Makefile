@@ -45,7 +45,7 @@ generate:
 	npx prisma generate
 
 seed:
-	node scripts/init-db.js
+	npx prisma db seed
 
 studio:
 	npx prisma studio

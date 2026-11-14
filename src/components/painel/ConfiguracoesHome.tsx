@@ -477,6 +477,10 @@ function MetaAdsCard() {
 
   const connected = health?.status === "CONNECTED";
 
+  // Feature-031.2: a conta Meta é da plataforma, não do escritório. As rotas
+  // respondem 403 ao titular comum; sem resposta, o cartão nem aparece.
+  if (!loading && !health) return null;
+
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-4">
       <div className="flex items-start gap-3">

@@ -67,7 +67,7 @@ LABEL org.opencontainers.image.revision=$GIT_SHA \
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# curl: usado pelo docker-entrypoint.sh para purgar o cache do Cloudflare no boot
+# curl: mantido (healthchecks e diagnóstico dentro do container)
 RUN apk add --no-cache curl
 
 RUN addgroup --system --gid 1001 nodejs
@@ -91,12 +91,6 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules ./node_modules
 # Schema, migrations e seed de posts (necessários para migrate deploy + init)
 COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
-# Script de inicialização de dados (admin + posts)
-COPY --from=builder --chown=nextjs:nodejs /app/scripts/init-db.js ./scripts/init-db.js
-# Entrypoint (fluxo Karine — não usado pelo compose do LegisPro, mantido
-# intocado para não quebrar o CMD default da imagem)
-COPY --from=builder --chown=nextjs:nodejs /app/docker-entrypoint.sh ./docker-entrypoint.sh
-RUN chmod +x ./docker-entrypoint.sh
 
 # --- Runtime isolado do LegisPro (Fase 1.3B) ---
 # Bundle único do CLI de bootstrap do Platform Master — NUNCA a árvore
@@ -127,5 +121,8 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 # DATABASE_URL (PostgreSQL) é fornecido pelo docker-compose em runtime.
 
-# migrate deploy + seed + start
-CMD ["./docker-entrypoint.sh"]
+# Feature-031.2: o CMD padrão é o entrypoint do LegisPro (só monta o
+# DATABASE_URL e executa o comando). O antigo, da Karine, rodava migrate +
+# seed + purge do Cloudflare e criava admin sem escritório. O compose de
+# produção sobrescreve `command:` por serviço.
+CMD ["./docker-entrypoint-legispro.sh", "node", "server.js"]

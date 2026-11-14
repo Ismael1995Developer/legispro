@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requirePlatformAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { metaAdsProvider } from "@/lib/marketing/meta-provider";
 
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
  */
 export async function POST() {
   try {
-    const user = await requireAdmin();
+    const user = await requirePlatformAdmin();
     const result = await metaAdsProvider.syncAll(user.id);
     return NextResponse.json(result);
   } catch (error) {

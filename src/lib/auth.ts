@@ -236,6 +236,19 @@ export async function requireAdmin() {
 }
 
 /**
+ * Feature-031.2 — administrador da PLATAFORMA (allowlist `PLATFORM_ADMIN_USER_IDS`),
+ * não o titular de um escritório. Para recursos globais, como a conta de
+ * anúncios da Meta, que não pertencem a nenhum escritório.
+ */
+export async function requirePlatformAdmin() {
+  const user = await requireAdmin();
+  if (!isPlatformAdmin(user.id)) {
+    throw new AuthError("Acesso restrito à administração da plataforma", 403);
+  }
+  return user;
+}
+
+/**
  * BUG-009 (continuação): `mustChangePassword` só bloqueava a NAVEGAÇÃO por
  * página (gate no layout do painel) — uma chamada direta à API (curl/
  * Postman/token roubado com senha temporária) continuava funcionando

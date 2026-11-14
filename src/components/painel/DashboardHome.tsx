@@ -19,7 +19,6 @@ import {
   ClipboardList,
   FileCheck2,
   FileSignature,
-  FileText,
   Flame,
   Gavel,
   Handshake,
@@ -305,11 +304,6 @@ export default function DashboardHome() {
           href="/painel/documentos/gerar"
           icon={FileSignature}
           label="Gerar documento"
-        />
-        <QuickAction
-          href="/painel/posts/novo"
-          icon={FileText}
-          label="Novo artigo"
         />
       </div>
 

@@ -4,8 +4,6 @@ import { useMemo, type ComponentType, type SVGProps } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  FileText,
-  PlusCircle,
   Users,
   CalendarDays,
   Flame,
@@ -140,24 +138,6 @@ const sections: NavSection[] = [
         href: "/painel/agendamentos",
         icon: CalendarDays,
         permission: { resource: "appointments", action: "VIEW" },
-      },
-    ],
-  },
-  {
-    label: "Conteúdo",
-    items: [
-      {
-        name: "Artigos",
-        href: "/painel",
-        icon: FileText,
-        exact: true,
-        permission: { resource: "articles", action: "VIEW" },
-      },
-      {
-        name: "Novo artigo",
-        href: "/painel/posts/novo",
-        icon: PlusCircle,
-        permission: { resource: "articles", action: "CREATE" },
       },
     ],
   },

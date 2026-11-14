@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
+import { requirePlatformAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(req: NextRequest) {
   try {
-    await requireAdmin();
+    await requirePlatformAdmin();
     const limit = Math.min(
       Number(new URL(req.url).searchParams.get("limit")) || 10,
       50,
