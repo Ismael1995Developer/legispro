@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+  type SVGProps,
+} from "react";
 import Link from "next/link";
 import SijSettingsCard from "@/components/painel/publicacoes/SijSettingsCard";
 import {
@@ -16,9 +23,11 @@ import {
   Scale,
   FileSpreadsheet,
   Handshake,
-  ChevronRight,
   CreditCard,
   ExternalLink,
+  Plug,
+  Layers,
+  ListChecks,
 } from "lucide-react";
 import {
   OPTION_KINDS,
@@ -29,28 +38,207 @@ import type { LegalActionStageDTO } from "@/lib/acoes/types";
 import type { TagDTO } from "@/lib/tags/types";
 import { BRAND_COLORS } from "@/config/brand";
 
+interface Atalho {
+  titulo: string;
+  descricao: string;
+  icone: ComponentType<SVGProps<SVGSVGElement>>;
+  href: string;
+  /** Abre fora do LegisPro (área do titular na LeadForge). */
+  externo?: boolean;
+}
+
+/**
+ * Configurações em três blocos, do mais usado ao mais raro, com um atalho
+ * ilustrado para cada um. Cada atalho leva a uma página ou rola até o bloco.
+ * Os cartões de cada bloco continuam os mesmos de antes.
+ */
 export default function ConfiguracoesHome({
   planoUrl = null,
 }: {
   planoUrl?: string | null;
 }) {
+  const atalhos: Atalho[] = [
+    ...(planoUrl
+      ? [
+          {
+            titulo: "Plano e cobrança",
+            descricao: "Mudar de plano e contratar extras.",
+            icone: CreditCard,
+            href: planoUrl,
+            externo: true,
+          },
+        ]
+      : []),
+    {
+      titulo: "Importar e exportar",
+      descricao: "Trazer ou levar dados com planilha Excel.",
+      icone: FileSpreadsheet,
+      href: "/painel/configuracoes/importacao-exportacao",
+    },
+    {
+      titulo: "Parceiros",
+      descricao: "Advogados de fora que atuam com você.",
+      icone: Handshake,
+      href: "/painel/configuracoes/parceiros",
+    },
+    {
+      titulo: "Conexões",
+      descricao: "Google, publicações e anúncios.",
+      icone: Plug,
+      href: "#conexoes",
+    },
+    {
+      titulo: "Organizar processos",
+      descricao: "Etapas das ações e etiquetas.",
+      icone: Layers,
+      href: "#processos",
+    },
+    {
+      titulo: "Listas do sistema",
+      descricao: "Categorias, formas de pagamento e áreas.",
+      icone: ListChecks,
+      href: "#listas",
+    },
+  ];
+
   return (
-    <div className="space-y-8 max-w-3xl">
-      {planoUrl ? <PlanoExtrasCard href={planoUrl} /> : null}
-      <ImportacaoExportacaoCard />
+    <div className="max-w-4xl space-y-10">
+      <header>
+        <h1 className="text-2xl font-bold text-gray-900">Configurações</h1>
+        <p className="mt-1 text-sm text-gray-600">
+          Escolha o que você quer ajustar. Cada cartão leva direto ao assunto.
+        </p>
+      </header>
 
-      <ParceirosCard />
+      <nav aria-label="Atalhos das configurações">
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {atalhos.map((atalho) => (
+            <li key={atalho.titulo}>
+              <AtalhoCard atalho={atalho} />
+            </li>
+          ))}
+        </ul>
+      </nav>
 
-      <Integracoes />
+      <BlocoConfig
+        id="conexoes"
+        icone={Plug}
+        titulo="Conexões"
+        descricao="Ligue o LegisPro a outros serviços. Cada um mostra se está conectado ou não."
+      >
+        <Integracoes />
+      </BlocoConfig>
 
-      <ActionStageSettings />
+      <BlocoConfig
+        id="processos"
+        icone={Layers}
+        titulo="Organizar processos"
+        descricao="Como as ações e os processos aparecem para a sua equipe."
+      >
+        <ActionStageSettings />
+        <TagSettings />
+      </BlocoConfig>
 
-      <TagSettings />
-
-      {OPTION_KINDS.map((kind) => (
-        <OptionList key={kind} kind={kind} />
-      ))}
+      <BlocoConfig
+        id="listas"
+        icone={ListChecks}
+        titulo="Listas do sistema"
+        descricao="Opções que aparecem nos formulários. Adicione as suas ou esconda as que não usa."
+      >
+        {OPTION_KINDS.map((kind) => (
+          <OptionList key={kind} kind={kind} />
+        ))}
+      </BlocoConfig>
     </div>
+  );
+}
+
+function AtalhoCard({ atalho }: { atalho: Atalho }) {
+  const Icone = atalho.icone;
+  const classe =
+    "flex h-full items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
+  const conteudo = (
+    <>
+      <span
+        aria-hidden="true"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+      >
+        <Icone className="h-6 w-6" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-gray-900">
+          {atalho.titulo}
+        </span>
+        <span className="mt-0.5 block text-sm text-gray-600">
+          {atalho.descricao}
+        </span>
+      </span>
+      {atalho.externo ? (
+        <ExternalLink
+          aria-hidden="true"
+          className="h-4 w-4 shrink-0 text-gray-400"
+        />
+      ) : null}
+    </>
+  );
+  if (atalho.externo) {
+    return (
+      <a
+        href={atalho.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={classe}
+      >
+        {conteudo}
+        <span className="sr-only"> (abre em nova aba)</span>
+      </a>
+    );
+  }
+  if (atalho.href.startsWith("#")) {
+    return (
+      <a href={atalho.href} className={classe}>
+        {conteudo}
+      </a>
+    );
+  }
+  return (
+    <Link href={atalho.href} className={classe}>
+      {conteudo}
+    </Link>
+  );
+}
+
+function BlocoConfig({
+  id,
+  icone: Icone,
+  titulo,
+  descricao,
+  children,
+}: {
+  id: string;
+  icone: ComponentType<SVGProps<SVGSVGElement>>;
+  titulo: string;
+  descricao: string;
+  children: ReactNode;
+}) {
+  return (
+    <section id={id} aria-labelledby={`${id}-titulo`} className="scroll-mt-24">
+      <div className="mb-4 flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-neutral-white"
+        >
+          <Icone className="h-5 w-5" />
+        </span>
+        <div>
+          <h2 id={`${id}-titulo`} className="text-lg font-bold text-gray-900">
+            {titulo}
+          </h2>
+          <p className="text-sm text-gray-600">{descricao}</p>
+        </div>
+      </div>
+      <div className="space-y-4">{children}</div>
+    </section>
   );
 }
 
@@ -105,7 +293,7 @@ function TagSettings() {
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-gray-900">Tags de processos</h2>
+      <h3 className="text-sm font-semibold text-gray-900">Tags de processos</h3>
       <p className="mt-1 text-xs text-gray-500">
         Use para marcar processos (urgente, aguardando cliente, alto valor…).
         Arquivar uma tag não remove o histórico dos processos já marcados.
@@ -238,7 +426,7 @@ function ActionStageSettings() {
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-4">
-      <h2 className="text-sm font-semibold text-gray-900">Etapas das ações</h2>
+      <h3 className="text-sm font-semibold text-gray-900">Etapas das ações</h3>
       <p className="mt-1 text-xs text-gray-500">
         Ordem e disponibilidade das colunas do Kanban. Etapas com ações não são
         excluídas; podem ser desativadas.
@@ -313,92 +501,20 @@ function ActionStageSettings() {
  * LeadForge (autoridade de preço e pagamento): o cartão abre a área do
  * titular lá, com a mesma conta (mesmo e-mail) do cadastro.
  */
-function PlanoExtrasCard({ href }: { href: string }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 transition-colors hover:border-primary hover:bg-primary/5"
-    >
-      <span className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
-        <CreditCard className="h-5 w-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-medium text-gray-900">Plano, extras e serviços</p>
-        <p className="text-xs text-gray-500">
-          Mude de plano, contrate usuários, processos e armazenamento extras,
-          implantação e treinamento. Abre a área do titular na LeadForge.
-        </p>
-      </div>
-      <ExternalLink className="h-5 w-5 shrink-0 text-gray-400" />
-    </a>
-  );
-}
-
 /* ------------------------ Importação e exportação de dados ------------------------ */
 
-function ImportacaoExportacaoCard() {
-  return (
-    <Link
-      href="/painel/configuracoes/importacao-exportacao"
-      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 transition-colors hover:border-primary hover:bg-primary/5"
-    >
-      <span className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
-        <FileSpreadsheet className="h-5 w-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-medium text-gray-900">
-          Importação e exportação de dados
-        </p>
-        <p className="text-xs text-gray-500">
-          Importe, atualize e exporte clientes, processos e acordos em massa
-          utilizando arquivos Excel.
-        </p>
-      </div>
-      <ChevronRight className="h-5 w-5 shrink-0 text-gray-400" />
-    </Link>
-  );
-}
-
 /* --------------------------- Gestão de parceiros --------------------------- */
-
-function ParceirosCard() {
-  return (
-    <Link
-      href="/painel/configuracoes/parceiros"
-      className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 transition-colors hover:border-primary hover:bg-primary/5"
-    >
-      <span className="shrink-0 rounded-lg bg-primary/10 p-2 text-primary">
-        <Handshake className="h-5 w-5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="font-medium text-gray-900">Gestão de parceiros</p>
-        <p className="text-xs text-gray-500">
-          Cadastre advogados parceiros externos para vincular aos processos
-          (participação em honorários e sucumbência).
-        </p>
-      </div>
-      <ChevronRight className="h-5 w-5 shrink-0 text-gray-400" />
-    </Link>
-  );
-}
 
 /* ----------------------------- Integrações ----------------------------- */
 
 function Integracoes() {
   return (
-    <section>
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-gray-400 mb-3">
-        Integrações
-      </h2>
-      <div className="space-y-3">
-        <DjenCard />
-        <GoogleCard />
-        <MetaAdsCard />
-        <SijSettingsCard />
-      </div>
-    </section>
+    <div className="space-y-3">
+      <DjenCard />
+      <GoogleCard />
+      <MetaAdsCard />
+      <SijSettingsCard />
+    </div>
   );
 }
 
@@ -889,9 +1005,9 @@ function OptionList({ kind }: { kind: string }) {
 
   return (
     <section className="bg-white border border-gray-200 rounded-xl p-4">
-      <h2 className="text-sm font-semibold text-gray-900 mb-3">
+      <h3 className="text-sm font-semibold text-gray-900 mb-3">
         {OPTION_KIND_LABELS[kind as keyof typeof OPTION_KIND_LABELS] ?? kind}
-      </h2>
+      </h3>
 
       {items === null ? (
         <div className="flex items-center gap-2 text-gray-400 py-4">
