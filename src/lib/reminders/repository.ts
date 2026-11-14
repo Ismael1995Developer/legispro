@@ -6,6 +6,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
+import { assertActiveMembers } from "@/lib/tenant/assert-in-tenant";
 import { isReminderOverdue, needsShowingToday } from "./logic";
 import type { CreateReminderInput, SnoozeReminderInput } from "./validation";
 import type {
@@ -71,6 +72,7 @@ export async function createReminder(
   actorId: number | null,
   db: ReminderDb = prisma,
 ): Promise<EntityReminderDTO> {
+  await assertActiveMembers(db, tenantId, [input.assignedUserId]);
   const row = await db.entityReminder.create({
     data: {
       tenantId,

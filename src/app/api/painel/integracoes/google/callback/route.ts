@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AuthError, requireAdmin } from "@/lib/auth";
-import { resolveTenantContext } from "@/lib/tenant/context";
+import { AuthError, getSupportContext, requireAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { exchangeCode, verifyGoogleOAuthState } from "@/lib/integracoes/google";
@@ -18,34 +17,44 @@ export async function GET(req: NextRequest) {
     const state = params.get("state");
     const verified = verifyGoogleOAuthState(state);
 
-    // `state` é a ÚNICA fonte confiável do tenant neste fluxo (o Google não
-    // sabe nada sobre tenants) — só cai para a sessão ativa do admin quando
-    // o `state` não veio ou expirou (Google às vezes o descarta).
-    let tenantId: string;
-    if (verified.ok) {
-      // Fase 1.2F (AUD-8) — o `state` prova QUEM iniciou e PARA QUAL tenant,
-      // no momento em que o "Conectar" foi clicado — nunca que essa
-      // membership continua ativa AGORA. Sem revalidar ao vivo, revogar o
-      // admin (ou a membership) entre o clique e o retorno do Google não
-      // impediria a conexão de completar no tenant antigo.
-      const stillMember = await prisma.tenantMembership.findFirst({
-        where: {
-          userId: verified.userId,
-          tenantId: verified.tenantId,
-          active: true,
-        },
-        select: { id: true },
-      });
-      if (!stillMember) {
-        return NextResponse.redirect(
-          new URL("/painel/login?google=nao_autenticado", base),
-        );
-      }
-      tenantId = verified.tenantId;
-    } else {
-      tenantId = (await resolveTenantContext((await requireAdmin()).id))
-        .tenantId;
+    // Feature-031.1 — este GET grava um token no escritório. Em sessão de
+    // suporte (somente leitura) nunca grava, e sem `state` válido emitido
+    // para o admin LOGADO agora ele também não grava: o fallback antigo
+    // (tenant da sessão, sem `state`) deixava um terceiro ligar a agenda do
+    // escritório à conta Google dele com um link forjado (OAuth CSRF).
+    if (await getSupportContext()) {
+      return NextResponse.redirect(
+        new URL("/painel/configuracoes?google=erro", base),
+      );
     }
+    const admin = await requireAdmin();
+    if (!verified.ok || verified.userId !== admin.id) {
+      return NextResponse.redirect(
+        new URL("/painel/configuracoes?google=erro", base),
+      );
+    }
+
+    // `state` é a ÚNICA fonte confiável do tenant neste fluxo (o Google não
+    // sabe nada sobre tenants).
+    // Fase 1.2F (AUD-8) — o `state` prova QUEM iniciou e PARA QUAL tenant,
+    // no momento em que o "Conectar" foi clicado — nunca que essa
+    // membership continua ativa AGORA. Sem revalidar ao vivo, revogar o
+    // admin (ou a membership) entre o clique e o retorno do Google não
+    // impediria a conexão de completar no tenant antigo.
+    const stillMember = await prisma.tenantMembership.findFirst({
+      where: {
+        userId: verified.userId,
+        tenantId: verified.tenantId,
+        active: true,
+      },
+      select: { id: true },
+    });
+    if (!stillMember) {
+      return NextResponse.redirect(
+        new URL("/painel/login?google=nao_autenticado", base),
+      );
+    }
+    const tenantId = verified.tenantId;
 
     const code = params.get("code");
     if (!code) {

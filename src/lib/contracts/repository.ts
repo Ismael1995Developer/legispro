@@ -15,6 +15,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { parseBrazilDate } from "@/lib/acordos/status";
+import { assertActiveMembers } from "@/lib/tenant/assert-in-tenant";
 import type { SignContractInput, UpdateContractInput } from "./validation";
 import type { ContractDTO } from "./types";
 
@@ -81,6 +82,10 @@ export async function signContract(
     select: { id: true, name: true },
   });
   if (!client) throw new ContractError("Cliente não encontrado", 404);
+  // Feature-031.1: advogado responsável precisa ser do mesmo escritório.
+  if (tenantId) {
+    await assertActiveMembers(prisma, tenantId, [input.responsibleLawyerId]);
+  }
 
   const stage = await prisma.legalActionStage.findFirst({
     where: tenantId

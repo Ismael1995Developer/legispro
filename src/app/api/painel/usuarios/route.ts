@@ -40,7 +40,12 @@ export async function POST(req: NextRequest) {
       parsed.data.permissions.filter((g) => g.granted),
     );
 
-    const result = await createUser(parsed.data, user.id, tenant.tenantId);
+    const result = await createUser(
+      parsed.data,
+      user.id,
+      tenant.tenantId,
+      user.role,
+    );
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     return handleApiError(error);

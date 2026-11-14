@@ -51,6 +51,33 @@ async function assertUserInTenant(
   }
 }
 
+/**
+ * Feature-031.1 — `users:MANAGE` não autoriza mexer em administrador nem criar
+ * um. O cargo "Administrador" vira `role: ADMIN` (acesso total com escopo ALL);
+ * sem esta trava, um gestor com `users:MANAGE` se dava o cargo, ou resetava a
+ * senha do titular e entrava na conta dele.
+ */
+function assertActorCanManageRole(
+  actorRole: string,
+  targetRole: string | null | undefined,
+): void {
+  if (targetRole === "ADMIN" && actorRole !== "ADMIN") {
+    throw new UserRepositoryError(
+      "Somente um administrador pode gerenciar outro administrador.",
+      403,
+    );
+  }
+}
+
+/** Papel legado (`User.role`) do usuário-alvo, já confirmado como do escritório. */
+async function loadTargetRole(id: number): Promise<string | null> {
+  const row = await prisma.user.findUnique({
+    where: { id },
+    select: { role: true },
+  });
+  return row?.role ?? null;
+}
+
 /** Deriva o `role` legado a partir do NOME do cargo novo — cargos
  * customizados (fora dos 8 semeados) caem no nível menos privilegiado
  * (AUTHOR); `requireStaff()` já foi ampliado para não depender só disso. */
@@ -306,6 +333,7 @@ export async function createUser(
   input: CreateUserInput,
   actorId: number,
   tenantId: string,
+  actorRole: string,
 ): Promise<{ userId: number; tempPassword: string | null }> {
   const exists = await prisma.user.findUnique({
     where: { email: input.email.toLowerCase() },
@@ -323,6 +351,7 @@ export async function createUser(
     throw new UserRepositoryError("Cargo não encontrado.", 400);
   }
   const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
+  assertActorCanManageRole(actorRole, legacyRole);
 
   const usesTempPassword = !input.password;
   const rawPassword = input.password || generateTempPassword();
@@ -415,6 +444,7 @@ export async function updateUser(
   await assertUserInTenant(id, tenantId);
   const existing = await prisma.user.findUnique({ where: { id } });
   if (!existing) throw new UserRepositoryError("Usuário não encontrado.", 404);
+  assertActorCanManageRole(actorRole, existing.role);
 
   if (input.email.toLowerCase() !== existing.email) {
     const conflict = await prisma.user.findUnique({
@@ -451,6 +481,7 @@ export async function updateUser(
     );
   }
   const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
+  assertActorCanManageRole(actorRole, legacyRole);
 
   const wasActiveManager =
     existing.status === "ACTIVE" &&
@@ -567,8 +598,10 @@ export async function resetUserPassword(
   id: number,
   actorId: number,
   tenantId: string,
+  actorRole: string,
 ): Promise<string> {
   await assertUserInTenant(id, tenantId);
+  assertActorCanManageRole(actorRole, await loadTargetRole(id));
   const tempPassword = generateTempPassword();
   const passwordHash = await hashPassword(tempPassword);
   // BUG-022: update + audit na mesma transação.
@@ -645,8 +678,10 @@ export async function revokeUserSessions(
   id: number,
   actorId: number,
   tenantId: string,
+  actorRole: string,
 ): Promise<void> {
   await assertUserInTenant(id, tenantId);
+  assertActorCanManageRole(actorRole, await loadTargetRole(id));
   // BUG-022: update + audit na mesma transação.
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
@@ -716,6 +751,7 @@ export async function deleteUser(
   id: number,
   actorId: number,
   tenantId: string,
+  actorRole: string,
   transferContentToUserId?: number,
 ): Promise<void> {
   await assertUserInTenant(id, tenantId);
@@ -727,9 +763,11 @@ export async function deleteUser(
       email: true,
       status: true,
       roleId: true,
+      role: true,
     },
   });
   if (!user) throw new UserRepositoryError("Usuário não encontrado.", 404);
+  assertActorCanManageRole(actorRole, user.role);
 
   if (id === actorId) {
     throw new UserRepositoryError("Você não pode excluir a si mesmo.", 400);

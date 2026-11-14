@@ -18,6 +18,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
       numId,
       user.id,
       tenant.tenantId,
+      user.role,
     );
     return NextResponse.json({ tempPassword });
   } catch (error) {
