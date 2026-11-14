@@ -7,7 +7,7 @@
 
 import { prisma } from "@/lib/prisma";
 import { getMailer, escapeHtml } from "@/lib/email/mailer";
-import { reminderOffsetLabel } from "./labels";
+import { agendaWhenLabel, reminderOffsetLabel } from "./labels";
 import {
   computeScheduledFor,
   shouldSendReminder,
@@ -137,10 +137,7 @@ async function resolveReminder(
     if (!h) return null;
     return {
       title: `Audiência: ${h.type}`,
-      whenLabel: h.date.toLocaleString("pt-BR", {
-        dateStyle: "short",
-        timeStyle: "short",
-      }),
+      whenLabel: agendaWhenLabel(h.date, false),
       startAt: h.date,
       status: h.status,
       terminalStatuses: TERMINAL_STATUSES.hearing,
@@ -180,12 +177,7 @@ async function resolveReminder(
     ];
     return {
       title: e.title,
-      whenLabel: e.allDay
-        ? e.start.toLocaleDateString("pt-BR")
-        : e.start.toLocaleString("pt-BR", {
-            dateStyle: "short",
-            timeStyle: "short",
-          }),
+      whenLabel: agendaWhenLabel(e.start, e.allDay),
       startAt: e.start,
       status: e.status,
       terminalStatuses: TERMINAL_STATUSES.agendaEvent,

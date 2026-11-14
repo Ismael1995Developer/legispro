@@ -54,6 +54,15 @@ describe("formatBrDate", () => {
   });
 });
 
+describe("parseBrDateCell — serial do Excel (Feature-031.3)", () => {
+  it("serial com fração de hora continua no mesmo dia (não arredonda para o seguinte)", () => {
+    const manha = parseBrDateCell(45930);
+    const tarde = parseBrDateCell(45930.75); // 18h do mesmo dia
+    expect(manha).not.toBeNull();
+    expect(tarde?.toISOString()).toBe(manha?.toISOString());
+  });
+});
+
 describe("parseMoneyCell", () => {
   it("aceita número cru vindo do Excel", () => {
     expect(parseMoneyCell(1500.5)).toBe(1500.5);

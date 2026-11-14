@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { dashboardPeriods } from "./date";
+import { dashboardPeriods, toDateOnlyRange } from "./date";
 
 const TENANT = "karine";
 
@@ -68,10 +68,12 @@ describe("computeDashboardFinance", () => {
         where: expect.objectContaining({
           tenantId: TENANT,
           type: "receita",
-          paidAt: {
+          // Feature-031.3: `paidAt` é dia civil (date-only) — recorte pelo
+          // dia, não pela meia-noite de São Paulo.
+          paidAt: toDateOnlyRange({
             gte: periods.monthStart,
             lt: periods.nextMonthStart,
-          },
+          }),
         }),
       }),
     );

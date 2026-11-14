@@ -1,4 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/audit", () => ({ recordAudit: vi.fn() }));
@@ -188,5 +196,76 @@ describe("updateProcess — referências de outro escritório (Feature-031.1)", 
       db,
     ).catch(() => undefined);
     expect(update).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("audiência — data e hora em São Paulo (Feature-031.3)", () => {
+  // O servidor de produção roda em UTC; a máquina de quem desenvolve costuma
+  // estar em São Paulo e esconderia o defeito. Força UTC só neste bloco.
+  const tzOriginal = process.env.TZ;
+  beforeAll(() => {
+    process.env.TZ = "UTC";
+  });
+  afterAll(() => {
+    if (tzOriginal === undefined) delete process.env.TZ;
+    else process.env.TZ = tzOriginal;
+  });
+
+  async function hearingDb() {
+    const create = vi.fn().mockResolvedValue({
+      id: 1,
+      processId: 100,
+      date: new Date(),
+      responsible: null,
+    });
+    const { prisma } = await import("@/lib/prisma");
+    Object.assign(prisma as object, {
+      process: { findFirst: vi.fn().mockResolvedValue({ id: 100 }) },
+      hearing: { create },
+      tenantMembership: { findMany: vi.fn().mockResolvedValue([]) },
+    });
+    return create;
+  }
+
+  it("`datetime-local` sem fuso (14:30) é gravado como 14:30 de São Paulo, não 14:30 UTC", async () => {
+    const create = await hearingDb();
+    const { addHearing } = await import("./process-repository");
+
+    await addHearing(100, "t1", {
+      date: "2026-09-30T14:30",
+      type: "instrucao",
+      priority: "MEDIA",
+    } as never).catch(() => undefined);
+
+    const saved = create.mock.calls[0][0].data.date as Date;
+    expect(saved.toISOString()).toBe("2026-09-30T17:30:00.000Z");
+  });
+
+  it("com fuso explícito mantém o próprio instante", async () => {
+    const create = await hearingDb();
+    const { addHearing } = await import("./process-repository");
+
+    await addHearing(100, "t1", {
+      date: "2026-09-30T14:30:00-03:00",
+      type: "instrucao",
+      priority: "MEDIA",
+    } as never).catch(() => undefined);
+
+    const saved = create.mock.calls[0][0].data.date as Date;
+    expect(saved.toISOString()).toBe("2026-09-30T17:30:00.000Z");
+  });
+
+  it("texto que não é data e hora é recusado (400) e não grava", async () => {
+    const create = await hearingDb();
+    const { addHearing } = await import("./process-repository");
+
+    await expect(
+      addHearing(100, "t1", {
+        date: "30/09/2026",
+        type: "instrucao",
+        priority: "MEDIA",
+      } as never),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(create).not.toHaveBeenCalled();
   });
 });

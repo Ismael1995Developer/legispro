@@ -9,6 +9,7 @@ import { recordAudit } from "@/lib/audit";
 import { saoPauloDateRange } from "@/lib/dashboard/date";
 import { parseBrazilDate } from "@/lib/acordos/status";
 import { decimalToNumberOrNull } from "@/lib/money";
+import { parseDateTimeInput } from "@/lib/datas";
 import type {
   Deadline,
   Hearing,
@@ -735,6 +736,22 @@ export async function deleteDeadline(
 
 /* ----------------------------- Audiências ---------------------------- */
 
+/**
+ * Feature-031.3 — o campo `datetime-local` manda "2026-09-30T14:30" (sem
+ * fuso). `new Date()` lê isso na hora do SERVIDOR (UTC) e a audiência ficava
+ * 3 h antes do digitado. Sem fuso vale a hora de São Paulo; com fuso ("Z",
+ * "-03:00") vale o próprio instante; o que não for data e hora é recusado.
+ */
+function parseHearingDate(value: string): Date {
+  const instant = parseDateTimeInput(value);
+  if (!instant) {
+    throw new ProcessValidationError(
+      "Data e hora da audiência inválidas (use AAAA-MM-DDTHH:mm)",
+    );
+  }
+  return instant;
+}
+
 export async function addHearing(
   processId: number,
   tenantId: string,
@@ -745,7 +762,7 @@ export async function addHearing(
   const h = await prisma.hearing.create({
     data: {
       processId,
-      date: new Date(input.date),
+      date: parseHearingDate(input.date),
       type: input.type,
       location: input.location ?? null,
       court: input.court ?? null,
@@ -795,7 +812,7 @@ export async function updateHearing(
   await assertActiveMembers(prisma, tenantId, [input.responsibleId]);
 
   const data: Prisma.HearingUncheckedUpdateInput = {};
-  if (input.date !== undefined) data.date = new Date(input.date);
+  if (input.date !== undefined) data.date = parseHearingDate(input.date);
   if (input.type !== undefined) data.type = input.type;
   if (input.location !== undefined) data.location = input.location ?? null;
   if (input.court !== undefined) data.court = input.court ?? null;
