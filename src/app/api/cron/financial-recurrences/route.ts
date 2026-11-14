@@ -17,6 +17,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 import { prisma } from "@/lib/prisma";
 import { sweepFinancialRecurrences } from "@/lib/financeiro/recurrence/sweep";
 
@@ -32,7 +33,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (request.headers.get("x-cron-secret") !== secret) {
+  if (!safeEqualSecret(request.headers.get("x-cron-secret"), secret)) {
     return NextResponse.json(
       { ok: false, error: "UNAUTHORIZED" },
       { status: 401 },

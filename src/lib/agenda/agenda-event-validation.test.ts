@@ -112,3 +112,16 @@ describe("updateAgendaEventStatusSchema", () => {
     ).toBe(false);
   });
 });
+
+describe("reminderOffsets sem repetidos (Feature-031.5)", () => {
+  it("[60, 60, 1440] vira [60, 1440] (o banco tem unique por evento + antecedência)", () => {
+    const parsed = createAgendaEventSchema.parse({
+      title: "Reunião",
+      category: "REUNIAO",
+      date: "2026-09-30",
+      allDay: true,
+      reminderOffsets: [60, 60, 1440],
+    });
+    expect(parsed.reminderOffsets).toEqual([60, 1440]);
+  });
+});

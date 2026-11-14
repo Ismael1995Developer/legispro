@@ -7,6 +7,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 import {
   purgeOldLeadsAllTenants,
   DEFAULT_RETENTION_DAYS,
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (request.headers.get("x-cron-secret") !== secret) {
+  if (!safeEqualSecret(request.headers.get("x-cron-secret"), secret)) {
     return NextResponse.json(
       { ok: false, error: "UNAUTHORIZED" },
       { status: 401 },

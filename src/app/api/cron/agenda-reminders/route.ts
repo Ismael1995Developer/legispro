@@ -12,6 +12,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { safeEqualSecret } from "@/lib/security/secret-compare";
 import { prisma } from "@/lib/prisma";
 import { sweepDueReminders } from "@/lib/agenda/reminder-repository";
 
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (request.headers.get("x-cron-secret") !== secret) {
+  if (!safeEqualSecret(request.headers.get("x-cron-secret"), secret)) {
     return NextResponse.json(
       { ok: false, error: "UNAUTHORIZED" },
       { status: 401 },
@@ -43,20 +44,37 @@ export async function POST(request: NextRequest) {
     let sent = 0;
     let failed = 0;
     let skipped = 0;
+    let tenantsFailed = 0;
     for (const { id: tenantId } of tenants) {
-      const result = await sweepDueReminders(tenantId);
-      sent += result.sent;
-      failed += result.failed;
-      skipped += result.skipped;
+      // Feature-031.5: um escritório com erro não interrompe os seguintes
+      // (antes, um erro de banco no 3º deixava todos os demais sem lembrete).
+      try {
+        const result = await sweepDueReminders(tenantId);
+        sent += result.sent;
+        failed += result.failed;
+        skipped += result.skipped;
+      } catch (error) {
+        tenantsFailed++;
+        console.error(
+          `[cron/agenda-reminders] escritório ${tenantId} falhou:`,
+          error,
+        );
+      }
     }
 
-    return NextResponse.json({
-      ok: true,
-      tenants: tenants.length,
-      sent,
-      failed,
-      skipped,
-    });
+    // 500 quando algum escritório falhou, para o agendador detectar.
+    const ok = tenantsFailed === 0;
+    return NextResponse.json(
+      {
+        ok,
+        tenants: tenants.length,
+        tenantsFailed,
+        sent,
+        failed,
+        skipped,
+      },
+      { status: ok ? 200 : 500 },
+    );
   } catch (error) {
     console.error("[cron/agenda-reminders] erro:", error);
     return NextResponse.json({ ok: false, error: "INTERNAL" }, { status: 500 });

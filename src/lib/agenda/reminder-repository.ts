@@ -56,11 +56,16 @@ export async function syncReminders(
     });
   }
 
-  for (const minutes of offsetMinutes) {
+  // `desired` (Set), não `offsetMinutes`: [60, 60] criava duas linhas e a 2ª
+  // quebrava no @@unique([parent, offsetMinutes]) (P2002) com o evento já
+  // criado e publicado no Google — a nova tentativa duplicava tudo.
+  for (const minutes of desired) {
     const scheduledFor = computeScheduledFor(start, minutes);
     const current = existing.find((r) => r.offsetMinutes === minutes);
     if (current) {
-      if (current.status !== "SENT") {
+      // SENT já saiu; SENDING está sendo enviado agora — nenhum dos dois
+      // volta a PENDING por causa de uma edição.
+      if (current.status !== "SENT" && current.status !== "SENDING") {
         await prisma.reminder.update({
           where: { id: current.id },
           data: { scheduledFor, status: "PENDING", error: null },
@@ -229,16 +234,27 @@ const MAX_ATTEMPTS = 3;
  * polimórfico: exatamente uma das 4 FKs opcionais está preenchida). Filtra
  * via OR nas 4 relações — quando uma FK é null, o filtro relacional dela
  * nunca casa, então só sobra o braço do OR correspondente ao parent real. */
-function loadDueReminders(tenantId: string) {
+function loadDueReminders(tenantId: string, staleSendingBefore: Date) {
   return prisma.reminder.findMany({
     where: {
-      status: "PENDING",
       scheduledFor: { lte: new Date() },
-      OR: [
-        { deadline: { process: { tenantId } } },
-        { hearing: { process: { tenantId } } },
-        { booking: { tenantId } },
-        { agendaEvent: { tenantId } },
+      AND: [
+        // PENDING, ou SENDING parado (o processo que o reivindicou caiu antes
+        // de concluir): volta a ser elegível depois de STALE_SENDING_MS.
+        {
+          OR: [
+            { status: "PENDING" },
+            { status: "SENDING", updatedAt: { lt: staleSendingBefore } },
+          ],
+        },
+        {
+          OR: [
+            { deadline: { process: { tenantId } } },
+            { hearing: { process: { tenantId } } },
+            { booking: { tenantId } },
+            { agendaEvent: { tenantId } },
+          ],
+        },
       ],
     },
     orderBy: { scheduledFor: "asc" },
@@ -246,8 +262,32 @@ function loadDueReminders(tenantId: string) {
   });
 }
 
-/** Varre lembretes vencidos e dispara e-mail (idempotente: já marca SENT antes
- * de seguir para o próximo, então rodar duas vezes seguidas não duplica).
+/** Tempo até um lembrete SENDING parado ser considerado órfão. */
+const STALE_SENDING_MS = 15 * 60 * 1000;
+
+/** Feature-031.5 — reivindica o lembrete antes de enviar (PENDING → SENDING,
+ * atômico). Duas execuções do cron sobrepostas carregavam os mesmos
+ * PENDING e os dois e-mails saíam; só quem reivindica (count 1) envia. */
+async function claimReminder(
+  id: number,
+  staleSendingBefore: Date,
+): Promise<boolean> {
+  const { count } = await prisma.reminder.updateMany({
+    where: {
+      id,
+      OR: [
+        { status: "PENDING" },
+        { status: "SENDING", updatedAt: { lt: staleSendingBefore } },
+      ],
+    },
+    data: { status: "SENDING" },
+  });
+  return count === 1;
+}
+
+/** Varre lembretes vencidos e dispara e-mail. Idempotente mesmo com duas
+ * execuções ao mesmo tempo: cada lembrete é reivindicado (PENDING → SENDING)
+ * antes do envio e só depois vira SENT, FAILED ou volta a PENDING.
  *
  * PROIBIDO chamar sem tenantId (varreria todos os tenants juntos) — o cron
  * (`/api/cron/agenda-reminders`) itera os tenants ativos e chama esta função
@@ -257,13 +297,17 @@ export async function sweepDueReminders(tenantId: string): Promise<{
   failed: number;
   skipped: number;
 }> {
-  const due = await loadDueReminders(tenantId);
   const now = new Date();
+  const staleSendingBefore = new Date(now.getTime() - STALE_SENDING_MS);
+  const due = await loadDueReminders(tenantId, staleSendingBefore);
   let sent = 0;
   let failed = 0;
   let skipped = 0;
 
   for (const r of due) {
+    // Outro processo já pegou este lembrete: não envia, não conta.
+    if (!(await claimReminder(r.id, staleSendingBefore))) continue;
+
     const info = await resolveReminder(r, tenantId);
     if (
       !info ||

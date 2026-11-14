@@ -56,36 +56,67 @@ export interface KanbanCardItem {
  * `getAgenda()`: Deadline/Hearing via `process: { tenantId }` (relação
  * sempre obrigatória, nunca opcional), Booking/AgendaEvent via `tenantId`
  * direto. */
+/** Concluídos/cancelados só aparecem no Kanban dentro desta janela (dias). */
+export const KANBAN_TERMINAL_WINDOW_DAYS = 90;
+
+/**
+ * Feature-031.5 — o Kanban listava os 300 MAIS ANTIGOS de cada fonte, sem
+ * filtro: com 300+ prazos já concluídos, nenhum prazo novo aparecia. Agora
+ * traz tudo o que está EM ABERTO (qualquer data) mais os concluídos/cancelados
+ * da janela recente, e corta pelos mais recentes.
+ */
 export async function getKanbanItems(
   tenantId: string,
+  now: Date = new Date(),
 ): Promise<KanbanCardItem[]> {
+  const since = new Date(
+    now.getTime() - KANBAN_TERMINAL_WINDOW_DAYS * 86_400_000,
+  );
+  const notTerminal = { notIn: ["CONCLUIDO", "CANCELADO"] };
   const [deadlines, hearings, bookings, agendaEvents] = await Promise.all([
     prisma.deadline.findMany({
-      where: { process: { tenantId } },
-      orderBy: { dueDate: "asc" },
+      where: {
+        process: { tenantId },
+        OR: [{ completedAt: null }, { completedAt: { gte: since } }],
+      },
+      orderBy: { dueDate: "desc" },
       take: TAKE,
       include: { process: processSel, responsible: { select: { name: true } } },
     }),
     prisma.hearing.findMany({
-      where: { process: { tenantId } },
-      orderBy: { date: "asc" },
+      where: {
+        process: { tenantId },
+        OR: [{ status: "agendada" }, { date: { gte: since } }],
+      },
+      orderBy: { date: "desc" },
       take: TAKE,
       include: { process: processSel, responsible: { select: { name: true } } },
     }),
     prisma.booking.findMany({
-      where: { tenantId },
+      where: {
+        tenantId,
+        OR: [{ status: notTerminal }, { createdAt: { gte: since } }],
+      },
       orderBy: { createdAt: "desc" },
       take: TAKE,
     }),
     prisma.agendaEvent.findMany({
-      where: { tenantId, category: { not: "REUNIAO" } },
-      orderBy: { start: "asc" },
+      where: {
+        tenantId,
+        category: { not: "REUNIAO" },
+        OR: [{ status: notTerminal }, { start: { gte: since } }],
+      },
+      orderBy: { start: "desc" },
       take: TAKE,
       include: agendaEventInclude,
     }),
   ]);
 
-  const now = new Date();
+  // A consulta pega os MAIS RECENTES (desc); a ordem de entrega continua
+  // cronológica por fonte, como antes. Agendamentos seguem por criação desc.
+  deadlines.reverse();
+  hearings.reverse();
+  agendaEvents.reverse();
 
   const items: KanbanCardItem[] = [
     ...deadlines.map((d) => ({

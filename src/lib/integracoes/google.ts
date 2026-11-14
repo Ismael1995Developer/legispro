@@ -50,7 +50,14 @@ export interface GoogleCalendarEvent {
   htmlLink: string | null;
   /** E-mail do organizador — usado para tentar relacionar a um usuário interno. */
   organizerEmail: string | null;
+  /** Publicado pelo próprio LegisPro (marca em `extendedProperties.private`).
+   * O pull nunca o traz de volta como "evento do Google", mesmo depois de a
+   * linha local ter sido apagada (Feature-031.5). */
+  createdByLegispro?: boolean;
 }
+
+/** Marca gravada nos eventos que o LegisPro publica no Google. */
+export const LEGISPRO_EVENT_MARK = "legispro";
 
 /** URI de callback (registrar no Google Cloud Console). */
 export function redirectUri(): string {
@@ -299,6 +306,7 @@ interface GoogleEventsPage {
     location?: string;
     htmlLink?: string;
     organizer?: { email?: string };
+    extendedProperties?: { private?: Record<string, string> };
     conferenceData?: {
       entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
     };
@@ -327,6 +335,8 @@ function mapGoogleEvent(
     eventType: event.eventType ?? null,
     htmlLink: event.htmlLink ?? null,
     organizerEmail: event.organizer?.email ?? null,
+    createdByLegispro:
+      event.extendedProperties?.private?.[LEGISPRO_EVENT_MARK] === "1",
   };
 }
 
@@ -467,6 +477,11 @@ export function buildEventBody(
     summary: input.summary,
     description: input.description || clear,
     location: input.location || clear,
+    // Origem do evento: o pull reconhece o que o LegisPro publicou mesmo
+    // quando a linha local já não existe (exclusão com o Google fora do ar).
+    // No PATCH a marca é mesclada, então eventos antigos a recebem na próxima
+    // atualização.
+    extendedProperties: { private: { [LEGISPRO_EVENT_MARK]: "1" } },
     // Republicar um evento que alguém apagou direto no Google: o PATCH num
     // evento "cancelled" responde 200 mas o deixa invisível.
     ...(mode === "patch" ? { status: "confirmed" } : {}),

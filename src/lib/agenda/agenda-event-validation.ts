@@ -21,7 +21,11 @@ const base = {
   clientId: z.number().int().positive().nullable().optional(),
   processId: z.number().int().positive().nullable().optional(),
   participantIds: z.array(z.number().int().positive()).default([]),
-  reminderOffsets: z.array(z.number().int().positive()).default([]),
+  reminderOffsets: z
+    .array(z.number().int().positive())
+    .default([])
+    // sem repetidos: o banco tem @@unique([evento, offsetMinutes])
+    .transform((offsets) => [...new Set(offsets)]),
   notes: z.string().trim().optional(),
 };
 
