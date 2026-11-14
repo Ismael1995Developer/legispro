@@ -1,6 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { verifyPassword, setSessionCookie } from "@/lib/auth";
+import { hashPassword, verifyPassword, setSessionCookie } from "@/lib/auth";
 import {
   resolveTenantContext,
   setActiveTenantCookie,
@@ -19,6 +20,16 @@ export const dynamic = "force-dynamic";
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
 const LOGIN_MAX_PER_IP = 20;
 const LOGIN_MAX_PER_ACCOUNT = 5;
+
+/** Feature-031.6/031.7 — e-mail inexistente (ou conta bloqueada) respondia 401
+ * sem rodar o bcrypt, e a diferença de tempo (~100 ms) revelava quais e-mails
+ * têm conta. Roda a mesma comparação contra um hash descartável, de custo
+ * igual ao dos reais, para as duas respostas demorarem o mesmo. */
+let dummyHash: Promise<string> | null = null;
+function getDummyHash(): Promise<string> {
+  dummyHash ??= hashPassword(randomBytes(16).toString("hex"));
+  return dummyHash;
+}
 
 export async function POST(req: NextRequest) {
   try {
@@ -57,6 +68,7 @@ export async function POST(req: NextRequest) {
     // booleano legado. INVITED precisa logar para cair no fluxo obrigatório
     // de troca de senha (BUG-009); só INACTIVE/SUSPENDED bloqueiam aqui.
     if (!user || user.status === "INACTIVE" || user.status === "SUSPENDED") {
+      await verifyPassword(String(password), await getDummyHash());
       return NextResponse.json(
         { error: "E-mail ou senha incorretos." },
         { status: 401 },

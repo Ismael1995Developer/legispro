@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
+import { rejectOversizedUpload } from "@/lib/uploads/body-limit";
 import { getAdapter } from "@/lib/dados/adapters";
 import {
   findSheet,
@@ -39,6 +40,13 @@ export async function POST(req: NextRequest, { params }: Params) {
     const tenant = await resolveTenantContext(user.id);
     const entityType = resolveEntityFromSlug((await params).entidade);
     const adapter = getAdapter(entityType);
+
+    const tooLarge = rejectOversizedUpload(
+      req,
+      MAX_FILE_BYTES,
+      "Arquivo muito grande (máximo 10 MB).",
+    );
+    if (tooLarge) return tooLarge;
 
     const form = await req.formData();
     const file = form.get("file");

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, verifyPassword } from "@/lib/auth";
 
 const user = vi.hoisted(() => ({
   findUnique: vi.fn(),
@@ -14,7 +14,12 @@ vi.mock("@/lib/prisma", () => ({ prisma: { user } }));
 // inexistente ao chamar o handler diretamente num teste de unidade.
 vi.mock("@/lib/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth")>();
-  return { ...actual, setSessionCookie: vi.fn().mockResolvedValue(undefined) };
+  return {
+    ...actual,
+    setSessionCookie: vi.fn().mockResolvedValue(undefined),
+    // espia o bcrypt real (a chamada continua verdadeira)
+    verifyPassword: vi.fn(actual.verifyPassword),
+  };
 });
 
 const { POST } = await import("./route");
@@ -187,5 +192,35 @@ describe("POST /api/auth/login — BUG-007 (rate limit)", () => {
       ),
     );
     expect(res.status).toBe(200);
+  });
+
+  it("Feature-031.7: e-mail inexistente também roda o bcrypt (o tempo não revela quem tem conta)", async () => {
+    user.findUnique.mockResolvedValueOnce(null);
+
+    const res = await POST(
+      makeRequest({ email: "ninguem@x.com", password: "qualquer-coisa-123" }),
+    );
+
+    expect(res.status).toBe(401);
+    expect(verifyPassword).toHaveBeenCalledTimes(1);
+    const [, hash] = vi.mocked(verifyPassword).mock.calls[0];
+    expect(hash).toMatch(/^\$2[aby]\$10\$/); // hash bcrypt de custo 10, como os reais
+  });
+
+  it("Feature-031.7: conta suspensa também roda o bcrypt e recusa", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 9,
+      email: "susp@x.com",
+      passwordHash: await hashPassword("senha-123456"),
+      role: "AUTHOR",
+      status: "SUSPENDED",
+    });
+
+    const res = await POST(
+      makeRequest({ email: "susp@x.com", password: "senha-123456" }),
+    );
+
+    expect(res.status).toBe(401);
+    expect(verifyPassword).toHaveBeenCalledTimes(1);
   });
 });

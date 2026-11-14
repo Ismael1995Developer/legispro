@@ -4,6 +4,7 @@ import path from "path";
 import crypto from "crypto";
 import { requireStaff } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
+import { rejectOversizedUpload } from "@/lib/uploads/body-limit";
 import {
   checkAllowedFileType,
   IMAGE_UPLOAD_ALLOWLIST,
@@ -39,6 +40,13 @@ const UPLOAD_DIR = process.env.BLOG_UPLOAD_DIR || "public/uploads";
 export async function POST(req: NextRequest) {
   try {
     await requireStaff();
+
+    const tooLarge = rejectOversizedUpload(
+      req,
+      MAX_BYTES,
+      "Imagem muito grande (máximo 5 MB).",
+    );
+    if (tooLarge) return tooLarge;
 
     const form = await req.formData();
     const file = form.get("file");

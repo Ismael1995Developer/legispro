@@ -159,6 +159,21 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     // que faz o middleware recusar escrita. Sem ela, a sessão não vale.
     const flag = (await cookies()).get(SUPPORT_FLAG_COOKIE)?.value;
     if (flag !== "1" || !isPlatformAdmin(session.userId)) return null;
+    // Feature-031.7: a trilha (`SupportEntry`) é a fonte de verdade da
+    // sessão: precisa existir e não ter vencido. Antes só o `exp` do JWT
+    // valia, e não havia como encerrar uma sessão de suporte antes de 1 h;
+    // agora apagar ou vencer a linha a derruba na próxima requisição.
+    const entry = await prisma.supportEntry.findUnique({
+      where: { id: session.support.entryId },
+      select: { expiresAt: true, tenantId: true },
+    });
+    if (
+      !entry ||
+      entry.expiresAt.getTime() <= Date.now() ||
+      entry.tenantId !== session.support.tenantId
+    ) {
+      return null;
+    }
   }
 
   const user = await prisma.user.findUnique({

@@ -1,8 +1,10 @@
 /**
  * Sincronização SIJ → `CourtPublication` (cron 2x/dia + botão do Admin).
  *
- * - Janela incremental: fim da última execução OK/PARTIAL − 3 dias (cobre
- *   publicação tardia); primeira execução = 30 dias; teto de 90 dias.
+ * - Janela incremental: fim da última execução OK − 3 dias (cobre publicação
+ *   tardia); primeira execução = 30 dias; teto de 90 dias. Só execução OK
+ *   avança a janela (Feature-031.7): PARTIAL (limite de páginas ou item com
+ *   erro) deixa o que não foi lido para trás, e avançar a janela o perderia.
  * - Idempotente: upsert por (provider, externalId). Repetir não duplica
  *   publicação nem sugestão.
  * - Nunca desfaz trabalho humano: em publicação já existente só atualiza
@@ -92,6 +94,14 @@ export interface SyncOptions {
   oabs?: ReadonlySet<NormalizedOab>;
   now?: Date;
   retryBaseMs?: number;
+}
+
+/** A execução que serve de base para a próxima janela: só a que terminou OK.
+ * Com PARTIAL entrando aqui, a janela seguinte começava depois do que o
+ * limite de páginas ou um item com erro deixou sem ler — e isso nunca mais
+ * era buscado. Repetir a janela é seguro (upsert idempotente). */
+export function lastSuccessfulRunWhere(tenantId: string) {
+  return { tenantId, provider: SIJ_PROVIDER, status: "OK" } as const;
 }
 
 /** Janela [from, to] em chaves YYYY-MM-DD (fuso de São Paulo). */
@@ -208,11 +218,7 @@ export async function syncSijPublications(
   });
 
   const last = await db.integrationSyncRun.findFirst({
-    where: {
-      tenantId,
-      provider: SIJ_PROVIDER,
-      status: { in: ["OK", "PARTIAL"] },
-    },
+    where: lastSuccessfulRunWhere(tenantId),
     orderBy: { startedAt: "desc" },
     select: { windowTo: true },
   });
