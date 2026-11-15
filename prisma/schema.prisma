@@ -59,6 +59,22 @@ model SupportEntry {
   @@index([userId])
 }
 
+/// Entrada do titular pela LeadForge ("Abrir LegisPro", Feature-033.D2): o `jti`
+/// do token é gravado aqui para valer UMA vez. Só o titular do escritório entra.
+model OwnerEntry {
+  id        String   @id @default(cuid())
+  jti       String   @unique
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([userId])
+}
+
 model Tenant {
   id     String @id @default(cuid())
   slug   String @unique
@@ -77,6 +93,8 @@ model Tenant {
 
   /// Trilha das entradas de suporte do Master neste escritório (Feature-030).
   supportEntries SupportEntry[]
+  /// Entradas do titular pela LeadForge (033.D2).
+  ownerEntries   OwnerEntry[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -217,6 +235,8 @@ model User {
   passwordHash   String
   /// Entradas de suporte feitas por este usuário (Master da plataforma).
   supportEntries SupportEntry[]
+  /// Entradas do titular pela LeadForge (033.D2).
+  ownerEntries   OwnerEntry[]
   /// LEGADO — mantido em sincronia automática com `jobRole`/`status` sempre
   /// que estes mudam (nunca editado direto fora dessa sincronia). Existe
   /// porque dezenas de rotas (`requireAdmin`/`requireStaff`) e componentes

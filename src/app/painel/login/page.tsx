@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,18 @@ export default function PainelLoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  // Volta do "Entrar com LeadForge" com falha (link vencido ou já usado).
+  useEffect(() => {
+    const acesso = new URLSearchParams(window.location.search).get("acesso");
+    if (acesso === "leadforge") {
+      setError(
+        "Não foi possível entrar pelo LeadForge (o link venceu ou já foi usado). Entre com seu e-mail e senha ou tente de novo.",
+      );
+    } else if (acesso === "indisponivel") {
+      setError("O acesso pelo LeadForge ainda não está disponível.");
+    }
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,6 +130,14 @@ export default function PainelLoginPage() {
             </Button>
           </form>
           <p className="mt-4 text-center text-sm">
+            <a
+              href="/painel/login/leadforge"
+              className="font-medium text-secondary-dark underline underline-offset-2 hover:text-primary"
+            >
+              Entrar com LeadForge
+            </a>
+          </p>
+          <p className="mt-2 text-center text-sm">
             {/* Dourado escuro: o dourado da marca não atinge 4,5:1 sobre branco. */}
             <Link
               href="/painel/recuperar-senha"
