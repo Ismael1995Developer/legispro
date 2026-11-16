@@ -61,7 +61,9 @@ describe.skipIf(!isLocalDb)(
         ownerCreated: true,
       });
       if (result.status !== "PROVISIONED") return;
-      expect(result.ownerTempPassword).toMatch(/.{8,}/);
+      // Nenhuma senha sai da provisão: só o id, para emitir o link.
+      expect(result).not.toHaveProperty("ownerTempPassword");
+      expect(result.ownerUserId).toEqual(expect.any(Number));
 
       const tenant = await prisma.tenant.findUnique({ where: { slug: slugA } });
       expect(tenant?.entitlements).toEqual({
@@ -69,7 +71,7 @@ describe.skipIf(!isLocalDb)(
       });
       const user = await prisma.user.findUnique({ where: { email: emailA } });
       expect(user?.mustChangePassword).toBe(true);
-      expect(user?.passwordHash).not.toContain(result.ownerTempPassword ?? "x");
+      expect(user?.id).toBe(result.ownerUserId);
       const membership = await prisma.tenantMembership.findFirst({
         where: { userId: user!.id, tenantId: result.tenantId },
       });
@@ -93,7 +95,7 @@ describe.skipIf(!isLocalDb)(
         status: "PROVISIONED",
         tenantCreated: false,
         ownerCreated: false,
-        ownerTempPassword: null,
+        ownerUserId: null,
       });
       const after = await prisma.user.findUnique({ where: { email: emailA } });
       expect(after?.passwordHash).toBe(before?.passwordHash);

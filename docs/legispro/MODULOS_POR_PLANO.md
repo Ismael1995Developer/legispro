@@ -39,11 +39,13 @@ trilha (`saas.legispro_sync`) e a próxima rodada repete.
 
 **Legispro** (`POST /api/platform/tenants/:slug/provision`, slug = `org-<id>`):
 cria o escritório, a unidade, o cargo Administrador e o titular (dono ativo da
-organização no LeadForge) com senha temporária e **troca obrigatória** no 1º
-acesso, e grava os módulos. Idempotente. Segurança: segredo
+organização no LeadForge) com uma senha aleatória que ninguém conhece, e grava os
+módulos. O titular define a própria senha pelo botão **"Definir minha senha"**
+do e-mail de boas-vindas (link de uso único, 72 h, `/painel/definir-senha#t=…`;
+mesma tabela e garantias da recuperação de senha). Idempotente. Segurança: segredo
 `LEGISPRO_PLATFORM_SECRET` (tempo constante; sem ele, 503); e-mail do titular que
 já existe em outro escritório → 409 sem alterar nada; escritório suspenso não é
-reativado; a senha só sai por e-mail para o titular. A rota mais simples
+reativado; nenhuma senha é enviada, logada ou devolvida. A rota mais simples
 `PUT /api/platform/tenants/:slug/entitlements` continua para ajustar só os módulos.
 
 **Recuperação de acesso (Feature-026.1):** se o e-mail de boas-vindas falhar
@@ -68,12 +70,14 @@ Banco de dev: `docker compose -f docker-compose.dev.yml up -d` (porta 5435),
 
 ## O que precisa para a ligação funcionar
 
-| Onde                 | Variável                   | Valor                                                             |
-| -------------------- | -------------------------- | ----------------------------------------------------------------- |
-| LeadForge (Back_end) | `LEGISPRO_BRIDGE_URL`      | URL do Legispro, sem barra final (local: `http://localhost:3002`) |
-| LeadForge (Back_end) | `LEGISPRO_PLATFORM_SECRET` | segredo longo e aleatório                                         |
-| Legispro             | `LEGISPRO_PLATFORM_SECRET` | **o mesmo valor**                                                 |
-| Legispro             | SMTP (`SMTP_*`)            | para o e-mail de boas-vindas ao titular                           |
+| Onde                 | Variável                   | Valor                                                                                                        |
+| -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| LeadForge (Back_end) | `LEGISPRO_BRIDGE_URL`      | URL do Legispro, sem barra final (local: `http://localhost:3002`)                                            |
+| LeadForge (Back_end) | `LEGISPRO_PLATFORM_SECRET` | segredo longo e aleatório                                                                                    |
+| Legispro             | `LEGISPRO_PLATFORM_SECRET` | **o mesmo valor**                                                                                            |
+| Legispro             | SMTP (`SMTP_*`)            | para o e-mail de boas-vindas ao titular                                                                      |
+| Legispro             | `EMAIL_FROM`               | `no-reply@…` (alias da conta SMTP); o nome padrão é "LegisPro · LeadForge Digital" (`EMAIL_FROM_NAME` troca) |
 
-Sem as duas do LeadForge a ponte fica inerte. O titular recebe a senha temporária
-por e-mail e pode usar "Esqueci minha senha" se o e-mail falhar.
+Sem as duas do LeadForge a ponte fica inerte. O titular recebe o link "Definir
+minha senha" por e-mail e pode usar "Esqueci minha senha" se o e-mail falhar ou o
+link vencer.

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { mailFrom } from "@/lib/email/mailer";
 import { prisma } from "@/lib/prisma";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { getDepartmentPeerIds } from "@/lib/permissions/repository";
@@ -81,7 +82,6 @@ async function notifyClientConfirmation(
       auth: { user, pass: password },
     });
 
-    const fromName = process.env.EMAIL_FROM_NAME?.trim() || "LegisPro";
     const data = formatDateBR(booking.preferredDate);
     const tipo =
       booking.consultationType === "online" ? "Online" : "Presencial";
@@ -111,7 +111,7 @@ async function notifyClientConfirmation(
       : "";
 
     await transporter.sendMail({
-      from: `"${fromName}" <${user}>`,
+      from: mailFrom(),
       to: booking.clientEmail,
       subject: "Seu agendamento foi confirmado",
       html: `

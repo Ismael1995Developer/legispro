@@ -37,8 +37,40 @@ function readSmtpConfig(): SmtpConfig | null {
 
   const port = Number(process.env.SMTP_PORT?.trim()) || 465;
   const secure = process.env.SMTP_SECURE?.trim() === "true" || port === 465;
-  const fromName = process.env.EMAIL_FROM_NAME?.trim() || "LegisPro";
+  const fromName = process.env.EMAIL_FROM_NAME?.trim() || DEFAULT_FROM_NAME;
   return { host, user, password, port, secure, fromName };
+}
+
+/** Nome do remetente quando `EMAIL_FROM_NAME` não está definido. */
+export const DEFAULT_FROM_NAME = "LegisPro · LeadForge Digital";
+
+const EMAIL_RE = /^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/;
+
+/**
+ * Cabeçalho `From` de todos os e-mails do LegisPro.
+ *
+ * Antes saía como a conta que autentica no SMTP (`SMTP_USER`, o contato@), o
+ * que mistura e-mail automático com a caixa de atendimento e pesa no filtro
+ * de spam. Agora o endereço é o `EMAIL_FROM` (no-reply@, um alias da mesma
+ * conta) e o nome é "LegisPro · LeadForge Digital", como os e-mails da
+ * LeadForge que chegam na caixa de entrada. `EMAIL_FROM` pode vir só como
+ * endereço ou como `Nome <endereço>`; ausente ou inválido, volta ao
+ * `SMTP_USER` para nunca deixar de enviar.
+ */
+export function mailFrom(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): string {
+  const raw = env.EMAIL_FROM?.trim() ?? "";
+  const named = raw.match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>\s*$/);
+  const address = (named ? named[2] : raw).trim();
+  const fromAddress = EMAIL_RE.test(address)
+    ? address
+    : (env.SMTP_USER?.trim() ?? "");
+  const name =
+    env.EMAIL_FROM_NAME?.trim() ||
+    (named && named[1].trim()) ||
+    DEFAULT_FROM_NAME;
+  return `"${name.replace(/"/g, "")}" <${fromAddress}>`;
 }
 
 /** Transporter pronto + cabeçalho `from`, ou `null` se o SMTP não está setado. */
@@ -51,7 +83,7 @@ export function getMailer(): { transporter: Transporter; from: string } | null {
     secure: cfg.secure,
     auth: { user: cfg.user, pass: cfg.password },
   });
-  return { transporter, from: `"${cfg.fromName}" <${cfg.user}>` };
+  return { transporter, from: mailFrom() };
 }
 
 /** Escapa HTML para interpolar valores do usuário em templates de e-mail. */

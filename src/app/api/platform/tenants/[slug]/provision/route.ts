@@ -6,8 +6,9 @@
  *   { "name": "...", "modules": ["processos"], "owner": { "name": "...", "email": "..." } }
  *
  * Autenticação de máquina (`x-platform-secret` == LEGISPRO_PLATFORM_SECRET); sem
- * o segredo a rota fica desativada (503). Idempotente. A senha temporária do
- * titular só sai por e-mail para ele — a resposta nunca a contém.
+ * o segredo a rota fica desativada (503). Idempotente. O titular novo recebe
+ * por e-mail um link de uso único para definir a senha — nenhuma senha é
+ * enviada, logada ou devolvida, e a resposta nunca contém o link.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -20,6 +21,10 @@ import { normalizeModuleList } from "@/lib/modules/entitlements";
 import { provisionTenant } from "@/lib/platform/provision-tenant";
 import { sendTemplatedEmail } from "@/lib/email/send-template";
 import { OwnerWelcomeEmail } from "@/lib/email/templates/owner-welcome";
+import {
+  SET_PASSWORD_LINK_TTL_MS,
+  issueSetPasswordLink,
+} from "@/lib/auth/password-reset";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -109,16 +114,20 @@ export async function POST(
     }
 
     let ownerEmailSent: boolean | null = null;
-    if (result.ownerCreated && result.ownerTempPassword) {
+    if (result.ownerCreated && result.ownerUserId) {
+      const token = await issueSetPasswordLink(prisma, result.ownerUserId);
+      // Token no fragmento: o navegador não o envia ao servidor (nem a logs
+      // de proxy); a página o lê e o manda no corpo do POST.
       const sent = await sendTemplatedEmail({
         to: ownerEmail.toLowerCase(),
         subject: "Seu escritório no Legispro está pronto",
         template: OwnerWelcomeEmail({
           recipientName: ownerName,
           tenantName: name,
-          loginUrl: `${env.SITE_URL}/painel/login`,
           email: ownerEmail.toLowerCase(),
-          tempPassword: result.ownerTempPassword,
+          setPasswordUrl: `${env.SITE_URL}/painel/definir-senha#t=${token}`,
+          recoverUrl: `${env.SITE_URL}/painel/recuperar-senha`,
+          linkValidHours: SET_PASSWORD_LINK_TTL_MS / 3_600_000,
         }),
       });
       ownerEmailSent = sent.sent;
