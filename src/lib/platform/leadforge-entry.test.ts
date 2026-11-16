@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { leadforgeEntryUrl } from "./route";
+import { leadforgeEntryUrl } from "./leadforge-entry";
 
 describe("leadforgeEntryUrl (033.D2)", () => {
   it("monta o endereço de entrada na LeadForge só com https (ou http em loopback)", () => {
