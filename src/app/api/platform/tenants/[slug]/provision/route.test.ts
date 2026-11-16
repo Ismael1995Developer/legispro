@@ -1,0 +1,125 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const mocks = vi.hoisted(() => ({
+  provisionTenant: vi.fn(),
+  issueSetPasswordLink: vi.fn(),
+  sendTemplatedEmail: vi.fn(),
+  OwnerWelcomeEmail: vi.fn((props: unknown) => ({ props })),
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("@/config/env", () => ({
+  env: { SITE_URL: "https://legispro.exemplo.test" },
+}));
+vi.mock("@/lib/platform/provision-tenant", () => ({
+  provisionTenant: mocks.provisionTenant,
+}));
+vi.mock("@/lib/auth/password-reset", () => ({
+  SET_PASSWORD_LINK_TTL_MS: 72 * 3_600_000,
+  issueSetPasswordLink: mocks.issueSetPasswordLink,
+}));
+vi.mock("@/lib/email/send-template", () => ({
+  sendTemplatedEmail: mocks.sendTemplatedEmail,
+}));
+vi.mock("@/lib/email/templates/owner-welcome", () => ({
+  OwnerWelcomeEmail: mocks.OwnerWelcomeEmail,
+}));
+
+import { POST } from "./route";
+import type { OwnerWelcomeEmailProps } from "@/lib/email/templates/owner-welcome";
+
+const SECRET = "segredo-de-teste-da-ponte";
+const TOKEN = "42." + "a".repeat(43);
+
+function call() {
+  return POST(
+    new NextRequest("http://localhost/api/platform/tenants/x/provision", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-platform-secret": SECRET,
+      },
+      body: JSON.stringify({
+        name: "Escritório Exemplo",
+        modules: ["processos"],
+        owner: { name: "Titular", email: "Titular@Exemplo.test" },
+      }),
+    }),
+    { params: Promise.resolve({ slug: "escritorio-exemplo" }) },
+  );
+}
+
+describe("POST /api/platform/tenants/:slug/provision — boas-vindas", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.LEGISPRO_PLATFORM_SECRET = SECRET;
+    mocks.issueSetPasswordLink.mockResolvedValue(TOKEN);
+    mocks.sendTemplatedEmail.mockResolvedValue({ sent: true, messageId: "m" });
+  });
+
+  it("titular novo recebe o link de uso único, sem senha no e-mail nem na resposta", async () => {
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: true,
+      ownerCreated: true,
+      ownerUserId: 42,
+    });
+    const res = await call();
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({
+      ok: true,
+      slug: "escritorio-exemplo",
+      tenantCreated: true,
+      ownerCreated: true,
+      ownerEmailSent: true,
+    });
+    expect(JSON.stringify(body)).not.toContain(TOKEN);
+
+    expect(mocks.issueSetPasswordLink).toHaveBeenCalledWith({}, 42);
+    const sent = mocks.sendTemplatedEmail.mock.calls[0]![0] as { to: string };
+    expect(sent.to).toBe("titular@exemplo.test");
+    const props = mocks.OwnerWelcomeEmail.mock
+      .calls[0]![0] as OwnerWelcomeEmailProps;
+    expect(props.setPasswordUrl).toBe(
+      `https://legispro.exemplo.test/painel/definir-senha#t=${TOKEN}`,
+    );
+    expect(props.recoverUrl).toBe(
+      "https://legispro.exemplo.test/painel/recuperar-senha",
+    );
+    expect(props.linkValidHours).toBe(72);
+    expect(props).not.toHaveProperty("tempPassword");
+  });
+
+  it("titular que já existia não recebe link nem e-mail", async () => {
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: false,
+      ownerCreated: false,
+      ownerUserId: null,
+    });
+    const body = await (await call()).json();
+    expect(body.ownerEmailSent).toBeNull();
+    expect(mocks.issueSetPasswordLink).not.toHaveBeenCalled();
+    expect(mocks.sendTemplatedEmail).not.toHaveBeenCalled();
+  });
+
+  it("falha no envio é informada (ownerEmailSent: false), sem derrubar a provisão", async () => {
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: true,
+      ownerCreated: true,
+      ownerUserId: 42,
+    });
+    mocks.sendTemplatedEmail.mockResolvedValue({
+      sent: false,
+      reason: "send-failed",
+    });
+    const res = await call();
+    expect(res.status).toBe(200);
+    expect((await res.json()).ownerEmailSent).toBe(false);
+  });
+});

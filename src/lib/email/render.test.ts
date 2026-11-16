@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderEmailTemplate } from "./render";
 import { UserInviteEmail } from "./templates/user-invite";
 import { ReminderEmail } from "./templates/reminder";
+import { OwnerWelcomeEmail } from "./templates/owner-welcome";
 
 describe("renderEmailTemplate — UserInviteEmail", () => {
   it("renderiza HTML válido com os dados interpolados", async () => {
@@ -92,5 +93,34 @@ describe("renderEmailTemplate — ReminderEmail", () => {
     // ele só recebe dados já resolvidos pelo chamador.
     expect(html.toLowerCase()).not.toContain("smtp");
     expect(html.toLowerCase()).not.toContain("password");
+  });
+});
+
+describe("renderEmailTemplate — OwnerWelcomeEmail (boas-vindas sem senha)", () => {
+  const props = {
+    recipientName: "Titular Exemplo",
+    tenantName: "Escritório Exemplo",
+    email: "titular@exemplo.test",
+    setPasswordUrl:
+      "https://legispro.exemplo.test/painel/definir-senha#t=7.tokenficticio",
+    recoverUrl: "https://legispro.exemplo.test/painel/recuperar-senha",
+    linkValidHours: 72,
+  };
+
+  it("leva o botão 'Definir minha senha' com o link e o caminho de recuperação", async () => {
+    const { html, text } = await renderEmailTemplate(OwnerWelcomeEmail(props));
+    expect(html).toContain("Definir minha senha");
+    expect(html).toContain(props.setPasswordUrl);
+    expect(html).toContain(props.recoverUrl);
+    expect(text).toContain("72 horas");
+    expect(text).toContain("titular@exemplo.test");
+  });
+
+  it("nunca escreve senha no e-mail", async () => {
+    const { html, text } = await renderEmailTemplate(OwnerWelcomeEmail(props));
+    for (const body of [html, text]) {
+      expect(body).not.toMatch(/senha tempor[aá]ria/i);
+      expect(body).not.toMatch(/sua senha [ée]:/i);
+    }
   });
 });

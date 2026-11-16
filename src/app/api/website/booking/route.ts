@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
+import { mailFrom } from "@/lib/email/mailer";
 import { prisma } from "@/lib/prisma";
 import { LAWYER_CONFIG } from "@/config/lawyer";
 import { linkLeadConversion } from "@/lib/crm/lead-repository";
@@ -255,8 +256,6 @@ export async function POST(request: NextRequest) {
 
       if (host && user && password) {
         const transporter = createTransporter();
-        const fromEmail = user;
-        const fromName = process.env.EMAIL_FROM_NAME?.trim() || "LegisPro";
         const dataHora = new Date().toLocaleString("pt-BR");
 
         // Destinatários internos: advogado escolhido (resolvido no servidor)
@@ -326,7 +325,7 @@ export async function POST(request: NextRequest) {
         </div></body></html>`;
 
         await transporter.sendMail({
-          from: `"${fromName}" <${fromEmail}>`,
+          from: mailFrom(),
           to: recipients,
           replyTo: `"${name}" <${email}>`,
           subject: `Novo agendamento: ${name} — ${date} ${time}`,
@@ -351,7 +350,7 @@ export async function POST(request: NextRequest) {
           ? `\nOAB/RS ${LAWYER_CONFIG.oabNumber}`
           : "";
         await transporter.sendMail({
-          from: `"${fromName}" <${fromEmail}>`,
+          from: mailFrom(),
           to: email,
           subject: "Recebemos sua solicitação de agendamento",
           html: `

@@ -12,8 +12,10 @@ import type { ModuleKey } from "@/lib/modules/catalog";
  * do titular. Regras de segurança:
  * - o e-mail do titular que já existe em OUTRO escritório (ou sem vínculo com
  *   este) NÃO é anexado a ele — `OWNER_EMAIL_CONFLICT`, nada é alterado;
- * - a senha temporária só existe na resposta desta função (para o e-mail de
- *   boas-vindas) e nunca é gravada em claro; a primeira entrada exige troca.
+ * - o titular novo nasce com uma senha aleatória que ninguém conhece (nem esta
+ *   função a devolve): ele define a própria pelo link de uso único do e-mail de
+ *   boas-vindas (`issueSetPasswordLink`). `mustChangePassword` fica ligado até
+ *   lá, por garantia.
  */
 
 export interface ProvisionTenantInput {
@@ -29,14 +31,15 @@ export type ProvisionTenantResult =
       tenantId: string;
       tenantCreated: boolean;
       ownerCreated: boolean;
-      /** Só quando o titular foi criado agora. */
-      ownerTempPassword: string | null;
+      /** Só quando o titular foi criado agora (para emitir o link). */
+      ownerUserId: number | null;
     }
   | { status: "OWNER_EMAIL_CONFLICT" }
   | { status: "SLUG_TAKEN" };
 
-function generateTempPassword(): string {
-  return randomBytes(9).toString("base64url");
+/** Senha inutilizável por quem não tem o link: 256 bits, descartada aqui. */
+function generateUnknownPassword(): string {
+  return randomBytes(32).toString("base64url");
 }
 
 export async function provisionTenant(
@@ -102,15 +105,15 @@ export async function provisionTenant(
       tenantId: tenant.id,
       tenantCreated: !existingTenant,
       ownerCreated: false,
-      ownerTempPassword: null,
+      ownerUserId: null,
     };
   }
 
   const role = await ensureAdminRole(prisma, tenant.id);
-  const tempPassword = generateTempPassword();
-  const passwordHash = await bcrypt.hash(tempPassword, 10);
+  const passwordHash = await bcrypt.hash(generateUnknownPassword(), 10);
+  let ownerUserId: number;
   try {
-    await prisma.$transaction(async (tx) => {
+    ownerUserId = await prisma.$transaction(async (tx) => {
       const user = await tx.user.create({
         data: {
           name: ownerName,
@@ -132,6 +135,7 @@ export async function provisionTenant(
           active: true,
         },
       });
+      return user.id;
     });
   } catch (error) {
     // Corrida: outra chamada criou o titular entre a checagem e a gravação.
@@ -146,6 +150,6 @@ export async function provisionTenant(
     tenantId: tenant.id,
     tenantCreated: !existingTenant,
     ownerCreated: true,
-    ownerTempPassword: tempPassword,
+    ownerUserId,
   };
 }
