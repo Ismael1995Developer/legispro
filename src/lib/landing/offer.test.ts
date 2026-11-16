@@ -188,13 +188,28 @@ describe("formatação e regras de preço", () => {
     expect(hasModule(planned, "Processos")).toBe(false);
   });
 
-  it("link de assinar leva plano e ciclo, NUNCA o preço", () => {
+  it("link de assinar passa por /assinar com plano e ciclo, NUNCA o preço", () => {
     const url = subscribeUrl("https://lf.test", "plus", "yearly")!;
     expect(url).toBe(
-      "https://lf.test/cadastro?produto=erp_juridico&plano=plus&ciclo=yearly",
+      "https://lf.test/assinar?produto=erp_juridico&plano=plus&ciclo=yearly",
     );
     expect(url).not.toMatch(/preco|price|valor|cents/i);
     expect(subscribeUrl(null, "plus", "monthly")).toBeNull();
+  });
+
+  it("os seis botões: Basic vai como plano=basic; Plus e Premium com o próprio código (033.B1/B2)", () => {
+    const base = "https://lf.test/assinar?produto=erp_juridico";
+    for (const cycle of ["monthly", "yearly"] as const) {
+      expect(subscribeUrl("https://lf.test", "free", cycle)).toBe(
+        `${base}&plano=basic&ciclo=${cycle}`,
+      );
+      expect(subscribeUrl("https://lf.test", "plus", cycle)).toBe(
+        `${base}&plano=plus&ciclo=${cycle}`,
+      );
+      expect(subscribeUrl("https://lf.test", "premium", cycle)).toBe(
+        `${base}&plano=premium&ciclo=${cycle}`,
+      );
+    }
   });
 });
 

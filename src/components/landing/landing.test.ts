@@ -101,7 +101,7 @@ describe("Planos (Feature-032.2)", () => {
     expect(out).toContain("300 GB de armazenamento");
     expect(out).toContain("Assinar Plus");
     expect(out).toContain(
-      "https://lf.test/cadastro?produto=erp_juridico&amp;plano=plus&amp;ciclo=monthly",
+      "https://lf.test/assinar?produto=erp_juridico&amp;plano=plus&amp;ciclo=monthly",
     );
   });
 
@@ -140,7 +140,7 @@ describe("Planos (Feature-032.2)", () => {
       expect(out).toContain("Tentar novamente");
       expect(out).not.toMatch(/R\$/);
       expect(out).not.toContain("Assinar");
-      expect(out).not.toContain("/cadastro");
+      expect(out).not.toContain("/assinar");
     }
     expect(plans({ status: "unavailable", reason: "not_published" })).toContain(
       "ainda não foram publicados",
@@ -163,7 +163,7 @@ describe("Planos (Feature-032.2)", () => {
   it("sem a base da LeadForge o plano aparece, mas não há link de contratação", () => {
     const out = plans({ status: "ok", offer: OFFER }, null);
     expect(out).toContain("R$ 189,00");
-    expect(out).not.toContain("/cadastro");
+    expect(out).not.toContain("/assinar");
     expect(out).toContain("Contratação indisponível");
   });
 

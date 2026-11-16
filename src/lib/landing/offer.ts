@@ -212,8 +212,11 @@ export function hasModule(pkg: LandingPackage, label: string): boolean {
 }
 
 /**
- * Link do botão "Assinar": cadastro da LeadForge com plano e ciclo. O PREÇO
- * nunca vai na URL — o servidor cota de novo ao contratar.
+ * Link do botão "Assinar": `/assinar` da LeadForge, que decide no servidor: com
+ * sessão leva direto à contratação (`/conta/plano`), sem sessão ao cadastro
+ * (Feature-033.B2). O PREÇO nunca vai na URL — o servidor cota de novo ao
+ * contratar. O Basic (código interno `free`) vai como `plano=basic`, o nome que
+ * o cliente vê na landing.
  */
 export function subscribeUrl(
   base: string | null,
@@ -223,8 +226,8 @@ export function subscribeUrl(
   if (!base) return null;
   const query = new URLSearchParams({
     produto: "erp_juridico",
-    plano: code,
+    plano: code === "free" ? "basic" : code,
     ciclo: cycle,
   });
-  return `${base}/cadastro?${query.toString()}`;
+  return `${base}/assinar?${query.toString()}`;
 }
