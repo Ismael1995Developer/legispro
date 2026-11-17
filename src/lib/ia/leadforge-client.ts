@@ -133,3 +133,77 @@ export function runIaTask(
     fetchImpl,
   );
 }
+
+/* ------------- Plano e extras (Feature-041, só leitura) ------------- */
+
+export interface PlanoView {
+  subscription: {
+    packageCode: string;
+    packageLabel: string;
+    billingCycle: "monthly" | "yearly";
+    status: string;
+    currentPeriodEnd: string | null;
+    pendingPackageLabel: string | null;
+  } | null;
+  addons: { label: string; status: string }[];
+  nextCharge: { amountCents: number; dueAt: string } | null;
+  invoices: {
+    id: string;
+    status: string;
+    amountCents: number;
+    currency: string;
+    dueAt: string;
+    periodStart: string;
+    periodEnd: string;
+    paidAt: string | null;
+  }[];
+}
+
+export interface ExtrasView {
+  upgrade: {
+    kind: "package" | "yearly";
+    targetLabel: string;
+    cycle: "monthly" | "yearly";
+    priceCents: number;
+    savingsCents: number | null;
+    highlights: string[];
+    /** Caminho na LeadForge (`/conta/plano?...`). */
+    path: string;
+  } | null;
+  addons: {
+    key: string;
+    label: string;
+    summary: string | null;
+    monthlyCents: number;
+    yearlyCents: number | null;
+  }[];
+  services: { key: string; label: string; amountCents: number }[];
+}
+
+export function fetchPlanoView(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<PlanoView>> {
+  return call<PlanoView>(
+    config,
+    `/api/platform/legispro/plano?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+export function fetchExtrasView(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<ExtrasView>> {
+  return call<ExtrasView>(
+    config,
+    `/api/platform/legispro/extras?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}

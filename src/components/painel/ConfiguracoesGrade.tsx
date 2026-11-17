@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard, ExternalLink } from "lucide-react";
+import { CreditCard, Rocket } from "lucide-react";
 import {
   SETTINGS_ITEMS,
   SETTINGS_TONES,
@@ -28,9 +28,9 @@ function Circulo({ item }: { item: Pick<SettingsItem, "icone" | "tom"> }) {
  * Cada cartão leva à página do assunto; "Em breve" fica desabilitado.
  */
 export default function ConfiguracoesGrade({
-  planoUrl = null,
+  planoAtivo = false,
 }: {
-  planoUrl?: string | null;
+  planoAtivo?: boolean;
 }) {
   return (
     <div className="space-y-6">
@@ -43,25 +43,27 @@ export default function ConfiguracoesGrade({
 
       <nav aria-label="Configurações">
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {planoUrl ? (
-            <li>
-              <a
-                href={planoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`${CARD} ${CARD_ATIVO}`}
-              >
-                <Circulo item={{ icone: CreditCard, tom: "amber" }} />
-                <span className="inline-flex items-center gap-1">
-                  Plano e cobrança
-                  <ExternalLink
-                    aria-hidden="true"
-                    className="h-3.5 w-3.5 text-gray-400"
-                  />
-                  <span className="sr-only"> (abre em nova aba)</span>
-                </span>
-              </a>
-            </li>
+          {planoAtivo ? (
+            <>
+              <li>
+                <Link
+                  href="/painel/configuracoes/plano-e-cobranca"
+                  className={`${CARD} ${CARD_ATIVO}`}
+                >
+                  <Circulo item={{ icone: CreditCard, tom: "amber" }} />
+                  <span>Plano e cobrança</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/painel/configuracoes/upgrade-extras"
+                  className={`${CARD} ${CARD_ATIVO}`}
+                >
+                  <Circulo item={{ icone: Rocket, tom: "emerald" }} />
+                  <span>Upgrade e serviços extras</span>
+                </Link>
+              </li>
+            </>
           ) : null}
           {SETTINGS_ITEMS.map((item) => (
             <li key={item.slug}>

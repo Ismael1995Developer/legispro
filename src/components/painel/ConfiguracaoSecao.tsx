@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import VoltarConfiguracoes from "@/components/painel/VoltarConfiguracoes";
 import SijSettingsCard from "@/components/painel/publicacoes/SijSettingsCard";
 import PipelineSettings from "@/components/painel/acoes/PipelineSettings";
 import {
@@ -48,13 +47,7 @@ export default function ConfiguracaoSecao({
   return (
     <div className="max-w-4xl space-y-6">
       <header>
-        <Link
-          href="/painel/configuracoes"
-          className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
-          Configurações
-        </Link>
+        <VoltarConfiguracoes />
         <h1 className="mt-2 text-2xl font-bold text-gray-900">{titulo}</h1>
       </header>
       <Editor slug={slug} />
