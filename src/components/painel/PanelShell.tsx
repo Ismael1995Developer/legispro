@@ -202,6 +202,7 @@ export default function PanelShell({
             <div className="min-w-0 lg:hidden">
               <Brand collapsed={false} />
             </div>
+            <AnnouncementStrip variant="header" />
             <div className="ml-auto flex items-center gap-1.5">
               <NovidadesBell />
               <ReminderBell />
@@ -216,7 +217,7 @@ export default function PanelShell({
 
           {/* id: alvo do link "Pular para o conteúdo" do layout raiz */}
           <main id="main-content" className="min-w-0 p-4 sm:p-6 lg:p-8">
-            <AnnouncementStrip />
+            <AnnouncementStrip variant="inline" />
             {children}
           </main>
         </div>

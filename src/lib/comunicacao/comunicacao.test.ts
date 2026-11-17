@@ -21,6 +21,7 @@ const ann = (
   body: "Texto",
   linkLabel: null,
   linkUrl: null,
+  frameHtml: null,
 });
 
 const PAYLOAD: Communications = {
@@ -94,6 +95,24 @@ describe("getCommunications (ponte LeadForge, Bug-033)", () => {
         fetchImpl: okFetch(ruim),
       }),
     ).toEqual({ announcements: [], news: [] });
+  });
+
+  it("Feature-039: mantém o documento HTML com CSP e descarta o que vem sem ela", async () => {
+    const comCsp = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src none"></head><body>ok</body></html>`;
+    const payload = {
+      ...PAYLOAD,
+      announcements: [
+        { ...ann("h1", "STRIP"), frameHtml: comCsp },
+        { ...ann("h2", "CORNER"), frameHtml: "<script>alert(1)</script>" },
+      ],
+    };
+    const out = await getCommunications("org-abc12345", {
+      env: ENV,
+      fetchImpl: okFetch(payload),
+      now: 0,
+    });
+    expect(out.announcements[0].frameHtml).toBe(comCsp);
+    expect(out.announcements[1].frameHtml).toBeNull();
   });
 
   it("falha passageira mantém o que já se mostrava", async () => {

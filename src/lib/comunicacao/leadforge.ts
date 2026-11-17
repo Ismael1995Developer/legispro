@@ -28,6 +28,18 @@ const announcementSchema = z.object({
   body: z.string().max(2000),
   linkLabel: z.string().max(80).nullable(),
   linkUrl: httpsUrl.nullable(),
+  /**
+   * Feature-039: documento HTML isolado (já com CSP) montado pela LeadForge.
+   * Sem a CSP no documento, descarta-se o HTML e fica o texto.
+   */
+  frameHtml: z
+    .string()
+    .max(30000)
+    .nullable()
+    .optional()
+    .transform((value) =>
+      value && value.includes("Content-Security-Policy") ? value : null,
+    ),
 });
 
 const newsSchema = z.object({
