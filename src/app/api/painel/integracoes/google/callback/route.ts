@@ -24,13 +24,13 @@ export async function GET(req: NextRequest) {
     // escritório à conta Google dele com um link forjado (OAuth CSRF).
     if (await getSupportContext()) {
       return NextResponse.redirect(
-        new URL("/painel/configuracoes?google=erro", base),
+        new URL("/painel/configuracoes/google-agenda?google=erro", base),
       );
     }
     const admin = await requireAdmin();
     if (!verified.ok || verified.userId !== admin.id) {
       return NextResponse.redirect(
-        new URL("/painel/configuracoes?google=erro", base),
+        new URL("/painel/configuracoes/google-agenda?google=erro", base),
       );
     }
 
@@ -59,12 +59,15 @@ export async function GET(req: NextRequest) {
     const code = params.get("code");
     if (!code) {
       return NextResponse.redirect(
-        new URL("/painel/configuracoes?google=erro", base),
+        new URL("/painel/configuracoes/google-agenda?google=erro", base),
       );
     }
     const ok = await exchangeCode(code, tenantId);
     return NextResponse.redirect(
-      new URL(`/painel/configuracoes?google=${ok ? "ok" : "erro"}`, base),
+      new URL(
+        `/painel/configuracoes/google-agenda?google=${ok ? "ok" : "erro"}`,
+        base,
+      ),
     );
   } catch (error) {
     if (error instanceof AuthError) {

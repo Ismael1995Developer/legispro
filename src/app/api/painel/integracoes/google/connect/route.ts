@@ -17,7 +17,10 @@ export async function GET() {
     const url = await buildAuthUrl(tenant.tenantId, state);
     if (!url) {
       return NextResponse.redirect(
-        new URL("/painel/configuracoes?google=sem_credenciais", env.SITE_URL),
+        new URL(
+          "/painel/configuracoes/google-agenda?google=sem_credenciais",
+          env.SITE_URL,
+        ),
       );
     }
     return NextResponse.redirect(url);
