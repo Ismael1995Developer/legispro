@@ -4,6 +4,8 @@ module.exports = {
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/app/**/*.{js,ts,jsx,tsx,mdx}",
+    // Classes de tom dos cartões de Configurações (módulo fora de components/app).
+    "./src/lib/config/settings-items.ts",
   ],
   theme: {
     extend: {

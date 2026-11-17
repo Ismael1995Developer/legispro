@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import {
+  OPTION_SLUGS,
+  SETTINGS_ITEMS,
+  SETTINGS_TONES,
+  findSettingsItem,
+  sectionSlugs,
+} from "./settings-items";
+import { OPTION_KINDS } from "./options";
+
+describe("itens de Configurações", () => {
+  it("segue a ordem do desenho do dono", () => {
+    expect(SETTINGS_ITEMS.map((i) => i.titulo)).toEqual([
+      "Importação e exportação",
+      "Gestão de parceiros",
+      "Áreas de atuação",
+      "Tipos de documento",
+      "Tags de processos",
+      "Etapas das ações",
+      "Fluxos por área",
+      "Categorias financeiras",
+      "Formas de pagamento",
+      "Publicações e intimações",
+      "SIJ — caixa de publicações",
+      "Google Agenda",
+      "WhatsApp",
+      "Meta Ads",
+    ]);
+  });
+
+  it("slugs únicos e só em minúsculas com hífen", () => {
+    const slugs = SETTINGS_ITEMS.map((i) => i.slug);
+    expect(new Set(slugs).size).toBe(slugs.length);
+    for (const slug of slugs) expect(slug).toMatch(/^[a-z]+(-[a-z]+)*$/);
+  });
+
+  it("todo tom existe e nenhum é vermelho", () => {
+    for (const item of SETTINGS_ITEMS) {
+      expect(SETTINGS_TONES[item.tom]).toBeTruthy();
+    }
+    expect(Object.values(SETTINGS_TONES).join(" ")).not.toMatch(/red/);
+  });
+
+  it("a rota dinâmica atende só as seções (páginas próprias e Em breve ficam fora)", () => {
+    const sections = sectionSlugs();
+    expect(sections).not.toContain("importacao-exportacao");
+    expect(sections).not.toContain("parceiros");
+    expect(sections).not.toContain("whatsapp");
+    expect(sections).toContain("tags");
+    expect(findSettingsItem("whatsapp")?.kind).toBe("breve");
+    expect(findSettingsItem("nao-existe")).toBeUndefined();
+  });
+
+  it("as quatro listas do sistema têm cartão", () => {
+    expect(Object.values(OPTION_SLUGS).sort()).toEqual(
+      [...OPTION_KINDS].sort(),
+    );
+    for (const slug of Object.keys(OPTION_SLUGS)) {
+      expect(findSettingsItem(slug)?.kind).toBe("secao");
+    }
+  });
+});

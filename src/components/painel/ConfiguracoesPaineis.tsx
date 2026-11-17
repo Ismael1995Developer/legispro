@@ -1,15 +1,12 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type ComponentType,
-  type ReactNode,
-  type SVGProps,
-} from "react";
-import Link from "next/link";
-import SijSettingsCard from "@/components/painel/publicacoes/SijSettingsCard";
+/**
+ * Editores de cada assunto de Configurações. Cada um abre na própria página
+ * (`/painel/configuracoes/<slug>`, ver `ConfiguracaoSecao`); a grade de cartões
+ * mora em `ConfiguracoesGrade`. A lógica de cada editor é a de sempre.
+ */
+
+import { useCallback, useEffect, useState } from "react";
 import {
   Loader2,
   Plus,
@@ -21,230 +18,15 @@ import {
   CalendarClock,
   Megaphone,
   Scale,
-  FileSpreadsheet,
-  Handshake,
-  CreditCard,
-  ExternalLink,
-  Plug,
-  Layers,
-  ListChecks,
 } from "lucide-react";
-import {
-  OPTION_KINDS,
-  OPTION_KIND_LABELS,
-  type OptionDTO,
-} from "@/lib/config/options";
+import { OPTION_KIND_LABELS, type OptionDTO } from "@/lib/config/options";
 import type { LegalActionStageDTO } from "@/lib/acoes/types";
 import type { TagDTO } from "@/lib/tags/types";
 import { BRAND_COLORS } from "@/config/brand";
 
-interface Atalho {
-  titulo: string;
-  descricao: string;
-  icone: ComponentType<SVGProps<SVGSVGElement>>;
-  href: string;
-  /** Abre fora do LegisPro (área do titular na LeadForge). */
-  externo?: boolean;
-}
-
-/**
- * Configurações em três blocos, do mais usado ao mais raro, com um atalho
- * ilustrado para cada um. Cada atalho leva a uma página ou rola até o bloco.
- * Os cartões de cada bloco continuam os mesmos de antes.
- */
-export default function ConfiguracoesHome({
-  planoUrl = null,
-}: {
-  planoUrl?: string | null;
-}) {
-  const atalhos: Atalho[] = [
-    ...(planoUrl
-      ? [
-          {
-            titulo: "Plano e cobrança",
-            descricao: "Mudar de plano e contratar extras.",
-            icone: CreditCard,
-            href: planoUrl,
-            externo: true,
-          },
-        ]
-      : []),
-    {
-      titulo: "Importar e exportar",
-      descricao: "Trazer ou levar dados com planilha Excel.",
-      icone: FileSpreadsheet,
-      href: "/painel/configuracoes/importacao-exportacao",
-    },
-    {
-      titulo: "Parceiros",
-      descricao: "Advogados de fora que atuam com você.",
-      icone: Handshake,
-      href: "/painel/configuracoes/parceiros",
-    },
-    {
-      titulo: "Conexões",
-      descricao: "Google, publicações e anúncios.",
-      icone: Plug,
-      href: "#conexoes",
-    },
-    {
-      titulo: "Organizar processos",
-      descricao: "Etapas das ações e etiquetas.",
-      icone: Layers,
-      href: "#processos",
-    },
-    {
-      titulo: "Listas do sistema",
-      descricao: "Categorias, formas de pagamento e áreas.",
-      icone: ListChecks,
-      href: "#listas",
-    },
-  ];
-
-  return (
-    <div className="max-w-4xl space-y-10">
-      <header>
-        <h1 className="text-2xl font-bold text-gray-900">Configurações</h1>
-        <p className="mt-1 text-sm text-gray-600">
-          Escolha o que você quer ajustar. Cada cartão leva direto ao assunto.
-        </p>
-      </header>
-
-      <nav aria-label="Atalhos das configurações">
-        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {atalhos.map((atalho) => (
-            <li key={atalho.titulo}>
-              <AtalhoCard atalho={atalho} />
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <BlocoConfig
-        id="conexoes"
-        icone={Plug}
-        titulo="Conexões"
-        descricao="Ligue o LegisPro a outros serviços. Cada um mostra se está conectado ou não."
-      >
-        <Integracoes />
-      </BlocoConfig>
-
-      <BlocoConfig
-        id="processos"
-        icone={Layers}
-        titulo="Organizar processos"
-        descricao="Como as ações e os processos aparecem para a sua equipe."
-      >
-        <ActionStageSettings />
-        <TagSettings />
-      </BlocoConfig>
-
-      <BlocoConfig
-        id="listas"
-        icone={ListChecks}
-        titulo="Listas do sistema"
-        descricao="Opções que aparecem nos formulários. Adicione as suas ou esconda as que não usa."
-      >
-        {OPTION_KINDS.map((kind) => (
-          <OptionList key={kind} kind={kind} />
-        ))}
-      </BlocoConfig>
-    </div>
-  );
-}
-
-function AtalhoCard({ atalho }: { atalho: Atalho }) {
-  const Icone = atalho.icone;
-  const classe =
-    "flex h-full items-start gap-3 rounded-xl border border-gray-200 bg-white p-4 transition-colors hover:border-primary hover:bg-primary/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
-  const conteudo = (
-    <>
-      <span
-        aria-hidden="true"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
-      >
-        <Icone className="h-6 w-6" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold text-gray-900">
-          {atalho.titulo}
-        </span>
-        <span className="mt-0.5 block text-sm text-gray-600">
-          {atalho.descricao}
-        </span>
-      </span>
-      {atalho.externo ? (
-        <ExternalLink
-          aria-hidden="true"
-          className="h-4 w-4 shrink-0 text-gray-400"
-        />
-      ) : null}
-    </>
-  );
-  if (atalho.externo) {
-    return (
-      <a
-        href={atalho.href}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={classe}
-      >
-        {conteudo}
-        <span className="sr-only"> (abre em nova aba)</span>
-      </a>
-    );
-  }
-  if (atalho.href.startsWith("#")) {
-    return (
-      <a href={atalho.href} className={classe}>
-        {conteudo}
-      </a>
-    );
-  }
-  return (
-    <Link href={atalho.href} className={classe}>
-      {conteudo}
-    </Link>
-  );
-}
-
-function BlocoConfig({
-  id,
-  icone: Icone,
-  titulo,
-  descricao,
-  children,
-}: {
-  id: string;
-  icone: ComponentType<SVGProps<SVGSVGElement>>;
-  titulo: string;
-  descricao: string;
-  children: ReactNode;
-}) {
-  return (
-    <section id={id} aria-labelledby={`${id}-titulo`} className="scroll-mt-24">
-      <div className="mb-4 flex items-start gap-3">
-        <span
-          aria-hidden="true"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-neutral-white"
-        >
-          <Icone className="h-5 w-5" />
-        </span>
-        <div>
-          <h2 id={`${id}-titulo`} className="text-lg font-bold text-gray-900">
-            {titulo}
-          </h2>
-          <p className="text-sm text-gray-600">{descricao}</p>
-        </div>
-      </div>
-      <div className="space-y-4">{children}</div>
-    </section>
-  );
-}
-
 /* --------------------------- Tags de processos --------------------------- */
 
-function TagSettings() {
+export function TagSettings() {
   const [tags, setTags] = useState<TagDTO[] | null>(null);
   const [name, setName] = useState("");
   const [color, setColor] = useState<string>(BRAND_COLORS.navy);
@@ -373,7 +155,7 @@ function TagSettings() {
   );
 }
 
-function ActionStageSettings() {
+export function ActionStageSettings() {
   const [stages, setStages] = useState<LegalActionStageDTO[] | null>(null);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -505,19 +287,6 @@ function ActionStageSettings() {
 
 /* --------------------------- Gestão de parceiros --------------------------- */
 
-/* ----------------------------- Integrações ----------------------------- */
-
-function Integracoes() {
-  return (
-    <div className="space-y-3">
-      <DjenCard />
-      <GoogleCard />
-      <MetaAdsCard />
-      <SijSettingsCard />
-    </div>
-  );
-}
-
 const META_STATUS_LABELS: Record<string, string> = {
   CONNECTED: "Conectado",
   INVALID_TOKEN: "Token inválido",
@@ -543,7 +312,7 @@ interface MetaSyncLogEntry {
   } | null;
 }
 
-function MetaAdsCard() {
+export function MetaAdsCard() {
   const [health, setHealth] = useState<MetaHealth | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -657,7 +426,7 @@ function MetaAdsCard() {
   );
 }
 
-function DjenCard() {
+export function DjenCard() {
   const [data, setData] = useState<{
     numero: string;
     uf: string;
@@ -778,7 +547,7 @@ interface GoogleStatus {
   lastSyncError: string | null;
 }
 
-function GoogleCard() {
+export function GoogleCard() {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
@@ -941,7 +710,7 @@ function GoogleCard() {
   );
 }
 
-function OptionList({ kind }: { kind: string }) {
+export function OptionList({ kind }: { kind: string }) {
   const [items, setItems] = useState<OptionDTO[] | null>(null);
   const [novo, setNovo] = useState("");
   const [busy, setBusy] = useState(false);

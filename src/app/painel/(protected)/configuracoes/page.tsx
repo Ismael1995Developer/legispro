@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import ConfiguracoesHome from "@/components/painel/ConfiguracoesHome";
+import ConfiguracoesGrade from "@/components/painel/ConfiguracoesGrade";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export default async function ConfiguracoesPage() {
   // Feature-029.5: área do titular na LeadForge (plano, extras e serviços).
   const planoUrl = process.env.LEADFORGE_PLANO_URL?.trim();
   return (
-    <ConfiguracoesHome
+    <ConfiguracoesGrade
       planoUrl={planoUrl && /^https?:\/\//i.test(planoUrl) ? planoUrl : null}
     />
   );
