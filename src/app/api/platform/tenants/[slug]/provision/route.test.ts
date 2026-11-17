@@ -123,3 +123,62 @@ describe("POST /api/platform/tenants/:slug/provision — boas-vindas", () => {
     expect((await res.json()).ownerEmailSent).toBe(false);
   });
 });
+
+describe("POST provision — plano e oferta no boas-vindas (Feature-037)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.LEGISPRO_PLATFORM_SECRET = SECRET;
+    mocks.issueSetPasswordLink.mockResolvedValue(TOKEN);
+    mocks.sendTemplatedEmail.mockResolvedValue({ sent: true, messageId: "m" });
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: true,
+      ownerCreated: true,
+      ownerUserId: 42,
+    });
+  });
+
+  function callWith(plan: unknown) {
+    return POST(
+      new NextRequest("http://localhost/api/platform/tenants/x/provision", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-platform-secret": SECRET,
+        },
+        body: JSON.stringify({
+          name: "Escritório Exemplo",
+          modules: ["processos"],
+          owner: { name: "Titular", email: "titular@exemplo.test" },
+          plan,
+        }),
+      }),
+      { params: Promise.resolve({ slug: "escritorio-exemplo" }) },
+    );
+  }
+
+  const upgrade = {
+    title: "Conheça o plano Plus",
+    priceLabel: "R$ 119,90/mês, a partir da próxima renovação.",
+    highlights: ["Usuários: até 5"],
+    url: "https://leadforgedigital.com.br/conta/plano?produto=erp_juridico&plano=plus&ciclo=monthly",
+    cta: "Quero o Plus",
+  };
+
+  it("repassa o plano e a oferta ao template", async () => {
+    expect((await callWith({ label: "Basic", upgrade })).status).toBe(200);
+    const props = mocks.OwnerWelcomeEmail.mock
+      .calls[0][0] as OwnerWelcomeEmailProps;
+    expect(props.planLabel).toBe("Basic");
+    expect(props.upgrade).toEqual(upgrade);
+  });
+
+  it("plano inválido não recusa o provision: e-mail sai sem oferta", async () => {
+    expect((await callWith({ label: 3 })).status).toBe(200);
+    const props = mocks.OwnerWelcomeEmail.mock
+      .calls[0][0] as OwnerWelcomeEmailProps;
+    expect(props.planLabel).toBeNull();
+    expect(props.upgrade).toBeNull();
+  });
+});
