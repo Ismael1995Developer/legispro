@@ -23,6 +23,8 @@ export interface PanelAnnouncement {
   body: string;
   linkLabel: string | null;
   linkUrl: string | null;
+  /** Feature-039: documento HTML isolado, ou null (anúncio só de texto). */
+  frameHtml: string | null;
 }
 
 export interface PanelNewsItem {

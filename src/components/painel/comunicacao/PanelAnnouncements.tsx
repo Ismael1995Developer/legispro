@@ -16,6 +16,7 @@ import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { Megaphone, X } from "lucide-react";
 import { useComunicacao, type PanelAnnouncement } from "./ComunicacaoProvider";
+import { FRAME_HEIGHT, SandboxedHtmlFrame } from "./SandboxedHtmlFrame";
 
 export function AnnouncementLink({
   item,
@@ -59,15 +60,100 @@ function CloseButton({
   );
 }
 
-/** Faixa no topo do conteúdo. */
-export function AnnouncementStrip() {
+/**
+ * Faixa de aviso. No desktop mora na faixa azul do topo (`variant="header"`,
+ * texto em uma linha, o resto vai no `title`); em tela estreita o cabeçalho não
+ * comporta texto, então a faixa vem logo abaixo dele (`variant="inline"`).
+ */
+export function AnnouncementStrip({
+  variant,
+}: {
+  variant: "header" | "inline";
+}) {
   const { announcements, dismiss } = useComunicacao();
   const strip = announcements.find((item) => item.format === "STRIP");
   if (!strip) return null;
+
+  if (variant === "header") {
+    if (strip.frameHtml) {
+      return (
+        <section
+          aria-label="Aviso"
+          className="mx-4 hidden min-w-0 flex-1 items-center gap-2 lg:flex"
+        >
+          <SandboxedHtmlFrame
+            title={strip.title}
+            doc={strip.frameHtml}
+            height={FRAME_HEIGHT.STRIP}
+            className="min-w-0 flex-1 overflow-hidden rounded-lg"
+          />
+          <button
+            type="button"
+            onClick={() => dismiss(strip.id)}
+            aria-label="Fechar aviso"
+            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white/80 hover:bg-white/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </section>
+      );
+    }
+    return (
+      <section
+        aria-label="Aviso"
+        title={`${strip.title} ${strip.body}`}
+        className="mx-4 hidden min-w-0 flex-1 items-center gap-3 rounded-lg border border-secondary/50 bg-white/10 px-3 py-1.5 text-sm text-white lg:flex"
+      >
+        <Megaphone
+          className="h-4 w-4 shrink-0 text-secondary"
+          aria-hidden="true"
+        />
+        <p className="min-w-0 flex-1 truncate">
+          <strong className="font-semibold">{strip.title}</strong>{" "}
+          <span className="text-white/80">{strip.body}</span>
+        </p>
+        {strip.linkUrl && strip.linkLabel ? (
+          <a
+            href={strip.linkUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="shrink-0 font-semibold text-secondary underline underline-offset-2 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary"
+          >
+            {strip.linkLabel}
+          </a>
+        ) : null}
+        <button
+          type="button"
+          onClick={() => dismiss(strip.id)}
+          aria-label="Fechar aviso"
+          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-white/80 hover:bg-white/15 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary"
+        >
+          <X className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </section>
+    );
+  }
+
+  if (strip.frameHtml) {
+    return (
+      <section
+        aria-label="Aviso"
+        className="mb-4 flex items-center gap-2 overflow-hidden rounded-xl sm:mb-6 lg:hidden"
+      >
+        <SandboxedHtmlFrame
+          title={strip.title}
+          doc={strip.frameHtml}
+          height={FRAME_HEIGHT.STRIP}
+          className="min-w-0 flex-1 overflow-hidden rounded-xl"
+        />
+        <CloseButton onClick={() => dismiss(strip.id)} label="Fechar aviso" />
+      </section>
+    );
+  }
   return (
     <section
       aria-label="Aviso"
-      className="mb-4 flex items-start gap-3 rounded-xl border border-secondary/40 border-l-4 border-l-secondary bg-neutral-white px-4 py-3 shadow-sm sm:mb-6"
+      className="mb-4 flex items-start gap-3 rounded-xl border border-secondary/40 border-l-4 border-l-secondary bg-neutral-white px-4 py-3 shadow-sm sm:mb-6 lg:hidden"
     >
       <Megaphone
         className="mt-0.5 h-5 w-5 shrink-0 text-secondary-dark"
@@ -115,7 +201,7 @@ function AnnouncementModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="legis-anuncio-titulo"
-        aria-describedby="legis-anuncio-texto"
+        aria-describedby={item.frameHtml ? undefined : "legis-anuncio-texto"}
         className="relative w-full max-w-md overflow-hidden rounded-2xl bg-neutral-white shadow-2xl"
       >
         <div className="h-1.5 bg-secondary" aria-hidden="true" />
@@ -133,13 +219,22 @@ function AnnouncementModal({
               buttonRef={closeRef}
             />
           </div>
-          <p
-            id="legis-anuncio-texto"
-            className="mt-2 whitespace-pre-line text-sm text-legis-muted"
-          >
-            {item.body}
-          </p>
-          {item.linkUrl && item.linkLabel ? (
+          {item.frameHtml ? (
+            <SandboxedHtmlFrame
+              title={item.title}
+              doc={item.frameHtml}
+              height={FRAME_HEIGHT.MODAL}
+              className="mt-3 overflow-hidden rounded-lg"
+            />
+          ) : (
+            <p
+              id="legis-anuncio-texto"
+              className="mt-2 whitespace-pre-line text-sm text-legis-muted"
+            >
+              {item.body}
+            </p>
+          )}
+          {!item.frameHtml && item.linkUrl && item.linkLabel ? (
             <a
               href={item.linkUrl}
               target="_blank"
@@ -173,13 +268,22 @@ export function AnnouncementOverlays() {
           className="fixed inset-x-0 bottom-0 z-40 border-t border-secondary/40 bg-neutral-white p-4 shadow-lg sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-80 sm:rounded-xl sm:border"
         >
           <div className="flex items-start gap-2">
-            <p className="min-w-0 flex-1 text-sm text-legis-ink">
-              <strong className="block font-semibold">{corner.title}</strong>
-              <span className="mt-1 block whitespace-pre-line text-legis-muted">
-                {corner.body}
-              </span>
-              <AnnouncementLink item={corner} className="mt-2 inline-block" />
-            </p>
+            {corner.frameHtml ? (
+              <SandboxedHtmlFrame
+                title={corner.title}
+                doc={corner.frameHtml}
+                height={FRAME_HEIGHT.CORNER}
+                className="min-w-0 flex-1 overflow-hidden rounded-lg"
+              />
+            ) : (
+              <p className="min-w-0 flex-1 text-sm text-legis-ink">
+                <strong className="block font-semibold">{corner.title}</strong>
+                <span className="mt-1 block whitespace-pre-line text-legis-muted">
+                  {corner.body}
+                </span>
+                <AnnouncementLink item={corner} className="mt-2 inline-block" />
+              </p>
+            )}
             <CloseButton
               onClick={() => dismiss(corner.id)}
               label="Fechar novidade"
