@@ -38,6 +38,27 @@ export function AnnouncementLink({
   );
 }
 
+/** Imagem do anúncio (só raster, vinda da LeadForge); decorativa. */
+function AnnouncementImage({
+  item,
+  className,
+}: {
+  item: Pick<PanelAnnouncement, "imageUrl">;
+  className: string;
+}) {
+  if (!item.imageUrl) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- imagem externa da LeadForge, tamanho livre
+    <img
+      src={item.imageUrl}
+      alt=""
+      loading="lazy"
+      referrerPolicy="no-referrer"
+      className={className}
+    />
+  );
+}
+
 function CloseButton({
   onClick,
   label,
@@ -159,6 +180,7 @@ export function AnnouncementStrip({
         className="mt-0.5 h-5 w-5 shrink-0 text-secondary-dark"
         aria-hidden="true"
       />
+      <AnnouncementImage item={strip} className="h-8 w-auto shrink-0 rounded" />
       <p className="min-w-0 flex-1 text-sm text-legis-ink">
         <strong className="font-semibold">{strip.title}</strong>{" "}
         <span className="whitespace-pre-line text-legis-muted">
@@ -219,6 +241,12 @@ function AnnouncementModal({
               buttonRef={closeRef}
             />
           </div>
+          {!item.frameHtml ? (
+            <AnnouncementImage
+              item={item}
+              className="mt-3 max-h-48 w-full rounded-lg object-cover"
+            />
+          ) : null}
           {item.frameHtml ? (
             <SandboxedHtmlFrame
               title={item.title}
@@ -277,6 +305,10 @@ export function AnnouncementOverlays() {
               />
             ) : (
               <p className="min-w-0 flex-1 text-sm text-legis-ink">
+                <AnnouncementImage
+                  item={corner}
+                  className="mb-2 max-h-28 w-full rounded-lg object-cover"
+                />
                 <strong className="block font-semibold">{corner.title}</strong>
                 <span className="mt-1 block whitespace-pre-line text-legis-muted">
                   {corner.body}

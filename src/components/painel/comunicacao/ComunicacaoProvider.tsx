@@ -25,6 +25,8 @@ export interface PanelAnnouncement {
   linkUrl: string | null;
   /** Feature-039: documento HTML isolado, ou null (anúncio só de texto). */
   frameHtml: string | null;
+  /** Feature-038.4: imagem (URL absoluta da LeadForge), ou null. */
+  imageUrl: string | null;
 }
 
 export interface PanelNewsItem {
