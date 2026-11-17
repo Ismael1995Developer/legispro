@@ -40,6 +40,17 @@ const announcementSchema = z.object({
     .transform((value) =>
       value && value.includes("Content-Security-Policy") ? value : null,
     ),
+  /**
+   * Feature-038.4: caminho PÚBLICO da imagem na LeadForge. Só aceita o caminho
+   * da rota de imagem de anúncio; qualquer outro valor é descartado. A URL
+   * absoluta é montada com a base da ponte, nunca com texto vindo da resposta.
+   */
+  imageUrl: z
+    .string()
+    .regex(/^\/api\/public\/saas\/anuncio-imagem\/[A-Za-z0-9]{10,40}$/)
+    .nullable()
+    .optional()
+    .catch(null),
 });
 
 const newsSchema = z.object({
@@ -92,7 +103,14 @@ async function fetchFresh(
     );
     if (!res.ok) return null;
     const parsed = communicationsSchema.safeParse(await res.json());
-    return parsed.success ? parsed.data : null;
+    if (!parsed.success) return null;
+    return {
+      ...parsed.data,
+      announcements: parsed.data.announcements.map((item) => ({
+        ...item,
+        imageUrl: item.imageUrl ? `${config.baseUrl}${item.imageUrl}` : null,
+      })),
+    };
   } catch {
     return null;
   }

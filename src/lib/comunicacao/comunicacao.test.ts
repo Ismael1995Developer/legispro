@@ -22,6 +22,7 @@ const ann = (
   linkLabel: null,
   linkUrl: null,
   frameHtml: null,
+  imageUrl: null,
 });
 
 const PAYLOAD: Communications = {
@@ -113,6 +114,30 @@ describe("getCommunications (ponte LeadForge, Bug-033)", () => {
     });
     expect(out.announcements[0].frameHtml).toBe(comCsp);
     expect(out.announcements[1].frameHtml).toBeNull();
+  });
+
+  it("Feature-038.4: a imagem vira URL absoluta da ponte; caminho estranho é descartado", async () => {
+    const payload = {
+      ...PAYLOAD,
+      announcements: [
+        {
+          ...ann("i1", "STRIP"),
+          imageUrl: "/api/public/saas/anuncio-imagem/cmabcdefghij1234",
+        },
+        { ...ann("i2", "CORNER"), imageUrl: "https://evil.test/x.png" },
+        { ...ann("i3", "MODAL"), imageUrl: "/api/outra/rota/cmabcdefghij1234" },
+      ],
+    };
+    const out = await getCommunications("org-abc12345", {
+      env: ENV,
+      fetchImpl: okFetch(payload),
+      now: 0,
+    });
+    expect(out.announcements[0].imageUrl).toBe(
+      "https://leadforgedigital.com.br/api/public/saas/anuncio-imagem/cmabcdefghij1234",
+    );
+    expect(out.announcements[1].imageUrl).toBeNull();
+    expect(out.announcements[2].imageUrl).toBeNull();
   });
 
   it("falha passageira mantém o que já se mostrava", async () => {
