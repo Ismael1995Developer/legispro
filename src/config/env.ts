@@ -24,6 +24,9 @@ export const env = {
   SITE_URL: resolvePublicUrl(),
   // Token de verificação do Google Search Console é amarrado à propriedade
   // (site) verificada — o da Karine não serve para nenhum outro domínio.
+  // Token público de verificação do Search Console (não é segredo). A variável
+  // de ambiente, se existir, vale mais que este padrão.
   GOOGLE_SITE_VERIFICATION:
-    process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION || "",
+    process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION ||
+    "XZ5swTY5zEFhBwJ_NXXmnCZ5VfrsM6bZTUaOO03gd6Q",
 } as const;
