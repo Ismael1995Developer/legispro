@@ -1,0 +1,120 @@
+/**
+ * Anúncios e novidades da LeadForge para o escritório (Bug-033).
+ *
+ * O conteúdo é publicado na Gestão SaaS da LeadForge, que escolhe o que este
+ * escritório vê pelo plano DELE no LegisPro. Aqui só se busca, por
+ * `GET {LEADFORGE_BRIDGE_URL}/api/platform/legispro/comunicacao?tenantSlug=…`
+ * com `x-platform-secret` (mesma configuração da IA), se VALIDA e se guarda por
+ * alguns minutos por escritório. Sem ponte configurada ou com erro, devolve
+ * listas vazias: aviso nunca quebra o painel.
+ */
+
+import { z } from "zod";
+import {
+  readIaBridgeConfig,
+  type IaBridgeConfig,
+} from "@/lib/ia/leadforge-client";
+
+const id = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
+const httpsUrl = z
+  .string()
+  .max(500)
+  .refine((value) => /^https:\/\//i.test(value), "só https");
+
+const announcementSchema = z.object({
+  id,
+  format: z.enum(["STRIP", "CORNER", "MODAL"]),
+  title: z.string().min(1).max(200),
+  body: z.string().max(2000),
+  linkLabel: z.string().max(80).nullable(),
+  linkUrl: httpsUrl.nullable(),
+});
+
+const newsSchema = z.object({
+  id,
+  title: z.string().min(1).max(200),
+  body: z.string().max(5000),
+  linkLabel: z.string().max(80).nullable(),
+  linkUrl: httpsUrl.nullable(),
+  publishedAt: z.string().max(40),
+});
+
+/** Forma devolvida pela LeadForge. Campo desconhecido é ignorado. */
+export const communicationsSchema = z.object({
+  announcements: z.array(announcementSchema).max(50),
+  news: z.array(newsSchema).max(50),
+});
+
+export type Communications = z.infer<typeof communicationsSchema>;
+export type Announcement = Communications["announcements"][number];
+export type NewsItem = Communications["news"][number];
+
+export const EMPTY: Communications = { announcements: [], news: [] };
+
+const SUCCESS_TTL_MS = 5 * 60_000;
+const FAILURE_TTL_MS = 60_000;
+const TIMEOUT_MS = 4_000;
+
+const cache = new Map<
+  string,
+  { at: number; ttl: number; data: Communications }
+>();
+
+export function resetCommunicationsCache(): void {
+  cache.clear();
+}
+
+async function fetchFresh(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch,
+): Promise<Communications | null> {
+  try {
+    const res = await fetchImpl(
+      `${config.baseUrl}/api/platform/legispro/comunicacao?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+      {
+        headers: { "x-platform-secret": config.secret },
+        cache: "no-store",
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      },
+    );
+    if (!res.ok) return null;
+    const parsed = communicationsSchema.safeParse(await res.json());
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * O que a LeadForge publicou para o escritório agora. Nunca lança; sem ponte
+ * ou com falha, listas vazias (a falha fica em cache por 1 minuto para não
+ * insistir a cada tela).
+ */
+export async function getCommunications(
+  tenantSlug: string,
+  options: {
+    env?: Readonly<Record<string, string | undefined>>;
+    fetchImpl?: typeof fetch;
+    now?: number;
+  } = {},
+): Promise<Communications> {
+  const config = readIaBridgeConfig(options.env);
+  if (!config) return EMPTY;
+  const now = options.now ?? Date.now();
+  const hit = cache.get(tenantSlug);
+  if (hit && now - hit.at < hit.ttl) return hit.data;
+  const fresh = await fetchFresh(
+    config,
+    tenantSlug,
+    options.fetchImpl ?? fetch,
+  );
+  // Falha passageira não apaga o que já se mostrava.
+  const data = fresh ?? hit?.data ?? EMPTY;
+  cache.set(tenantSlug, {
+    at: now,
+    ttl: fresh ? SUCCESS_TTL_MS : FAILURE_TTL_MS,
+    data,
+  });
+  return data;
+}
