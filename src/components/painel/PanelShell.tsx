@@ -10,6 +10,12 @@ import PanelNav from "./PanelNav";
 import UserMenu from "./UserMenu";
 import ReminderBell from "./reminders/ReminderBell";
 import ReminderPopup from "./reminders/ReminderPopup";
+import { ComunicacaoProvider } from "./comunicacao/ComunicacaoProvider";
+import NovidadesBell from "./comunicacao/NovidadesBell";
+import {
+  AnnouncementOverlays,
+  AnnouncementStrip,
+} from "./comunicacao/PanelAnnouncements";
 
 const SIDEBAR_STORAGE_KEY = "legispro-panel-sidebar-collapsed";
 
@@ -99,114 +105,125 @@ export default function PanelShell({
   };
 
   return (
-    <div className="min-h-[100vh] overflow-x-hidden bg-legis-canvas">
-      <aside
-        id="panel-sidebar"
-        aria-label="Menu principal"
-        data-surface="dark"
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-white/10 bg-legis-navy transition-[width,transform] duration-200 ease-out lg:translate-x-0 ${
-          collapsed ? "lg:w-20" : "lg:w-64"
-        } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
-      >
-        <div
-          className={`flex h-16 shrink-0 items-center border-b border-white/10 px-4 ${
-            collapsed ? "lg:justify-center lg:px-2" : "justify-between"
-          }`}
-        >
-          <Brand collapsed={collapsed} />
-          <Button
-            type="button"
-            variant="ghostInverse"
-            size="icon"
-            onClick={() => setMobileOpen(false)}
-            className="ml-auto lg:hidden"
-            aria-label="Fechar menu lateral"
-          >
-            <X className="h-5 w-5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghostInverse"
-            size="icon"
-            onClick={toggleCollapsed}
-            className="hidden lg:inline-flex"
-            aria-label={
-              collapsed ? "Expandir menu lateral" : "Recolher menu lateral"
-            }
-            aria-expanded={!collapsed}
-            aria-controls="panel-sidebar"
-            title={collapsed ? "Expandir menu" : "Recolher menu"}
-          >
-            {collapsed ? (
-              <ChevronRight className="h-5 w-5" />
-            ) : (
-              <ChevronLeft className="h-5 w-5" />
-            )}
-          </Button>
-        </div>
-        <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
-          <PanelNav
-            role={user.role}
-            permissions={permissions}
-            disabledResources={disabledResources}
-            collapsed={collapsed}
-            onNavigate={() => setMobileOpen(false)}
-          />
-        </div>
-      </aside>
-
-      {mobileOpen && (
-        <button
-          type="button"
-          className="fixed inset-0 z-40 bg-black/45 lg:hidden"
-          onClick={() => setMobileOpen(false)}
-          aria-label="Fechar menu lateral"
-        />
-      )}
-
-      <div
-        className={`min-w-0 transition-[padding] duration-200 ease-out ${
-          collapsed ? "lg:pl-20" : "lg:pl-64"
-        }`}
-      >
-        <header
-          data-panel-header
+    <ComunicacaoProvider>
+      <div className="min-h-[100vh] overflow-x-hidden bg-legis-canvas">
+        <aside
+          id="panel-sidebar"
+          aria-label="Menu principal"
           data-surface="dark"
-          className="sticky top-0 z-30 flex h-16 items-center border-b-2 border-secondary bg-legis-navy px-4 sm:px-6 lg:px-8"
+          className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-white/10 bg-legis-navy transition-[width,transform] duration-200 ease-out lg:translate-x-0 ${
+            collapsed ? "lg:w-20" : "lg:w-64"
+          } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
         >
-          <Button
-            type="button"
-            variant="ghostInverse"
-            size="icon"
-            onClick={() => setMobileOpen(true)}
-            className="mr-2 lg:hidden"
-            aria-label="Abrir menu lateral"
-            aria-expanded={mobileOpen}
-            aria-controls="panel-sidebar"
+          <div
+            className={`relative flex h-16 shrink-0 items-center border-b border-white/10 px-4 ${
+              collapsed ? "lg:justify-start lg:px-2" : "justify-between"
+            }`}
           >
-            <Menu className="h-6 w-6" />
-          </Button>
-          <div className="min-w-0 lg:hidden">
-            <Brand collapsed={false} />
+            <Brand collapsed={collapsed} />
+            <Button
+              type="button"
+              variant="ghostInverse"
+              size="icon"
+              onClick={() => setMobileOpen(false)}
+              className="ml-auto lg:hidden"
+              aria-label="Fechar menu lateral"
+            >
+              <X className="h-5 w-5" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghostInverse"
+              size="icon"
+              onClick={toggleCollapsed}
+              // Recolhida, a seta vira uma aba na borda da sidebar, ao lado do
+              // logo: não cobre o logo nem exige sidebar mais larga.
+              className={
+                collapsed
+                  ? "absolute -right-3 top-1/2 z-10 hidden h-7 min-h-7 w-7 -translate-y-1/2 rounded-full border border-secondary/60 bg-legis-navy shadow-md hover:bg-legis-navy-hover lg:inline-flex"
+                  : "hidden lg:inline-flex"
+              }
+              aria-label={
+                collapsed ? "Expandir menu lateral" : "Recolher menu lateral"
+              }
+              aria-expanded={!collapsed}
+              aria-controls="panel-sidebar"
+              title={collapsed ? "Expandir menu" : "Recolher menu"}
+            >
+              {collapsed ? (
+                <ChevronRight className="h-4 w-4" />
+              ) : (
+                <ChevronLeft className="h-5 w-5" />
+              )}
+            </Button>
           </div>
-          <div className="ml-auto flex items-center gap-1.5">
-            <ReminderBell />
-            <UserMenu
-              name={user.name}
-              email={user.email}
+          <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
+            <PanelNav
               role={user.role}
-              avatar={user.avatar ?? null}
+              permissions={permissions}
+              disabledResources={disabledResources}
+              collapsed={collapsed}
+              onNavigate={() => setMobileOpen(false)}
             />
           </div>
-        </header>
+        </aside>
 
-        {/* id: alvo do link "Pular para o conteúdo" do layout raiz */}
-        <main id="main-content" className="min-w-0 p-4 sm:p-6 lg:p-8">
-          {children}
-        </main>
+        {mobileOpen && (
+          <button
+            type="button"
+            className="fixed inset-0 z-40 bg-black/45 lg:hidden"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Fechar menu lateral"
+          />
+        )}
+
+        <div
+          className={`min-w-0 transition-[padding] duration-200 ease-out ${
+            collapsed ? "lg:pl-20" : "lg:pl-64"
+          }`}
+        >
+          <header
+            data-panel-header
+            data-surface="dark"
+            className="sticky top-0 z-30 flex h-16 items-center border-b-2 border-secondary bg-legis-navy px-4 sm:px-6 lg:px-8"
+          >
+            <Button
+              type="button"
+              variant="ghostInverse"
+              size="icon"
+              onClick={() => setMobileOpen(true)}
+              className="mr-2 lg:hidden"
+              aria-label="Abrir menu lateral"
+              aria-expanded={mobileOpen}
+              aria-controls="panel-sidebar"
+            >
+              <Menu className="h-6 w-6" />
+            </Button>
+            <div className="min-w-0 lg:hidden">
+              <Brand collapsed={false} />
+            </div>
+            <div className="ml-auto flex items-center gap-1.5">
+              <NovidadesBell />
+              <ReminderBell />
+              <UserMenu
+                name={user.name}
+                email={user.email}
+                role={user.role}
+                avatar={user.avatar ?? null}
+              />
+            </div>
+          </header>
+
+          {/* id: alvo do link "Pular para o conteúdo" do layout raiz */}
+          <main id="main-content" className="min-w-0 p-4 sm:p-6 lg:p-8">
+            <AnnouncementStrip />
+            {children}
+          </main>
+        </div>
+
+        <ReminderPopup />
+        <AnnouncementOverlays />
       </div>
-
-      <ReminderPopup />
-    </div>
+    </ComunicacaoProvider>
   );
 }

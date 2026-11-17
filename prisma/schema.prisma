@@ -59,6 +59,23 @@ model SupportEntry {
   @@index([userId])
 }
 
+/// Anúncio ou novidade da LeadForge (Gestão SaaS, Bug-033) que o usuário já
+/// fechou (`dismissed`) ou leu (`read`). O conteúdo mora na LeadForge; aqui só
+/// fica o id dela, para não mostrar de novo. Um registro por usuário e anúncio.
+model AnnouncementReceipt {
+  id             String   @id @default(cuid())
+  tenantId       String
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  userId         Int
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  announcementId String
+  kind           String
+  createdAt      DateTime @default(now())
+
+  @@unique([userId, announcementId])
+  @@index([tenantId])
+}
+
 /// Entrada do titular pela LeadForge ("Abrir LegisPro", Feature-033.D2): o `jti`
 /// do token é gravado aqui para valer UMA vez. Só o titular do escritório entra.
 model OwnerEntry {
@@ -92,9 +109,10 @@ model Tenant {
   entitlements Json?
 
   /// Trilha das entradas de suporte do Master neste escritório (Feature-030).
-  supportEntries SupportEntry[]
+  supportEntries       SupportEntry[]
   /// Entradas do titular pela LeadForge (033.D2).
-  ownerEntries   OwnerEntry[]
+  ownerEntries         OwnerEntry[]
+  announcementReceipts AnnouncementReceipt[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -229,30 +247,31 @@ model UserApiKey {
 
 /// Autores/administradores do blog. Cadastro é restrito (somente admin convida).
 model User {
-  id             Int            @id @default(autoincrement())
-  name           String
-  email          String         @unique
-  passwordHash   String
+  id                   Int                   @id @default(autoincrement())
+  name                 String
+  email                String                @unique
+  passwordHash         String
   /// Entradas de suporte feitas por este usuário (Master da plataforma).
-  supportEntries SupportEntry[]
+  supportEntries       SupportEntry[]
   /// Entradas do titular pela LeadForge (033.D2).
-  ownerEntries   OwnerEntry[]
+  ownerEntries         OwnerEntry[]
+  announcementReceipts AnnouncementReceipt[]
   /// LEGADO — mantido em sincronia automática com `jobRole`/`status` sempre
   /// que estes mudam (nunca editado direto fora dessa sincronia). Existe
   /// porque dezenas de rotas (`requireAdmin`/`requireStaff`) e componentes
   /// ainda leem este campo; removê-lo exigiria reescrever cada um deles.
   /// ADMIN | AUTHOR | LAWYER
-  role           String         @default("AUTHOR")
-  bio            String?
-  avatar         String?
+  role                 String                @default("AUTHOR")
+  bio                  String?
+  avatar               String?
   /// LEGADO — mantido em sincronia com `status` (true quando ACTIVE, false
   /// quando INACTIVE/SUSPENDED). Mesma razão do `role` acima.
-  active         Boolean        @default(true)
+  active               Boolean               @default(true)
   // Se aparece na seleção de advogados do agendamento. Atributo manual e
   // independente do cargo (Épico 57) — o cargo só sugere um padrão inicial.
-  bookable       Boolean        @default(false)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  bookable             Boolean               @default(false)
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
 
   // ---------------- RBAC / organização (novo) ----------------
   phone      String?
