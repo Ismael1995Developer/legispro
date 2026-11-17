@@ -21,6 +21,7 @@ import { normalizeModuleList } from "@/lib/modules/entitlements";
 import { provisionTenant } from "@/lib/platform/provision-tenant";
 import { sendTemplatedEmail } from "@/lib/email/send-template";
 import { OwnerWelcomeEmail } from "@/lib/email/templates/owner-welcome";
+import { parseWelcomePlan } from "@/lib/email/welcome-plan";
 import {
   SET_PASSWORD_LINK_TTL_MS,
   issueSetPasswordLink,
@@ -80,6 +81,9 @@ export async function POST(
   const ownerName = text(owner.name, 120);
   const ownerEmail = text(owner.email, 200);
   const modules = normalizeModuleList(body?.modules);
+  // Feature-037 (LeadForge): plano e oferta do boas-vindas. Opcional; inválido
+  // vira "sem oferta", nunca recusa o provision.
+  const plan = parseWelcomePlan(body?.plan);
   if (
     !name ||
     !ownerName ||
@@ -128,6 +132,8 @@ export async function POST(
           setPasswordUrl: `${env.SITE_URL}/painel/definir-senha#t=${token}`,
           recoverUrl: `${env.SITE_URL}/painel/recuperar-senha`,
           linkValidHours: SET_PASSWORD_LINK_TTL_MS / 3_600_000,
+          planLabel: plan?.label ?? null,
+          upgrade: plan?.upgrade ?? null,
         }),
       });
       ownerEmailSent = sent.sent;
