@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
-import { assertResourceEnabled } from "@/lib/modules/entitlements";
+import {
+  assertResourceEnabled,
+  isResourceEnabled,
+} from "@/lib/modules/entitlements";
+import { SIJ_RESOURCE } from "@/lib/modules/catalog";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { isSijConfigured } from "@/lib/sij/config";
@@ -24,19 +28,28 @@ import { recordAudit } from "@/lib/audit";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Admin humano do escritório, com o módulo de Processos no plano. */
-async function adminTenant() {
+/**
+ * Admin humano do escritório, com o módulo de Processos no plano e, para
+ * alterar algo, o SIJ no plano (Feature-043: Plus/Premium ou extra no Basic).
+ */
+async function adminTenant(options: { requireSij: boolean }) {
   const user = await requireAdmin();
   const tenant = await resolveTenantContext(user.id);
   assertResourceEnabled(tenant.modules, "processes");
+  if (options.requireSij) assertResourceEnabled(tenant.modules, SIJ_RESOURCE);
   return { user, tenant };
 }
 
 /** GET — estado da integração (o token é da plataforma e nunca é exposto), OAB dos
- * advogados, fluxos com etapas e regras, interruptores e as últimas execuções. */
+ * advogados, fluxos com etapas e regras, interruptores e as últimas execuções.
+ * Sem o SIJ no plano responde só `{ entitled: false }`, para a tela oferecer a
+ * contratação em vez de um erro. */
 export async function GET() {
   try {
-    const { tenant } = await adminTenant();
+    const { tenant } = await adminTenant({ requireSij: false });
+    if (!isResourceEnabled(tenant.modules, SIJ_RESOURCE)) {
+      return NextResponse.json({ entitled: false });
+    }
     const tenantId = tenant.tenantId;
     const [pipelines, switches, runs, configured, oab] = await Promise.all([
       prisma.legalActionPipeline.findMany({
@@ -86,6 +99,7 @@ export async function GET() {
       getTenantOabSummary(prisma, tenantId),
     ]);
     return NextResponse.json({
+      entitled: true,
       configured,
       // A integração só funciona com ao menos uma OAB cadastrada.
       oab: { count: oab.oabs.size, missing: oab.missing },
@@ -105,7 +119,7 @@ export async function GET() {
 /** PUT — substitui as regras de UM fluxo do escritório. */
 export async function PUT(req: NextRequest) {
   try {
-    const { user, tenant } = await adminTenant();
+    const { user, tenant } = await adminTenant({ requireSij: true });
     const parsed = pipelineRulesSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(
@@ -128,7 +142,7 @@ export async function PUT(req: NextRequest) {
 /** PATCH — interruptores: automação geral e pausa da sincronização. */
 export async function PATCH(req: NextRequest) {
   try {
-    const { user, tenant } = await adminTenant();
+    const { user, tenant } = await adminTenant({ requireSij: true });
     const parsed = automationSwitchesSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });

@@ -27,6 +27,7 @@ import {
   X,
 } from "lucide-react";
 import { formatDateBR, formatDateTimeBR } from "@/lib/datas";
+import SijForaDoPlano from "@/components/painel/publicacoes/SijForaDoPlano";
 import type { PublicationDTO } from "@/lib/publicacoes/repository";
 import {
   PUBLICATION_CATEGORIES,
@@ -76,6 +77,8 @@ interface CaixaResponse {
   counts: Record<string, number>;
   lastRun: LastRun | null;
   configured: boolean;
+  /** Feature-043: o SIJ está no plano (Plus/Premium ou extra no Basic). */
+  sijEnabled: boolean;
 }
 
 async function send(
@@ -216,7 +219,7 @@ export default function CaixaPublicacoes({
             </p>
           )}
         </div>
-        {isAdmin && (
+        {isAdmin && data?.sijEnabled !== false && (
           <button
             type="button"
             onClick={syncNow}
@@ -243,7 +246,10 @@ export default function CaixaPublicacoes({
           {syncMessage}
         </p>
       )}
-      {data?.configured === false && (
+      {data?.sijEnabled === false && (
+        <SijForaDoPlano podeContratar={isAdmin} className="border-b" />
+      )}
+      {data?.sijEnabled !== false && data?.configured === false && (
         <p className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-800">
           A integração com o SIJ não está configurada no servidor (variável
           SIJ_API_TOKEN). As publicações já importadas continuam disponíveis.
