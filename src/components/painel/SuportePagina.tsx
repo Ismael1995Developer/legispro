@@ -75,7 +75,7 @@ export default function SuportePagina() {
     setDescription("");
     setTicketStatus({
       ok: true,
-      text: "Chamado aberto. A equipe da LeadForge responde pelo seu e-mail.",
+      text: "Chamado aberto. A equipe da LeadForge responde pelo e-mail do titular do escritório.",
     });
   }
 
@@ -108,7 +108,8 @@ export default function SuportePagina() {
         <h2 className="text-sm font-semibold text-gray-900">Abrir chamado</h2>
         <p className="mt-1 text-sm text-gray-600">
           Algo não funciona ou tem dúvida sobre cobrança e plano? A equipe da
-          LeadForge recebe o chamado e responde pelo seu e-mail.
+          LeadForge recebe o chamado e responde pelo e-mail do titular do
+          escritório (o seu nome vai junto no chamado).
         </p>
         <form onSubmit={sendTicket} className="mt-4 space-y-3">
           <div>
