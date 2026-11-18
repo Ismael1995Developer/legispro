@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard, Rocket } from "lucide-react";
+import { CreditCard, Gift, LifeBuoy, Rocket } from "lucide-react";
 import {
   SETTINGS_ITEMS,
   SETTINGS_TONES,
@@ -61,6 +61,25 @@ export default function ConfiguracoesGrade({
                 >
                   <Circulo item={{ icone: Rocket, tom: "emerald" }} />
                   <span>Upgrade e serviços extras</span>
+                </Link>
+              </li>
+              {/* Feature-044: suporte e indicações, também pela ponte. */}
+              <li>
+                <Link
+                  href="/painel/configuracoes/suporte"
+                  className={`${CARD} ${CARD_ATIVO}`}
+                >
+                  <Circulo item={{ icone: LifeBuoy, tom: "sky" }} />
+                  <span>Suporte e sugestões</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/painel/configuracoes/indicacoes"
+                  className={`${CARD} ${CARD_ATIVO}`}
+                >
+                  <Circulo item={{ icone: Gift, tom: "rose" }} />
+                  <span>Programa de indicações</span>
                 </Link>
               </li>
             </>
