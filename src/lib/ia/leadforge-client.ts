@@ -207,3 +207,95 @@ export function fetchExtrasView(
     fetchImpl,
   );
 }
+
+/* -------- Suporte, sugestões e indicações (Feature-044) -------- */
+
+export const SUPPORT_CATEGORIES = [
+  "PROBLEM",
+  "BILLING",
+  "PLAN",
+  "COUPON",
+  "OTHER",
+] as const;
+export type SupportCategory = (typeof SUPPORT_CATEGORIES)[number];
+
+export const SUPPORT_CATEGORY_LABEL: Record<SupportCategory, string> = {
+  PROBLEM: "Algo não está funcionando",
+  BILLING: "Financeiro e cobranças",
+  PLAN: "Planos e valores",
+  COUPON: "Descontos e cupons",
+  OTHER: "Outro assunto",
+};
+
+/** Quem abriu no LegisPro (vai na descrição do ticket, não vira usuário). */
+export interface BridgeRequester {
+  name: string;
+  email: string;
+}
+
+export function postSupportRequest(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  input: {
+    category: SupportCategory;
+    subject: string;
+    description: string;
+    idempotencyKey: string;
+    requester: BridgeRequester;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ created: boolean; request: { id: string } }>> {
+  return call(
+    config,
+    `/api/platform/legispro/suporte?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify(input) },
+    10_000,
+    fetchImpl,
+  );
+}
+
+export function postIdea(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  input: { title: string; description: string; requester: BridgeRequester },
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ id: string }>> {
+  return call(
+    config,
+    `/api/platform/legispro/sugestoes?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify(input) },
+    10_000,
+    fetchImpl,
+  );
+}
+
+export interface ReferralView {
+  code: string;
+  referred: number;
+  converted: number;
+  eligible: number;
+  creditBalanceCents: number;
+  rewardType: "SEATS" | "CREDIT_FIXED" | "CREDIT_PERCENT" | "DISCOUNT";
+  /** Assentos, centavos ou pontos-base (1000 = 10%), conforme o tipo. */
+  rewardAmount: number;
+  rewardMonths: number | null;
+  validationDays: number;
+  /** Programa do LegisPro ligado na LeadForge. */
+  active: boolean;
+  /** Caminho na LeadForge (`/assinar?produto=erp_juridico&ref=…`). */
+  path: string;
+}
+
+export function fetchReferralView(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<ReferralView>> {
+  return call(
+    config,
+    `/api/platform/legispro/indicacoes?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
