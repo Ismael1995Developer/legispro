@@ -30,13 +30,11 @@ const chamado = {
 };
 
 beforeEach(() => {
-  requireAdmin
-    .mockReset()
-    .mockResolvedValue({
-      id: 7,
-      name: "Ana Titular",
-      email: "ana@escritorio.test",
-    });
+  requireAdmin.mockReset().mockResolvedValue({
+    id: 7,
+    name: "Ana Titular",
+    email: "ana@escritorio.test",
+  });
   requireTenant.mockReset().mockResolvedValue({
     tenant: { tenantSlug: "org-abc123" },
   });
