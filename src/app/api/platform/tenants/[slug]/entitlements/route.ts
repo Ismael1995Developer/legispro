@@ -14,7 +14,10 @@ import {
   isValidPlatformSecret,
   platformSecretConfigured,
 } from "@/lib/modules/platform-secret";
-import { normalizeModuleList } from "@/lib/modules/entitlements";
+import {
+  normalizeLimits,
+  normalizeModuleList,
+} from "@/lib/modules/entitlements";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -67,12 +70,25 @@ export async function PUT(
       { status: 400 },
     );
   }
+  // Feature-042: limites do plano (hoje só as OABs do DJEN). Ausente = só
+  // módulos, como a ponte antiga; o LegisPro cai na OAB inclusa.
+  const limits = normalizeLimits((body as { limits?: unknown } | null)?.limits);
+  if (!limits) {
+    return NextResponse.json(
+      { ok: false, error: "INVALID_LIMITS" },
+      { status: 400 },
+    );
+  }
   const finalModules = Array.from(new Set(["essencial", ...modules]));
+  const entitlements =
+    Object.keys(limits).length > 0
+      ? { modules: finalModules, limits }
+      : { modules: finalModules };
 
   try {
     const result = await prisma.tenant.updateMany({
       where: { slug },
-      data: { entitlements: { modules: finalModules } },
+      data: { entitlements },
     });
     if (result.count === 0) {
       return NextResponse.json(
@@ -80,7 +96,7 @@ export async function PUT(
         { status: 404 },
       );
     }
-    return NextResponse.json({ ok: true, slug, modules: finalModules });
+    return NextResponse.json({ ok: true, slug, ...entitlements });
   } catch (error) {
     console.error("[platform/entitlements] erro:", error);
     return NextResponse.json({ ok: false, error: "INTERNAL" }, { status: 500 });
