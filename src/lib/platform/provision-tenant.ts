@@ -23,6 +23,8 @@ export interface ProvisionTenantInput {
   name: string;
   modules: ModuleKey[];
   owner: { name: string; email: string };
+  /** Feature-042: limites do plano (OABs do DJEN). Vazio = só módulos. */
+  limits?: { djenOabs?: number };
 }
 
 export type ProvisionTenantResult =
@@ -50,6 +52,10 @@ export async function provisionTenant(
   const name = input.name.trim();
   const ownerName = input.owner.name.trim();
   const modules = Array.from(new Set<string>(["essencial", ...input.modules]));
+  const entitlements =
+    input.limits && Object.keys(input.limits).length > 0
+      ? { modules, limits: input.limits }
+      : { modules };
 
   const existingTenant = await prisma.tenant.findUnique({
     where: { slug: input.slug },
@@ -82,7 +88,7 @@ export async function provisionTenant(
   const tenant = existingTenant
     ? await prisma.tenant.update({
         where: { id: existingTenant.id },
-        data: { entitlements: { modules } },
+        data: { entitlements },
         select: { id: true },
       })
     : await prisma.tenant.create({
@@ -90,7 +96,7 @@ export async function provisionTenant(
           slug: input.slug,
           name,
           status: "ACTIVE",
-          entitlements: { modules },
+          entitlements,
         },
         select: { id: true },
       });
