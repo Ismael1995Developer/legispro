@@ -13,7 +13,8 @@ describe("parseEntitlements", () => {
   it("null/undefined = tenant sem plano registrado, todos os módulos", () => {
     expect(parseEntitlements(null)).toBeNull();
     expect(parseEntitlements(undefined)).toBeNull();
-    expect(enabledModuleKeys(null)).toHaveLength(4);
+    // Feature-043: 5 módulos (com o sij); tenant sem plano segue com todos.
+    expect(enabledModuleKeys(null)).toHaveLength(5);
   });
 
   it("lê a lista e sempre inclui o essencial", () => {

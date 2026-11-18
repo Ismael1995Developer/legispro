@@ -7,6 +7,8 @@ import {
 } from "@/lib/publicacoes/repository";
 import { listPublicationsQuerySchema } from "@/lib/publicacoes/validation";
 import { isSijConfigured } from "@/lib/sij/config";
+import { isResourceEnabled } from "@/lib/modules/entitlements";
+import { SIJ_RESOURCE } from "@/lib/modules/catalog";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -44,7 +46,15 @@ export async function GET(req: NextRequest) {
       }),
       isSijConfigured(tenant.tenantId),
     ]);
-    return NextResponse.json({ ...result, counts, lastRun, configured });
+    return NextResponse.json({
+      ...result,
+      counts,
+      lastRun,
+      configured,
+      // Feature-043: sem o SIJ no plano a caixa mostra o que já foi gravado,
+      // mas não sincroniza; a tela oferece a contratação.
+      sijEnabled: isResourceEnabled(tenant.modules, SIJ_RESOURCE),
+    });
   } catch (error) {
     return handleApiError(error);
   }

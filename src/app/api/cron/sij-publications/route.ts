@@ -20,6 +20,7 @@ import {
   isResourceEnabled,
   parseEntitlements,
 } from "@/lib/modules/entitlements";
+import { SIJ_RESOURCE } from "@/lib/modules/catalog";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -61,9 +62,12 @@ export async function POST(request: NextRequest) {
     });
     const summary = { tenants: 0, succeeded: 0, skipped: 0, failed: 0 };
     for (const tenant of tenants) {
-      // Escritório sem o módulo de Processos no plano não sincroniza.
+      // Escritório sem Processos ou sem o SIJ no plano (Feature-043) não
+      // sincroniza; tenant antigo sem plano (`null`) segue com tudo.
+      const modules = parseEntitlements(tenant.entitlements);
       if (
-        !isResourceEnabled(parseEntitlements(tenant.entitlements), "processes")
+        !isResourceEnabled(modules, "processes") ||
+        !isResourceEnabled(modules, SIJ_RESOURCE)
       ) {
         summary.skipped += 1;
         continue;

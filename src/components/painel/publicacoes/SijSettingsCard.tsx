@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Inbox, Loader2 } from "lucide-react";
 import { formatDateTimeBR } from "@/lib/datas";
+import SijForaDoPlano from "@/components/painel/publicacoes/SijForaDoPlano";
 
 interface Run {
   id: number;
@@ -84,13 +85,21 @@ export default function SijSettingsCard() {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
+  // Feature-043: SIJ fora do plano (Basic sem o extra).
+  const [foraDoPlano, setForaDoPlano] = useState(false);
 
   const load = useCallback(async (keepPipeline?: string) => {
     const res = await fetch("/api/painel/integracoes/sij", {
       cache: "no-store",
     });
     if (!res.ok) return;
-    const body = (await res.json()) as SijState;
+    const raw = (await res.json()) as SijState | { entitled: false };
+    if ("entitled" in raw && raw.entitled === false) {
+      setForaDoPlano(true);
+      return;
+    }
+    const body = raw as SijState;
+    setForaDoPlano(false);
     setState(body);
     const chosen =
       body.pipelines.find((p) => String(p.id) === keepPipeline) ??
@@ -185,6 +194,15 @@ export default function SijSettingsCard() {
     } finally {
       setSaving(false);
     }
+  }
+
+  if (foraDoPlano) {
+    // Configurações é área só de ADMIN: ele pode contratar.
+    return (
+      <div className="overflow-hidden rounded-xl border border-amber-100">
+        <SijForaDoPlano podeContratar />
+      </div>
+    );
   }
 
   if (!state) {

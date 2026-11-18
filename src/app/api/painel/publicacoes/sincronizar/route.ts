@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { assertResourceEnabled } from "@/lib/modules/entitlements";
+import { SIJ_RESOURCE } from "@/lib/modules/catalog";
 import { handleApiError } from "@/lib/api";
 import { syncSijPublications } from "@/lib/publicacoes/sync";
 
@@ -16,6 +17,8 @@ export async function POST() {
     const user = await requireAdmin();
     const tenant = await resolveTenantContext(user.id);
     assertResourceEnabled(tenant.modules, "processes");
+    // Feature-043: SIJ só com o módulo no plano (Plus/Premium ou extra).
+    assertResourceEnabled(tenant.modules, SIJ_RESOURCE);
     const result = await syncSijPublications({
       tenantId: tenant.tenantId,
       trigger: "MANUAL",

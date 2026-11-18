@@ -11,6 +11,9 @@ export const MODULE_KEYS = [
   "processos",
   "documentos",
   "honorarios",
+  // Feature-043: integração com o SIJ (caixa de publicações dos tribunais).
+  // Incluída no Plus e no Premium; no Basic, extra contratado à parte.
+  "sij",
 ] as const;
 
 export type ModuleKey = (typeof MODULE_KEYS)[number];
@@ -20,7 +23,15 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   processos: "Processos",
   documentos: "Documentos",
   honorarios: "Honorários e financeiro",
+  sij: "Publicações SIJ",
 };
+
+/**
+ * Recurso sem permissão RBAC própria, só de plano: a integração com o SIJ
+ * (configuração, sincronização e cron). Quem pode mexer continua decidido
+ * pelo `requireAdmin` de cada rota.
+ */
+export const SIJ_RESOURCE = "sij";
 
 /** Recurso do catálogo RBAC (`permissions/catalog.ts`) → módulo. */
 export const RESOURCE_MODULE: Record<string, ModuleKey> = {
@@ -53,6 +64,8 @@ export const RESOURCE_MODULE: Record<string, ModuleKey> = {
   finance: "honorarios",
   profitability: "honorarios",
   marketing: "honorarios",
+  // Integração com o SIJ (recurso só de plano, ver SIJ_RESOURCE)
+  [SIJ_RESOURCE]: "sij",
 };
 
 export function isModuleKey(value: unknown): value is ModuleKey {

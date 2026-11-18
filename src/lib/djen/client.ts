@@ -6,6 +6,8 @@
 
 import { OFFICE } from "@/lib/documentos/office";
 import { getSettings } from "@/lib/integracoes/settings";
+import { prisma } from "@/lib/prisma";
+import { djenOabLimit } from "@/lib/modules/entitlements";
 
 const BASE = "https://comunicaapi.pje.jus.br/api/v1/comunicacao";
 
@@ -13,7 +15,56 @@ const BASE = "https://comunicaapi.pje.jus.br/api/v1/comunicacao";
 export const DJEN_KEYS = {
   numero: "djen_oab_numero",
   uf: "djen_oab_uf",
+  /** Feature-042: lista JSON `[{ numero, uf }]`, na ordem de cadastro. */
+  lista: "djen_oabs",
 } as const;
+
+export interface DjenOab {
+  numero: string;
+  uf: string;
+}
+
+const UF = /^[A-Z]{2}$/;
+
+/** Normaliza uma OAB; inválida = `null`. Número só com dígitos (1–7). */
+export function normalizeDjenOab(input: {
+  numero?: unknown;
+  uf?: unknown;
+}): DjenOab | null {
+  const numero = String(input.numero ?? "")
+    .replace(/\D/g, "")
+    .replace(/^0+/, "");
+  const uf = String(input.uf ?? "")
+    .trim()
+    .toUpperCase();
+  if (!numero || numero.length > 7 || !UF.test(uf)) return null;
+  return { numero, uf };
+}
+
+/** Lê a lista gravada; JSON ruim ou item inválido é descartado. */
+export function parseDjenOabList(raw: string | null | undefined): DjenOab[] {
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const out: DjenOab[] = [];
+    for (const item of parsed) {
+      const oab =
+        item && typeof item === "object"
+          ? normalizeDjenOab(item as { numero?: unknown; uf?: unknown })
+          : null;
+      const key = oab ? `${oab.uf}:${oab.numero}` : "";
+      if (oab && !seen.has(key)) {
+        seen.add(key);
+        out.push(oab);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
 
 export interface Publicacao {
   id: number;
@@ -92,16 +143,66 @@ interface RawItem {
   link?: string | null;
 }
 
+export interface DjenOabsState {
+  /** OABs cadastradas, na ordem (inclusive as acima do limite do plano). */
+  oabs: DjenOab[];
+  /** Quantas o plano permite consultar (Feature-042). */
+  limit: number;
+  /** "config" = lista própria; "escritorio" = sem lista, OAB padrão. */
+  fonte: "config" | "escritorio";
+}
+
 /**
- * Busca as publicações/intimações mais recentes da OAB. Não lança — retorna
- * lista vazia em caso de falha.
+ * OABs do DJEN do escritório (Feature-042). Sem lista própria usa a OAB
+ * única antiga (`djen_oab_*`) e, sem ela, a OAB padrão do escritório.
+ */
+export async function getDjenOabs(tenantId: string): Promise<DjenOabsState> {
+  const [s, tenant] = await Promise.all([
+    getSettings([DJEN_KEYS.lista, DJEN_KEYS.numero, DJEN_KEYS.uf], tenantId),
+    prisma.tenant.findUnique({
+      where: { id: tenantId },
+      select: { entitlements: true },
+    }),
+  ]);
+  const limit = djenOabLimit(tenant?.entitlements ?? null);
+  const lista = parseDjenOabList(s[DJEN_KEYS.lista]);
+  if (lista.length > 0) return { oabs: lista, limit, fonte: "config" };
+  const legado = normalizeDjenOab({
+    numero: s[DJEN_KEYS.numero],
+    uf: s[DJEN_KEYS.uf] || "RS",
+  });
+  if (legado) return { oabs: [legado], limit, fonte: "config" };
+  const padrao = normalizeDjenOab(parseOab());
+  return { oabs: padrao ? [padrao] : [], limit, fonte: "escritorio" };
+}
+
+/**
+ * Busca as publicações/intimações mais recentes das OABs do escritório, até o
+ * limite do plano (as primeiras da lista), sem repetir item. Não lança —
+ * retorna lista vazia em caso de falha.
  */
 export async function fetchPublicacoes(
   tenantId: string,
   limit = 15,
 ): Promise<Publicacao[]> {
-  const { numero, uf } = await getConfiguredOab(tenantId);
-  if (!numero) return [];
+  const { oabs, limit: maxOabs } = await getDjenOabs(tenantId);
+  const ativas = oabs.slice(0, maxOabs);
+  const listas = await Promise.all(
+    ativas.map((oab) => fetchPublicacoesDaOab(oab, limit)),
+  );
+  const porId = new Map<number, Publicacao>();
+  for (const item of listas.flat()) {
+    if (!porId.has(item.id)) porId.set(item.id, item);
+  }
+  return [...porId.values()]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, limit);
+}
+
+async function fetchPublicacoesDaOab(
+  { numero, uf }: DjenOab,
+  limit: number,
+): Promise<Publicacao[]> {
   const url = `${BASE}?numeroOab=${numero}&ufOab=${uf}&itensPorPagina=${limit}&pagina=1`;
   try {
     const res = await fetch(url, {
