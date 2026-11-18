@@ -17,7 +17,10 @@ import {
   isValidPlatformSecret,
   platformSecretConfigured,
 } from "@/lib/modules/platform-secret";
-import { normalizeModuleList } from "@/lib/modules/entitlements";
+import {
+  normalizeLimits,
+  normalizeModuleList,
+} from "@/lib/modules/entitlements";
 import { provisionTenant } from "@/lib/platform/provision-tenant";
 import { sendTemplatedEmail } from "@/lib/email/send-template";
 import { OwnerWelcomeEmail } from "@/lib/email/templates/owner-welcome";
@@ -84,6 +87,9 @@ export async function POST(
   // Feature-037 (LeadForge): plano e oferta do boas-vindas. Opcional; inválido
   // vira "sem oferta", nunca recusa o provision.
   const plan = parseWelcomePlan(body?.plan);
+  // Feature-042: limites do plano. Inválido vira "sem limite gravado" (1 OAB
+  // inclusa): nunca libera a mais e nunca recusa o provision.
+  const limits = normalizeLimits(body?.limits) ?? {};
   if (
     !name ||
     !ownerName ||
@@ -103,6 +109,7 @@ export async function POST(
       name,
       modules,
       owner: { name: ownerName, email: ownerEmail },
+      limits,
     });
     if (result.status === "OWNER_EMAIL_CONFLICT") {
       return NextResponse.json(

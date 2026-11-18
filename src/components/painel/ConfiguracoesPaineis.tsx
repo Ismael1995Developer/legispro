@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import {
   Loader2,
   Plus,
@@ -426,26 +427,61 @@ export function MetaAdsCard() {
   );
 }
 
+interface DjenOabView {
+  numero: string;
+  uf: string;
+}
+
+interface DjenState {
+  oabs: DjenOabView[];
+  limit: number;
+  fonte: "config" | "escritorio";
+}
+
+/**
+ * Publicações / Intimações (DJEN). Feature-042: lista de OABs; o plano inclui
+ * 1 e cada OAB adicional contratada soma +1 (teto 5). Acima do limite o
+ * servidor recusa (409) e o cartão oferece a contratação.
+ */
 export function DjenCard() {
-  const [data, setData] = useState<{
-    numero: string;
-    uf: string;
-    fonte: string;
-  } | null>(null);
+  const [data, setData] = useState<DjenState | null>(null);
+  const [oabs, setOabs] = useState<DjenOabView[]>([]);
   const [numero, setNumero] = useState("");
   const [uf, setUf] = useState("");
   const [saving, setSaving] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const apply = useCallback((d: DjenState) => {
+    setData(d);
+    setOabs(d.fonte === "config" ? d.oabs : []);
+  }, []);
 
   const load = useCallback(() => {
     fetch("/api/painel/integracoes/djen")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setData(d))
+      .then((d: DjenState | null) => d && apply(d))
       .catch(() => {});
-  }, []);
+  }, [apply]);
   useEffect(() => {
     load();
   }, [load]);
+
+  const limit = data?.limit ?? 1;
+  const noLimite = oabs.length >= limit;
+
+  function add() {
+    const n = numero.replace(/\D/g, "");
+    const u = (uf || "RS").toUpperCase();
+    if (!n) return;
+    if (oabs.some((o) => o.numero === n && o.uf === u)) {
+      setMsg({ ok: false, text: "Essa OAB já está na lista." });
+      return;
+    }
+    setOabs([...oabs, { numero: n, uf: u }]);
+    setNumero("");
+    setUf("");
+    setMsg(null);
+  }
 
   async function save() {
     setSaving(true);
@@ -454,13 +490,17 @@ export function DjenCard() {
       const res = await fetch("/api/painel/integracoes/djen", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ numero, uf: uf || "RS" }),
+        body: JSON.stringify({ oabs }),
       });
+      const body = await res.json().catch(() => ({}));
       if (res.ok) {
-        setData(await res.json());
-        setNumero("");
-        setUf("");
-        setMsg("OAB atualizada.");
+        apply(body as DjenState);
+        setMsg({ ok: true, text: "OABs atualizadas." });
+      } else {
+        setMsg({
+          ok: false,
+          text: body.error ?? "Não foi possível salvar as OABs.",
+        });
       }
     } finally {
       setSaving(false);
@@ -482,58 +522,127 @@ export function DjenCard() {
             Traz as intimações do Diário de Justiça Eletrônico Nacional pela
             OAB. Aparecem no dashboard.
           </p>
-          {data && (
+          {data && data.fonte === "escritorio" && data.oabs[0] ? (
             <p className="text-xs text-gray-500 mt-1">
               Buscando pela{" "}
               <strong>
-                OAB {data.numero}/{data.uf}
+                OAB {data.oabs[0].numero}/{data.oabs[0].uf}
               </strong>{" "}
-              <span className="text-gray-400">
-                (
-                {data.fonte === "config"
-                  ? "configurada"
-                  : "padrão do escritório"}
-                )
-              </span>
+              <span className="text-gray-400">(padrão do escritório)</span>
             </p>
-          )}
+          ) : null}
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-end gap-2">
-        <div>
-          <label className="block text-xs text-gray-500 mb-1">Número OAB</label>
-          <input
-            value={numero}
-            onChange={(e) => setNumero(e.target.value)}
-            inputMode="numeric"
-            placeholder="Ex.: 123456"
-            className="w-36 px-3 py-2 rounded-lg border border-gray-200 text-sm"
-          />
+      <div className="mt-3 space-y-2">
+        <p className="text-xs font-medium text-gray-700">
+          OABs monitoradas: {oabs.length} de {limit} do seu plano
+        </p>
+        {oabs.length > 0 ? (
+          <ul className="divide-y divide-gray-100 rounded-lg border border-gray-200">
+            {oabs.map((o, i) => (
+              <li
+                key={`${o.uf}:${o.numero}`}
+                className={`flex items-center justify-between px-3 py-2 text-sm ${
+                  i >= limit ? "text-gray-400" : "text-gray-800"
+                }`}
+              >
+                <span>
+                  OAB {o.numero}/{o.uf}
+                  {i >= limit ? " (fora do limite do plano)" : ""}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOabs(oabs.filter((_, j) => j !== i))}
+                  aria-label={`Remover OAB ${o.numero}/${o.uf}`}
+                  className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+
+      {noLimite ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <span className="flex-1">
+            Você chegou ao limite de OABs do plano. Cada OAB adicional soma +1
+            (até 5 por escritório).
+          </span>
+          <Link
+            href="/painel/configuracoes/upgrade-extras"
+            className="rounded-lg bg-primary px-3 py-1.5 font-semibold text-white hover:opacity-90"
+          >
+            Contratar OAB adicional
+          </Link>
         </div>
-        <div>
-          <label className="block text-xs text-gray-500 mb-1">UF</label>
-          <input
-            value={uf}
-            onChange={(e) => setUf(e.target.value.toUpperCase())}
-            maxLength={2}
-            placeholder="RS"
-            className="w-16 px-3 py-2 rounded-lg border border-gray-200 text-sm"
-          />
+      ) : (
+        <div className="mt-3 flex flex-wrap items-end gap-2">
+          <div>
+            <label
+              htmlFor="djen-oab-numero"
+              className="block text-xs text-gray-500 mb-1"
+            >
+              Número OAB
+            </label>
+            <input
+              id="djen-oab-numero"
+              value={numero}
+              onChange={(e) => setNumero(e.target.value)}
+              inputMode="numeric"
+              placeholder="Ex.: 123456"
+              className="w-36 px-3 py-2 rounded-lg border border-gray-200 text-sm"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="djen-oab-uf"
+              className="block text-xs text-gray-500 mb-1"
+            >
+              UF
+            </label>
+            <input
+              id="djen-oab-uf"
+              value={uf}
+              onChange={(e) => setUf(e.target.value.toUpperCase())}
+              maxLength={2}
+              placeholder="RS"
+              className="w-16 px-3 py-2 rounded-lg border border-gray-200 text-sm"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={add}
+            className="inline-flex items-center gap-1 px-3 py-2 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            <Plus className="h-4 w-4" /> Adicionar OAB
+          </button>
         </div>
+      )}
+
+      <div className="mt-3 flex items-center gap-2">
         <button
           type="button"
           onClick={save}
           disabled={saving}
           className="px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-50"
         >
-          {saving ? "Salvando…" : "Salvar OAB"}
+          {saving ? "Salvando…" : "Salvar OABs"}
         </button>
+        <p className="text-xs text-gray-400">
+          Sem nenhuma OAB na lista, volta à OAB do escritório.
+        </p>
       </div>
-      <p className="text-xs text-gray-400 mt-1">
-        Deixe o número em branco e salve para voltar à OAB do escritório.
-      </p>
-      {msg && <p className="text-xs text-emerald-600 mt-1">{msg}</p>}
+      {msg && (
+        <p
+          role={msg.ok ? undefined : "alert"}
+          className={`text-xs mt-1 ${msg.ok ? "text-emerald-600" : "text-red-700"}`}
+        >
+          {msg.text}
+        </p>
+      )}
     </div>
   );
 }

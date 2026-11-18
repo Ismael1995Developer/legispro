@@ -182,3 +182,51 @@ describe("POST provision — plano e oferta no boas-vindas (Feature-037)", () =>
     expect(props.upgrade).toBeNull();
   });
 });
+
+describe("POST /api/platform/tenants/:slug/provision — limites (Feature-042)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.LEGISPRO_PLATFORM_SECRET = SECRET;
+    mocks.issueSetPasswordLink.mockResolvedValue(TOKEN);
+    mocks.sendTemplatedEmail.mockResolvedValue({ sent: true, messageId: "m" });
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: false,
+      ownerCreated: false,
+      ownerUserId: null,
+    });
+  });
+
+  const callLimits = (limits: unknown) =>
+    POST(
+      new NextRequest("http://localhost/api/platform/tenants/x/provision", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-platform-secret": SECRET,
+        },
+        body: JSON.stringify({
+          name: "Escritório Exemplo",
+          modules: ["processos"],
+          owner: { name: "Titular", email: "titular@exemplo.test" },
+          limits,
+        }),
+      }),
+      { params: Promise.resolve({ slug: "escritorio-exemplo" }) },
+    );
+
+  it("repassa o limite de OABs válido", async () => {
+    expect((await callLimits({ djenOabs: 3 })).status).toBe(200);
+    expect(mocks.provisionTenant.mock.calls[0][1]).toMatchObject({
+      limits: { djenOabs: 3 },
+    });
+  });
+
+  it("limite inválido não recusa: vale a OAB inclusa (nunca libera a mais)", async () => {
+    expect((await callLimits({ djenOabs: 50 })).status).toBe(200);
+    expect(mocks.provisionTenant.mock.calls[0][1]).toMatchObject({
+      limits: {},
+    });
+  });
+});
