@@ -31,7 +31,9 @@ async function main() {
       return;
     }
     console.log("PROVISIONED");
-    console.log(`escritório: ${slug} (${result.tenantCreated ? "criado" : "já existia"})`);
+    console.log(
+      `escritório: ${slug} (${result.tenantCreated ? "criado" : "já existia"})`,
+    );
     console.log(
       `dados fictícios: ${result.sampleDataCreated ? "criados" : "já existiam"}`,
     );
