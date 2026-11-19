@@ -34,7 +34,10 @@ export async function consumeSupportToken(
   now: Date = new Date(),
 ): Promise<SupportEntryResult> {
   const check = verifySupportToken(token, secret, now.getTime());
-  if (!check.ok) return { ok: false, status: 401, error: "INVALID_TOKEN" };
+  // Token de demonstração (Feature-047.5) não abre suporte, nunca.
+  if (!check.ok || check.payload.purpose !== undefined) {
+    return { ok: false, status: 401, error: "INVALID_TOKEN" };
+  }
   const { payload } = check;
 
   const user = await prisma.user.findFirst({
@@ -57,6 +60,7 @@ export async function consumeSupportToken(
     const entry = await prisma.supportEntry.create({
       data: {
         jti: payload.jti,
+        kind: "SUPPORT",
         tenantId: tenant.id,
         userId: user.id,
         masterEmail: user.email,

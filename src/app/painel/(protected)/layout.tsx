@@ -44,9 +44,14 @@ export default async function PanelLayout({
   // rotas continuam checando o módulo no servidor.
   let disabledResources: string[] = [];
   let supportTenantName: string | null = null;
+  let supportMode: "support" | "demo" = "support";
   try {
     const tenant = await resolveTenantContext(user.id);
-    if (await getSupportContext()) supportTenantName = tenant.tenantName;
+    const support = await getSupportContext();
+    if (support) {
+      supportTenantName = tenant.tenantName;
+      if (support.demo) supportMode = "demo";
+    }
     disabledResources = Object.keys(RESOURCE_MODULE).filter(
       (resource) => !isResourceEnabled(tenant.modules, resource),
     );
@@ -67,7 +72,7 @@ export default async function PanelLayout({
       initialSidebarCollapsed={initialSidebarCollapsed}
     >
       {supportTenantName ? (
-        <SupportBanner tenantName={supportTenantName} />
+        <SupportBanner tenantName={supportTenantName} mode={supportMode} />
       ) : null}
       {children}
     </PanelShell>

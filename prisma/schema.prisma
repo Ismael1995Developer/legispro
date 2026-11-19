@@ -52,6 +52,9 @@ model SupportEntry {
   userId      Int
   user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
   masterEmail String
+  /// Feature-047.5: SUPPORT (Master da LeadForge) | DEMO (afiliado no
+  /// escritório de demonstração). A linha decide quem a sessão aceita.
+  kind        String   @default("SUPPORT")
   expiresAt   DateTime
   createdAt   DateTime @default(now())
 
