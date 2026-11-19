@@ -50,6 +50,9 @@ RUN npm run build
 # Client/bcryptjs ficam `--external` (resolvidos do node_modules copiado
 # abaixo no runner, que já tem os dois).
 RUN npm run build:bootstrap
+# Feature-047.5: escritório de demonstração dos afiliados (mesmo esquema,
+# rodado à mão uma vez — ver scripts/provision-demo-tenant.ts).
+RUN npm run build:demo-tenant
 
 # Imagem de produção, copiar todos os arquivos e executar next
 FROM base AS runner
@@ -96,6 +99,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 # Bundle único do CLI de bootstrap do Platform Master — NUNCA a árvore
 # `src/`/`scripts/` inteira, só o artefato já compilado (ver DELIVERY-3).
 COPY --from=builder --chown=nextjs:nodejs /app/dist/bootstrap-platform-master.cjs ./dist/bootstrap-platform-master.cjs
+COPY --from=builder --chown=nextjs:nodejs /app/dist/provision-demo-tenant.cjs ./dist/provision-demo-tenant.cjs
 # Entrypoint mínimo (monta DATABASE_URL a partir de secret file, nunca
 # migra/semeia/faz bootstrap sozinho — ver o próprio arquivo)
 COPY --from=builder --chown=nextjs:nodejs /app/docker-entrypoint-legispro.sh ./docker-entrypoint-legispro.sh

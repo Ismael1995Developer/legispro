@@ -14,6 +14,8 @@ export const SESSION_COOKIE = "blog_session";
 export interface SupportClaim {
   tenantId: string;
   entryId: string;
+  /** Feature-047.5: só muda a faixa da tela. Quem decide é `SupportEntry.kind`. */
+  demo?: boolean;
 }
 
 export async function readSupportClaim(): Promise<SupportClaim | null> {
@@ -30,7 +32,7 @@ export async function readSupportClaim(): Promise<SupportClaim | null> {
     };
     const s = payload.support;
     return s && typeof s.tenantId === "string" && typeof s.entryId === "string"
-      ? { tenantId: s.tenantId, entryId: s.entryId }
+      ? { tenantId: s.tenantId, entryId: s.entryId, demo: s.demo === true }
       : null;
   } catch {
     return null;

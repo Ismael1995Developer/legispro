@@ -113,5 +113,20 @@ describe.skipIf(!isLocalDb)(
         await consumeSupportToken(token(), "x".repeat(40), now),
       ).toMatchObject({ ok: false, error: "INVALID_TOKEN" });
     });
+
+    it("token de demonstração não abre suporte, nem com e-mail de Master (047.5)", async () => {
+      expect(
+        await consumeSupportToken(token({ purpose: "demo" }), SECRET, now),
+      ).toMatchObject({ ok: false, error: "INVALID_TOKEN" });
+    });
+
+    it("a entrada de suporte fica gravada como SUPPORT", async () => {
+      const r = await consumeSupportToken(token(), SECRET, now);
+      if (!r.ok) throw new Error(r.error);
+      const row = await prisma.supportEntry.findUniqueOrThrow({
+        where: { id: r.entryId },
+      });
+      expect(row.kind).toBe("SUPPORT");
+    });
   },
 );

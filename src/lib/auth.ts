@@ -5,6 +5,7 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getJwtSecret } from "@/lib/jwt-secret";
 import { isPlatformAdmin } from "@/lib/platform/admins";
+import { supportSessionAllows } from "@/lib/platform/support-access";
 import {
   readSupportClaim,
   type SupportClaim,
@@ -37,7 +38,7 @@ export interface JWTPayload {
    * usuário da allowlist de plataforma; exige o cookie-marca
    * `SUPPORT_FLAG_COOKIE` (sem ele a sessão não vale).
    */
-  support?: { tenantId: string; entryId: string };
+  support?: { tenantId: string; entryId: string; demo?: boolean };
 }
 
 /** Marca do modo suporte: o middleware recusa escrita em `/api` com ela. */
@@ -90,7 +91,9 @@ export async function setSessionCookie(payload: JWTPayload): Promise<void> {
 
 /** Abre a sessão de suporte (somente leitura, 1 h) e grava o cookie-marca. */
 export async function setSupportSessionCookie(
-  payload: JWTPayload & { support: { tenantId: string; entryId: string } },
+  payload: JWTPayload & {
+    support: { tenantId: string; entryId: string; demo?: boolean };
+  },
 ): Promise<void> {
   const token = jwt.sign(payload, getJwtSecret(), {
     expiresIn: SUPPORT_SESSION_MAX_AGE,
@@ -155,23 +158,16 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   const session = await getSession();
   if (!session) return null;
   if (session.support) {
-    // Modo suporte: só usuário da allowlist de plataforma, e só com a marca
-    // que faz o middleware recusar escrita. Sem ela, a sessão não vale.
+    // Modo suporte: só com a marca que faz o middleware recusar escrita.
+    // Sem ela, a sessão não vale.
     const flag = (await cookies()).get(SUPPORT_FLAG_COOKIE)?.value;
-    if (flag !== "1" || !isPlatformAdmin(session.userId)) return null;
+    if (flag !== "1") return null;
     // Feature-031.7: a trilha (`SupportEntry`) é a fonte de verdade da
-    // sessão: precisa existir e não ter vencido. Antes só o `exp` do JWT
-    // valia, e não havia como encerrar uma sessão de suporte antes de 1 h;
-    // agora apagar ou vencer a linha a derruba na próxima requisição.
-    const entry = await prisma.supportEntry.findUnique({
-      where: { id: session.support.entryId },
-      select: { expiresAt: true, tenantId: true },
-    });
-    if (
-      !entry ||
-      entry.expiresAt.getTime() <= Date.now() ||
-      entry.tenantId !== session.support.tenantId
-    ) {
+    // sessão: precisa existir, não ter vencido e ser deste usuário e
+    // escritório; apagar ou vencer a linha derruba a sessão na próxima
+    // requisição. Feature-047.5: a linha também diz QUEM vale — Master da
+    // plataforma (SUPPORT) ou o visitante da demonstração (DEMO).
+    if (!(await supportSessionAllows(session.userId, session.support))) {
       return null;
     }
   }

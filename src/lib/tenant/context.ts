@@ -20,7 +20,6 @@
  */
 
 import { cookies } from "next/headers";
-import { isPlatformAdmin as isPlatformAdminUser } from "@/lib/platform/admins";
 import { prisma } from "@/lib/prisma";
 import {
   requireAuth,
@@ -29,6 +28,7 @@ import {
   type CurrentUser,
 } from "@/lib/auth";
 import { readSupportClaim } from "@/lib/platform/support-session";
+import { supportSessionAllows } from "@/lib/platform/support-access";
 import {
   assertResourceEnabled,
   parseEntitlements,
@@ -119,10 +119,11 @@ export async function resolveTenantContext(
   userId: number,
 ): Promise<TenantContext> {
   // Modo suporte (Feature-030): o escritório vem da sessão assinada e só vale
-  // para usuário da allowlist de plataforma. Nunca de cookie/corpo/header.
+  // para quem a entrada gravada aceita (Master da plataforma ou, na
+  // demonstração da 047.5, o visitante dela). Nunca de cookie/corpo/header.
   const support = await readSupportClaim();
   if (support) {
-    if (!isPlatformAdminUser(userId)) {
+    if (!(await supportSessionAllows(userId, support))) {
       throw new AuthError("Sessão de suporte inválida.", 403);
     }
     const tenant = await prisma.tenant.findFirst({

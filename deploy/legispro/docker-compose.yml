@@ -21,6 +21,8 @@
 #   docker compose -f docker-compose.yml run --rm bootstrap_master   # 1x
 #   # copiar PLATFORM_MASTER_USER_ID impresso para PLATFORM_ADMIN_USER_IDS
 #   docker compose -f docker-compose.yml up -d legispro_app
+#   # Feature-047 (opcional, 1x): escritório de demonstração dos afiliados
+#   docker compose -f docker-compose.yml run --rm demo_tenant
 #
 # `.env` fica ao lado deste arquivo (Compose carrega automaticamente) —
 # NUNCA versionado (ver .gitignore). Contém só configuração não-sensível
@@ -121,6 +123,7 @@ services:
       LEGISPRO_PLATFORM_SECRET: "${LEGISPRO_PLATFORM_SECRET:-}"
       LEADFORGE_BRIDGE_URL: "${LEADFORGE_BRIDGE_URL:-}"
       LEADFORGE_PLANO_URL: "${LEADFORGE_PLANO_URL:-}"
+      LEGISPRO_DEMO_TENANT_SLUG: "${LEGISPRO_DEMO_TENANT_SLUG:-}"
       SIJ_API_TOKEN: "${SIJ_API_TOKEN:-}"
       SIJ_BASE_URL: "${SIJ_BASE_URL:-}"
       TURNSTILE_SECRET_KEY: "${TURNSTILE_SECRET_KEY:-}"
@@ -269,6 +272,28 @@ services:
       PLATFORM_MASTER_NAME: "${PLATFORM_MASTER_NAME:?defina PLATFORM_MASTER_NAME em deploy/legispro/.env}"
       PLATFORM_MASTER_EMAIL: "${PLATFORM_MASTER_EMAIL:?defina PLATFORM_MASTER_EMAIL em deploy/legispro/.env}"
       PLATFORM_MASTER_PASSWORD_FILE: "/run/secrets/platform_master_password"
+    networks:
+      - legispro_internal
+    depends_on:
+      legispro_postgres:
+        condition: service_healthy
+
+  # Feature-047: escritório de DEMONSTRAÇÃO dos afiliados — one-shot, à mão,
+  # idempotente (ver scripts/provision-demo-tenant.ts). O profile impede que
+  # um `up -d` o execute.
+  demo_tenant:
+    <<: *legispro-image-sha
+    container_name: legispro_demo_tenant
+    profiles: ["manual"]
+    entrypoint: ["/app/docker-entrypoint-legispro.sh"]
+    command: ["node", "dist/provision-demo-tenant.cjs"]
+    volumes: [*legispro-secrets-mount]
+    environment:
+      LEGISPRO_DB_USER: "${LEGISPRO_DB_USER:-legispro}"
+      LEGISPRO_DB_NAME: "${LEGISPRO_DB_NAME:-legispro}"
+      LEGISPRO_DB_HOST: "legispro_postgres"
+      LEGISPRO_DB_PASSWORD_FILE: "/run/secrets/database_password"
+      LEGISPRO_DEMO_TENANT_SLUG: "${LEGISPRO_DEMO_TENANT_SLUG:?defina LEGISPRO_DEMO_TENANT_SLUG em deploy/legispro/.env}"
     networks:
       - legispro_internal
     depends_on:

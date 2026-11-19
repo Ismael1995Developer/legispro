@@ -32,6 +32,13 @@ vi.mock("@/lib/prisma", () => ({
 const supportMock = vi.hoisted(() => ({ readSupportClaim: vi.fn() }));
 vi.mock("@/lib/platform/support-session", () => supportMock);
 
+// Quem a entrada de suporte aceita vem da linha `SupportEntry` (Feature-047.5;
+// coberto em `auth.support-entry.test.ts` e contra o banco em
+// `demo-entry.integration.test.ts`). Aqui: só o Master destes testes (id 7).
+vi.mock("@/lib/platform/support-access", () => ({
+  supportSessionAllows: vi.fn(async (userId: number) => userId === 7),
+}));
+
 const permRepoMock = vi.hoisted(() => ({ getDepartmentPeerIds: vi.fn() }));
 vi.mock("@/lib/permissions/repository", () => permRepoMock);
 

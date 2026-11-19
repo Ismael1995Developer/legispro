@@ -9,6 +9,8 @@
  * - assinatura conferida em tempo constante ANTES de ler o conteúdo;
  * - vale no máximo 120 s (`exp - iat`) e só até `exp`;
  * - uso único: o `jti` é gravado em `SupportEntry` (único) por quem consome.
+ * - `purpose` (Feature-047.5): ausente = suporte do Master; `"demo"` = entrada
+ *   de demonstração de afiliado. Cada rota aceita só a sua finalidade.
  *
  * Nada aqui concede escrita: a sessão aberta com o token é somente leitura
  * (decisão do dono, 2026-11-12) — ver `auth.ts` e `middleware.ts`.
@@ -23,6 +25,7 @@ export interface SupportTokenPayload {
   masterEmail: string;
   iat: number;
   exp: number;
+  purpose?: "demo";
 }
 
 export type SupportTokenCheck =
@@ -78,7 +81,8 @@ export function verifySupportToken(
     typeof p.masterEmail !== "string" ||
     p.masterEmail.length > 200 ||
     !Number.isInteger(p.iat) ||
-    !Number.isInteger(p.exp)
+    !Number.isInteger(p.exp) ||
+    (p.purpose !== undefined && p.purpose !== "demo")
   ) {
     return { ok: false, reason: "malformed" };
   }

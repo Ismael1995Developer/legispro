@@ -60,4 +60,23 @@ describe("token de entrada de suporte", () => {
       ),
     ).toEqual({ ok: false, reason: "malformed" });
   });
+
+  it("finalidade: só `demo` é aceita além de nenhuma (Feature-047.5)", () => {
+    const demo = verifySupportToken(
+      signSupportToken({ ...base, purpose: "demo" }, SECRET),
+      SECRET,
+      NOW,
+    );
+    expect(demo.ok && demo.payload.purpose).toBe("demo");
+    expect(
+      verifySupportToken(
+        signSupportToken(
+          { ...base, purpose: "admin" as unknown as "demo" },
+          SECRET,
+        ),
+        SECRET,
+        NOW,
+      ),
+    ).toEqual({ ok: false, reason: "malformed" });
+  });
 });

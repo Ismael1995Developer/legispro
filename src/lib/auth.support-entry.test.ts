@@ -61,12 +61,32 @@ describe("sessão de suporte depende do registro da trilha (Feature-031.7)", () 
     await withSupportSession();
   });
 
+  /** Registro de suporte válido (Feature-047.5: com tipo e usuário). */
+  const entry = (over: Record<string, unknown> = {}) => ({
+    kind: "SUPPORT",
+    userId: 1,
+    expiresAt: new Date(Date.now() + 600_000),
+    tenantId: "t1",
+    tenant: { slug: "t1" },
+    user: { email: "m@x.com" },
+    ...over,
+  });
+
   it("registro existente e dentro do prazo: a sessão vale", async () => {
-    entryFindUnique.mockResolvedValue({
-      expiresAt: new Date(Date.now() + 600_000),
-      tenantId: "t1",
-    });
+    entryFindUnique.mockResolvedValue(entry());
     await expect(getCurrentUser()).resolves.toMatchObject({ id: 1 });
+  });
+
+  it("registro de OUTRO usuário: não vale (047.5)", async () => {
+    entryFindUnique.mockResolvedValue(entry({ userId: 2 }));
+    await expect(getCurrentUser()).resolves.toBeNull();
+  });
+
+  it("registro de DEMONSTRAÇÃO não vale para quem não é o visitante dela (047.5)", async () => {
+    vi.stubEnv("LEGISPRO_DEMO_TENANT_SLUG", "t1");
+    entryFindUnique.mockResolvedValue(entry({ kind: "DEMO" }));
+    await expect(getCurrentUser()).resolves.toBeNull();
+    vi.unstubAllEnvs();
   });
 
   it("registro apagado (sessão revogada): não vale, mesmo com o JWT ainda válido", async () => {
@@ -76,18 +96,14 @@ describe("sessão de suporte depende do registro da trilha (Feature-031.7)", () 
   });
 
   it("registro vencido: não vale", async () => {
-    entryFindUnique.mockResolvedValue({
-      expiresAt: new Date(Date.now() - 1_000),
-      tenantId: "t1",
-    });
+    entryFindUnique.mockResolvedValue(
+      entry({ expiresAt: new Date(Date.now() - 1_000) }),
+    );
     await expect(getCurrentUser()).resolves.toBeNull();
   });
 
   it("registro de OUTRO escritório (token reaproveitado): não vale", async () => {
-    entryFindUnique.mockResolvedValue({
-      expiresAt: new Date(Date.now() + 600_000),
-      tenantId: "outro",
-    });
+    entryFindUnique.mockResolvedValue(entry({ tenantId: "outro" }));
     await expect(getCurrentUser()).resolves.toBeNull();
   });
 });
