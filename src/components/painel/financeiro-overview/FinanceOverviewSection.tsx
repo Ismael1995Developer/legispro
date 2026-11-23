@@ -1,7 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import { Skeleton } from "@/components/ui/Loading";
 import { useEffect, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,6 +10,7 @@ import {
   overviewRequestUrl,
 } from "@/lib/financeiro/overview-client";
 import type { OverviewPeriodKind } from "@/lib/financeiro/overview-presentation";
+import CashFlowChart from "./CashFlowChart";
 import ExpenseCategoryBars from "./ExpenseCategoryBars";
 import ForecastVsRealized from "./ForecastVsRealized";
 import {
@@ -20,11 +19,6 @@ import {
   ResultComposition,
 } from "./OverviewSummary";
 import PartnersOverview from "./PartnersOverview";
-
-// Feature-046.8: o gráfico (recharts) só baixa quando a seção aparece.
-const CashFlowChart = dynamic(() => import("./CashFlowChart"), {
-  loading: () => <Skeleton className="h-[22rem] rounded-xl" />,
-});
 
 /** A Visão Geral com os dados prontos da API (F4A) — só apresenta. */
 export function FinanceOverviewView({
