@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { SkeletonPage } from "@/components/ui/Loading";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,13 +16,30 @@ import {
 } from "lucide-react";
 import { formatCpfCnpj } from "@/lib/clientes/cpf-cnpj";
 import type { ClientDTO } from "@/lib/clientes/types";
-import ClienteProcessos from "./ClienteProcessos";
-import ClienteFinanceiro from "./ClienteFinanceiro";
-import ClienteDocumentos from "./ClienteDocumentos";
-import ClienteAtendimentos from "./ClienteAtendimentos";
-import AcoesBoard from "./AcoesBoard";
-import AcordosList from "./AcordosList";
-import ClienteAgenda from "./ClienteAgenda";
+
+// Feature-046.8: cada aba da ficha só baixa quando é aberta.
+const TabLoading = () => <SkeletonPage variant="list" header={false} />;
+const ClienteProcessos = dynamic(() => import("./ClienteProcessos"), {
+  loading: TabLoading,
+});
+const ClienteFinanceiro = dynamic(() => import("./ClienteFinanceiro"), {
+  loading: TabLoading,
+});
+const ClienteDocumentos = dynamic(() => import("./ClienteDocumentos"), {
+  loading: TabLoading,
+});
+const ClienteAtendimentos = dynamic(() => import("./ClienteAtendimentos"), {
+  loading: TabLoading,
+});
+const AcoesBoard = dynamic(() => import("./AcoesBoard"), {
+  loading: TabLoading,
+});
+const AcordosList = dynamic(() => import("./AcordosList"), {
+  loading: TabLoading,
+});
+const ClienteAgenda = dynamic(() => import("./ClienteAgenda"), {
+  loading: TabLoading,
+});
 
 const CLIENT_TABS = [
   ["cadastro", "Cadastro"],

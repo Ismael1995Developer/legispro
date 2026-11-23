@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { Skeleton } from "@/components/ui/Loading";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
@@ -17,8 +19,12 @@ import {
   formatPercentOrNA,
 } from "./format";
 import { KpiCard } from "./KpiCard";
-import RevenueSeriesChart from "./RevenueSeriesChart";
 import { PrevistoRecebidoBar } from "./PrevistoRecebidoBar";
+
+// Feature-046.8: o gráfico (recharts) só baixa quando a seção aparece.
+const RevenueSeriesChart = dynamic(() => import("./RevenueSeriesChart"), {
+  loading: () => <Skeleton className="h-80 rounded-xl" />,
+});
 
 export default function VisaoGeralTab({ query }: { query: string }) {
   const [summary, setSummary] = useState<ProfitabilitySummaryDTO | null>(null);
