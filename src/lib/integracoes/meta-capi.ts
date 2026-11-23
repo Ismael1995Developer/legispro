@@ -137,6 +137,8 @@ export async function sendCapiEvent(input: CapiEventInput): Promise<boolean> {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      // Feature-046.5: evento de conversão é acessório; não segura a ação.
+      signal: AbortSignal.timeout(10_000),
     });
     const json = (await res.json().catch(() => ({}))) as CapiApiResponse;
 

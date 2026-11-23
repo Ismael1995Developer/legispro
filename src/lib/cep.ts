@@ -26,7 +26,10 @@ export async function fetchAddressByCep(
   const digits = cepDigits(cep);
   if (digits.length !== 8) return null;
   try {
-    const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`);
+    // Feature-046.5: ViaCEP fora do ar não trava o formulário.
+    const res = await fetch(`https://viacep.com.br/ws/${digits}/json/`, {
+      signal: AbortSignal.timeout(5_000),
+    });
     if (!res.ok) return null;
     const data = await res.json();
     if (data?.erro) return null;

@@ -11,6 +11,10 @@ import { getSettings, setSetting } from "./settings";
 import { encryptSecret, decryptSecret } from "./crypto";
 import jwt from "jsonwebtoken";
 
+/** Feature-046.5: tempo-limite das chamadas ao Google (OAuth e Agenda). Sem
+ * repetir sozinho: criar evento não é idempotente. */
+const GOOGLE_HTTP_TIMEOUT_MS = 15_000;
+
 export const GOOGLE_KEYS = {
   clientId: "google_client_id",
   clientSecret: "google_client_secret",
@@ -193,6 +197,7 @@ export async function exchangeCode(
   if (!clientId || !clientSecret) return false;
 
   const res = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -257,6 +262,7 @@ async function getAccessToken(tenantId: string): Promise<string | null> {
     return cached.token;
   }
   const res = await fetch("https://oauth2.googleapis.com/token", {
+    signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -389,7 +395,10 @@ export async function readUpcomingGoogleEvents(
         `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(
           calendarId,
         )}/events?${params}`,
-        { headers: { Authorization: `Bearer ${accessToken}` } },
+        {
+          signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
+          headers: { Authorization: `Bearer ${accessToken}` },
+        },
       );
       if (!res.ok) {
         if (res.status === 401) tokenCache.delete(tenantId);
@@ -561,16 +570,27 @@ export async function upsertCalendarEvent(
   let res: Response;
   if (existingEventId) {
     res = await fetch(`${baseUrl}/${encodeURIComponent(existingEventId)}`, {
+      signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
       method: "PATCH",
       headers,
       body: JSON.stringify(buildEventBody(input, "patch")),
     });
     // Evento removido no Google → recria do zero.
     if (res.status === 404 || res.status === 410) {
-      res = await fetch(baseUrl, { method: "POST", headers, body: insertBody });
+      res = await fetch(baseUrl, {
+        signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
+        method: "POST",
+        headers,
+        body: insertBody,
+      });
     }
   } else {
-    res = await fetch(baseUrl, { method: "POST", headers, body: insertBody });
+    res = await fetch(baseUrl, {
+      signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
+      method: "POST",
+      headers,
+      body: insertBody,
+    });
   }
 
   if (res.status === 401) tokenCache.delete(tenantId);
@@ -609,6 +629,7 @@ export async function createStandaloneEvent(
     )}/events` + (wantMeet ? "?conferenceDataVersion=1" : "");
 
   const res = await fetch(url, {
+    signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
     method: "POST",
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -649,7 +670,11 @@ export async function deleteCalendarEvent(
   const target = calendarId || (await getGoogleStatus(tenantId)).calendarId;
   const res = await fetch(
     `${eventsUrl(target)}/${encodeURIComponent(eventId)}`,
-    { method: "DELETE", headers: { Authorization: `Bearer ${accessToken}` } },
+    {
+      signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
   );
   if (res.status === 401) tokenCache.delete(tenantId);
   return res.ok || res.status === 404 || res.status === 410;

@@ -47,6 +47,9 @@ export async function verifyTurnstile(
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: form.toString(),
+      // Feature-046.5: sem resposta em 8 s, a verificação falha (nega), como
+      // qualquer erro de rede aqui.
+      signal: AbortSignal.timeout(8_000),
     });
 
     const data = (await res.json()) as {
