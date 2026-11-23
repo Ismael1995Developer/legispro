@@ -12,6 +12,10 @@ import {
   LandingSteps,
 } from "@/components/landing/LandingSections";
 import { CANONICAL_SENTENCE, SEO_TITLE } from "@/components/landing/content";
+import {
+  MetaPixelNoscript,
+  MetaPixelScript,
+} from "@/components/landing/MetaPixel";
 import { LandingPlans } from "@/components/landing/LandingPlans";
 import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
@@ -65,6 +69,8 @@ export default async function LandingPage() {
 
   return (
     <main id="main-content">
+      <MetaPixelScript />
+      <MetaPixelNoscript />
       <script
         type="application/ld+json"
         // JSON-LD próprio (dados do produto), nunca conteúdo de usuário.

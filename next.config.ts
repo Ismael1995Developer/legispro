@@ -111,7 +111,8 @@ const nextConfig: NextConfig = {
           // PRODUÇÃO:
           // - SEM 'unsafe-eval': Bloqueia eval(), new Function(), etc. (segurança máxima)
           // - 'unsafe-inline': Necessário para os scripts inline de hidratação
-          //   do Next.js (não há mais Google Analytics nem pixel). Só sai com
+          //   do Next.js (não há Google Analytics; o Pixel da Meta existe só na landing e
+          //   exige connect.facebook.net/www.facebook.com). Só sai com
           //   nonce por requisição — futura otimização.
           {
             key: "Content-Security-Policy",
@@ -120,11 +121,11 @@ const nextConfig: NextConfig = {
                 // 'unsafe-eval' é necessário apenas para Hot Module Replacement
                 // http://127.0.0.1:7242 é necessário para debug logging em desenvolvimento
                 "default-src 'self'; " +
-                "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://static.cloudflareinsights.com; " +
+                "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://static.cloudflareinsights.com https://connect.facebook.net; " +
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
-                "connect-src 'self' https://cloudflareinsights.com http://127.0.0.1:7242; " +
+                "connect-src 'self' https://cloudflareinsights.com https://connect.facebook.net https://www.facebook.com http://127.0.0.1:7242; " +
                 "frame-src 'self' https://calendar.app.google; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
@@ -133,11 +134,11 @@ const nextConfig: NextConfig = {
                 // Bloqueia eval(), new Function(), setTimeout(string), setInterval(string)
                 // Protege contra XSS e injeção de código malicioso
                 "default-src 'self'; " +
-                "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com; " +
+                "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://connect.facebook.net; " +
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
-                "connect-src 'self' https://cloudflareinsights.com; " +
+                "connect-src 'self' https://cloudflareinsights.com https://connect.facebook.net https://www.facebook.com; " +
                 "frame-src 'self' https://calendar.app.google; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
