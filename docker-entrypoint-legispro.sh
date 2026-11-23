@@ -21,7 +21,9 @@ if [ -n "$LEGISPRO_DB_PASSWORD_FILE" ]; then
     exit 1
   fi
   _legispro_db_password="$(cat "$LEGISPRO_DB_PASSWORD_FILE")"
-  export DATABASE_URL="postgresql://${LEGISPRO_DB_USER:-legispro}:${_legispro_db_password}@${LEGISPRO_DB_HOST:-legispro_postgres}:5432/${LEGISPRO_DB_NAME:-legispro}?schema=public"
+  # Feature-046.6: pool explícito (padrão 10 por processo; app e cron contam
+  # separado). Sem isto o Prisma usa núcleos×2+1, que muda com a máquina.
+  export DATABASE_URL="postgresql://${LEGISPRO_DB_USER:-legispro}:${_legispro_db_password}@${LEGISPRO_DB_HOST:-legispro_postgres}:5432/${LEGISPRO_DB_NAME:-legispro}?schema=public&connection_limit=${LEGISPRO_DB_CONNECTION_LIMIT:-10}"
   unset _legispro_db_password
 elif [ -z "$DATABASE_URL" ]; then
   echo "[entrypoint-legispro] Defina LEGISPRO_DB_PASSWORD_FILE (preferível) ou DATABASE_URL diretamente." >&2
