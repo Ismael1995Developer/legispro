@@ -31,7 +31,9 @@ export function buildLandingJsonLd(
         "@id": `${siteUrl}/#organization`,
         name: "LegisPro",
         url: siteUrl,
-        logo: `${siteUrl}/brand/logo-original.png`,
+        // Feature-046.7: o logo de 640×480 (113 KB) no lugar do original de
+        // 1,2 MB — o Google pede no mínimo 112×112.
+        logo: `${siteUrl}/brand/logo.png`,
       },
       {
         "@type": "WebSite",

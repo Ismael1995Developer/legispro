@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { preload } from "react-dom";
 
 /**
  * BUG-025: `next-sitemap.config.js`/`robots.txt` excluíam rotas antigas
@@ -18,5 +19,11 @@ export default function PainelRootLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // Feature-046.7: o painel usa Lato Bold desde o login; a landing, não.
+  preload("/fonts/Lato-Bold_3_11zon.woff2", {
+    as: "font",
+    type: "font/woff2",
+    crossOrigin: "anonymous",
+  });
   return children;
 }

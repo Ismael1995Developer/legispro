@@ -64,17 +64,12 @@ export default function RootLayout({
           type="font/woff2"
           crossOrigin="anonymous"
         />
-        {/* Fontes Lato são usadas em todo o site */}
+        {/* Fontes Lato são usadas em todo o site. O Bold é pré-carregado só no
+            painel (Feature-046.7): a landing não usa Lato 700 e baixava 73 KB
+            à toa a cada visita. */}
         <link
           rel="preload"
           href="/fonts/Lato-Regular_8_11zon.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/fonts/Lato-Bold_3_11zon.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"

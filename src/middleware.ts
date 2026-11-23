@@ -36,10 +36,15 @@ export function cacheControlFor(pathname: string): string {
   if (
     pathname.startsWith("/_next/static/") ||
     pathname.startsWith("/fonts/") ||
-    pathname.startsWith("/images/") ||
     /\.(woff2|woff|ttf|otf|eot)$/.test(pathname)
   ) {
     return "public, max-age=31536000, immutable";
+  }
+  // Feature-046.7: `/images` não tem hash no nome (selos, logos de
+  // parceiros); com `immutable` de 1 ano, um arquivo trocado ficava velho no
+  // navegador por um ano. Um dia de cache, servindo o antigo enquanto revalida.
+  if (pathname.startsWith("/images/")) {
+    return "public, max-age=86400, stale-while-revalidate=604800";
   }
   if (/\.(jpg|jpeg|png|gif|webp|avif|svg|ico)$/.test(pathname)) {
     return "public, max-age=31536000, stale-while-revalidate=63072000";
