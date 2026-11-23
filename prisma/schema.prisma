@@ -2918,3 +2918,19 @@ model ProcessValue {
   @@unique([publicationId, kind, amount])
   @@index([tenantId, processId, status])
 }
+
+/// Feature-046.9: Web Vitals reais do LegisPro (LCP, INP, CLS), para o p75
+/// por página. Dado de desempenho do produto — sem usuário nem escritório;
+/// `page` é só o caminho, com ids trocados por `:id`. Guarda 30 dias.
+model WebVitalSample {
+  id         Int      @id @default(autoincrement())
+  page       String
+  metric     String // LCP | INP | CLS (CLS × 1000)
+  value      Float
+  rating     String?
+  connection String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([page, metric, createdAt])
+}

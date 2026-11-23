@@ -235,8 +235,20 @@ const agreementSummaryInclude = {
   client: { select: { name: true, company: true } },
   process: { select: { processNumber: true } },
   responsible: { select: { name: true } },
+  // Feature-046.3: só os 5 campos do lançamento que o resumo usa (eram os 43
+  // de cada parcela de cada acordo do escritório, a cada abertura da lista).
   installments: {
-    include: { financialEntry: true },
+    select: {
+      financialEntry: {
+        select: {
+          dueDate: true,
+          paidAt: true,
+          canceledAt: true,
+          amount: true,
+          paidAmount: true,
+        },
+      },
+    },
     orderBy: { installmentNumber: "asc" },
   },
 } satisfies Prisma.AgreementInclude;

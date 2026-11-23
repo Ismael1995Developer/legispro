@@ -4,6 +4,7 @@ import "../styles/fonts.css";
 import PerformanceOptimizer from "@/components/PerformanceOptimizer";
 import CriticalCSS from "@/components/CriticalCSS";
 import ResourcePreloader from "@/components/ResourcePreloader";
+import { WebVitalsReporter } from "@/components/WebVitalsReporter";
 import { env } from "@/config/env";
 import { BRAND, BRAND_COLORS } from "@/config/brand";
 
@@ -64,17 +65,12 @@ export default function RootLayout({
           type="font/woff2"
           crossOrigin="anonymous"
         />
-        {/* Fontes Lato são usadas em todo o site */}
+        {/* Fontes Lato são usadas em todo o site. O Bold é pré-carregado só no
+            painel (Feature-046.7): a landing não usa Lato 700 e baixava 73 KB
+            à toa a cada visita. */}
         <link
           rel="preload"
           href="/fonts/Lato-Regular_8_11zon.woff2"
-          as="font"
-          type="font/woff2"
-          crossOrigin="anonymous"
-        />
-        <link
-          rel="preload"
-          href="/fonts/Lato-Bold_3_11zon.woff2"
           as="font"
           type="font/woff2"
           crossOrigin="anonymous"
@@ -112,6 +108,8 @@ export default function RootLayout({
         <CriticalCSS />
         <ResourcePreloader />
         <PerformanceOptimizer />
+        {/* Feature-046.9: LCP, INP e CLS reais de cada visita. */}
+        <WebVitalsReporter />
         {children}
       </body>
     </html>

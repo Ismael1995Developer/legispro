@@ -60,13 +60,21 @@ export default function DocumentosHome() {
   async function deleteTemplate(id: number) {
     if (!confirm("Excluir este modelo? Esta ação não pode ser desfeita."))
       return;
+    // Feature-046.8: some na hora; se o servidor recusar, volta com o aviso.
+    const antes = templates;
+    setTemplates((list) => list?.filter((t) => t.id !== id) ?? list);
     setBusy(id);
     try {
       const res = await fetch(`/api/painel/documentos/modelos/${id}`, {
         method: "DELETE",
       });
-      if (res.ok) loadTemplates();
-      else alert("Não foi possível excluir (apenas admin pode excluir).");
+      if (!res.ok) {
+        setTemplates(antes);
+        alert("Não foi possível excluir (apenas admin pode excluir).");
+      }
+    } catch {
+      setTemplates(antes);
+      alert("Não foi possível conectar ao servidor. Tente de novo.");
     } finally {
       setBusy(null);
     }
@@ -74,12 +82,21 @@ export default function DocumentosHome() {
 
   async function deleteDoc(id: number) {
     if (!confirm("Excluir este documento gerado?")) return;
+    // Feature-046.8: some na hora; se o servidor recusar, volta com o aviso.
+    const antes = docs;
+    setDocs((list) => list?.filter((d) => d.id !== id) ?? list);
     setBusy(id);
     try {
       const res = await fetch(`/api/painel/documentos/${id}`, {
         method: "DELETE",
       });
-      if (res.ok) loadDocs();
+      if (!res.ok) {
+        setDocs(antes);
+        alert("Não foi possível excluir o documento.");
+      }
+    } catch {
+      setDocs(antes);
+      alert("Não foi possível conectar ao servidor. Tente de novo.");
     } finally {
       setBusy(null);
     }

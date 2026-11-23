@@ -1,5 +1,7 @@
 "use client";
 
+import dynamic from "next/dynamic";
+import { Skeleton } from "@/components/ui/Loading";
 import {
   useCallback,
   useEffect,
@@ -39,10 +41,17 @@ import DashboardPeriodFilter, {
   type DashboardPeriodValue,
 } from "./dashboard/DashboardPeriodFilter";
 import ExecutiveCards from "./dashboard/ExecutiveCards";
-import RevenueChart from "./dashboard/RevenueChart";
-import CommercialChart from "./dashboard/CommercialChart";
 import QuarterlyEstimateCard from "./dashboard/QuarterlyEstimateCard";
 import PublicacoesAccordion from "./dashboard/PublicacoesAccordion";
+
+// Feature-046.8: o gráfico (recharts) só baixa quando a seção aparece.
+const RevenueChart = dynamic(() => import("./dashboard/RevenueChart"), {
+  loading: () => <Skeleton className="h-80 rounded-xl" />,
+});
+// Feature-046.8: o gráfico (recharts) só baixa quando a seção aparece.
+const CommercialChart = dynamic(() => import("./dashboard/CommercialChart"), {
+  loading: () => <Skeleton className="h-80 rounded-xl" />,
+});
 
 type IconType = ComponentType<SVGProps<SVGSVGElement>>;
 

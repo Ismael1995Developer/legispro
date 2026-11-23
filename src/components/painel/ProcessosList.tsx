@@ -1,5 +1,7 @@
 "use client";
 
+import { useDebouncedLoad } from "@/hooks/useDebouncedLoad";
+import { SkeletonTableRows } from "@/components/ui/Loading";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -70,28 +72,30 @@ export default function ProcessosList() {
     setCreatedTo(params.get("createdTo") ?? "");
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (area) params.set("area", area);
-      if (status) params.set("status", status);
-      if (q.trim()) params.set("q", q.trim());
-      if (createdFrom) params.set("createdFrom", createdFrom);
-      if (createdTo) params.set("createdTo", createdTo);
-      params.set("page", String(page));
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (area) params.set("area", area);
+        if (status) params.set("status", status);
+        if (q.trim()) params.set("q", q.trim());
+        if (createdFrom) params.set("createdFrom", createdFrom);
+        if (createdTo) params.set("createdTo", createdTo);
+        params.set("page", String(page));
 
-      const res = await fetch(`/api/painel/processos?${params.toString()}`);
-      if (res.ok) setData(await res.json());
-    } finally {
-      setLoading(false);
-    }
-  }, [area, status, q, createdFrom, createdTo, page]);
+        const res = await fetch(`/api/painel/processos?${params.toString()}`, {
+          signal,
+        });
+        if (res.ok && !signal?.aborted) setData(await res.json());
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [area, status, q, createdFrom, createdTo, page],
+  );
 
-  useEffect(() => {
-    const t = setTimeout(load, 300);
-    return () => clearTimeout(t);
-  }, [load]);
+  useDebouncedLoad(load, 300);
 
   const totalPages = data
     ? Math.max(1, Math.ceil(data.total / data.pageSize))
@@ -207,16 +211,7 @@ export default function ProcessosList() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {loading && (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-4 py-10 text-center text-gray-400"
-                  >
-                    Carregando…
-                  </td>
-                </tr>
-              )}
+              {loading && <SkeletonTableRows cols={6} />}
               {!loading && data?.processes.length === 0 && (
                 <tr>
                   <td

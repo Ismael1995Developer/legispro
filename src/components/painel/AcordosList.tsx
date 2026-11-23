@@ -1,5 +1,6 @@
 "use client";
 
+import { useDebouncedLoad } from "@/hooks/useDebouncedLoad";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -513,37 +514,40 @@ export default function AcordosList({
     }
   }
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const response = await fetch(`/api/painel/acordos?${params}`, {
-        cache: "no-store",
-      });
-      const result = await response.json();
-      if (!response.ok)
-        throw new Error(result.error || "Não foi possível carregar");
-      setData(result);
-      if (!isEmbedded && typeof window !== "undefined") {
-        window.history.replaceState(
-          null,
-          "",
-          `${window.location.pathname}?${params.toString()}`,
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const response = await fetch(`/api/painel/acordos?${params}`, {
+          cache: "no-store",
+          signal,
+        });
+        const result = await response.json();
+        if (signal?.aborted) return;
+        if (!response.ok)
+          throw new Error(result.error || "Não foi possível carregar");
+        setData(result);
+        if (!isEmbedded && typeof window !== "undefined") {
+          window.history.replaceState(
+            null,
+            "",
+            `${window.location.pathname}?${params.toString()}`,
+          );
+        }
+      } catch (cause) {
+        if (signal?.aborted) return; // cancelada por um filtro mais novo
+        setError(
+          cause instanceof Error ? cause.message : "Erro ao carregar acordos",
         );
+      } finally {
+        if (!signal?.aborted) setLoading(false);
       }
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : "Erro ao carregar acordos",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [isEmbedded, params]);
+    },
+    [isEmbedded, params],
+  );
 
-  useEffect(() => {
-    const timer = setTimeout(load, 250);
-    return () => clearTimeout(timer);
-  }, [load]);
+  useDebouncedLoad(load, 250);
 
   async function toggleExpand(agreementId: number) {
     setExpandedIds((prev) => {

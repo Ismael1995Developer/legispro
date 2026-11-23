@@ -1,12 +1,9 @@
-import { LoadingCard } from "@/components/ui/Loading";
+import { SkeletonPage } from "@/components/ui/Loading";
 
 /** Feature-031.6: indicação de carregamento na navegação do painel (as telas
  * são renderizadas no servidor e, sem isto, a tela ficava parada até a
- * resposta chegar). */
+ * resposta chegar). Feature-046.1: o formato de uma lista no lugar do
+ * "Carregando..." (vale para as rotas sem `loading.tsx` próprio). */
 export default function PainelLoading() {
-  return (
-    <div role="status" aria-live="polite" aria-busy="true">
-      <LoadingCard text="Carregando..." />
-    </div>
-  );
+  return <SkeletonPage variant="list" />;
 }

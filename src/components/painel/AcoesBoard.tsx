@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonPage } from "@/components/ui/Loading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -465,9 +466,11 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
       )}
       {!ready ? (
         error ? null : (
-          <div className="flex items-center justify-center gap-2 py-20 text-sm text-gray-500">
-            <Loader2 className="h-5 w-5 animate-spin" /> Carregando ações…
-          </div>
+          <SkeletonPage
+            variant="board"
+            header={false}
+            label="Carregando ações"
+          />
         )
       ) : kanban ? (
         <div

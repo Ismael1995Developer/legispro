@@ -1,8 +1,8 @@
 "use client";
 
+import { SkeletonPage } from "@/components/ui/Loading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Loader2,
   CalendarClock,
   CalendarDays,
   ExternalLink,
@@ -477,9 +477,7 @@ export default function AgendaView() {
 
   if (items === null) {
     return (
-      <div className="flex items-center gap-2 text-gray-400 py-20 justify-center">
-        <Loader2 className="w-5 h-5 animate-spin" /> Carregando agenda…
-      </div>
+      <SkeletonPage variant="agenda" header={false} label="Carregando agenda" />
     );
   }
 

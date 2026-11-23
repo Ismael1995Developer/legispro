@@ -16,6 +16,12 @@ describe("cacheControlFor (Feature-031.6)", () => {
     expect(cacheControlFor("/brand/logo.png")).toContain("public");
   });
 
+  it("/images (sem hash no nome) tem 1 dia de cache, não `immutable` de 1 ano (Feature-046.7)", () => {
+    const value = cacheControlFor("/images/Selo-da-OAB.webp");
+    expect(value).toBe("public, max-age=86400, stale-while-revalidate=604800");
+    expect(value).not.toContain("immutable");
+  });
+
   it("fotos enviadas pelo usuário (/uploads) NUNCA ficam em cache público", () => {
     // `.png` casava a regra de imagem e saía `public` por 1 ano.
     for (const path of ["/uploads/avatar-123.png", "/uploads/a/b.jpg"]) {

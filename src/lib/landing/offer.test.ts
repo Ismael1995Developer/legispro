@@ -229,3 +229,39 @@ describe("limitText — singular (Feature-032.2)", () => {
     );
   });
 });
+
+describe("oferta vencida não faz o visitante esperar (Feature-046.9)", () => {
+  it("serve a oferta boa na hora e atualiza em segundo plano", async () => {
+    resetOfferCache();
+    const ok = vi.fn().mockResolvedValue(json(OFFER));
+    await fetchLandingOffer(ok as never, ENV, 1_000);
+    // a 2ª ida à LeadForge fica pendurada: a página não pode esperar por ela
+    let liberar: (r: Response) => void = () => {};
+    const lenta = vi.fn(
+      () => new Promise<Response>((resolve) => (liberar = resolve)),
+    );
+    const vencida = 1_000 + 5 * 60_000 + 1;
+    const r = await fetchLandingOffer(lenta as never, ENV, vencida);
+    expect(r.status).toBe("ok");
+    expect(lenta).toHaveBeenCalledTimes(1);
+    // várias visitas juntas não disparam várias idas
+    await fetchLandingOffer(lenta as never, ENV, vencida + 10);
+    expect(lenta).toHaveBeenCalledTimes(1);
+    liberar(json(OFFER));
+  });
+
+  it("falha na atualização não troca a oferta boa por indisponível", async () => {
+    resetOfferCache();
+    await fetchLandingOffer(
+      vi.fn().mockResolvedValue(json(OFFER)) as never,
+      ENV,
+      1_000,
+    );
+    const caiu = vi.fn().mockRejectedValue(new Error("down"));
+    const vencida = 1_000 + 5 * 60_000 + 1;
+    await fetchLandingOffer(caiu as never, ENV, vencida);
+    await new Promise((r) => setTimeout(r, 0));
+    const depois = await fetchLandingOffer(caiu as never, ENV, vencida + 5_000);
+    expect(depois.status).toBe("ok");
+  });
+});

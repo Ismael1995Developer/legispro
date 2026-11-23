@@ -207,6 +207,8 @@ async function fetchPublicacoesDaOab(
   try {
     const res = await fetch(url, {
       headers: { Accept: "application/json" },
+      // Feature-046.5: DJEN lento não prende a tela (leitura; erro vira lista vazia).
+      signal: AbortSignal.timeout(15_000),
       // Cache de borda do Next por 10 min (evita martelar a API a cada load).
       next: { revalidate: 600 },
     });
