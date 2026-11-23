@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { getJwtSecret } from "@/lib/jwt-secret";
 import { isPlatformAdmin } from "@/lib/platform/admins";
 import { supportSessionAllows } from "@/lib/platform/support-access";
+import { adultDeclarationPending } from "@/lib/auth/age";
 import {
   readSupportClaim,
   type SupportClaim,
@@ -146,6 +147,8 @@ export interface CurrentUser {
   primaryDepartmentName: string | null;
   managerId: number | null;
   mustChangePassword: boolean;
+  /** Feature-049: conta sem declaração de maioridade (fora do modo suporte). */
+  adultPending: boolean;
 }
 
 /**
@@ -188,6 +191,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
       primaryDepartmentId: true,
       mustChangePassword: true,
       sessionsInvalidatedAt: true,
+      kind: true,
+      adultDeclaredAt: true,
       jobRole: { select: { name: true, isActive: true } },
       primaryDepartment: { select: { name: true } },
     },
@@ -222,6 +227,9 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     primaryDepartmentName: user.primaryDepartment?.name ?? null,
     managerId: user.managerId,
     mustChangePassword: user.mustChangePassword,
+    // Feature-049: o Master em suporte/demonstração não declara pelo
+    // escritório; quem entra com a própria conta, sim.
+    adultPending: !session.support && adultDeclarationPending(user),
   };
 }
 
@@ -278,6 +286,14 @@ function requireNoPendingPasswordChange(user: CurrentUser): void {
   if (user.mustChangePassword) {
     throw new AuthError(
       "Troque sua senha antes de continuar usando o sistema.",
+      403,
+    );
+  }
+  // Feature-049 (ECA Digital): mesmo portão dos guards "de negócio" — a rota
+  // de completar usa só `requireAuth()` e continua alcançável.
+  if (user.adultPending) {
+    throw new AuthError(
+      "Complete seu cadastro (data de nascimento e declaração de maioridade) para continuar.",
       403,
     );
   }

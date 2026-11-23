@@ -14,10 +14,12 @@ import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
 import { resolvePermissionIds } from "@/lib/permissions/resolve";
 import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
 import type { CreateUserInput, UpdateUserInput } from "./validation";
-import type {
-  PendingItemsSummary,
-  UserDetailDTO,
-  UserListItemDTO,
+import {
+  DEACTIVATE_FIRST_MESSAGE,
+  DELETABLE_STATUSES,
+  type PendingItemsSummary,
+  type UserDetailDTO,
+  type UserListItemDTO,
 } from "./types";
 
 export class UserRepositoryError extends Error {
@@ -730,6 +732,8 @@ export async function getCascadeContentSummary(
  * linha some do banco de vez — irreversível.
  *
  * Guardas obrigatórias, na ordem em que barram:
+ *  0. Feature-049.5B (pedido do dono): só exclui quem já foi DESATIVADO
+ *     (`INACTIVE`/`SUSPENDED`). Ativo ou convidado → desativar primeiro.
  *  1. Não pode excluir a si mesmo (mesmo motivo de não poder se desativar).
  *  2. Não pode excluir o último com `users:manage` ativo — deixaria o sistema
  *     sem ninguém capaz de administrar usuários/cargos.
@@ -771,6 +775,10 @@ export async function deleteUser(
 
   if (id === actorId) {
     throw new UserRepositoryError("Você não pode excluir a si mesmo.", 400);
+  }
+
+  if (!DELETABLE_STATUSES.includes(user.status)) {
+    throw new UserRepositoryError(DEACTIVATE_FIRST_MESSAGE, 409);
   }
 
   const wasActiveManager =

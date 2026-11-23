@@ -31,7 +31,7 @@ import type { OwnerWelcomeEmailProps } from "@/lib/email/templates/owner-welcome
 const SECRET = "segredo-de-teste-da-ponte";
 const TOKEN = "42." + "a".repeat(43);
 
-function call() {
+function call(ownerExtra: Record<string, unknown> = {}) {
   return POST(
     new NextRequest("http://localhost/api/platform/tenants/x/provision", {
       method: "POST",
@@ -42,7 +42,11 @@ function call() {
       body: JSON.stringify({
         name: "Escritório Exemplo",
         modules: ["processos"],
-        owner: { name: "Titular", email: "Titular@Exemplo.test" },
+        owner: {
+          name: "Titular",
+          email: "Titular@Exemplo.test",
+          ...ownerExtra,
+        },
       }),
     }),
     { params: Promise.resolve({ slug: "escritorio-exemplo" }) },
@@ -90,6 +94,34 @@ describe("POST /api/platform/tenants/:slug/provision — boas-vindas", () => {
     );
     expect(props.linkValidHours).toBe(72);
     expect(props).not.toHaveProperty("tempPassword");
+  });
+
+  it("Feature-049: repassa a declaração de maioridade do titular; inválida ou futura é ignorada", async () => {
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: false,
+      ownerCreated: false,
+      ownerUserId: null,
+    });
+    await call({
+      adultDeclaredAt: "2026-11-20T10:00:00.000Z",
+      adultDeclarationVersion: "2026-11",
+    });
+    expect(mocks.provisionTenant.mock.calls[0]![1].owner).toEqual({
+      name: "Titular",
+      email: "Titular@Exemplo.test",
+      adultDeclaredAt: new Date("2026-11-20T10:00:00.000Z"),
+      adultDeclarationVersion: "2026-11",
+    });
+    for (const adultDeclaredAt of ["ontem", "2999-01-01T00:00:00.000Z", 123]) {
+      mocks.provisionTenant.mockClear();
+      await call({ adultDeclaredAt });
+      expect(mocks.provisionTenant.mock.calls[0]![1].owner).toEqual({
+        name: "Titular",
+        email: "Titular@Exemplo.test",
+      });
+    }
   });
 
   it("titular que já existia não recebe link nem e-mail", async () => {

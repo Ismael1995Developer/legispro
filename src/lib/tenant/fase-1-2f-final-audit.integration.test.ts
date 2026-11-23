@@ -115,6 +115,8 @@ describe.skipIf(!isParaleloDb)(
           email: `admin-a-${Date.now()}@teste-audit.local`,
           passwordHash: "x",
           status: "ACTIVE",
+          // Feature-049: declarou maioridade (senão os guards barram).
+          adultDeclaredAt: new Date(),
         },
       });
       adminB = await prisma.user.create({
@@ -123,6 +125,8 @@ describe.skipIf(!isParaleloDb)(
           email: `admin-b-${Date.now()}@teste-audit.local`,
           passwordHash: "x",
           status: "ACTIVE",
+          // Feature-049: declarou maioridade (senão os guards barram).
+          adultDeclaredAt: new Date(),
         },
       });
       multiAB = await prisma.user.create({
@@ -131,6 +135,8 @@ describe.skipIf(!isParaleloDb)(
           email: `multi-ab-${Date.now()}@teste-audit.local`,
           passwordHash: "x",
           status: "ACTIVE",
+          // Feature-049: declarou maioridade (senão os guards barram).
+          adultDeclaredAt: new Date(),
         },
       });
       userA2 = await prisma.user.create({
@@ -139,6 +145,8 @@ describe.skipIf(!isParaleloDb)(
           email: `usuario-a2-${Date.now()}@teste-audit.local`,
           passwordHash: "x",
           status: "ACTIVE",
+          // Feature-049: declarou maioridade (senão os guards barram).
+          adultDeclaredAt: new Date(),
         },
       });
 

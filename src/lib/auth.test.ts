@@ -203,6 +203,9 @@ describe("getCurrentUser/requireStaff — BUG-010 (cargo inativo não deve mante
     mustChangePassword: false,
     sessionsInvalidatedAt: null,
     primaryDepartment: null,
+    // Feature-049: conta que já declarou maioridade (não fica pendente).
+    kind: "HUMAN",
+    adultDeclaredAt: new Date("2026-11-01T00:00:00Z"),
   };
 
   it("cargo ATIVO: jobRoleName vem preenchido e requireStaff passa", async () => {
@@ -267,6 +270,9 @@ describe("requireStaff/requirePermission — BUG-009 (continuação): mustChange
     primaryDepartmentId: null,
     sessionsInvalidatedAt: null,
     primaryDepartment: null,
+    // Feature-049: conta que já declarou maioridade (não fica pendente).
+    kind: "HUMAN",
+    adultDeclaredAt: new Date("2026-11-01T00:00:00Z"),
     jobRole: { name: "Secretaria", isActive: true },
   };
 
@@ -309,6 +315,32 @@ describe("requireStaff/requirePermission — BUG-009 (continuação): mustChange
     await expect(requirePermission("clients", "VIEW")).resolves.toMatchObject({
       scope: "ALL",
     });
+  });
+
+  it("Feature-049: sem declaração de maioridade, requireStaff()/requirePermission() bloqueiam com 403; requireAuth() puro não (a tela de completar usa só ele)", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      role: "ADMIN",
+      adultDeclaredAt: null,
+    });
+
+    await expect(requireStaff()).rejects.toMatchObject({ status: 403 });
+    await expect(requirePermission("clients", "VIEW")).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(requireAuth()).resolves.toMatchObject({ adultPending: true });
+  });
+
+  it("Feature-049: conta de IA nunca fica pendente", async () => {
+    mockSession(1);
+    userMock.findUnique.mockResolvedValue({
+      ...baseUserRow,
+      kind: "AI",
+      adultDeclaredAt: null,
+    });
+
+    await expect(requireAuth()).resolves.toMatchObject({ adultPending: false });
   });
 
   it("mustChangePassword=true: requireAuth() puro NÃO bloqueia — é o que mantém /api/painel/perfil/senha acessível para o usuário conseguir trocar a senha", async () => {

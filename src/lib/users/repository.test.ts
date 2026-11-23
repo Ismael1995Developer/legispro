@@ -170,7 +170,7 @@ describe("deleteUser — BUG-022 (sem mais audit fantasma antes do delete)", () 
       id: 3,
       name: "Fulano",
       email: "fulano@x.com",
-      status: "ACTIVE",
+      status: "INACTIVE",
       roleId: null,
     });
     user.delete.mockResolvedValueOnce({});
@@ -195,6 +195,41 @@ describe("deleteUser — BUG-022 (sem mais audit fantasma antes do delete)", () 
       }),
       { user, role, post, leadNote },
     );
+  });
+
+  it.each(["ACTIVE", "INVITED"])(
+    "Feature-049.5B: usuário %s não é excluído — desativar primeiro",
+    async (status) => {
+      user.findUnique.mockResolvedValueOnce({
+        id: 3,
+        name: "Fulano",
+        email: "fulano@x.com",
+        status,
+        roleId: null,
+      });
+
+      await expect(deleteUser(3, 10, "t1", "ADMIN")).rejects.toMatchObject({
+        status: 409,
+        message: "Desative o usuário antes de excluir.",
+      });
+      expect($transaction).not.toHaveBeenCalled();
+      expect(user.delete).not.toHaveBeenCalled();
+    },
+  );
+
+  it("Feature-049.5B: usuário suspenso pode ser excluído", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 3,
+      name: "Fulano",
+      email: "fulano@x.com",
+      status: "SUSPENDED",
+      roleId: null,
+    });
+    user.delete.mockResolvedValueOnce({});
+
+    await deleteUser(3, 10, "t1", "ADMIN");
+
+    expect(user.delete).toHaveBeenCalledWith({ where: { id: 3 } });
   });
 
   it("não pode excluir a si mesmo — nem chega a abrir transação", async () => {
