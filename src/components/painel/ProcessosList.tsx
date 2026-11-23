@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonTableRows } from "@/components/ui/Loading";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -207,16 +208,7 @@ export default function ProcessosList() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {loading && (
-                <tr>
-                  <td
-                    colSpan={6}
-                    className="px-4 py-10 text-center text-gray-400"
-                  >
-                    Carregando…
-                  </td>
-                </tr>
-              )}
+              {loading && <SkeletonTableRows cols={6} />}
               {!loading && data?.processes.length === 0 && (
                 <tr>
                   <td

@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeletonTableRows } from "@/components/ui/Loading";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -508,16 +509,7 @@ export default function FinanceiroList() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {loading && (
-                    <tr>
-                      <td
-                        colSpan={7}
-                        className="px-4 py-10 text-center text-gray-400"
-                      >
-                        Carregando…
-                      </td>
-                    </tr>
-                  )}
+                  {loading && <SkeletonTableRows cols={7} />}
                   {!loading && data?.entries.length === 0 && (
                     <tr>
                       <td
