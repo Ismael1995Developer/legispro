@@ -75,9 +75,11 @@ const FAILURE_TTL_MS = 30_000;
 const TIMEOUT_MS = 4_000;
 
 let cache: { at: number; result: OfferResult } | null = null;
+let inflight: Promise<OfferResult> | null = null;
 
 export function resetOfferCache(): void {
   cache = null;
+  inflight = null;
 }
 
 /**
@@ -85,6 +87,12 @@ export function resetOfferCache(): void {
  * deu certo e 30 s quando falhou: a rota pública da LeadForge limita por IP
  * (60/min) e todas as consultas do servidor saem do mesmo IP, então uma rajada
  * de visitas não pode virar uma rajada de consultas.
+ *
+ * Feature-046.9: com uma oferta boa já vencida, a página responde NA HORA com
+ * ela e atualiza em segundo plano (stale-while-revalidate). Antes, a cada 5
+ * min um visitante esperava a ida à LeadForge (medido: 7,8 s até o 1º byte).
+ * Só a 1ª visita depois de reiniciar espera. Uma falha na atualização não
+ * troca a oferta boa por "indisponível": tenta de novo em 30 s.
  */
 export async function fetchLandingOffer(
   fetchImpl: typeof fetch = fetch,
@@ -97,11 +105,34 @@ export async function fetchLandingOffer(
   if (cache) {
     const ttl = cache.result.status === "ok" ? SUCCESS_TTL_MS : FAILURE_TTL_MS;
     if (now - cache.at < ttl) return cache.result;
+    if (cache.result.status === "ok") {
+      void refresh(fetchImpl, base, now);
+      return cache.result;
+    }
   }
 
-  const result = await request(fetchImpl, base);
-  cache = { at: now, result };
-  return result;
+  return refresh(fetchImpl, base, now);
+}
+
+/** Uma ida à LeadForge por vez, mesmo com várias visitas chegando juntas. */
+function refresh(
+  fetchImpl: typeof fetch,
+  base: string,
+  now: number,
+): Promise<OfferResult> {
+  inflight ??= request(fetchImpl, base)
+    .then((result) => {
+      const keepGood = result.status !== "ok" && cache?.result.status === "ok";
+      cache = keepGood
+        ? // mantém a oferta boa e tenta de novo daqui a 30 s
+          { at: now - SUCCESS_TTL_MS + FAILURE_TTL_MS, result: cache!.result }
+        : { at: now, result };
+      return keepGood ? cache.result : result;
+    })
+    .finally(() => {
+      inflight = null;
+    });
+  return inflight;
 }
 
 async function request(
