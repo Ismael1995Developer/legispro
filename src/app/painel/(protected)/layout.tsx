@@ -32,6 +32,11 @@ export default async function PanelLayout({
   if (user.mustChangePassword) {
     redirect("/painel/trocar-senha");
   }
+  // Feature-049 (ECA Digital): conta anterior à regra informa data de
+  // nascimento e declara maioridade antes de usar o painel.
+  if (user.adultPending) {
+    redirect("/painel/completar-cadastro");
+  }
   const cookieStore = await cookies();
   const initialSidebarCollapsed =
     cookieStore.get("panel_sidebar_collapsed")?.value === "true";

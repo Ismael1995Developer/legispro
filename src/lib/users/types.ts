@@ -1,3 +1,7 @@
+/** Feature-049.5B: excluir exige o usuário desativado antes. */
+export const DELETABLE_STATUSES: readonly string[] = ["INACTIVE", "SUSPENDED"];
+export const DEACTIVATE_FIRST_MESSAGE = "Desative o usuário antes de excluir.";
+
 export interface UserListItemDTO {
   id: number;
   name: string;

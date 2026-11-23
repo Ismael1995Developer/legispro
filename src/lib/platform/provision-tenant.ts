@@ -22,7 +22,17 @@ export interface ProvisionTenantInput {
   slug: string;
   name: string;
   modules: ModuleKey[];
-  owner: { name: string; email: string };
+  owner: {
+    name: string;
+    email: string;
+    /**
+     * Feature-049 (ECA Digital): o titular já declarou maioridade na
+     * LeadForge (momento e versão; a data de nascimento não vem). Ausente =
+     * declara na primeira entrada.
+     */
+    adultDeclaredAt?: Date;
+    adultDeclarationVersion?: string;
+  };
   /** Feature-042: limites do plano (OABs do DJEN). Vazio = só módulos. */
   limits?: { djenOabs?: number };
 }
@@ -106,6 +116,17 @@ export async function provisionTenant(
   await ensureTenantPipelines(prisma, tenant.id);
 
   if (existingUser) {
+    // Feature-049: titular que declarou na LeadForge depois da criação
+    // converge aqui (a ponte ressincroniza); nunca sobrescreve declaração.
+    if (input.owner.adultDeclaredAt) {
+      await prisma.user.updateMany({
+        where: { id: existingUser.id, adultDeclaredAt: null },
+        data: {
+          adultDeclaredAt: input.owner.adultDeclaredAt,
+          adultDeclarationVersion: input.owner.adultDeclarationVersion ?? null,
+        },
+      });
+    }
     return {
       status: "PROVISIONED",
       tenantId: tenant.id,
@@ -130,6 +151,13 @@ export async function provisionTenant(
           active: true,
           roleId: role.id,
           mustChangePassword: true,
+          ...(input.owner.adultDeclaredAt
+            ? {
+                adultDeclaredAt: input.owner.adultDeclaredAt,
+                adultDeclarationVersion:
+                  input.owner.adultDeclarationVersion ?? null,
+              }
+            : {}),
         },
         select: { id: true },
       });

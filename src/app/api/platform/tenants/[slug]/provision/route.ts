@@ -83,6 +83,9 @@ export async function POST(
   const name = text(body?.name, 120);
   const ownerName = text(owner.name, 120);
   const ownerEmail = text(owner.email, 200);
+  // Feature-049: momento da declaração de maioridade feita na LeadForge.
+  // Inválido ou no futuro é ignorado (o titular declara na primeira entrada).
+  const ownerAdult = parseOwnerAdultDeclaration(owner);
   const modules = normalizeModuleList(body?.modules);
   // Feature-037 (LeadForge): plano e oferta do boas-vindas. Opcional; inválido
   // vira "sem oferta", nunca recusa o provision.
@@ -108,7 +111,7 @@ export async function POST(
       slug,
       name,
       modules,
-      owner: { name: ownerName, email: ownerEmail },
+      owner: { name: ownerName, email: ownerEmail, ...ownerAdult },
       limits,
     });
     if (result.status === "OWNER_EMAIL_CONFLICT") {
@@ -156,4 +159,25 @@ export async function POST(
     console.error("[platform/provision] erro:", error);
     return NextResponse.json({ ok: false, error: "INTERNAL" }, { status: 500 });
   }
+}
+
+/** Feature-049: `owner.adultDeclaredAt` (ISO) e a versão, quando válidos. */
+function parseOwnerAdultDeclaration(
+  owner: Record<string, unknown>,
+  now = new Date(),
+): { adultDeclaredAt?: Date; adultDeclarationVersion?: string } {
+  if (typeof owner.adultDeclaredAt !== "string") return {};
+  const at = new Date(owner.adultDeclaredAt);
+  if (Number.isNaN(at.getTime()) || at.getTime() > now.getTime() + 60_000) {
+    return {};
+  }
+  const version =
+    typeof owner.adultDeclarationVersion === "string" &&
+    /^[0-9]{4}-[0-9]{2}$/.test(owner.adultDeclarationVersion)
+      ? owner.adultDeclarationVersion
+      : undefined;
+  return {
+    adultDeclaredAt: at,
+    ...(version ? { adultDeclarationVersion: version } : {}),
+  };
 }

@@ -25,10 +25,11 @@ import PermissionMatrix, {
   grantMapToDesiredUserGrants,
   roleGrantsToMap,
 } from "@/components/painel/usuarios/PermissionMatrix";
-import type {
-  PendingItemsSummary,
-  UserDetailDTO,
-  UserListItemDTO,
+import {
+  DELETABLE_STATUSES,
+  type PendingItemsSummary,
+  type UserDetailDTO,
+  type UserListItemDTO,
 } from "@/lib/users/types";
 import type { RoleDTO, RoleSummaryDTO } from "@/lib/roles/types";
 import type { DepartmentDTO } from "@/lib/departments/types";
@@ -335,8 +336,21 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                           </button>
                           <button
                             onClick={() => remove(u)}
-                            disabled={deletingId === u.id}
-                            title="Excluir definitivamente"
+                            // Feature-049.5B: só exclui quem já foi desativado.
+                            disabled={
+                              deletingId === u.id ||
+                              !DELETABLE_STATUSES.includes(u.status)
+                            }
+                            title={
+                              DELETABLE_STATUSES.includes(u.status)
+                                ? "Excluir definitivamente"
+                                : "Desative o usuário antes de excluir"
+                            }
+                            aria-label={
+                              DELETABLE_STATUSES.includes(u.status)
+                                ? "Excluir definitivamente"
+                                : "Desative o usuário antes de excluir"
+                            }
                             className="rounded-lg p-2 text-gray-900 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {deletingId === u.id ? (

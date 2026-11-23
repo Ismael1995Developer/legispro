@@ -304,6 +304,14 @@ model User {
   passwordResetCodes    PasswordResetCode[]
   lastLoginAt           DateTime?
 
+  /// Feature-049 (LeadForge, ECA Digital): só maiores de 18. Data de
+  /// nascimento (dia civil) e a declaração com a versão do texto. Nulos =
+  /// conta anterior à regra, que completa na próxima entrada. Dado pessoal:
+  /// nunca vai para log nem para a auditoria.
+  birthDate               DateTime? @db.Date
+  adultDeclaredAt         DateTime?
+  adultDeclarationVersion String?
+
   /// Inscrição na OAB de usuário INTERNO que é advogado (ex.: Karine). Ambos
   /// opcionais — nem todo User é advogado. Advogado parceiro/externo NÃO é
   /// User: continua em `Lawyer.oab`. Nomes alinhados a `LAWYER_CONFIG`
