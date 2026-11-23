@@ -79,9 +79,16 @@ Arquivo: `/opt/projects/watchtower/docker-compose.yml` (cópia de referência em
 3. **Recrie o container** uma vez para aplicar a label:
 
    ```bash
-   cd /opt/projects/.../meu-site
+   cd /srv/websites/meu-site   # ou /srv/sistemas/<sistema>
    docker compose up -d
    ```
+
+   Desde 23/11/2026 (sem symlink; caminhos antigos não existem mais):
+   sites de clientes em `/srv/websites/` (Karine: `karinepaulinoadvocacia`,
+   Ultratech: `ultratechsistemas`, Zairiany: `zairianytavares`); sistemas em
+   `/srv/sistemas/leadforge` e `/srv/sistemas/legispro`. O Watchtower global
+   permanece em `/opt/projects/watchtower` e o Nginx Proxy Manager em `/opt/npm`.
+   Os projetos Compose têm `name:` fixo; rode `docker compose` a partir da pasta nova.
 
 4. Pronto. O Watchtower global já vai vigiar esse container. Nada mais a
    configurar — nenhuma porta, nenhum secret de SSH.

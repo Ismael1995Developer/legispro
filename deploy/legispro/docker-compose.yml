@@ -11,9 +11,9 @@
 # `ismaelcodedev/legispro` (Docker Hub PRIVADO — ver
 # .github/workflows/docker-publish.yml). Nenhum serviço abaixo tem `build:`.
 #
-# Uso (na VPS, a partir de /opt/legispro/infra — sem working tree do repo):
+# Uso (na VPS, a partir de /srv/sistemas/legispro/infra — sem working tree do repo):
 #   cp deploy/legispro/.env.example .env   # preencher LEGISPRO_IMAGE_TAG etc.
-#   # secrets reais em /opt/legispro/secrets/{database_password,jwt_secret,
+#   # secrets reais em /srv/sistemas/legispro/secrets/{database_password,jwt_secret,
 #   # platform_master_password} — NUNCA no .env, NUNCA no repositório.
 #   docker compose -f docker-compose.yml pull
 #   docker compose -f docker-compose.yml run --rm migrate
@@ -52,7 +52,7 @@ x-legispro-image-latest: &legispro-image-latest
 
 # Diretório protegido (mode 600 nos arquivos, fora do repositório) com os 3
 # secret files — nunca criados aqui, nunca com conteúdo no .env.example.
-x-legispro-secrets-mount: &legispro-secrets-mount "${LEGISPRO_SECRETS_DIR:-/opt/legispro/secrets}:/run/secrets:ro"
+x-legispro-secrets-mount: &legispro-secrets-mount "${LEGISPRO_SECRETS_DIR:-/srv/sistemas/legispro/secrets}:/run/secrets:ro"
 
 services:
   # === Aplicação ===
