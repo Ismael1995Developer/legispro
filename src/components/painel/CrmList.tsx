@@ -1,5 +1,6 @@
 "use client";
 
+import { useDebouncedLoad } from "@/hooks/useDebouncedLoad";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Flame, Search, Bot, ChevronLeft, ChevronRight } from "lucide-react";
@@ -80,28 +81,30 @@ export default function CrmList() {
     }
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (temperature) params.set("temperature", temperature);
-      if (status) params.set("status", status);
-      if (q.trim()) params.set("q", q.trim());
-      if (includeBots) params.set("includeBots", "true");
-      params.set("page", String(page));
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (temperature) params.set("temperature", temperature);
+        if (status) params.set("status", status);
+        if (q.trim()) params.set("q", q.trim());
+        if (includeBots) params.set("includeBots", "true");
+        params.set("page", String(page));
 
-      const res = await fetch(`/api/painel/crm?${params.toString()}`);
-      if (res.ok) setData(await res.json());
-    } finally {
-      setLoading(false);
-    }
-  }, [temperature, status, q, includeBots, page]);
+        const res = await fetch(`/api/painel/crm?${params.toString()}`, {
+          signal,
+        });
+        if (res.ok && !signal?.aborted) setData(await res.json());
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [temperature, status, q, includeBots, page],
+  );
 
-  // Debounce de busca + recarregamento ao mudar filtros.
-  useEffect(() => {
-    const t = setTimeout(load, 300);
-    return () => clearTimeout(t);
-  }, [load]);
+  // Debounce de busca + recarregamento ao mudar filtros; cancela a anterior.
+  useDebouncedLoad(load, 300);
 
   const totalPages = data
     ? Math.max(1, Math.ceil(data.total / data.pageSize))

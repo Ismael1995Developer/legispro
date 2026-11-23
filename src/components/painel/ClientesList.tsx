@@ -1,5 +1,6 @@
 "use client";
 
+import { useDebouncedLoad } from "@/hooks/useDebouncedLoad";
 import { SkeletonTableRows } from "@/components/ui/Loading";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
@@ -70,29 +71,31 @@ export default function ClientesList() {
     setCreatedTo(params.get("createdTo") ?? "");
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (type) params.set("type", type);
-      if (statusFilter) params.set("status", statusFilter);
-      if (q.trim()) params.set("q", q.trim());
-      if (createdFrom) params.set("createdFrom", createdFrom);
-      if (createdTo) params.set("createdTo", createdTo);
-      params.set("page", String(page));
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (type) params.set("type", type);
+        if (statusFilter) params.set("status", statusFilter);
+        if (q.trim()) params.set("q", q.trim());
+        if (createdFrom) params.set("createdFrom", createdFrom);
+        if (createdTo) params.set("createdTo", createdTo);
+        params.set("page", String(page));
 
-      const res = await fetch(`/api/painel/clientes?${params.toString()}`);
-      if (res.ok) setData(await res.json());
-    } finally {
-      setLoading(false);
-    }
-  }, [type, statusFilter, q, createdFrom, createdTo, page]);
+        const res = await fetch(`/api/painel/clientes?${params.toString()}`, {
+          signal,
+        });
+        if (res.ok && !signal?.aborted) setData(await res.json());
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [type, statusFilter, q, createdFrom, createdTo, page],
+  );
 
-  // Debounce de busca + recarregamento ao mudar filtros.
-  useEffect(() => {
-    const t = setTimeout(load, 300);
-    return () => clearTimeout(t);
-  }, [load]);
+  // Debounce de busca + recarregamento ao mudar filtros; cancela a anterior.
+  useDebouncedLoad(load, 300);
 
   const totalPages = data
     ? Math.max(1, Math.ceil(data.total / data.pageSize))

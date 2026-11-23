@@ -1,5 +1,6 @@
 "use client";
 
+import { useDebouncedLoad } from "@/hooks/useDebouncedLoad";
 import { SkeletonTableRows } from "@/components/ui/Loading";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -105,30 +106,33 @@ export default function FinanceiroList() {
   >({});
   const [expandingGroup, setExpandingGroup] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    if (!needsList) return;
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (type) params.set("type", type);
-      if (status) params.set("status", status);
-      if (pageState.q) params.set("q", pageState.q);
-      if (from) params.set("from", from);
-      if (to) params.set("to", to);
-      params.set("page", String(page));
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      if (!needsList) return;
+      setLoading(true);
+      try {
+        const params = new URLSearchParams();
+        if (type) params.set("type", type);
+        if (status) params.set("status", status);
+        if (pageState.q) params.set("q", pageState.q);
+        if (from) params.set("from", from);
+        if (to) params.set("to", to);
+        params.set("page", String(page));
 
-      const res = await fetch(`/api/painel/financeiro?${params.toString()}`);
-      if (res.ok) setData(await res.json());
-      setExpandedGroups({});
-    } finally {
-      setLoading(false);
-    }
-  }, [needsList, type, status, pageState.q, from, to, page]);
+        const res = await fetch(`/api/painel/financeiro?${params.toString()}`, {
+          signal,
+        });
+        if (signal?.aborted) return;
+        if (res.ok) setData(await res.json());
+        setExpandedGroups({});
+      } finally {
+        if (!signal?.aborted) setLoading(false);
+      }
+    },
+    [needsList, type, status, pageState.q, from, to, page],
+  );
 
-  useEffect(() => {
-    const t = setTimeout(load, 300);
-    return () => clearTimeout(t);
-  }, [load]);
+  useDebouncedLoad(load, 300);
 
   // Gera as recorrências que faltam (idempotente), uma vez por dia por
   // navegador. Sem permissão de criar, a rota responde 403 e nada acontece.
