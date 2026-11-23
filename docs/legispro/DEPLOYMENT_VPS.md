@@ -53,7 +53,7 @@ VPS — 127.0.0.1:LEGISPRO_HOST_PORT
 │      │                                                                                     │
 │      ├── volume legispro_uploads       (/app/public/uploads)                              │
 │      ├── volume legispro_import_files  (/app/var/imports)                                 │
-│      ├── bind (ro) /opt/legispro/secrets → /run/secrets                                   │
+│      ├── bind (ro) /srv/sistemas/legispro/secrets → /run/secrets                          │
 │      │                                                                                     │
 │      ▼                                                                                     │
 │  legispro_postgres (postgres:16-alpine, porta 5432 — NUNCA publicada no host)             │
@@ -156,8 +156,10 @@ Nenhum container de outro projeto na mesma VPS (LeadForge, Nginx Proxy Manager, 
 
 ## 4. Estrutura na VPS
 
+Desde 23/11/2026 a árvore está em `/srv/sistemas/legispro` (antes `/opt/legispro`; sem symlink). Os dumps operacionais ficam em `/srv/backups` (manuais em `/srv/backups/manual/`, antigos em `/srv/backups/antigos/`). O proxy continua em `/opt/npm` e o Watchtower global em `/opt/projects/watchtower`. O compose tem `name: legispro` fixo; rode `docker compose` a partir de `/srv/sistemas/legispro/infra`.
+
 ```
-/opt/legispro/
+/srv/sistemas/legispro/
 ├── infra/     # deploy/legispro/docker-compose.yml + .env (copiados manualmente,
 │              # não um clone — ver seção 12)
 ├── secrets/   # database_password, jwt_secret, platform_master_password
@@ -174,17 +176,17 @@ Nenhum container de outro projeto na mesma VPS (LeadForge, Nginx Proxy Manager, 
 
 ## 5. Secrets (SECURITY-2) — arquivos protegidos, nunca valores literais
 
-Três arquivos em `/opt/legispro/secrets/` (`LEGISPRO_SECRETS_DIR` no `.env`), cada um **mode 600**, nunca criados no repositório, nunca com conteúdo em nenhum `.env.example`:
+Três arquivos em `/srv/sistemas/legispro/secrets/` (`LEGISPRO_SECRETS_DIR` no `.env`), cada um **mode 600**, nunca criados no repositório, nunca com conteúdo em nenhum `.env.example`:
 
 ```bash
-mkdir -p /opt/legispro/secrets
-chmod 700 /opt/legispro/secrets
+mkdir -p /srv/sistemas/legispro/secrets
+chmod 700 /srv/sistemas/legispro/secrets
 
-openssl rand -base64 32 > /opt/legispro/secrets/database_password
-openssl rand -base64 48 > /opt/legispro/secrets/jwt_secret
-openssl rand -base64 24 > /opt/legispro/secrets/platform_master_password   # ou uma senha escolhida à mão
+openssl rand -base64 32 > /srv/sistemas/legispro/secrets/database_password
+openssl rand -base64 48 > /srv/sistemas/legispro/secrets/jwt_secret
+openssl rand -base64 24 > /srv/sistemas/legispro/secrets/platform_master_password   # ou uma senha escolhida à mão
 
-chmod 600 /opt/legispro/secrets/*
+chmod 600 /srv/sistemas/legispro/secrets/*
 ```
 
 | Arquivo                    | Lido por                                                                                                                            | Variável que aponta pro arquivo                        |
@@ -238,7 +240,7 @@ O padrão antigo (herdado da Karine, em `docker-entrypoint.sh` da raiz do repo �
 # 0. No GitHub: disparar docker-publish.yml com publicar_latest DESMARCADO
 #    (sai só o SHA — produção continua na versão atual; ver seção 3B)
 
-cd /opt/legispro/infra
+cd /srv/sistemas/legispro/infra
 # 1. Editar .env: LEGISPRO_IMAGE_TAG = esse SHA
 docker compose pull migrate
 
@@ -371,25 +373,25 @@ Não há Cloudflare neste primeiro ambiente (sem domínio público ainda). `CF_Z
 
 ```bash
 # 1. Estrutura de diretórios (uma vez)
-mkdir -p /opt/legispro/{infra,secrets,data,shared,backups,logs}
-chmod 700 /opt/legispro/secrets
+mkdir -p /srv/sistemas/legispro/{infra,secrets,data,shared,backups,logs}
+chmod 700 /srv/sistemas/legispro/secrets
 
 # 2. Secrets (ver seção 5 para os comandos completos)
-openssl rand -base64 32 > /opt/legispro/secrets/database_password
-openssl rand -base64 48 > /opt/legispro/secrets/jwt_secret
-openssl rand -base64 24 > /opt/legispro/secrets/platform_master_password
-chmod 600 /opt/legispro/secrets/*
+openssl rand -base64 32 > /srv/sistemas/legispro/secrets/database_password
+openssl rand -base64 48 > /srv/sistemas/legispro/secrets/jwt_secret
+openssl rand -base64 24 > /srv/sistemas/legispro/secrets/platform_master_password
+chmod 600 /srv/sistemas/legispro/secrets/*
 
-# 3. Copiar (NÃO clonar) o compose + .env.example para /opt/legispro/infra
+# 3. Copiar (NÃO clonar) o compose + .env.example para /srv/sistemas/legispro/infra
 #    (via scp, ou colar o conteúdo — o operador decide o mecanismo; o ponto
 #    é que não existe `git clone` nem working tree do repo na VPS)
 #    Arquivos: deploy/legispro/docker-compose.yml, deploy/legispro/.env.example
-cd /opt/legispro/infra
+cd /srv/sistemas/legispro/infra
 cp .env.example .env
 # editar .env: LEGISPRO_IMAGE_TAG (o commit SHA publicado — seção 3, usado
 # só por migrate/bootstrap_master — legispro_app sempre usa :latest, não lê
 # essa variável), LEGISPRO_HOST_PORT (porta livre escolhida pela infra),
-# PLATFORM_MASTER_NAME/EMAIL, LEGISPRO_SECRETS_DIR=/opt/legispro/secrets
+# PLATFORM_MASTER_NAME/EMAIL, LEGISPRO_SECRETS_DIR=/srv/sistemas/legispro/secrets
 
 # 4. Login no Docker Hub (repositório privado) — login MANUAL do operador
 #    na VPS, sem relação com os secrets DOCKERHUB_USER/DOCKERHUB_TOKEN do
@@ -448,7 +450,7 @@ Como `legispro_app` sempre roda `:latest` (nunca lê `LEGISPRO_IMAGE_TAG`), roll
 
 3. legispro_watchtower detecta a mudança em :latest em até 300s e recria
    legispro_app sozinho. Para não esperar, forçar na VPS:
-     cd /opt/legispro/infra && docker compose pull legispro_app && docker compose up -d legispro_app
+     cd /srv/sistemas/legispro/infra && docker compose pull legispro_app && docker compose up -d legispro_app
 ```
 
 A forma 2b só funciona porque cada imagem `<SHA>` publicada é imutável e nunca é apagada nesta configuração (Watchtower sem `--cleanup`, seção 3C) — o SHA anterior sempre aponta pro mesmo conteúdo exato. Se a versão anterior exige uma migration DIFERENTE da atual, isto NÃO é um rollback simples — ver "Atenção" abaixo.
