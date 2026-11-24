@@ -229,7 +229,7 @@ function PlanCard({
           onClick={() =>
             trackLandingSubscribe({
               plano: pkg.code === "free" ? "basic" : pkg.code,
-              ciclo,
+              ciclo: cycle,
             })
           }
           className={`mt-8 inline-flex min-h-[48px] items-center justify-center rounded-xl px-6 py-3 text-base transition ${FOCUS} ${
