@@ -100,6 +100,9 @@ model Tenant {
   slug   String @unique
   name   String
   status String @default("ACTIVE") // ACTIVE | SUSPENDED | CANCELED
+  /// Feature-048.6 (LeadForge): acesso decidido pela LeadForge, à parte do status.
+  /// null = liberado; "refund" = reembolso concluído; "awaiting_payment" = contratação pendente.
+  accessBlock String?
 
   // Branding/contato — hoje hardcoded em src/config/lawyer.ts (LAWYER_CONFIG);
   // este campo é o destino da migração de identidade quando ela acontecer

@@ -1,3 +1,9 @@
+import {
+  BLOCK_CODE,
+  BLOCK_MESSAGE,
+  accessBlockForUser,
+} from "@/lib/platform/access-block";
+import { leadforgePlanoUrl } from "@/lib/ia/plano-route";
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -80,6 +86,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: "E-mail ou senha incorretos." },
         { status: 401 },
+      );
+    }
+
+    // Feature-048.6: a LeadForge decide o acesso do escritório (reembolso ou
+    // contratação pendente). Só depois da senha correta: nada é revelado a quem
+    // não prova ser da conta. Nenhuma sessão é aberta e nada é apagado.
+    const block = await accessBlockForUser(prisma, user.id);
+    if (block) {
+      return NextResponse.json(
+        {
+          error: BLOCK_MESSAGE[block],
+          code: BLOCK_CODE[block],
+          planoUrl: leadforgePlanoUrl(),
+        },
+        { status: 403 },
       );
     }
 

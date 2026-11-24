@@ -12,6 +12,7 @@ import ReminderBell from "./reminders/ReminderBell";
 import ReminderPopup from "./reminders/ReminderPopup";
 import { ComunicacaoProvider } from "./comunicacao/ComunicacaoProvider";
 import NovidadesBell from "./comunicacao/NovidadesBell";
+import NotificacoesBell from "./notificacoes/NotificacoesBell";
 import {
   AnnouncementOverlays,
   AnnouncementStrip,
@@ -205,6 +206,7 @@ export default function PanelShell({
             <AnnouncementStrip variant="header" />
             <div className="ml-auto flex items-center gap-1.5">
               <NovidadesBell />
+              <NotificacoesBell />
               <ReminderBell />
               <UserMenu
                 name={user.name}

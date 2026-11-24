@@ -299,3 +299,168 @@ export function fetchReferralView(
     fetchImpl,
   );
 }
+
+export interface OnboardingStepView {
+  key: string;
+  label: string;
+  /** Caminho DO LEGISPRO (`/painel/...`); a tela descarta qualquer outro. */
+  href: string;
+  done: boolean;
+}
+
+export interface OnboardingView {
+  steps: OnboardingStepView[];
+  done: number;
+  total: number;
+  complete: boolean;
+  /** "Continuar depois": cartão escondido até esta data (ISO), ou `null`. */
+  snoozedUntil: string | null;
+}
+
+/** Primeiros passos do escritório, concluídos pelos fatos de uso (Feature-052.4). */
+export function fetchOnboardingView(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<OnboardingView>> {
+  return call(
+    config,
+    `/api/platform/legispro/onboarding?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+/** "Continuar depois": a LeadForge esconde o cartão por alguns dias. */
+export function postOnboardingSnooze(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ snoozedUntil: string | null }>> {
+  return call(
+    config,
+    `/api/platform/legispro/onboarding?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify({}) },
+    8_000,
+    fetchImpl,
+  );
+}
+
+/* ------------- Notificações do escritório (Feature-053.4) ------------- */
+
+export interface NotificationView {
+  id: string;
+  category: string;
+  critical: boolean;
+  priority: number;
+  title: string;
+  body: string;
+  /** Caminho DO LEGISPRO (`/painel/...`); a tela descarta qualquer outro. */
+  href: string | null;
+  createdAt: string;
+  readAt: string | null;
+  archivedAt: string | null;
+}
+
+export interface NotificationPreferenceView {
+  category: string;
+  enabled: boolean;
+  /** Obrigatória: não pode ser desligada. */
+  locked: boolean;
+}
+
+export type NotificationAction =
+  | { acao: "ler" | "arquivar"; id: string }
+  | { acao: "ler-todas" }
+  | {
+      acao: "preferencia";
+      preferencia: { category: string; enabled: boolean };
+    };
+
+/** Consulta (lista, contagem ou preferências) da pessoa `lp:<id>`; a organização é a do slug. */
+export function fetchNotifications<T>(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  subject: string,
+  params: Readonly<Record<string, string>>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<T>> {
+  const query = new URLSearchParams({
+    ...params,
+    tenantSlug,
+    sujeito: subject,
+  });
+  return call<T>(
+    config,
+    `/api/platform/legispro/notificacoes?${query.toString()}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+/** Ler, arquivar, ler todas ou mudar preferência da pessoa `lp:<id>`. */
+export function postNotificationAction<T>(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  subject: string,
+  action: NotificationAction,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<T>> {
+  return call<T>(
+    config,
+    `/api/platform/legispro/notificacoes?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify({ ...action, sujeito: subject }) },
+    8_000,
+    fetchImpl,
+  );
+}
+
+/* ------------- Pesquisa de satisfação (Feature-054.1) ------------- */
+
+export interface SurveyView {
+  surveyId: string;
+  kind: "NPS" | "CSAT";
+  question: string;
+  periodKey: string;
+}
+
+/** A pesquisa devida agora para a pessoa `lp:<id>` (a LeadForge decide), ou `null`. */
+export function fetchSurvey(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  subject: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ survey: SurveyView | null }>> {
+  const query = new URLSearchParams({ tenantSlug, sujeito: subject });
+  return call(
+    config,
+    `/api/platform/legispro/pesquisa?${query.toString()}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+/** Envia a nota; a LeadForge confere de novo se a pesquisa está devida. */
+export function postSurveyAnswer(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  subject: string,
+  answer: {
+    surveyId: string;
+    periodKey: string;
+    score: number;
+    comment?: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ created: boolean }>> {
+  return call(
+    config,
+    `/api/platform/legispro/pesquisa?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify({ ...answer, sujeito: subject }) },
+    8_000,
+    fetchImpl,
+  );
+}
