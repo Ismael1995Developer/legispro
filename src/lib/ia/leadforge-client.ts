@@ -346,3 +346,73 @@ export function postOnboardingSnooze(
     fetchImpl,
   );
 }
+
+/* ------------- Notificações do escritório (Feature-053.4) ------------- */
+
+export interface NotificationView {
+  id: string;
+  category: string;
+  critical: boolean;
+  priority: number;
+  title: string;
+  body: string;
+  /** Caminho DO LEGISPRO (`/painel/...`); a tela descarta qualquer outro. */
+  href: string | null;
+  createdAt: string;
+  readAt: string | null;
+  archivedAt: string | null;
+}
+
+export interface NotificationPreferenceView {
+  category: string;
+  enabled: boolean;
+  /** Obrigatória: não pode ser desligada. */
+  locked: boolean;
+}
+
+export type NotificationAction =
+  | { acao: "ler" | "arquivar"; id: string }
+  | { acao: "ler-todas" }
+  | {
+      acao: "preferencia";
+      preferencia: { category: string; enabled: boolean };
+    };
+
+/** Consulta (lista, contagem ou preferências) da pessoa `lp:<id>`; a organização é a do slug. */
+export function fetchNotifications<T>(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  subject: string,
+  params: Readonly<Record<string, string>>,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<T>> {
+  const query = new URLSearchParams({
+    ...params,
+    tenantSlug,
+    sujeito: subject,
+  });
+  return call<T>(
+    config,
+    `/api/platform/legispro/notificacoes?${query.toString()}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+/** Ler, arquivar, ler todas ou mudar preferência da pessoa `lp:<id>`. */
+export function postNotificationAction<T>(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  subject: string,
+  action: NotificationAction,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<T>> {
+  return call<T>(
+    config,
+    `/api/platform/legispro/notificacoes?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify({ ...action, sujeito: subject }) },
+    8_000,
+    fetchImpl,
+  );
+}
