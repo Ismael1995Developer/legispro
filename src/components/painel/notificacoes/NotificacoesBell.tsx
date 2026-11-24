@@ -9,7 +9,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bell } from "lucide-react";
+import { Inbox } from "lucide-react";
 
 export const NOTIFICACOES_MUDOU = "legispro:notificacoes-mudou";
 const POLL_MS = 60_000;
@@ -64,7 +64,7 @@ export default function NotificacoesBell() {
       }
       className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-legis-mist hover:bg-neutral-white/10 hover:text-neutral-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary"
     >
-      <Bell className="h-5 w-5" aria-hidden="true" />
+      <Inbox className="h-5 w-5" aria-hidden="true" />
       {unread > 0 ? (
         <span
           aria-hidden="true"
