@@ -12,7 +12,12 @@ vi.mock("@/lib/tenant/context", () => ({
   requireTenant: () => requireTenant(),
 }));
 
-import { fetchNotifications, postNotificationAction } from "./leadforge-client";
+import {
+  fetchNotifications,
+  fetchSurvey,
+  postNotificationAction,
+  postSurveyAnswer,
+} from "./leadforge-client";
 import { notificacoesRoute } from "./notificacoes-route";
 
 const ENV = {
@@ -111,6 +116,50 @@ describe("cliente da ponte de notificações", () => {
     expect(JSON.parse(init.body as string)).toEqual({
       acao: "arquivar",
       id: "n1",
+      sujeito: "lp:7",
+    });
+  });
+});
+
+describe("pesquisa de satisfação (Feature-054.1)", () => {
+  const config = { baseUrl: "https://lf.test", secret: "k" };
+
+  it("GET pede a pesquisa devida da pessoa, pelo slug", async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ survey: null })),
+    );
+    await fetchSurvey(
+      config,
+      "org-abc",
+      "lp:7",
+      fetchImpl as unknown as typeof fetch,
+    );
+    const [url] = fetchImpl.mock.calls[0] as unknown as [string];
+    const u = new URL(url);
+    expect(u.pathname).toBe("/api/platform/legispro/pesquisa");
+    expect(u.searchParams.get("sujeito")).toBe("lp:7");
+    expect(u.searchParams.get("tenantSlug")).toBe("org-abc");
+  });
+
+  it("POST leva a nota e o sujeito da sessão, nunca outro", async () => {
+    const fetchImpl = vi.fn(
+      async () => new Response(JSON.stringify({ created: true })),
+    );
+    await postSurveyAnswer(
+      config,
+      "org-abc",
+      "lp:7",
+      { surveyId: "s1", periodKey: "2026-Q4", score: 9 },
+      fetchImpl as unknown as typeof fetch,
+    );
+    const [, init] = fetchImpl.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(JSON.parse(init.body as string)).toEqual({
+      surveyId: "s1",
+      periodKey: "2026-Q4",
+      score: 9,
       sujeito: "lp:7",
     });
   });

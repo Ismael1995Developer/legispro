@@ -416,3 +416,51 @@ export function postNotificationAction<T>(
     fetchImpl,
   );
 }
+
+/* ------------- Pesquisa de satisfação (Feature-054.1) ------------- */
+
+export interface SurveyView {
+  surveyId: string;
+  kind: "NPS" | "CSAT";
+  question: string;
+  periodKey: string;
+}
+
+/** A pesquisa devida agora para a pessoa `lp:<id>` (a LeadForge decide), ou `null`. */
+export function fetchSurvey(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  subject: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ survey: SurveyView | null }>> {
+  const query = new URLSearchParams({ tenantSlug, sujeito: subject });
+  return call(
+    config,
+    `/api/platform/legispro/pesquisa?${query.toString()}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+/** Envia a nota; a LeadForge confere de novo se a pesquisa está devida. */
+export function postSurveyAnswer(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  subject: string,
+  answer: {
+    surveyId: string;
+    periodKey: string;
+    score: number;
+    comment?: string;
+  },
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ created: boolean }>> {
+  return call(
+    config,
+    `/api/platform/legispro/pesquisa?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify({ ...answer, sujeito: subject }) },
+    8_000,
+    fetchImpl,
+  );
+}
