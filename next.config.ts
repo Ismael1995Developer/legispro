@@ -121,12 +121,12 @@ const nextConfig: NextConfig = {
                 // 'unsafe-eval' é necessário apenas para Hot Module Replacement
                 // http://127.0.0.1:7242 é necessário para debug logging em desenvolvimento
                 "default-src 'self'; " +
-                "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://static.cloudflareinsights.com https://connect.facebook.net; " +
+                "script-src 'self' 'unsafe-eval' 'unsafe-inline' https://static.cloudflareinsights.com https://connect.facebook.net https://challenges.cloudflare.com; " +
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
                 "connect-src 'self' https://cloudflareinsights.com https://connect.facebook.net https://www.facebook.com http://127.0.0.1:7242; " +
-                "frame-src 'self' https://calendar.app.google; " +
+                "frame-src 'self' https://calendar.app.google https://challenges.cloudflare.com; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
                 "form-action 'self' https://calendar.app.google;"
@@ -134,12 +134,12 @@ const nextConfig: NextConfig = {
                 // Bloqueia eval(), new Function(), setTimeout(string), setInterval(string)
                 // Protege contra XSS e injeção de código malicioso
                 "default-src 'self'; " +
-                "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://connect.facebook.net; " +
+                "script-src 'self' 'unsafe-inline' https://static.cloudflareinsights.com https://connect.facebook.net https://challenges.cloudflare.com; " +
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
                 "connect-src 'self' https://cloudflareinsights.com https://connect.facebook.net https://www.facebook.com; " +
-                "frame-src 'self' https://calendar.app.google; " +
+                "frame-src 'self' https://calendar.app.google https://challenges.cloudflare.com; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
                 "form-action 'self' https://calendar.app.google;",
