@@ -13,6 +13,8 @@ export default function PainelLoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  // Feature-048.6: contratação pendente ou conta suspensa levam à área de planos.
+  const [planoUrl, setPlanoUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   // Volta do "Entrar com LeadForge" com falha (link vencido ou já usado).
@@ -30,6 +32,7 @@ export default function PainelLoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    setPlanoUrl(null);
     setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
@@ -40,6 +43,12 @@ export default function PainelLoginPage() {
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || "Não foi possível entrar.");
+        if (
+          typeof data.planoUrl === "string" &&
+          /^https?:\/\//i.test(data.planoUrl)
+        ) {
+          setPlanoUrl(data.planoUrl);
+        }
         return;
       }
       router.push("/painel");
@@ -77,6 +86,14 @@ export default function PainelLoginPage() {
           {error && (
             <div className="mb-4 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm px-4 py-3">
               {error}
+              {planoUrl ? (
+                <>
+                  {" "}
+                  <a href={planoUrl} className="font-medium underline">
+                    Ver planos
+                  </a>
+                </>
+              ) : null}
             </div>
           )}
 

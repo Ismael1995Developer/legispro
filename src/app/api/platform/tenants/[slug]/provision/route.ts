@@ -21,6 +21,7 @@ import {
   normalizeLimits,
   normalizeModuleList,
 } from "@/lib/modules/entitlements";
+import { applyTenantAccess, parseAccess } from "@/lib/platform/access-block";
 import { provisionTenant } from "@/lib/platform/provision-tenant";
 import { sendTemplatedEmail } from "@/lib/email/send-template";
 import { OwnerWelcomeEmail } from "@/lib/email/templates/owner-welcome";
@@ -119,6 +120,12 @@ export async function POST(
         { ok: false, error: "OWNER_EMAIL_CONFLICT" },
         { status: 409 },
       );
+    }
+    // Feature-048.6: acesso decidido pela LeadForge (campo opcional; valor
+    // desconhecido ou ausente não muda nada).
+    const access = parseAccess(body?.access);
+    if (access && result.status === "PROVISIONED") {
+      await applyTenantAccess(prisma, result.tenantId, access);
     }
     if (result.status === "SLUG_TAKEN") {
       return NextResponse.json(

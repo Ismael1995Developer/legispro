@@ -1,3 +1,4 @@
+import { accessBlockForUser } from "@/lib/platform/access-block";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
@@ -199,6 +200,11 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   });
   if (!user) return null;
   if (user.status === "INACTIVE" || user.status === "SUSPENDED") return null;
+  // Feature-048.6: reembolso ou contratação pendente derrubam a sessão aberta
+  // também (o Master em suporte/demonstração entra por outro caminho).
+  if (!session.support && (await accessBlockForUser(prisma, user.id))) {
+    return null;
+  }
   if (
     user.sessionsInvalidatedAt &&
     session.iat &&
