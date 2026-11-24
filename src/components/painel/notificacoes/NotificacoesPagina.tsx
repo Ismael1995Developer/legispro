@@ -18,14 +18,10 @@ import { NOTIFICACOES_MUDOU } from "./NotificacoesBell";
 
 const URL_BASE = "/api/painel/notificacoes";
 
+/** Escopo do sino do escritório: cobrança e administração da conta. */
 const CATEGORIAS: Array<{ key: string; label: string }> = [
-  { key: "SYSTEM", label: "Sistema" },
   { key: "FINANCIAL", label: "Financeiro" },
-  { key: "SUPPORT", label: "Suporte" },
-  { key: "UPDATES", label: "Atualizações" },
-  { key: "PROMOTIONS", label: "Promoções" },
-  { key: "LOYALTY", label: "Fidelidade" },
-  { key: "ONBOARDING", label: "Primeiros passos" },
+  { key: "SYSTEM", label: "Sistema e administração" },
 ];
 const ROTULO = Object.fromEntries(CATEGORIAS.map((c) => [c.key, c.label]));
 
@@ -258,7 +254,7 @@ export default function NotificacoesPagina() {
         ) : null}
       </section>
 
-      {prefs?.available && prefs.items ? (
+      {prefs?.available && prefs.items?.some((p) => !p.locked) ? (
         <section aria-labelledby="pref-titulo" className="space-y-3">
           <h2 id="pref-titulo" className="text-lg font-semibold text-legis-ink">
             O que você quer receber
@@ -268,7 +264,7 @@ export default function NotificacoesPagina() {
             importantes chegam sempre. Promoções só chegam se você ligar.
           </p>
           <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-neutral-white">
-            {prefs.items.map((p) => (
+            {prefs.items?.map((p) => (
               <li
                 key={p.category}
                 className="flex items-center justify-between gap-3 px-4 py-2"
