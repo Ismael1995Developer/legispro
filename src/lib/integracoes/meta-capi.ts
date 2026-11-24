@@ -1,19 +1,19 @@
 /**
- * Meta Conversions API (CAPI) — envia eventos de conversão (Lead/Schedule)
- * direto do servidor para a Meta, com PII sempre criptografada (SHA-256)
- * antes de sair da máquina. Fire-and-forget por natureza: nunca lança —
- * quem chama nunca deve deixar isto derrubar o fluxo principal (captação de
- * lead, confirmação de agendamento).
+ * Meta Conversions API (CAPI) do CRM do escritório — eventos Lead e Schedule.
+ * O pixel é `NEXT_PUBLIC_FB_PIXEL_ID`. Não é o dataset da landing do LegisPro
+ * (`LEGISPRO_META_PIXEL_ID`) nem o pixel do site da LeadForge. O token fica
+ * só no servidor e não serve o funil de contratação.
  *
- * Sem deduplicação com o Pixel do navegador de propósito: o Pixel hoje só
- * dispara `PageView` (ver ConditionalScripts.tsx) — nenhum evento em comum
- * com o que a CAPI envia aqui, então não há risco de contar a mesma
- * conversão duas vezes. `event_id` ainda é enviado (Meta recomenda sempre)
- * como seguro para o dia em que isso mudar.
+ * PageView e ViewContent da landing são só do navegador, noutro dataset, então
+ * não há evento em comum para deduplicar. `event_id` continua sendo enviado.
+ * `event_source_url` passa por `sanitizeMetaEventUrl`: painel e documentos
+ * saem inteiros; CPF, CNPJ, e-mail, token e dado jurídico saem da query.
  */
 
 import { createHash } from "node:crypto";
+import { LEGISPRO_META_PIXEL_ID } from "@/lib/landing/meta-consent";
 import { getMetaCapiConfig } from "./meta-config";
+import { sanitizeMetaEventUrl } from "./meta-event-url";
 
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
@@ -110,10 +110,14 @@ function buildUserData(user: CapiUserData): Record<string, string> {
 export async function sendCapiEvent(input: CapiEventInput): Promise<boolean> {
   const config = getMetaCapiConfig();
   if (!config) return false;
+  // O dataset da landing não recebe lead de cliente do escritório.
+  if (config.pixelId === LEGISPRO_META_PIXEL_ID) return false;
 
   const userData = buildUserData(input.user);
   // Sem nenhum identificador, a Meta rejeita — não vale a pena tentar.
   if (Object.keys(userData).length === 0) return false;
+
+  const eventSourceUrl = sanitizeMetaEventUrl(input.eventSourceUrl);
 
   const body = {
     data: [
@@ -122,9 +126,7 @@ export async function sendCapiEvent(input: CapiEventInput): Promise<boolean> {
         event_time: input.eventTime ?? Math.floor(Date.now() / 1000),
         event_id: input.eventId,
         action_source: "website",
-        ...(input.eventSourceUrl
-          ? { event_source_url: input.eventSourceUrl }
-          : {}),
+        ...(eventSourceUrl ? { event_source_url: eventSourceUrl } : {}),
         user_data: userData,
       },
     ],

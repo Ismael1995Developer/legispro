@@ -11,6 +11,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckCircle2 } from "lucide-react";
+import { trackLandingSubscribe } from "@/lib/landing/meta-attribution";
 import {
   annualSavings,
   formatBRL,
@@ -225,6 +226,12 @@ function PlanCard({
       {url ? (
         <a
           href={url}
+          onClick={() =>
+            trackLandingSubscribe({
+              plano: pkg.code === "free" ? "basic" : pkg.code,
+              ciclo,
+            })
+          }
           className={`mt-8 inline-flex min-h-[48px] items-center justify-center rounded-xl px-6 py-3 text-base transition ${FOCUS} ${
             featured
               ? "bg-legis-gold text-legis-navy-dark hover:bg-legis-gold-light"
