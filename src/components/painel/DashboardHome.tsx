@@ -41,6 +41,7 @@ import DashboardPeriodFilter, {
   type DashboardPeriodValue,
 } from "./dashboard/DashboardPeriodFilter";
 import ExecutiveCards from "./dashboard/ExecutiveCards";
+import OnboardingCard from "./onboarding/OnboardingCard";
 import QuarterlyEstimateCard from "./dashboard/QuarterlyEstimateCard";
 import PublicacoesAccordion from "./dashboard/PublicacoesAccordion";
 
@@ -240,6 +241,7 @@ export default function DashboardHome() {
 
   return (
     <div className="space-y-6">
+      <OnboardingCard />
       <div className="flex flex-wrap items-center justify-end gap-3">
         <Button
           variant="outline"

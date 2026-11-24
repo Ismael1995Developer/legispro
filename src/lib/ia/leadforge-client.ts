@@ -299,3 +299,50 @@ export function fetchReferralView(
     fetchImpl,
   );
 }
+
+export interface OnboardingStepView {
+  key: string;
+  label: string;
+  /** Caminho DO LEGISPRO (`/painel/...`); a tela descarta qualquer outro. */
+  href: string;
+  done: boolean;
+}
+
+export interface OnboardingView {
+  steps: OnboardingStepView[];
+  done: number;
+  total: number;
+  complete: boolean;
+  /** "Continuar depois": cartão escondido até esta data (ISO), ou `null`. */
+  snoozedUntil: string | null;
+}
+
+/** Primeiros passos do escritório, concluídos pelos fatos de uso (Feature-052.4). */
+export function fetchOnboardingView(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<OnboardingView>> {
+  return call(
+    config,
+    `/api/platform/legispro/onboarding?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+/** "Continuar depois": a LeadForge esconde o cartão por alguns dias. */
+export function postOnboardingSnooze(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ snoozedUntil: string | null }>> {
+  return call(
+    config,
+    `/api/platform/legispro/onboarding?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify({}) },
+    8_000,
+    fetchImpl,
+  );
+}
