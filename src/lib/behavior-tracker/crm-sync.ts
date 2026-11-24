@@ -13,6 +13,8 @@ import { loadBehaviorData } from "./storage-manager";
 import { getOrCreateUserId } from "./uuid-manager";
 import { shouldIgnoreTrackingSession } from "./client-bot-guard";
 import { COOKIE_CONSENT_STORAGE_KEY } from "@/hooks/useCookieConsent";
+import { requiresTurnstile } from "@/lib/security/turnstile";
+import { getTurnstileToken } from "@/lib/security/turnstile-client";
 import type { TrackDeclared, TrackRequest, TrackSource } from "@/lib/crm/types";
 
 const ENDPOINT = "/api/crm/track";
@@ -25,6 +27,23 @@ let listenersBound = false;
 interface SyncExtras {
   source?: TrackSource;
   declared?: TrackDeclared;
+}
+
+/** Há dado pessoal (nome, e-mail, telefone) ou resposta de consentimento? Só
+ * então o hook dispara o sync com source "form" (que exige Turnstile). */
+export function hasPersonalData(input: {
+  name?: string;
+  email?: string;
+  phone?: string;
+  consent?: boolean;
+}): boolean {
+  const filled = (v?: string) => typeof v === "string" && v.trim().length > 0;
+  return (
+    filled(input.name) ||
+    filled(input.email) ||
+    filled(input.phone) ||
+    typeof input.consent === "boolean"
+  );
 }
 
 function getCursor(): number {
@@ -109,13 +128,21 @@ export function scheduleCrmSync(extras?: SyncExtras): void {
   }, DEBOUNCE_MS);
 }
 
-/** Envia imediatamente via fetch (keepalive). Usado pelo debounce. */
+/** Envia imediatamente via fetch (keepalive). Usado pelo debounce (passive) e
+ * direto pelo hook nas origens que gravam dado pessoal (form/assistant/
+ * newsletter): nelas o token do Turnstile é obtido e enviado. Sem token, o
+ * POST sai assim mesmo — o servidor decide (403 com secret; libera sem). */
 export async function flushCrmSync(extras?: SyncExtras): Promise<void> {
   if (typeof window === "undefined") return;
   if (shouldIgnoreTrackingSession()) return;
 
   const payload = buildRequest(extras);
   if (!payload) return;
+
+  if (requiresTurnstile(payload.source)) {
+    const token = await getTurnstileToken();
+    if (token) payload.turnstileToken = token;
+  }
 
   try {
     const res = await fetch(ENDPOINT, {

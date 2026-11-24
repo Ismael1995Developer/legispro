@@ -35,6 +35,8 @@ import { shouldIgnoreTrackingSession } from "@/lib/behavior-tracker/client-bot-g
 import { behaviorDebug } from "@/lib/behavior-tracker/debug";
 import {
   bindCrmSyncFlush,
+  flushCrmSync,
+  hasPersonalData,
   scheduleCrmSync,
 } from "@/lib/behavior-tracker/crm-sync";
 
@@ -258,6 +260,10 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
         setClassification(classified);
         setData(classified.data);
       }
+
+      // Origem que grava dado pessoal: envio imediato com Turnstile (o sync
+      // passivo da reclassificação não carrega o token).
+      void flushCrmSync({ source: "assistant" });
     },
     [hasConsent, preferences?.analytics],
   );
@@ -323,6 +329,8 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
         setClassification(classified);
         setData(classified.data);
       }
+
+      void flushCrmSync({ source: "newsletter" });
     },
     [hasConsent, preferences?.analytics],
   );
@@ -358,6 +366,10 @@ export function useBehaviorIntelligence(): BehaviorIntelligence {
       if (classified) {
         setClassification(classified);
         setData(classified.data);
+      }
+
+      if (hasPersonalData(userData)) {
+        void flushCrmSync({ source: "form" });
       }
     },
     [hasConsent, preferences?.analytics],
