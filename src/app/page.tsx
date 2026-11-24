@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { env } from "@/config/env";
+import { LandingConsent } from "@/components/landing/LandingConsent";
 import {
   LandingAddons,
   LandingFaq,
@@ -17,8 +19,12 @@ import {
   MetaPixelScript,
 } from "@/components/landing/MetaPixel";
 import { LandingPlans } from "@/components/landing/LandingPlans";
-import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
+import {
+  META_CONSENT_COOKIE,
+  parseMarketingConsent,
+} from "@/lib/landing/meta-consent";
+import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
 
 // Os planos vêm da Gestão SaaS a cada requisição (com cache curto em memória,
 // ver `fetchLandingOffer`). Estática, a página gravaria no build o estado
@@ -66,11 +72,15 @@ export default async function LandingPage() {
   const base = readLeadforgeBase();
   const offer = result.status === "ok" ? result.offer : null;
   const jsonLd = buildLandingJsonLd(env.SITE_URL, offer);
+  const consent = parseMarketingConsent(
+    (await cookies()).get(META_CONSENT_COOKIE)?.value,
+  );
 
   return (
     <main id="main-content">
-      <MetaPixelScript />
-      <MetaPixelNoscript />
+      <LandingConsent initial={consent} />
+      <MetaPixelScript initial={consent} />
+      {consent === "granted" ? <MetaPixelNoscript /> : null}
       <script
         type="application/ld+json"
         // JSON-LD próprio (dados do produto), nunca conteúdo de usuário.

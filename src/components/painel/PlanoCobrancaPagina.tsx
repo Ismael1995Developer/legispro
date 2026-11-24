@@ -142,6 +142,17 @@ export default function PlanoCobrancaPagina() {
                 </a>
               </p>
             ) : null}
+
+            {data.planoUrl && data.subscription ? (
+              <p className="text-xs text-gray-500">
+                Quer cancelar?{" "}
+                <a href={`${data.planoUrl}#cancelar`} className="underline">
+                  Cancelar a assinatura
+                </a>{" "}
+                (abre a LeadForge, onde o titular confirma; o acesso continua
+                até o fim do período pago).
+              </p>
+            ) : null}
           </>
         );
       }}

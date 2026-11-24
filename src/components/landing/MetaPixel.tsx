@@ -1,19 +1,44 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Script from "next/script";
+import {
+  buildLandingPixelScript,
+  LEGISPRO_META_PIXEL_ID,
+  META_CONSENT_EVENT,
+  readDocumentConsent,
+  type MarketingConsent,
+} from "@/lib/landing/meta-consent";
 
-/** ID público do Pixel da Meta (não é segredo). Só a landing o carrega. */
-const PIXEL_ID = "1484249093573500";
+/** Snippet do Pixel, só depois do aceite. PageView uma vez por aba. */
+export function MetaPixelScript({
+  initial,
+}: {
+  initial: MarketingConsent | null;
+}) {
+  const [consent, setConsent] = useState<MarketingConsent | null>(initial);
 
-/** Snippet padrão da Meta, só com PageView. */
-export function MetaPixelScript() {
+  useEffect(() => {
+    const sync = () => setConsent(readDocumentConsent());
+    window.addEventListener(META_CONSENT_EVENT, sync);
+    return () => window.removeEventListener(META_CONSENT_EVENT, sync);
+  }, []);
+
+  useEffect(() => {
+    if (consent === "granted" || typeof window.fbq !== "function") return;
+    window.fbq("consent", "revoke");
+  }, [consent]);
+
+  if (consent !== "granted") return null;
+
   return (
     <Script id="meta-pixel" strategy="afterInteractive">
-      {`!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');fbq('init','${PIXEL_ID}');fbq('track','PageView');`}
+      {buildLandingPixelScript(LEGISPRO_META_PIXEL_ID)}
     </Script>
   );
 }
 
+/** Beacon para navegador sem JavaScript. O servidor só o renderiza com aceite. */
 export function MetaPixelNoscript() {
   return (
     <noscript>
@@ -23,7 +48,7 @@ export function MetaPixelNoscript() {
         width={1}
         style={{ display: "none" }}
         alt=""
-        src={`https://www.facebook.com/tr?id=${PIXEL_ID}&ev=PageView&noscript=1`}
+        src={`https://www.facebook.com/tr?id=${LEGISPRO_META_PIXEL_ID}&ev=PageView&noscript=1`}
       />
     </noscript>
   );

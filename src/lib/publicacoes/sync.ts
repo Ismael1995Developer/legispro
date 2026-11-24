@@ -23,6 +23,7 @@
  * um advogado do escritório (ver `sij/oab.ts`).
  */
 
+import { notifyResponsibleOfPublication } from "./notify-responsible";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
@@ -445,6 +446,17 @@ async function processPage(
         counters.created++;
         if (processId) {
           counters.linked++;
+          // Feature-058.8: o advogado responsável pelo processo é avisado
+          // (lembrete; nunca lança e não derruba o sync).
+          await notifyResponsibleOfPublication(
+            {
+              id: created.id,
+              tenantId: created.tenantId,
+              processId: created.processId,
+              availableAt: created.availableAt,
+            },
+            db,
+          );
           const outcome = await applyRulesForPublication(created, db);
           counters.suggested += outcome.suggested;
           counters.applied += outcome.applied;
