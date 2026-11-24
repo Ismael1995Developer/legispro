@@ -38,6 +38,13 @@ ARG NEXT_PUBLIC_API_URL=https://legispro.leadforgedigital.com.br
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 
+# Site key do Cloudflare Turnstile (pública, mas é de BUILD — o Next a embute no
+# bundle do cliente). Padrão vazio: sem chave, o widget não carrega e o site
+# segue no fallback. O valor vem só do secret do GitHub (docker-publish.yml);
+# nunca coloque uma chave real aqui. A secret do servidor é só de runtime.
+ARG NEXT_PUBLIC_TURNSTILE_SITE_KEY=
+ENV NEXT_PUBLIC_TURNSTILE_SITE_KEY=$NEXT_PUBLIC_TURNSTILE_SITE_KEY
+
 # Gerar o Prisma Client (inclui engine musl p/ Alpine via binaryTargets)
 RUN npx prisma generate
 

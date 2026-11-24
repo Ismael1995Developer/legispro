@@ -19,6 +19,13 @@ describe("CSP do app (next.config)", () => {
     expect(directive("connect-src")).toContain(
       "https://cloudflareinsights.com",
     );
+    // Feature-051: o widget do Turnstile (script + iframe) não pode ser bloqueado.
+    expect(directive("script-src")).toContain(
+      "https://challenges.cloudflare.com",
+    );
+    expect(directive("frame-src")).toContain(
+      "https://challenges.cloudflare.com",
+    );
     expect(directive("script-src")).toContain("https://connect.facebook.net");
     expect(directive("connect-src")).toContain("https://connect.facebook.net");
     expect(directive("connect-src")).toContain("https://www.facebook.com");
