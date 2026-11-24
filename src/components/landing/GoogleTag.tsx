@@ -1,0 +1,44 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Script from "next/script";
+import { buildGoogleTagScript, GTM_ID } from "@/lib/landing/google-tag";
+import {
+  META_CONSENT_EVENT,
+  readDocumentConsent,
+  type MarketingConsent,
+} from "@/lib/landing/meta-consent";
+
+/** Tag do Google, só na landing e só depois do aceite de marketing. */
+export function GoogleTag({ initial }: { initial: MarketingConsent | null }) {
+  const [consent, setConsent] = useState<MarketingConsent | null>(initial);
+
+  useEffect(() => {
+    const sync = () => setConsent(readDocumentConsent());
+    window.addEventListener(META_CONSENT_EVENT, sync);
+    return () => window.removeEventListener(META_CONSENT_EVENT, sync);
+  }, []);
+
+  if (consent !== "granted") return null;
+
+  return (
+    <Script id="google-tag" strategy="afterInteractive">
+      {buildGoogleTagScript(GTM_ID)}
+    </Script>
+  );
+}
+
+/** Iframe do GTM para navegador sem JavaScript. O servidor só o renderiza com aceite. */
+export function GoogleTagNoscript() {
+  return (
+    <noscript>
+      <iframe
+        src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`}
+        height={0}
+        width={0}
+        style={{ display: "none", visibility: "hidden" }}
+        title="Google Tag Manager"
+      />
+    </noscript>
+  );
+}

@@ -29,6 +29,19 @@ describe("CSP do app (next.config)", () => {
     expect(directive("script-src")).toContain("https://connect.facebook.net");
     expect(directive("connect-src")).toContain("https://connect.facebook.net");
     expect(directive("connect-src")).toContain("https://www.facebook.com");
+    expect(directive("script-src")).toContain(
+      "https://www.googletagmanager.com",
+    );
+    expect(directive("script-src")).toContain(
+      "https://www.google-analytics.com",
+    );
+    expect(directive("connect-src")).toContain(
+      "https://www.googletagmanager.com",
+    );
+    expect(directive("connect-src")).toContain("https://analytics.google.com");
+    expect(directive("frame-src")).toContain(
+      "https://www.googletagmanager.com",
+    );
     expect(directive("script-src")).not.toMatch(/\*|https:(?!\/\/)/);
     expect(directive("connect-src")).not.toContain("*");
     expect(directive("script-src")).not.toContain("unsafe-eval");
