@@ -53,8 +53,8 @@ export function LandingConsent({
     >
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-base leading-relaxed text-legis-ink">
-          Usamos um cookie de marketing para medir a visita e o interesse em
-          assinar. Sem essa escolha, nada é enviado à Meta.
+          Usamos cookies de marketing para medir a visita e o interesse em
+          assinar. Sem essa escolha, nada é enviado à Meta nem ao Google.
         </p>
         <div className="flex gap-3 sm:w-72">
           <button

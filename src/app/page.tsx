@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { env } from "@/config/env";
+import { GoogleTag, GoogleTagNoscript } from "@/components/landing/GoogleTag";
 import { LandingConsent } from "@/components/landing/LandingConsent";
 import {
   LandingAddons,
@@ -81,6 +82,8 @@ export default async function LandingPage() {
       <LandingConsent initial={consent} />
       <MetaPixelScript initial={consent} />
       {consent === "granted" ? <MetaPixelNoscript /> : null}
+      <GoogleTag initial={consent} />
+      {consent === "granted" ? <GoogleTagNoscript /> : null}
       <script
         type="application/ld+json"
         // JSON-LD próprio (dados do produto), nunca conteúdo de usuário.

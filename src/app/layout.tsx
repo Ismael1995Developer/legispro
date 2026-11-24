@@ -77,11 +77,10 @@ export default function RootLayout({
         />
 
         {/* Feature-031.2: sem GA, banner de cookies nem rastreadores de
-            comportamento — eram do site de marketing da Karine e não têm
-            lugar num painel autenticado de escritórios. O Pixel da Meta
-            voltou, mas só na landing (src/app/page.tsx); o painel
-            autenticado continua sem rastreador de marketing. NÃO colocar
-            o Pixel neste layout. */}
+            comportamento no painel — eram do site de marketing da Karine.
+            O Pixel da Meta e a tag do Google (GTM) ficam só na landing
+            (src/app/page.tsx), depois do consentimento de marketing.
+            NÃO colocar Pixel nem GTM neste layout. */}
 
         {/* Preload da imagem LCP: NÃO fazer manualmente aqui.
             O <Image priority> do Hero já gera o preload correto (com
