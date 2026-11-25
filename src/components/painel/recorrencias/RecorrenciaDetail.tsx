@@ -227,11 +227,10 @@ export default function RecorrenciaDetail({
           )}
           {actions.delete && (
             <Button
-              variant="ghost"
+              variant="danger"
               size="sm"
               disabled={busy}
               onClick={() => dispatch({ type: "request", action: "DELETE" })}
-              className="text-red-700"
             >
               <Trash2 className="h-4 w-4" aria-hidden /> Excluir
             </Button>

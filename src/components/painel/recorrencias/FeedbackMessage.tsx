@@ -1,10 +1,7 @@
 /**
  * Mensagem de retorno (erro/sucesso) das telas de recorrência.
- *
- * Erro usa a paleta `rose` (mesmo padrão de ProcessoDetail), não `red`: o
- * globals.css força texto branco em qualquer elemento cuja classe contenha
- * `bg-red-` — inclusive os tons claros — e nos descendentes dele (regra para
- * botões de fundo vermelho escuro), o que deixava o erro ilegível.
+ * O erro usa borda rosa; o CSS global troca esse aviso para vermelho forte,
+ * borda branca e texto branco.
  */
 export function FeedbackMessage({
   tone,

@@ -175,7 +175,7 @@ export default function DocumentosHome() {
                   <button
                     onClick={() => deleteTemplate(t.id)}
                     disabled={busy === t.id}
-                    className="p-2 text-gray-400 hover:text-red-600 disabled:opacity-50"
+                    className="p-2 text-gray-400 hover:text-primary disabled:opacity-50"
                     title="Excluir"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -232,7 +232,7 @@ export default function DocumentosHome() {
                   <button
                     onClick={() => deleteDoc(d.id)}
                     disabled={busy === d.id}
-                    className="p-2 text-gray-400 hover:text-red-600 disabled:opacity-50"
+                    className="p-2 text-gray-400 hover:text-primary disabled:opacity-50"
                     title="Excluir"
                   >
                     <Trash2 className="w-4 h-4" />

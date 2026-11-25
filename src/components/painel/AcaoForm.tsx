@@ -4,7 +4,7 @@ import { notifyDataChanged } from "@/lib/painel-events";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowLeft, Loader2, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchClientOptions } from "./agenda/pickers";
 import {
@@ -19,6 +19,14 @@ import {
   ACTION_TYPE_GROUPS,
   isListedActionType,
 } from "@/lib/acoes/action-types";
+import {
+  CHECKLIST_PRESETS,
+  loadCustomChecklistModels,
+  removeCustomChecklistModel,
+  saveCustomChecklistModel,
+  type ChecklistModel,
+} from "./acoes/checklist-models";
+import { titleSuggestion } from "@/lib/acoes/title-pattern";
 
 const OTHER_ACTION_TYPE = "__outro__";
 
@@ -66,6 +74,7 @@ export default function AcaoForm({
     { id: number; name: string; area: string | null }[]
   >([]);
   const [pipelineId, setPipelineId] = useState("");
+  const [savedFlowArea, setSavedFlowArea] = useState<string | null>(null);
   const [processes, setProcesses] = useState<
     { id: number; processNumber: string }[]
   >([]);
@@ -74,6 +83,9 @@ export default function AcaoForm({
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [aiTarget, setAiTarget] = useState<string | null>(null);
+  const [customModels, setCustomModels] = useState<ChecklistModel[]>([]);
+  const [modelName, setModelName] = useState("");
 
   useEffect(() => {
     Promise.all([
@@ -157,6 +169,7 @@ export default function AcaoForm({
         setDescription(action.description ?? "");
         setNotes(action.notes ?? "");
         setStageId(String(action.stage.id));
+        setSavedFlowArea(action.pipeline?.area ?? null);
         setChecklist(
           action.checklist.map(({ id, title, completed }) => ({
             id,
@@ -201,6 +214,30 @@ export default function AcaoForm({
       })
       .catch(() => {});
   }, [client]);
+
+  useEffect(() => {
+    setCustomModels(loadCustomChecklistModels());
+  }, []);
+
+  function applyChecklistModel(model: ChecklistModel) {
+    setChecklist((current) => {
+      const kept = current.filter((item) => item.title.trim());
+      const existing = new Set(
+        kept.map((item) => item.title.trim().toLowerCase()),
+      );
+      const added = model.items
+        .filter((title) => !existing.has(title.trim().toLowerCase()))
+        .map((title) => ({ title, completed: false }));
+      return [...kept, ...added];
+    });
+  }
+
+  function saveCurrentModel() {
+    const items = checklist.map((item) => item.title.trim()).filter(Boolean);
+    if (!modelName.trim() || items.length === 0) return;
+    setCustomModels(saveCustomChecklistModel(modelName, items));
+    setModelName("");
+  }
 
   function changeChecklist(index: number, patch: Partial<ChecklistDraft>) {
     setChecklist((items) =>
@@ -265,6 +302,32 @@ export default function AcaoForm({
     }
   }
 
+  const progressFields = [
+    title.trim().length > 0,
+    actionType.trim().length > 0,
+    contractSignedAt.trim().length > 0,
+    client != null,
+    processId.trim().length > 0,
+    responsibleId.trim().length > 0,
+    priority.trim().length > 0,
+    dueDate.trim().length > 0,
+    description.trim().length > 0,
+    notes.trim().length > 0,
+    checklist.some((item) => item.title.trim().length > 0),
+  ];
+  if (!editing) {
+    // "Automático" já é uma escolha válida. A etapa só entra quando há fluxo.
+    progressFields.push(true);
+    if (pipelineId) progressFields.push(stageId.trim().length > 0);
+  }
+  const progressTotal = progressFields.length;
+  const progressFilled = progressFields.filter(Boolean).length;
+  const progressPercent = Math.round((progressFilled / progressTotal) * 100);
+  const flowArea = editing
+    ? savedFlowArea
+    : (pipelines.find((item) => String(item.id) === pipelineId)?.area ?? null);
+  const titleHint = titleSuggestion(actionType, flowArea);
+
   if (loading)
     return (
       <div className="flex items-center justify-center gap-2 py-20 text-sm text-gray-500">
@@ -290,6 +353,29 @@ export default function AcaoForm({
           <ArrowLeft className="h-4 w-4" /> Voltar
         </Link>
       </div>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-3 text-xs text-gray-500">
+          <span>Preenchimento do formulário</span>
+          <span>
+            {progressFilled} de {progressTotal} campos
+          </span>
+        </div>
+        <div
+          className="h-2 overflow-hidden rounded-full bg-gray-200"
+          role="progressbar"
+          aria-valuemin={0}
+          aria-valuemax={progressTotal}
+          aria-valuenow={progressFilled}
+          aria-label="Campos preenchidos"
+        >
+          <div
+            className={`h-full rounded-full transition-[width] duration-300 ease-out ${
+              progressPercent === 100 ? "bg-legis-green" : "bg-primary"
+            }`}
+            style={{ width: `${progressPercent}%` }}
+          />
+        </div>
+      </div>
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {error}
@@ -304,8 +390,12 @@ export default function AcaoForm({
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             maxLength={180}
+            placeholder={titleHint.example}
             className={inputClass}
           />
+          <span className="mt-1 block text-xs text-gray-500">
+            {titleHint.hint}
+          </span>
         </label>
         <label>
           <span className="mb-1 block text-sm font-medium">Tipo da ação *</span>
@@ -464,8 +554,18 @@ export default function AcaoForm({
             withCalendar
           />
         </label>
-        <label className="sm:col-span-2">
-          <span className="mb-1 block text-sm font-medium">Descrição</span>
+        <div className="sm:col-span-2">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">Descrição</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAiTarget("descrição")}
+            >
+              <Sparkles className="h-4 w-4" /> Gerar com IA
+            </Button>
+          </div>
           <textarea
             rows={4}
             value={description}
@@ -473,9 +573,20 @@ export default function AcaoForm({
             maxLength={4000}
             className={inputClass}
           />
-        </label>
-        <label className="sm:col-span-2">
-          <span className="mb-1 block text-sm font-medium">Observações</span>
+          {aiTarget === "descrição" && <AiPendingNote />}
+        </div>
+        <div className="sm:col-span-2">
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">Observações</span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAiTarget("observações")}
+            >
+              <Sparkles className="h-4 w-4" /> Gerar com IA
+            </Button>
+          </div>
           <textarea
             rows={3}
             value={notes}
@@ -483,29 +594,120 @@ export default function AcaoForm({
             maxLength={2000}
             className={inputClass}
           />
-        </label>
+          {aiTarget === "observações" && <AiPendingNote />}
+        </div>
       </section>
       <section className="rounded-xl border border-gray-200 bg-white p-5">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-semibold text-gray-900">Checklist</h2>
             <p className="text-xs text-gray-500">
               Itens necessários para concluir a ação.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              setChecklist((items) => [
-                ...items,
-                { title: "", completed: false },
-              ])
-            }
-            className="inline-flex items-center gap-1 text-sm font-medium text-primary-dark"
-          >
-            <Plus className="h-4 w-4" /> Adicionar item
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setAiTarget("checklist")}
+            >
+              <Sparkles className="h-4 w-4" /> Gerar com IA
+            </Button>
+            <button
+              type="button"
+              onClick={() =>
+                setChecklist((items) => [
+                  ...items,
+                  { title: "", completed: false },
+                ])
+              }
+              className="inline-flex items-center gap-1 text-sm font-medium text-primary-dark"
+            >
+              <Plus className="h-4 w-4" /> Adicionar item
+            </button>
+          </div>
         </div>
+        {aiTarget === "checklist" && (
+          <div className="mb-3">
+            <AiPendingNote />
+          </div>
+        )}
+        <div className="mb-3">
+          <p className="mb-2 text-xs font-medium text-gray-500">
+            Sugestões prontas
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {CHECKLIST_PRESETS.map((model) => (
+              <Button
+                key={model.id}
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => applyChecklistModel(model)}
+              >
+                {model.name}
+              </Button>
+            ))}
+          </div>
+        </div>
+        <div className="mb-3 flex flex-wrap items-end gap-2">
+          <label className="min-w-[12rem] flex-1">
+            <span className="mb-1 block text-xs font-medium text-gray-500">
+              Salvar o checklist atual como modelo
+            </span>
+            <input
+              value={modelName}
+              onChange={(e) => setModelName(e.target.value)}
+              placeholder="Nome do modelo"
+              className={inputClass}
+            />
+          </label>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={
+              !modelName.trim() || checklist.every((item) => !item.title.trim())
+            }
+            onClick={saveCurrentModel}
+          >
+            Salvar modelo
+          </Button>
+        </div>
+        {customModels.length > 0 && (
+          <div className="mb-3">
+            <p className="mb-2 text-xs font-medium text-gray-500">
+              Modelos deste navegador
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {customModels.map((model) => (
+                <span
+                  key={model.id}
+                  className="inline-flex items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 pr-1"
+                >
+                  <button
+                    type="button"
+                    className="px-2 py-1 text-sm text-gray-800"
+                    onClick={() => applyChecklistModel(model)}
+                  >
+                    {model.name}
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded p-1 text-gray-400 hover:text-primary"
+                    aria-label={`Remover modelo ${model.name}`}
+                    onClick={() =>
+                      setCustomModels(removeCustomChecklistModel(model.id))
+                    }
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="space-y-2">
           {checklist.map((item, index) => (
             <div key={index} className="flex items-center gap-2">
@@ -525,8 +727,10 @@ export default function AcaoForm({
                 placeholder="Descreva o item"
                 className={inputClass}
               />
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 onClick={() => {
                   const removedId = item.id;
                   if (removedId != null) {
@@ -537,10 +741,9 @@ export default function AcaoForm({
                   );
                 }}
                 aria-label="Remover item"
-                className="rounded p-2 text-red-600 hover:bg-red-50"
               >
                 <Trash2 className="h-4 w-4" />
-              </button>
+              </Button>
             </div>
           ))}
           {checklist.length === 0 && (
@@ -585,5 +788,14 @@ export default function AcaoForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+function AiPendingNote() {
+  return (
+    <p className="mt-1 text-xs text-gray-500">
+      O botão já está na tela. A geração por IA entra no servidor depois — nada
+      é enviado agora e o texto continua editável à mão.
+    </p>
   );
 }

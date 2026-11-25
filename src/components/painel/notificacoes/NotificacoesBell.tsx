@@ -3,8 +3,8 @@
 /**
  * Sino de notificações do escritório (Feature-053.4): contador de não lidas e
  * atalho para a central. A LeadForge decide o que chega; aqui só se mostra.
- * Aba escondida não consulta; sem ponte, sem permissão (não administrador) ou
- * com a LeadForge fora do ar, o sino simplesmente não aparece.
+ * Aba escondida não consulta. Sem ponte, sem permissão ou com a LeadForge
+ * fora do ar, o contador some — o ícone da central continua no cabeçalho.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -52,25 +52,25 @@ export default function NotificacoesBell() {
     };
   }, [carregar]);
 
-  if (unread === null) return null;
+  const count = unread ?? 0;
 
   return (
     <Link
       href="/painel/notificacoes"
       aria-label={
-        unread > 0
-          ? `Notificações — ${unread} não lida(s)`
-          : "Notificações — nenhuma não lida"
+        count > 0
+          ? `Central de notificações — ${count} não lida(s)`
+          : "Central de notificações"
       }
       className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg text-legis-mist hover:bg-neutral-white/10 hover:text-neutral-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-secondary"
     >
       <Inbox className="h-5 w-5" aria-hidden="true" />
-      {unread > 0 ? (
+      {count > 0 ? (
         <span
           aria-hidden="true"
           className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-secondary px-1 text-[10px] font-bold leading-none text-legis-navy"
         >
-          {unread > 9 ? "9+" : unread}
+          {count > 9 ? "9+" : count}
         </span>
       ) : null}
     </Link>

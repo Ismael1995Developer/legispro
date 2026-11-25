@@ -141,7 +141,7 @@ export default function CalendarPicker({
       className={`bg-white rounded-lg shadow-md p-4 sm:p-6 w-full max-w-full ${className}`}
     >
       <div className="flex items-center mb-4">
-        <CalendarIcon className="w-5 h-5 text-red-600 mr-2 flex-shrink-0" />
+        <CalendarIcon className="w-5 h-5 text-primary mr-2 flex-shrink-0" />
         <h3 className="text-base sm:text-lg font-semibold text-gray-900 truncate">
           Selecione a Data
         </h3>
@@ -231,9 +231,9 @@ export default function CalendarPicker({
                   ${
                     isAvailable
                       ? isSelected
-                        ? "bg-red-600 text-white shadow-md"
+                        ? "bg-primary text-white shadow-md"
                         : isHovered
-                          ? "bg-red-50 text-red-600 border border-red-200"
+                          ? "bg-primary/10 text-primary border border-primary/30"
                           : "text-gray-700 hover:bg-gray-100"
                       : "text-gray-300 cursor-not-allowed"
                   }

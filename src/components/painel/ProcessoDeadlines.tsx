@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CheckCircle2, Circle, Trash2, Plus, Loader2 } from "lucide-react";
 import { DEADLINE_STATUS_META } from "@/lib/processos/labels";
 import type { DeadlineDTO } from "@/lib/processos/types";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
@@ -104,11 +105,12 @@ export default function ProcessoDeadlines({
             <label className="block text-xs text-gray-500 mb-1">
               Data fatal
             </label>
-            <input
-              type="date"
+            <BrDateInput
+              aria-label="Data fatal"
               value={dueDate}
-              onChange={(e) => setDueDate(e.target.value)}
+              onChange={setDueDate}
               className="px-3 py-2 rounded-lg border border-gray-200 text-sm"
+              withCalendar
             />
           </div>
           <button
@@ -160,7 +162,7 @@ export default function ProcessoDeadlines({
                 <button
                   onClick={() => remove(d)}
                   title="Excluir"
-                  className="text-gray-300 hover:text-red-600 shrink-0"
+                  className="text-gray-400 hover:text-primary shrink-0"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

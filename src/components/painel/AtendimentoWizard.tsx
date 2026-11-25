@@ -23,6 +23,7 @@ import { formatBRL } from "@/lib/financeiro/labels";
 import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
 import type { AttendanceAnswers } from "@/lib/atendimentos/types";
 import { Select } from "@/components/ui/Select";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 
 const inputClass =
   "w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary";
@@ -664,15 +665,17 @@ export default function AtendimentoWizard() {
                       rows={2}
                       className={inputClass}
                     />
+                  ) : q.type === "date" ? (
+                    <BrDateInput
+                      aria-label={q.label}
+                      value={String(answers[q.id] ?? "")}
+                      onChange={(value) => setAnswer(q.id, value)}
+                      className={inputClass}
+                      withCalendar
+                    />
                   ) : (
                     <input
-                      type={
-                        q.type === "number"
-                          ? "number"
-                          : q.type === "date"
-                            ? "date"
-                            : "text"
-                      }
+                      type={q.type === "number" ? "number" : "text"}
                       value={String(answers[q.id] ?? "")}
                       onChange={(e) =>
                         setAnswer(
@@ -806,11 +809,12 @@ export default function AtendimentoWizard() {
                         disabled={!percentualBaseDisponivel}
                         className={`${inputClass} disabled:opacity-50`}
                       />
-                      <input
-                        type="date"
+                      <BrDateInput
+                        aria-label="Vencimento"
                         value={dueDate}
-                        onChange={(e) => setDueDate(e.target.value)}
+                        onChange={setDueDate}
                         className={inputClass}
+                        withCalendar
                       />
                       <input
                         type="number"
@@ -837,11 +841,12 @@ export default function AtendimentoWizard() {
                       placeholder="Valor total (R$)"
                       className={inputClass}
                     />
-                    <input
-                      type="date"
+                    <BrDateInput
+                      aria-label="Vencimento"
                       value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
+                      onChange={setDueDate}
                       className={inputClass}
+                      withCalendar
                     />
                     <input
                       type="number"

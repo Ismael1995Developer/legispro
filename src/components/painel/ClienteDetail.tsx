@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import { formatCpfCnpj } from "@/lib/clientes/cpf-cnpj";
 import type { ClientDTO } from "@/lib/clientes/types";
+import ClienteResumo from "./ClienteResumo";
+import ClientePrivacidade from "./ClientePrivacidade";
 
 // Feature-046.8: cada aba da ficha só baixa quando é aberta.
 const TabLoading = () => <SkeletonPage variant="list" header={false} />;
@@ -31,9 +33,6 @@ const ClienteDocumentos = dynamic(() => import("./ClienteDocumentos"), {
 const ClienteAtendimentos = dynamic(() => import("./ClienteAtendimentos"), {
   loading: TabLoading,
 });
-const AcoesBoard = dynamic(() => import("./AcoesBoard"), {
-  loading: TabLoading,
-});
 const AcordosList = dynamic(() => import("./AcordosList"), {
   loading: TabLoading,
 });
@@ -44,11 +43,11 @@ const ClienteAgenda = dynamic(() => import("./ClienteAgenda"), {
 const CLIENT_TABS = [
   ["cadastro", "Cadastro"],
   ["processos", "Processos"],
-  ["acoes", "Ações"],
   ["acordos", "Acordos"],
   ["financeiro", "Financeiro"],
   ["documentos", "Documentos"],
   ["agenda", "Agenda"],
+  ["privacidade", "Privacidade"],
   ["historico", "Histórico"],
 ] as const;
 
@@ -286,6 +285,10 @@ export default function ClienteDetail({
 
       {activeTab === "cadastro" && (
         <>
+          <ClienteResumo
+            clienteId={clienteId}
+            whatsapp={client.whatsapp || client.cellphone || client.phone}
+          />
           {/* Contato */}
           <Card title="Contato">
             <Item label="E-mail" value={client.email} />
@@ -352,15 +355,6 @@ export default function ClienteDetail({
       )}
 
       {activeTab === "processos" && <ClienteProcessos clienteId={clienteId} />}
-      {activeTab === "acoes" && (
-        <ClientModule
-          title="Ações"
-          actionHref={`/painel/acoes/novo?clienteId=${clienteId}`}
-          actionLabel="Nova ação"
-        >
-          <AcoesBoard clientId={clienteId} />
-        </ClientModule>
-      )}
       {activeTab === "acordos" && (
         <ClientModule
           title="Acordos"
@@ -380,6 +374,9 @@ export default function ClienteDetail({
         <ClienteDocumentos clienteId={clienteId} />
       )}
       {activeTab === "agenda" && <ClienteAgenda clienteId={clienteId} />}
+      {activeTab === "privacidade" && (
+        <ClientePrivacidade client={client} onChange={setClient} />
+      )}
       {activeTab === "historico" && (
         <ClienteAtendimentos clienteId={clienteId} />
       )}

@@ -8,6 +8,7 @@ import {
   deleteClient,
 } from "@/lib/clientes/client-repository";
 import { updateClientSchema } from "@/lib/clientes/validation";
+import { privacyTimestamps } from "@/lib/clientes/privacy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -84,7 +85,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
     }
 
-    const client = await updateClient(clientId, tenant.tenantId, parsed.data);
+    const client = await updateClient(clientId, tenant.tenantId, {
+      ...parsed.data,
+      ...privacyTimestamps(existing, parsed.data),
+    });
     return NextResponse.json({ client });
   } catch (error) {
     return handleApiError(error);

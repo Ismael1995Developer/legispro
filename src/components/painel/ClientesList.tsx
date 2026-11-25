@@ -16,8 +16,16 @@ import {
 import { formatCpfCnpj } from "@/lib/clientes/cpf-cnpj";
 import type { ClientDTO, ClientListResult } from "@/lib/clientes/types";
 import { Button } from "@/components/ui/button";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 import { FilterSelect } from "@/components/ui/Select";
 import { downloadExport } from "@/components/painel/dados/download-export";
+import {
+  CADASTRO_PERIODS,
+  CADASTRO_PERIOD_LABELS,
+  cadastroPeriodFromRange,
+  cadastroPresetRange,
+  type CadastroPeriod,
+} from "@/lib/clientes/cadastro-period";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
@@ -40,6 +48,7 @@ export default function ClientesList() {
   const [q, setQ] = useState("");
   const [createdFrom, setCreatedFrom] = useState("");
   const [createdTo, setCreatedTo] = useState("");
+  const [period, setPeriod] = useState<CadastroPeriod>("all");
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
 
@@ -67,9 +76,26 @@ export default function ClientesList() {
     if (initialStatus === "active" || initialStatus === "inactive") {
       setStatusFilter(initialStatus);
     }
-    setCreatedFrom(params.get("createdFrom") ?? "");
-    setCreatedTo(params.get("createdTo") ?? "");
+    const from = params.get("createdFrom") ?? "";
+    const to = params.get("createdTo") ?? "";
+    setCreatedFrom(from);
+    setCreatedTo(to);
+    setPeriod(cadastroPeriodFromRange(from, to));
   }, []);
+
+  function applyPeriod(next: CadastroPeriod) {
+    setPeriod(next);
+    setPage(1);
+    if (next === "all") {
+      setCreatedFrom("");
+      setCreatedTo("");
+      return;
+    }
+    if (next === "custom") return;
+    const range = cadastroPresetRange(next);
+    setCreatedFrom(range.from);
+    setCreatedTo(range.to);
+  }
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -122,11 +148,12 @@ export default function ClientesList() {
 
       {/* Estatísticas */}
       {data && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
           <StatCard label="Total" value={data.stats.total} />
           <StatCard label="Pessoa Física" value={data.stats.pf} />
           <StatCard label="Pessoa Jurídica" value={data.stats.pj} />
           <StatCard label="Inativos" value={data.stats.inactive} muted />
+          <StatCard label="Sem processo" value={data.stats.withoutProcess} />
         </div>
       )}
 
@@ -158,26 +185,42 @@ export default function ClientesList() {
           <option value="inactive">Somente inativos</option>
         </FilterSelect>
 
-        <input
-          type="date"
-          aria-label="Cadastro a partir de"
-          value={createdFrom}
-          onChange={(event) => {
-            setCreatedFrom(event.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
-        />
-        <input
-          type="date"
-          aria-label="Cadastro até"
-          value={createdTo}
-          onChange={(event) => {
-            setCreatedTo(event.target.value);
-            setPage(1);
-          }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
-        />
+        <FilterSelect
+          aria-label="Período de cadastro"
+          placeholder=""
+          value={period}
+          onChange={(event) =>
+            applyPeriod(event.target.value as CadastroPeriod)
+          }
+        >
+          {CADASTRO_PERIODS.map((value) => (
+            <option key={value} value={value}>
+              {CADASTRO_PERIOD_LABELS[value]}
+            </option>
+          ))}
+        </FilterSelect>
+        {period === "custom" && (
+          <>
+            <BrDateInput
+              aria-label="Cadastro a partir de"
+              value={createdFrom}
+              onChange={(value) => {
+                setCreatedFrom(value);
+                setPage(1);
+              }}
+              className="w-36 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+            />
+            <BrDateInput
+              aria-label="Cadastro até"
+              value={createdTo}
+              onChange={(value) => {
+                setCreatedTo(value);
+                setPage(1);
+              }}
+              className="w-36 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+            />
+          </>
+        )}
 
         <div className="relative flex-1 min-w-[200px]">
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />

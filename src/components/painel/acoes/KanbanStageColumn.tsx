@@ -133,7 +133,7 @@ export function StageColumnHeader({
             <MenuItem disabled={stage.protected}>
               <button
                 type="button"
-                className={`${itemClass} text-rose-700`}
+                className={itemClass}
                 onClick={() => handlers.onDelete(stage)}
                 title={
                   stage.protected

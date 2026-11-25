@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { Select, FilterSelect } from "@/components/ui/Select";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 
 export interface PanelBooking {
   id: number;
@@ -270,7 +271,7 @@ export default function BookingManager({
                       onClick={() => remove(b)}
                       disabled={busy}
                       title="Excluir"
-                      className="p-2 text-gray-400 hover:text-red-600 rounded-lg hover:bg-gray-100 disabled:opacity-50"
+                      className="p-2 text-gray-400 hover:text-primary rounded-lg hover:bg-gray-100 disabled:opacity-50"
                     >
                       {busy ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -444,12 +445,12 @@ function ConfirmScheduleModal({
               <label className="block text-sm font-medium text-gray-700 mb-1">
                 Data
               </label>
-              <input
-                type="date"
+              <BrDateInput
                 value={date}
-                onChange={(e) => setDate(e.target.value)}
+                onChange={setDate}
                 required
                 className={modalInputCls}
+                withCalendar
               />
             </div>
             <div>

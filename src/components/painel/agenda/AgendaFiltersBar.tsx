@@ -17,6 +17,7 @@ import {
 } from "@/lib/agenda/filters";
 import { fetchActiveUsers, type BasicUser } from "./pickers";
 import { Button } from "@/components/ui/button";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 import { FilterSelect } from "@/components/ui/Select";
 
 const selectCls =
@@ -56,17 +57,15 @@ export function AgendaFiltersBar({
             className={`${selectCls} w-full pl-8`}
           />
         </div>
-        <input
-          type="date"
+        <BrDateInput
           value={filters.from}
-          onChange={(e) => set("from", e.target.value)}
+          onChange={(value) => set("from", value)}
           className={selectCls}
           aria-label="De"
         />
-        <input
-          type="date"
+        <BrDateInput
           value={filters.to}
-          onChange={(e) => set("to", e.target.value)}
+          onChange={(value) => set("to", value)}
           className={selectCls}
           aria-label="Até"
         />

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ACTION_STAGE_COLORS } from "./constants";
+import { ACTION_SORTS } from "./sort";
 
 const emptyToUndefined = (value: unknown) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
@@ -70,6 +71,8 @@ export const legalActionFiltersSchema = z.object({
     .optional(),
   view: z.enum(["kanban", "list"]).default("kanban"),
   page: z.coerce.number().int().min(1).default(1),
+  /** Ordem dos cards em cada etapa e das linhas da lista. */
+  sort: z.enum(ACTION_SORTS).default("due_asc"),
 });
 
 export const createLegalActionSchema = z.object({

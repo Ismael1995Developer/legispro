@@ -60,8 +60,8 @@ export function ConfirmDialog({
 
   const variantStyles = {
     danger: {
-      icon: "text-red-600",
-      iconBg: "bg-red-100",
+      icon: "text-white",
+      iconBg: "bg-danger",
       button: "danger" as const,
     },
     warning: {

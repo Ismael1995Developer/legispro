@@ -30,6 +30,7 @@ import {
   findStageInPipeline,
   resolvePipelineIdForNewAction,
 } from "./pipelines";
+import { compareByPriority, legalActionOrderBy } from "./sort";
 
 const PAGE_SIZE = 20;
 const KANBAN_LIMIT = 500;
@@ -164,6 +165,34 @@ function buildWhere(
   return where;
 }
 
+/**
+ * Prioridade não é ordenável no banco (é texto). Lê só id/prioridade/prazo,
+ * ranqueia urgente → baixa e devolve a página já na ordem.
+ */
+async function listByPriority(
+  tenantId: string,
+  where: Prisma.LegalActionWhereInput,
+  skip: number,
+  take: number,
+): Promise<ActionWithRelations[]> {
+  const ranked = await prisma.legalAction.findMany({
+    where,
+    select: { id: true, priority: true, dueDate: true },
+  });
+  ranked.sort(compareByPriority);
+  const ids = ranked.slice(skip, skip + take).map((row) => row.id);
+  if (ids.length === 0) return [];
+  const actions = await prisma.legalAction.findMany({
+    where: { tenantId, id: { in: ids } },
+    include: buildActionInclude(tenantId),
+  });
+  const byId = new Map(actions.map((action) => [action.id, action]));
+  return ids.flatMap((id) => {
+    const action = byId.get(id);
+    return action ? [action] : [];
+  });
+}
+
 export async function listLegalActions(
   tenantId: string,
   filters: LegalActionFilters,
@@ -171,18 +200,23 @@ export async function listLegalActions(
 ): Promise<LegalActionListResult> {
   const where = { ...buildWhere(tenantId, filters), ...scopeWhere };
   const pageSize = filters.view === "kanban" ? KANBAN_LIMIT : PAGE_SIZE;
+  const skip = filters.view === "list" ? (filters.page - 1) * pageSize : 0;
   // Primeiro os fluxos: se o escritório ainda não tem nenhum, isto os semeia
   // (com as etapas) antes de a consulta das etapas rodar.
   const pipelines = await listActivePipelines(tenantId);
+  const actionsQuery =
+    filters.sort === "priority"
+      ? listByPriority(tenantId, where, skip, pageSize)
+      : prisma.legalAction.findMany({
+          where,
+          include: buildActionInclude(tenantId),
+          orderBy: legalActionOrderBy(filters.sort),
+          skip,
+          take: pageSize,
+        });
   const [total, actions, stages] = await Promise.all([
     prisma.legalAction.count({ where }),
-    prisma.legalAction.findMany({
-      where,
-      include: buildActionInclude(tenantId),
-      orderBy: [{ stage: { sortOrder: "asc" } }, { dueDate: "asc" }],
-      skip: filters.view === "list" ? (filters.page - 1) * pageSize : 0,
-      take: pageSize,
-    }),
+    actionsQuery,
     prisma.legalActionStage.findMany({
       where: {
         tenantId,

@@ -39,14 +39,27 @@ const AREA_ALIASES: Record<string, string | null> = {
   outros: null,
 };
 
-/** Grupo do "Tipo da ação" (ACTION_TYPE_GROUPS.area) → slug de área. */
+/** Grupo do "Tipo da ação" (ACTION_TYPE_GROUPS.area) → slug de área do
+ * fluxo. Nulo cai no fluxo Geral. O título usa o grupo, não este slug. */
 const ACTION_GROUP_AREA: Record<string, string | null> = {
   Trabalhista: "trabalhista",
   Previdenciário: "previdenciario",
+  "Direito sindical": "trabalhista",
+  Consumidor: "civil",
+  "Direito social e coletivo": null,
   "Família e Sucessões": "familia",
   Cível: "civil",
-  Consumidor: "civil",
+  "Imobiliário e registral": "civil",
+  Tributário: null,
+  "Direito público": null,
+  "Empresarial e societário": null,
+  "Digital e tecnologia": null,
+  "Ambiental, rural e recursos naturais": null,
+  Saúde: null,
   Criminal: "criminal",
+  Internacional: null,
+  "Transportes e infraestrutura": null,
+  "Outras especialidades": null,
   Outros: null,
 };
 

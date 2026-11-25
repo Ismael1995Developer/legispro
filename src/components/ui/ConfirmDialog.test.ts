@@ -53,8 +53,9 @@ describe("ConfirmDialog — contrato compartilhado (ImportWizard + recorrências
     expect(html).toMatch(/<button[^>]*>Reverter<\/button>/);
     // texto de cancelar padrão preservado (ImportWizard não passa cancelText)
     expect(html).toMatch(/<button[^>]*>Cancelar<\/button>/);
-    // variante danger mantém o botão de perigo
+    // confirmação destrutiva: vermelho forte, borda branca, texto branco
     expect(html).toMatch(/<button[^>]*bg-danger[^>]*>Reverter/);
+    expect(html).toMatch(/<button[^>]*border-white[^>]*>Reverter/);
   });
 
   it("quebras de linha da mensagem viram linhas (recorrências); texto sem quebra fica igual", () => {

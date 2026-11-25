@@ -916,7 +916,7 @@ export function OptionList({ kind }: { kind: string }) {
               <button
                 onClick={() => remove(o)}
                 title="Remover"
-                className="p-1.5 text-gray-400 hover:text-red-600"
+                className="p-1.5 text-gray-400 hover:text-primary"
               >
                 <Trash2 className="w-4 h-4" />
               </button>

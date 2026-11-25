@@ -54,7 +54,7 @@ export default function TimeSlotPicker({
       className={`bg-white rounded-lg shadow-md p-4 sm:p-6 w-full max-w-full ${className}`}
     >
       <div className="flex items-center mb-4">
-        <ClockIcon className="w-5 h-5 text-red-600 mr-2 flex-shrink-0" />
+        <ClockIcon className="w-5 h-5 text-primary mr-2 flex-shrink-0" />
         <h3 className="text-base sm:text-lg font-semibold text-gray-900 truncate">
           Selecione o Horário
         </h3>
@@ -78,9 +78,9 @@ export default function TimeSlotPicker({
                     border-2 text-center min-h-[40px] sm:min-h-[48px] flex items-center justify-center
                     ${
                       isSelected
-                        ? "bg-red-600 text-white border-red-600 shadow-md"
+                        ? "bg-primary text-white border-primary shadow-md"
                         : isHovered
-                          ? "bg-red-50 text-red-600 border-red-200"
+                          ? "bg-primary/10 text-primary border-primary/30"
                           : "text-gray-700 border-gray-200 hover:bg-gray-50 hover:border-gray-300"
                     }
                   `}

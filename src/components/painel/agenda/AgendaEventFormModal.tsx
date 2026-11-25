@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 import { Select } from "@/components/ui/Select";
 import {
   AGENDA_CATEGORIES,
@@ -551,7 +552,7 @@ export function AgendaEventFormModal({
                         onClick={() => toggleReminder(m)}
                         disabled={saving}
                         aria-label="Remover lembrete"
-                        className="text-brand-primary-active hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="text-primary hover:text-primary-dark disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -563,12 +564,12 @@ export function AgendaEventFormModal({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className={labelCls}>Data</label>
-                <input
-                  type="date"
+                <BrDateInput
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
+                  onChange={setDate}
                   required
                   className={inputCls}
+                  withCalendar
                 />
               </div>
               <label className="flex items-end gap-2 pb-2 text-sm text-gray-700">

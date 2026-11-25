@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Plus, Trash2, HandCoins } from "lucide-react";
 import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 import { Select } from "@/components/ui/Select";
 import { formatBRL } from "@/lib/financeiro/labels";
 import type {
@@ -332,11 +333,11 @@ export default function ProcessoParceiros({
                 <span className="mb-1 block text-sm font-medium">
                   Vencimento
                 </span>
-                <input
-                  type="date"
+                <BrDateInput
                   value={payoutDate}
-                  onChange={(e) => setPayoutDate(e.target.value)}
+                  onChange={setPayoutDate}
                   className={inputClass}
+                  withCalendar
                 />
               </label>
             </div>

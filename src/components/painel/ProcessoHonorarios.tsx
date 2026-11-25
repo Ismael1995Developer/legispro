@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2, Plus, Trash2 } from "lucide-react";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 import { Select } from "@/components/ui/Select";
 import { formatBRL } from "@/lib/financeiro/labels";
 import type { FeeConfigurationDTO, FeeKind } from "@/lib/processos/fee-types";
@@ -205,11 +206,11 @@ export default function ProcessoHonorarios({
                 <span className="mb-1 block text-xs text-gray-500">
                   Data inicial
                 </span>
-                <input
-                  type="date"
+                <BrDateInput
                   value={recurringStartDate}
-                  onChange={(e) => setRecurringStartDate(e.target.value)}
+                  onChange={setRecurringStartDate}
                   className={inputClass}
+                  withCalendar
                 />
               </label>
             </div>

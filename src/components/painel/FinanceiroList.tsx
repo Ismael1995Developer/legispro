@@ -764,7 +764,7 @@ export function EntryRow({
             <button
               onClick={() => remove(e)}
               title="Excluir"
-              className="text-gray-300 hover:text-red-600 p-1"
+              className="text-gray-400 hover:text-primary p-1"
             >
               <Trash2 className="w-4 h-4" />
             </button>

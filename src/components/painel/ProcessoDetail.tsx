@@ -30,6 +30,7 @@ import ProcessoHonorarios from "./ProcessoHonorarios";
 import ProcessoSucumbencia from "./ProcessoSucumbencia";
 import ProcessoParceiros from "./ProcessoParceiros";
 import { BRAZILIAN_STATES } from "@/data/br-locations";
+import { Button } from "@/components/ui/button";
 
 function formatMoney(v: number | null): string | null {
   return v != null
@@ -242,13 +243,13 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
               <p className="text-sm text-rose-800">
                 Pré-processo aguardando protocolo — sem número CNJ ainda.
               </p>
-              <button
+              <Button
                 type="button"
+                size="sm"
                 onClick={() => setProtocolFormOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700"
               >
                 Informar número CNJ
-              </button>
+              </Button>
             </div>
           ) : (
             <form
@@ -264,26 +265,23 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
                   value={protocolNumber}
                   onChange={(e) => setProtocolNumber(maskCnj(e.target.value))}
                   placeholder="0000000-00.0000.0.00.0000"
-                  className="w-full rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-200"
+                  className="w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
                 />
               </label>
-              <button
-                type="submit"
-                disabled={protocolBusy}
-                className="rounded-lg bg-rose-600 px-3 py-2 text-sm font-medium text-white hover:bg-rose-700 disabled:opacity-50"
-              >
-                {protocolBusy ? "Salvando…" : "Confirmar protocolo"}
-              </button>
-              <button
+              <Button type="submit" size="sm" loading={protocolBusy}>
+                Confirmar protocolo
+              </Button>
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 onClick={() => {
                   setProtocolFormOpen(false);
                   setProtocolError(null);
                 }}
-                className="rounded-lg border border-rose-300 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100"
               >
                 Cancelar
-              </button>
+              </Button>
               {protocolError && (
                 <p className="w-full text-sm text-danger">{protocolError}</p>
               )}

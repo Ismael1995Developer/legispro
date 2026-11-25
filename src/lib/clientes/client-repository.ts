@@ -40,6 +40,8 @@ export function toClientDTO(c: Client): ClientDTO {
     ...c,
     createdAt: c.createdAt.toISOString(),
     updatedAt: c.updatedAt.toISOString(),
+    lgpdConsentAt: c.lgpdConsentAt?.toISOString() ?? null,
+    marketingConsentAt: c.marketingConsentAt?.toISOString() ?? null,
   };
 }
 
@@ -75,7 +77,7 @@ export async function listClients(
     ];
   }
 
-  const [total, rows, pf, pj, inactive] = await Promise.all([
+  const [total, rows, pf, pj, inactive, withoutProcess] = await Promise.all([
     prisma.client.count({ where }),
     prisma.client.findMany({
       where,
@@ -88,13 +90,16 @@ export async function listClients(
     prisma.client.count({
       where: { tenantId, ...scopeWhere, isActive: false },
     }),
+    prisma.client.count({
+      where: { tenantId, ...scopeWhere, processes: { none: {} } },
+    }),
   ]);
 
   return {
     total,
     page,
     pageSize: PAGE_SIZE,
-    stats: { total: pf + pj, pf, pj, inactive },
+    stats: { total: pf + pj, pf, pj, inactive, withoutProcess },
     clients: rows.map(toClientDTO),
   };
 }

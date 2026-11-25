@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, type HTMLAttributes } from "react";
+import { memo, useEffect, useRef, useState, type HTMLAttributes } from "react";
 import Link from "next/link";
 import { useDraggable } from "@dnd-kit/core";
 import {
@@ -85,17 +85,38 @@ export function ActionCardBody({
     terminal: TERMINAL.includes(action.stage.key),
   });
   const chip = dueChip[status];
+  const overdue = status === "late" && !overlay;
+  const cardRef = useRef<HTMLElement>(null);
+  const [highlight, setHighlight] = useState(false);
+  useEffect(() => {
+    const node = cardRef.current;
+    if (!overdue || !node) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        setHighlight(true);
+        observer.disconnect();
+      },
+      { threshold: 0.55 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [overdue, action.id]);
   const process = action.processNumber ? formatCnj(action.processNumber) : null;
   const moveTargets = stages.filter((stage) => stage.id !== action.stage.id);
 
   return (
     <article
+      ref={cardRef}
       className={`group rounded-lg border bg-white p-2.5 text-left shadow-sm transition-shadow ${
         overlay
           ? "rotate-1 border-primary/40 shadow-lg ring-2 ring-primary/20"
-          : "border-gray-200 hover:shadow"
-      } ${dragging ? "opacity-40" : ""}`}
-      aria-label={`${action.clientName} — ${action.title}`}
+          : overdue
+            ? "legis-due-card hover:shadow"
+            : "border-gray-200 hover:shadow"
+      } ${highlight ? "legis-due-card--in" : ""} ${dragging ? "opacity-40" : ""}`}
+      aria-label={`${action.clientName} — ${action.title}${overdue ? ", prazo vencido" : ""}`}
     >
       <div className="flex items-center gap-1.5">
         <span

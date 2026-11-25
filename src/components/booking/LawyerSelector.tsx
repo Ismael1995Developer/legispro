@@ -168,7 +168,7 @@ export default function LawyerSelector({
           <p className="text-red-800">{error}</p>
           <button
             onClick={fetchLawyers}
-            className="mt-2 text-red-600 hover:text-red-800 underline"
+            className="mt-2 text-primary hover:text-primary-dark underline"
           >
             Tentar novamente
           </button>

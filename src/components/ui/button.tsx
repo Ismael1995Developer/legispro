@@ -27,7 +27,7 @@ export const buttonVariants = cva(
         ghostInverse:
           "bg-transparent text-legis-mist hover:bg-white/10 hover:text-white active:bg-white/15 focus-visible:ring-secondary focus-visible:ring-offset-primary",
         danger:
-          "bg-danger text-white shadow-sm hover:bg-danger-hover active:bg-danger-hover",
+          "border-2 border-white bg-danger text-white shadow-sm hover:border-white hover:bg-danger-hover active:border-white active:bg-danger-hover",
         link: "min-h-0 rounded-none p-0 text-primary underline-offset-4 hover:underline",
       },
       size: {

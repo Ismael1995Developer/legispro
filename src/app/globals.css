@@ -275,6 +275,52 @@ select:focus {
   animation: fadeIn 0.6s ease-out;
 }
 
+/* Card de ação com prazo vencido. Não usa `border-red-*` + `bg-white`:
+   essa combinação vira bloco vermelho sólido nas regras de aviso. */
+@keyframes legis-due-expand {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.045);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.legis-due-card {
+  border-color: hsl(var(--danger)) !important;
+  border-width: 2px;
+  box-shadow: 0 0 0 1px #ffffff;
+}
+
+/* Cancelar: só a borda vermelha, fundo transparente. Não usa `border-red-*`:
+   essa classe, com fundo claro, vira bloco vermelho sólido. */
+.legis-outline-danger {
+  border: 2px solid hsl(var(--danger));
+  background-color: transparent;
+  color: #111827;
+}
+
+.legis-outline-danger:hover {
+  border-color: hsl(var(--danger-hover));
+  background-color: transparent;
+  color: hsl(var(--danger-hover));
+}
+
+.legis-due-card--in {
+  animation: legis-due-expand 0.9s ease-out both;
+  position: relative;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legis-due-card--in {
+    animation: none;
+  }
+}
+
 /* Otimizações de performance para reduzir reflow */
 .hero-section {
   contain: layout style paint;
@@ -719,13 +765,8 @@ img {
     background-color: rgba(0, 0, 0, 0.98) !important;
   }
 
-  /* Garantir contraste em elementos com text-red-700 e text-red-800 sobre fundos vermelhos */
-  .text-red-700[class*="bg-red"],
-  .text-red-800[class*="bg-red"],
-  [class*="text-red-700"][class*="bg-red"],
-  [class*="text-red-800"][class*="bg-red"] {
-    color: #ffffff !important;
-  }
+  /* Não usar [class*="bg-red"] aqui: isso também casa com hover:bg-red-50
+     e bg-red-50, e deixava botão de contorno com letra branca no fundo claro. */
 
   /* Melhorar contraste em spans coloridos */
   .inline-flex.items-center.px-1\.5.py-0\.5 {
@@ -752,22 +793,13 @@ img {
     @apply text-red-700; /* Melhor contraste que #dc2626 */
   }
 
-  /* Correção para text-red-700 e text-red-800 sobre fundos vermelhos */
-  .text-red-700,
-  .text-red-800 {
-    /* Se estiver sobre fundo vermelho, usar branco */
-  }
-
-  /* Garantir contraste quando text-red-700/800 está sobre bg-red */
+  /* Texto claro só sobre vermelho sólido. O seletor é a classe exata:
+     hover:bg-red-600 e bg-red-50 não entram. */
   .bg-red-600 .text-red-700,
   .bg-red-600 .text-red-800,
   .bg-red-700 .text-red-700,
-  .bg-red-700 .text-red-800,
-  [class*="bg-red-600"] [class*="text-red-700"],
-  [class*="bg-red-600"] [class*="text-red-800"],
-  [class*="bg-red-700"] [class*="text-red-700"],
-  [class*="bg-red-700"] [class*="text-red-800"] {
-    color: #ffffff !important;
+  .bg-red-700 .text-red-800 {
+    color: #ffffff;
   }
 
   .text-purple-600 {
@@ -791,19 +823,16 @@ img {
     @apply bg-red-100; /* Melhor contraste para texto vermelho */
   }
 
-  /* Garantir que texto sobre bg-red-600/700 seja branco para contraste adequado */
   .bg-red-600,
   .bg-red-700,
-  [class*="bg-red-600"]:not([class*="bg-red-50"]):not([class*="bg-red-100"]),
-  [class*="bg-red-700"]:not([class*="bg-red-50"]):not([class*="bg-red-100"]) {
-    color: #ffffff !important;
+  .bg-danger {
+    color: #ffffff;
   }
 
-  .bg-red-600 *:not(.text-white):not([class*="text-white"]),
-  .bg-red-700 *:not(.text-white):not([class*="text-white"]),
-  [class*="bg-red-600"] *:not(.text-white):not([class*="text-white"]),
-  [class*="bg-red-700"] *:not(.text-white):not([class*="text-white"]) {
-    color: #ffffff !important;
+  .bg-red-600 > *,
+  .bg-red-700 > *,
+  .bg-danger > * {
+    color: inherit;
   }
 
   .bg-purple-50 {
@@ -1211,7 +1240,9 @@ h6 {
   border-width: 0;
 }
 
-.sr-only:focus {
+/* Só o link "pular para o conteúdo". Um rádio com .sr-only (tipo de
+   pessoa no cadastro) recebia este foco e aparecia como bolinha. */
+a.sr-only:focus {
   position: fixed;
   width: auto;
   height: auto;
@@ -1439,46 +1470,90 @@ img:not([alt]) {
   color: #374151 !important; /* gray-700 */
 }
 
-/* IMPORTANTE: Garantir que elementos com fundo vermelho/primary sempre tenham texto branco */
-/* Prioridade máxima para sobrescrever regras de modais */
+/* Texto branco só no preenchimento sólido. Seletores de atributo
+   ([class*="bg-red-"]) também casavam hover:bg-red-50 e deixavam
+   o rótulo branco em botão de contorno. */
 .bg-primary:not([class*="bg-white"]),
 .bg-primary-dark:not([class*="bg-white"]),
-[class*="bg-primary"]:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
-    [class*="bg-gray-100"]
+.bg-danger,
+.bg-red-600,
+.bg-red-700 {
+  color: #ffffff;
+}
+
+/* Caixa com borda vermelha/rosa: fundo vermelho forte, borda branca,
+   texto branco. A classe repetida sobe a especificidade acima das regras
+   de modal que pintam o texto de cinza. Campo de formulário não entra. */
+html body .border-red-100.border-red-100.bg-red-50.bg-red-50.bg-red-50,
+html body .border-red-200.border-red-200.bg-red-50.bg-red-50.bg-red-50,
+html body .border-red-200.border-red-200.bg-white.bg-white.bg-white,
+html
+  body
+  .border-red-300.border-red-300.border-red-300.border-red-300.border-red-300,
+html body .border-rose-200.border-rose-200.bg-rose-50.bg-rose-50.bg-rose-50 {
+  background-color: hsl(var(--danger)) !important;
+  border-color: #ffffff !important;
+  color: #ffffff !important;
+}
+
+html
+  body
+  .border-red-100.border-red-100.bg-red-50.bg-red-50.bg-red-50
+  :is(h1, h2, h3, h4, p, span, li, strong, em, small, label, a, svg):not(
+    button,
+    button *
   ),
-[class*="bg-red-"]:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
-    [class*="bg-gray-100"]
+html
+  body
+  .border-red-200.border-red-200.bg-red-50.bg-red-50.bg-red-50
+  :is(h1, h2, h3, h4, p, span, li, strong, em, small, label, a, svg):not(
+    button,
+    button *
+  ),
+html
+  body
+  .border-red-200.border-red-200.bg-white.bg-white.bg-white
+  :is(h1, h2, h3, h4, p, span, li, strong, em, small, label, a, svg):not(
+    button,
+    button *
+  ),
+html
+  body
+  .border-red-300.border-red-300.border-red-300.border-red-300.border-red-300
+  :is(h1, h2, h3, h4, p, span, li, strong, em, small, label, a, svg):not(
+    button,
+    button *
+  ),
+html
+  body
+  .border-rose-200.border-rose-200.bg-rose-50.bg-rose-50.bg-rose-50
+  :is(h1, h2, h3, h4, p, span, li, strong, em, small, label, a, svg):not(
+    button,
+    button *
   ) {
   color: #ffffff !important;
 }
 
-.bg-primary:not([class*="bg-white"])
-  *:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
-    [class*="bg-gray-100"]
+html
+  body
+  .border-red-200.border-red-200.bg-red-50.bg-red-50.bg-red-50
+  button:not([class*="bg-"]):not([class*="border-primary"]):not(
+    [class*="border-gray"]
   ),
-.bg-primary-dark:not([class*="bg-white"])
-  *:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
-    [class*="bg-gray-100"]
-  ),
-[class*="bg-primary"]:not([class*="bg-white"])
-  *:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
-    [class*="bg-gray-100"]
-  ),
-[class*="bg-red-"]:not([class*="bg-white"])
-  *:not([class*="bg-white"]):not([class*="bg-gray-50"]):not(
-    [class*="bg-gray-100"]
-  ) {
+html
+  body
+  .border-red-200.border-red-200.bg-white.bg-white.bg-white
+  a:not([class*="bg-primary"]) {
   color: #ffffff !important;
 }
 
-/* Garantir que botões com fundo vermelho tenham texto branco - prioridade máxima */
-button[class*="bg-primary"]:not([class*="bg-white"]),
-button[class*="bg-primary-dark"]:not([class*="bg-white"]),
-button[class*="bg-red-"]:not([class*="bg-white"]),
-a[class*="bg-primary"]:not([class*="bg-white"]),
-a[class*="bg-primary-dark"]:not([class*="bg-white"]),
-a[class*="bg-red-"]:not([class*="bg-white"]) {
-  color: #ffffff !important;
+html body .border-red-100.bg-red-50 :is(input, textarea, select),
+html body .border-red-200.bg-red-50 :is(input, textarea, select),
+html body .border-red-200.bg-white :is(input, textarea, select),
+html body .border-rose-200.bg-rose-50 :is(input, textarea, select) {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  border-color: #e5e7eb !important;
 }
 
 /* Forçar a cor primária em CardTitle e CardDescription com !text-primary */

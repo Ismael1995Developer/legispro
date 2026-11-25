@@ -26,6 +26,15 @@ import {
   savePreferredPipelineKey,
 } from "@/lib/acoes/pipeline-preference";
 import { AREA_LABELS } from "@/lib/processos/labels";
+import {
+  ACTION_TYPE_GROUPS,
+  isListedActionType,
+} from "@/lib/acoes/action-types";
+import {
+  ACTION_SORTS,
+  ACTION_SORT_LABELS,
+  type ActionSort,
+} from "@/lib/acoes/sort";
 import { formatDateBR } from "@/lib/datas";
 import AcoesKanban from "./acoes/AcoesKanban";
 
@@ -50,6 +59,7 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
   const [dueFrom, setDueFrom] = useState("");
   const [dueTo, setDueTo] = useState("");
   const [overdue, setOverdue] = useState(false);
+  const [sort, setSort] = useState<ActionSort>("due_asc");
   const [page, setPage] = useState(1);
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
   const [creatingStage, setCreatingStage] = useState(false);
@@ -144,6 +154,7 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
     if (dueFrom) value.set("dueFrom", dueFrom);
     if (dueTo) value.set("dueTo", dueTo);
     if (overdue) value.set("overdue", "true");
+    if (sort !== "due_asc") value.set("sort", sort);
     return value;
   }, [
     actionType,
@@ -159,6 +170,7 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
     priority,
     q,
     responsibleId,
+    sort,
     stageId,
     view,
   ]);
@@ -375,15 +387,28 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
               placeholder="Filtrar cliente"
             />
           )}
-          <input
+          <Select
             value={actionType}
             onChange={(e) => {
               setActionType(e.target.value);
               setPage(1);
             }}
+            aria-label="Tipo de ação"
             placeholder="Tipo de ação"
-            className={inputClass}
-          />
+          >
+            {ACTION_TYPE_GROUPS.map((group) => (
+              <optgroup key={group.area} label={group.area}>
+                {group.types.map((type) => (
+                  <option key={type} value={type}>
+                    {type}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+            {actionType.trim() && !isListedActionType(actionType) && (
+              <option value={actionType}>{actionType}</option>
+            )}
+          </Select>
           <Select
             value={stageId}
             onChange={(e) => {
@@ -429,18 +454,36 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
             <option value="urgente">Urgente</option>
           </Select>
         </div>
-        <label className="mt-3 inline-flex items-center gap-2 text-sm text-gray-600">
-          <input
-            type="checkbox"
-            checked={overdue}
-            onChange={(e) => {
-              setOverdue(e.target.checked);
-              setPage(1);
-            }}
-            className="rounded border-gray-300 text-primary focus:ring-primary"
-          />{" "}
-          Somente ações atrasadas
-        </label>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <label className="inline-flex items-center gap-2 text-sm text-gray-600">
+            <input
+              type="checkbox"
+              checked={overdue}
+              onChange={(e) => {
+                setOverdue(e.target.checked);
+                setPage(1);
+              }}
+              className="rounded border-gray-300 text-primary focus:ring-primary"
+            />{" "}
+            Somente ações atrasadas
+          </label>
+          <label className="flex w-full items-center gap-2 text-sm text-gray-600 sm:w-80">
+            <span className="shrink-0 font-medium text-gray-700">Ordenar</span>
+            <Select
+              value={sort}
+              onChange={(e) => {
+                setSort(e.target.value as ActionSort);
+                setPage(1);
+              }}
+              aria-label="Ordenar ações"
+              placeholder=""
+              options={ACTION_SORTS.map((value) => ({
+                value,
+                label: ACTION_SORT_LABELS[value],
+              }))}
+            />
+          </label>
+        </div>
         {loading && ready && (
           <span
             className="ml-3 inline-flex items-center gap-1 text-xs text-gray-400"
