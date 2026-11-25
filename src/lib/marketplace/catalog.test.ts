@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { LandingOffer } from "@/lib/landing/offer";
-import { assertContractingDisabled, buildMarketplace } from "./catalog";
+import {
+  assertContractingDisabled,
+  buildMarketplace,
+  mergeRemoteModules,
+} from "./catalog";
 
 const offer: LandingOffer = {
   productKey: "erp_juridico",
@@ -102,5 +106,27 @@ describe("marketplace do cliente", () => {
       priceCents: null,
       limits: ["Cálculos: 0 (não incluído)"],
     });
+  });
+
+  it("acrescenta módulo publicado sem inventar preço e sem contratar", () => {
+    const merged = mergeRemoteModules(
+      [],
+      [
+        {
+          key: "legal.calculator",
+          name: "Calculadora Jurídica",
+          summary: "Cálculos do escritório.",
+          category: "Ferramentas jurídicas",
+          state: "disponivel",
+          monthlyCents: 2490,
+          yearlyCents: null,
+          limits: ["calculations: 20"],
+          purchasable: false,
+        },
+      ],
+    );
+    expect(merged).toMatchObject([
+      { key: "legal.calculator", priceCents: 2490, purchasable: false },
+    ]);
   });
 });

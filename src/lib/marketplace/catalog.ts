@@ -117,3 +117,42 @@ export function assertContractingDisabled(
     cards.every((card) => card.purchasable === false)
   );
 }
+
+export interface RemoteModuleCard {
+  key: string;
+  name: string;
+  summary: string;
+  category: string;
+  state: "disponivel" | "em_breve";
+  monthlyCents: number | null;
+  yearlyCents: number | null;
+  limits: string[];
+  purchasable: false;
+}
+
+/** Soma módulos da Gestão de Módulos. O preço é só o que veio na resposta. */
+export function mergeRemoteModules(
+  cards: readonly MarketplaceCard[],
+  remote: readonly RemoteModuleCard[],
+): MarketplaceCard[] {
+  const known = new Set(cards.map((card) => card.key));
+  const extra = remote.flatMap((item): MarketplaceCard[] => {
+    if (item.purchasable !== false || known.has(item.key)) return [];
+    return [
+      {
+        key: item.key,
+        name: item.name,
+        summary: item.summary,
+        category: item.category,
+        state: item.state,
+        priceCents: item.monthlyCents,
+        yearlyCents: item.yearlyCents,
+        cycle: item.monthlyCents === null ? null : "mensal",
+        plans: [],
+        limits: item.limits,
+        purchasable: false,
+      },
+    ];
+  });
+  return [...cards, ...extra];
+}
