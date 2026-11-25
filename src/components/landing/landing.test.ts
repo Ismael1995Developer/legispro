@@ -171,18 +171,12 @@ describe("Planos (Feature-032.2)", () => {
     expect(out).toContain("Contratação indisponível");
   });
 
-  it("acompanhamento do SIJ só aparece em plano que inclui o módulo Processos", () => {
-    const semProcessos: LandingOffer = {
-      ...OFFER,
-      packages: OFFER.packages.map((p) =>
-        p.code === "free"
-          ? { ...p, modules: p.modules.filter((m) => m.label !== "Processos") }
-          : p,
-      ),
-    };
-    const out = plans({ status: "ok", offer: semProcessos });
-    // 2 planos com Processos, 1 sem
-    expect(out.match(/Acompanhamento de publicações do SIJ/g)).toHaveLength(2);
+  it("monitoramento pela OAB fica fora do Essencial e não usa a sigla SIJ", () => {
+    const out = plans({ status: "ok", offer: OFFER });
+    expect(out).not.toContain("SIJ");
+    expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(2);
+    const basic = out.slice(0, out.indexOf("Assinar Basic"));
+    expect(basic).not.toContain("Monitoramento de processos pela OAB");
   });
 });
 

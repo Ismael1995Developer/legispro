@@ -166,6 +166,15 @@ function PlanCard({
   const url = cents === null ? null : subscribeUrl(base, pkg.code, cycle);
   const limits = packageLimits(pkg);
   const includesProcesses = hasModule(pkg, "Processos");
+  const modules = pkg.modules.flatMap((module) => {
+    if (!/sij/i.test(module.label)) return [module];
+    if (pkg.code === "free") return [];
+    return [{ ...module, label: "Monitoramento de processos pela OAB" }];
+  });
+  const showsOabMonitoring =
+    pkg.code !== "free" &&
+    includesProcesses &&
+    !modules.some((module) => module.label === "Monitoramento de processos pela OAB");
 
   return (
     <li
@@ -216,14 +225,14 @@ function PlanCard({
         {limits.map((text) => (
           <Bullet key={text}>{text}</Bullet>
         ))}
-        {pkg.modules.map((module) => (
+        {modules.map((module) => (
           <Bullet key={module.label} muted={module.planned}>
             {module.label}
             {module.planned ? " (em breve)" : ""}
           </Bullet>
         ))}
-        {includesProcesses ? (
-          <Bullet>Acompanhamento de publicações do SIJ</Bullet>
+        {showsOabMonitoring ? (
+          <Bullet>Monitoramento de processos pela OAB</Bullet>
         ) : null}
       </ul>
 

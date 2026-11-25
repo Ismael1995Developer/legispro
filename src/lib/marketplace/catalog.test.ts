@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { LandingOffer } from "@/lib/landing/offer";
 import {
   assertContractingDisabled,
+  attachCheckout,
   buildMarketplace,
   mergeRemoteModules,
 } from "./catalog";
@@ -128,5 +129,50 @@ describe("marketplace do cliente", () => {
     expect(merged).toMatchObject([
       { key: "legal.calculator", priceCents: 2490, purchasable: false },
     ]);
+  });
+
+  it("contrata só o disponível que já tem checkout", () => {
+    const result = buildMarketplace({
+      offer,
+      plan: {
+        packageCode: "plus",
+        packageLabel: "Profissional",
+        addonLabels: [],
+      },
+    });
+    const href = "https://leadforge.example/assinar?extra=storage";
+    const linked = attachCheckout(
+      result.cards,
+      new Map([
+        ["storage", href],
+        ["incluso:Processos", href],
+      ]),
+    );
+    expect(linked.find((card) => card.key === "storage")).toMatchObject({
+      purchasable: true,
+      href,
+    });
+    expect(linked.find((card) => card.key === "incluso:Processos")).toMatchObject({
+      purchasable: false,
+      href: null,
+    });
+
+    const otherPlan = buildMarketplace({
+      offer,
+      plan: {
+        packageCode: "free",
+        packageLabel: "Basic",
+        addonLabels: [],
+      },
+    });
+    const blocked = attachCheckout(
+      otherPlan.cards,
+      new Map([["storage", href]]),
+    );
+    expect(blocked.find((card) => card.key === "storage")).toMatchObject({
+      state: "incompativel",
+      purchasable: false,
+      href: null,
+    });
   });
 });
