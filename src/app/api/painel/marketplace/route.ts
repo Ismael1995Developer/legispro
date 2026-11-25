@@ -2,9 +2,19 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { requireTenant } from "@/lib/tenant/context";
-import { fetchPlanoView, readIaBridgeConfig } from "@/lib/ia/leadforge-client";
-import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
 import {
+  fetchExtrasView,
+  fetchPlanoView,
+  readIaBridgeConfig,
+  type ExtrasView,
+  type PlanoView,
+} from "@/lib/ia/leadforge-client";
+import { leadforgePlanoUrl } from "@/lib/ia/plano-route";
+import { composeUpgradeCatalog } from "@/lib/ia/upgrade-catalog";
+import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
+import { MODULE_KEYS } from "@/lib/modules/catalog";
+import {
+  attachCheckout,
   buildMarketplace,
   mergeRemoteModules,
 } from "@/lib/marketplace/catalog";
@@ -62,26 +72,50 @@ export async function GET() {
     const offer = offerResult.status === "ok" ? offerResult.offer : null;
     const config = readIaBridgeConfig();
     let plan = null;
+    let extras: ExtrasView | null = null;
+    let plano: PlanoView | null = null;
     if (config) {
-      const plano = await fetchPlanoView(config, tenant.tenantSlug);
-      if (plano.ok && plano.data.subscription) {
-        plan = {
-          packageCode: plano.data.subscription.packageCode,
-          packageLabel: plano.data.subscription.packageLabel,
-          addonLabels: plano.data.addons
-            .filter((item) => ACTIVE.has(item.status))
-            .map((item) => item.label),
-        };
+      const [extrasRes, planoRes] = await Promise.all([
+        fetchExtrasView(config, tenant.tenantSlug),
+        fetchPlanoView(config, tenant.tenantSlug),
+      ]);
+      if (extrasRes.ok) extras = extrasRes.data;
+      if (planoRes.ok) {
+        plano = planoRes.data;
+        if (plano.subscription) {
+          plan = {
+            packageCode: plano.subscription.packageCode,
+            packageLabel: plano.subscription.packageLabel,
+            addonLabels: plano.addons
+              .filter((item) => ACTIVE.has(item.status))
+              .map((item) => item.label),
+          };
+        }
       }
     }
     const catalog = buildMarketplace({ offer, plan });
     const remote = await fetchPublishedModules();
+    const upgrade = composeUpgradeCatalog({
+      offer,
+      extras,
+      plano,
+      modules: tenant.modules ? [...tenant.modules] : [...MODULE_KEYS],
+      planoUrl: leadforgePlanoUrl(),
+      checkoutBase: readLeadforgeBase(),
+    });
+    const hrefByKey = new Map(
+      upgrade.addons.map((item) => [item.key, item.href]),
+    );
+    const cards = attachCheckout(
+      mergeRemoteModules(catalog.cards, remote),
+      hrefByKey,
+    );
     return NextResponse.json({
       available: catalog.available || remote.length > 0,
-      contractingEnabled: false,
+      contractingEnabled: cards.some((card) => card.purchasable),
       versionNumber: offer?.versionNumber ?? null,
       planLabel: plan?.packageLabel ?? null,
-      cards: mergeRemoteModules(catalog.cards, remote),
+      cards,
     });
   } catch (error) {
     return handleApiError(error);

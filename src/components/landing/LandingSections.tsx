@@ -220,7 +220,7 @@ export function LandingShowcase() {
         <p className="mt-4 max-w-2xl text-lg text-legis-muted">
           Cada módulo abaixo usa dados de exemplo. Nada aqui é um processo real.
         </p>
-        <div className="mt-8">
+        <div className="mt-12">
           <ModuleShowcase />
         </div>
       </div>

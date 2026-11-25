@@ -88,8 +88,10 @@ function MarketplaceConteudo({
         </p>
         <p className="mt-2 text-xs text-gray-500">
           {data.planLabel ? `Plano atual: ${data.planLabel}. ` : ""}
-          {data.versionNumber ? `Oferta versão ${data.versionNumber}. ` : ""}A
-          contratação por esta tela ainda não está habilitada.
+          {data.versionNumber ? `Oferta versão ${data.versionNumber}. ` : ""}
+          {data.contractingEnabled
+            ? "Contratar abre o checkout que a LeadForge já usa. Módulo sem esse caminho permanece desligado."
+            : "Nenhum módulo desta lista tem checkout publicado. Esta tela não cria cobrança."}
         </p>
       </header>
 
@@ -112,15 +114,10 @@ function MarketplaceConteudo({
         ))}
       </div>
 
-      {tab === "consumo" || tab === "historico" ? (
-        <Empty
-          title={
-            tab === "consumo"
-              ? "Consumo e limites entram na próxima etapa."
-              : "O histórico de contratações ainda não está nesta tela."
-          }
-          body="Os módulos incluídos e os complementos publicados já aparecem nas outras abas. Medição, crédito e cancelamento continuam no fluxo financeiro existente."
-        />
+      {tab === "consumo" ? (
+        <Consumo cards={cards} />
+      ) : tab === "historico" ? (
+        <Historico cards={cards} />
       ) : (
         <>
           <div className="flex flex-wrap gap-2">
@@ -182,13 +179,22 @@ function MarketplaceConteudo({
                       >
                         Conhecer o módulo
                       </button>
-                      <button
-                        type="button"
-                        disabled
-                        className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-500"
-                      >
-                        Contratar
-                      </button>
+                      {card.purchasable && card.href ? (
+                        <a
+                          href={card.href}
+                          className="rounded-lg bg-gray-900 px-3 py-1.5 text-sm text-neutral-white"
+                        >
+                          Contratar
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-500"
+                        >
+                          Contratar
+                        </button>
+                      )}
                     </div>
                   </article>
                 </li>
@@ -238,6 +244,68 @@ function MarketplaceConteudo({
         </aside>
       ) : null}
     </div>
+  );
+}
+
+function Consumo({ cards }: { cards: MarketplaceCard[] }) {
+  const metered = cards.filter((card) => card.limits.length > 0);
+  if (metered.length === 0) {
+    return (
+      <Empty
+        title="Nenhuma cota publicada."
+        body="Quando o módulo tiver limite na oferta, a cota aparece aqui. Esta tela não inventa uso."
+      />
+    );
+  }
+  return (
+    <ul className="space-y-3">
+      {metered.map((card) => (
+        <li
+          key={card.key}
+          className="rounded-xl border border-gray-200 bg-neutral-white p-4"
+        >
+          <h2 className="font-semibold text-gray-900">{card.name}</h2>
+          <ul className="mt-2 space-y-1 text-sm text-gray-700">
+            {card.limits.map((limit) => (
+              <li key={limit}>{limit}</li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-gray-500">
+            O uso deste ciclo ainda não foi medido nesta tela.
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Historico({ cards }: { cards: MarketplaceCard[] }) {
+  const hired = cards.filter((card) => card.state === "contratado");
+  if (hired.length === 0) {
+    return (
+      <Empty
+        title="Nenhuma contratação neste plano."
+        body="Complementos ativos na assinatura aparecem aqui. Cancelamento continua no fluxo financeiro existente."
+      />
+    );
+  }
+  return (
+    <ul className="space-y-3">
+      {hired.map((card) => (
+        <li
+          key={card.key}
+          className="rounded-xl border border-gray-200 bg-neutral-white p-4"
+        >
+          <h2 className="font-semibold text-gray-900">{card.name}</h2>
+          <p className="mt-1 text-sm text-gray-600">
+            Ativo na assinatura atual.
+            {card.priceCents === null
+              ? ""
+              : ` ${formatBRL(card.priceCents)}/mês.`}
+          </p>
+        </li>
+      ))}
+    </ul>
   );
 }
 

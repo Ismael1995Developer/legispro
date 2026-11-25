@@ -1,7 +1,7 @@
 /**
  * Marketplace do cliente. Preço, nome e disponibilidade vêm da oferta pública
- * já validada. Rascunho e preço de teste não chegam aqui. Contratar fica
- * desligado nesta fase: a tela não cria assinatura.
+ * já validada. Rascunho e preço de teste não chegam aqui. Contratar só
+ * aponta para o checkout que a LeadForge já devolve; esta tela não cobra.
  */
 
 import type { LandingOffer } from "@/lib/landing/offer";
@@ -28,6 +28,8 @@ export interface MarketplaceCard {
   plans: string[];
   limits: string[];
   purchasable: boolean;
+  /** Checkout já existente da LeadForge. Sem este link, a tela não cobra. */
+  href: string | null;
 }
 
 export interface MarketplacePlan {
@@ -76,6 +78,7 @@ export function buildMarketplace(input: {
         plans: [current.label],
         limits: limitsOf([item]),
         purchasable: false,
+        href: null,
       });
     }
   }
@@ -103,6 +106,7 @@ export function buildMarketplace(input: {
       plans: addon.packages,
       limits: addon.summary ? [addon.summary] : [],
       purchasable: false,
+      href: null,
     });
   }
 
@@ -151,8 +155,24 @@ export function mergeRemoteModules(
         plans: [],
         limits: item.limits,
         purchasable: false,
+        href: null,
       },
     ];
   });
   return [...cards, ...extra];
+}
+
+/**
+ * Liga o botão Contratar só ao checkout que a LeadForge já devolve.
+ * Plano incompatível, incluído ou em breve não recebe o link.
+ */
+export function attachCheckout(
+  cards: readonly MarketplaceCard[],
+  hrefByKey: ReadonlyMap<string, string | null>,
+): MarketplaceCard[] {
+  return cards.map((card) => {
+    const href = hrefByKey.get(card.key) ?? null;
+    const purchasable = card.state === "disponivel" && Boolean(href);
+    return { ...card, href: purchasable ? href : null, purchasable };
+  });
 }
