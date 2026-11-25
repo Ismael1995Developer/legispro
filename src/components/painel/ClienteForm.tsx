@@ -19,6 +19,7 @@ import {
   FileText,
   ChevronDown,
   Loader2,
+  Sparkles,
 } from "lucide-react";
 import { createClientSchema } from "@/lib/clientes/validation";
 import { maskCpf, maskCnpj } from "@/lib/clientes/cpf-cnpj";
@@ -26,6 +27,7 @@ import { MARITAL_STATUSES, type ClientDTO } from "@/lib/clientes/types";
 import { applicableCadastroFields } from "@/lib/ia/proposal";
 import { fetchAddressByCep, cepDigits } from "@/lib/cep";
 import { Button } from "@/components/ui/button";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 import { Select } from "@/components/ui/Select";
 import {
   MARKETING_CHANNELS,
@@ -191,6 +193,8 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [noteSuggestion, setNoteSuggestion] = useState(false);
+  const notesId = useId();
 
   const tipo = watch("type");
   const acquisitionChannel = watch("acquisitionChannel");
@@ -274,7 +278,7 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
         </div>
         <Link
           href={isEdit ? `/painel/clientes/${clienteId}` : "/painel/clientes"}
-          className="text-sm text-gray-500 hover:text-gray-700"
+          className="legis-outline-danger inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold"
         >
           Cancelar
         </Link>
@@ -302,7 +306,7 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
         {(["PF", "PJ"] as const).map((t) => (
           <label
             key={t}
-            className={`flex-1 cursor-pointer rounded-xl border px-4 py-3 text-sm font-medium transition-colors ${
+            className={`relative flex-1 cursor-pointer rounded-xl border px-4 py-3 text-sm font-medium transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-brand-primary ${
               tipo === t
                 ? "border-brand-primary bg-brand-primary-light text-brand-primary-active"
                 : "border-gray-200 text-gray-600 hover:bg-gray-50"
@@ -312,7 +316,7 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
               type="radio"
               value={t}
               {...register("type")}
-              className="sr-only"
+              className="absolute h-px w-px overflow-hidden border-0 p-0 opacity-0"
             />
             {t === "PF" ? "Pessoa Física" : "Pessoa Jurídica"}
           </label>
@@ -409,10 +413,17 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
       {tipo === "PF" && (
         <Section title="Dados pessoais" icon={UserSquare2} defaultOpen={false}>
           <Field label="Data de nascimento" error={errors.birthDate?.message}>
-            <input
-              {...register("birthDate")}
-              type="date"
+            <BrDateInput
+              id="cliente-nascimento"
+              value={watch("birthDate")}
+              onChange={(value) =>
+                setValue("birthDate", value, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
               className={inputClass}
+              withCalendar
             />
           </Field>
           <Field label="Sexo" error={errors.gender?.message}>
@@ -559,8 +570,35 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
 
       {/* Observações */}
       <Section title="Observações" icon={FileText} defaultOpen={false}>
-        <Field full label="Anotações internas" error={errors.notes?.message}>
-          <textarea {...register("notes")} rows={4} className={inputClass} />
+        <Field full label="" error={errors.notes?.message}>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <label
+              htmlFor={notesId}
+              className="text-sm font-medium text-gray-700"
+            >
+              Anotações internas
+            </label>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setNoteSuggestion(true)}
+            >
+              <Sparkles className="h-4 w-4" /> Gerar sugestão
+            </Button>
+          </div>
+          <textarea
+            id={notesId}
+            {...register("notes")}
+            rows={4}
+            className={inputClass}
+          />
+          {noteSuggestion && (
+            <p className="mt-1 text-xs text-gray-500">
+              O botão já está na tela. A sugestão por IA entra no servidor
+              depois — nada é enviado agora e o texto continua editável à mão.
+            </p>
+          )}
           <CorrigirTextoIA
             value={watch("notes")}
             onApply={(text) => setValue("notes", text, { shouldDirty: true })}
@@ -586,13 +624,12 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
         <Button type="submit" loading={submitting}>
           {isEdit ? "Salvar alterações" : "Cadastrar cliente"}
         </Button>
-        <Button asChild variant="ghost">
-          <Link
-            href={isEdit ? `/painel/clientes/${clienteId}` : "/painel/clientes"}
-          >
-            Cancelar
-          </Link>
-        </Button>
+        <Link
+          href={isEdit ? `/painel/clientes/${clienteId}` : "/painel/clientes"}
+          className="legis-outline-danger inline-flex min-h-10 items-center justify-center rounded-lg px-4 py-2 text-sm font-semibold"
+        >
+          Cancelar
+        </Link>
       </div>
     </form>
   );

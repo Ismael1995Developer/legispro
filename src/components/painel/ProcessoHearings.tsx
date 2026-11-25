@@ -12,6 +12,7 @@ import {
   type HearingDTO,
 } from "@/lib/processos/types";
 import { Select } from "@/components/ui/Select";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 
 function formatDateTime(iso: string): string {
   return new Date(iso).toLocaleString("pt-BR", {
@@ -30,7 +31,8 @@ export default function ProcessoHearings({
   const [items, setItems] = useState<HearingDTO[]>(initial);
   const [lawyers, setLawyers] = useState<{ id: number; name: string }[]>([]);
   const [adding, setAdding] = useState(false);
-  const [date, setDate] = useState("");
+  const [hearingDay, setHearingDay] = useState("");
+  const [hearingTime, setHearingTime] = useState("");
   const [type, setType] =
     useState<(typeof HEARING_TYPES)[number]>("Conciliação");
   const [location, setLocation] = useState("");
@@ -45,7 +47,8 @@ export default function ProcessoHearings({
   }, []);
 
   const add = async () => {
-    if (!date) return;
+    if (!hearingDay || !hearingTime) return;
+    const date = `${hearingDay}T${hearingTime}`;
     setBusy(true);
     try {
       const res = await fetch(`/api/painel/processos/${processId}/audiencias`, {
@@ -61,7 +64,8 @@ export default function ProcessoHearings({
       if (res.ok) {
         const { hearing } = await res.json();
         setItems((p) => [hearing, ...p]);
-        setDate("");
+        setHearingDay("");
+        setHearingTime("");
         setType("Conciliação");
         setLocation("");
         setResponsibleId("");
@@ -119,12 +123,22 @@ export default function ProcessoHearings({
             <label className="block text-xs text-gray-500 mb-1">
               Data e hora
             </label>
-            <input
-              type="datetime-local"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className={inputCls}
-            />
+            <div className="grid grid-cols-2 gap-2">
+              <BrDateInput
+                aria-label="Data da audiência"
+                value={hearingDay}
+                onChange={setHearingDay}
+                className={inputCls}
+                withCalendar
+              />
+              <input
+                type="time"
+                aria-label="Hora da audiência"
+                value={hearingTime}
+                onChange={(e) => setHearingTime(e.target.value)}
+                className={inputCls}
+              />
+            </div>
           </div>
           <div>
             <label className="block text-xs text-gray-500 mb-1">Tipo</label>
@@ -169,7 +183,7 @@ export default function ProcessoHearings({
           <div className="sm:col-span-2">
             <button
               onClick={add}
-              disabled={busy || !date}
+              disabled={busy || !hearingDay || !hearingTime}
               className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-50"
             >
               {busy && <Loader2 className="w-4 h-4 animate-spin" />}
@@ -218,7 +232,7 @@ export default function ProcessoHearings({
               <button
                 onClick={() => remove(h)}
                 title="Excluir"
-                className="text-gray-300 hover:text-red-600 shrink-0"
+                className="text-gray-400 hover:text-primary shrink-0"
               >
                 <Trash2 className="w-4 h-4" />
               </button>

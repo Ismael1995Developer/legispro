@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { LegalActionDTO } from "@/lib/acoes/types";
 import { formatDateBR, formatDateTimeBR } from "@/lib/datas";
+import { Button } from "@/components/ui/button";
 import ActionPipelineSwitcher from "./acoes/ActionPipelineSwitcher";
 
 export default function AcaoDetail({ actionId }: { actionId: number }) {
@@ -114,7 +115,7 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="mb-2 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary-dark">
+            <span className="rounded-full bg-primary px-2.5 py-1 text-xs font-semibold text-neutral-white">
               {action.stage.name}
             </span>
             <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium capitalize text-gray-600">
@@ -133,19 +134,20 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
           </div>
         </div>
         <div className="flex gap-2">
-          <Link
-            href={`/painel/acoes/${actionId}/editar`}
-            className="inline-flex items-center gap-1 rounded-lg border border-gray-200 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            <Pencil className="h-4 w-4" /> Editar
-          </Link>
-          <button
+          <Button asChild variant="outline" size="sm">
+            <Link href={`/painel/acoes/${actionId}/editar`}>
+              <Pencil className="h-4 w-4" /> Editar
+            </Link>
+          </Button>
+          <Button
+            variant="danger"
+            size="sm"
             disabled={busy}
             onClick={remove}
-            className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+            leftIcon={<Trash2 className="h-4 w-4" />}
           >
-            <Trash2 className="h-4 w-4" /> Excluir
-          </button>
+            Excluir
+          </Button>
         </div>
       </div>
       {error && (
@@ -234,7 +236,7 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
                 <dt className="text-xs uppercase text-gray-400">Cliente</dt>
                 <dd className="mt-1 font-medium">
                   <Link
-                    href={`/painel/clientes/${action.clientId}?tab=acoes`}
+                    href={`/painel/clientes/${action.clientId}`}
                     className="text-primary-dark hover:underline"
                   >
                     {action.clientName}

@@ -90,6 +90,12 @@ const clientObject = z.object({
     z.enum(MARKETING_CHANNELS).optional(),
   ),
   referredBy: optStr(180),
+  lgpdConsent: z.boolean().optional(),
+  contactByEmail: z.boolean().optional(),
+  contactByWhatsapp: z.boolean().optional(),
+  contactByPhone: z.boolean().optional(),
+  marketingConsent: z.boolean().optional(),
+  shareWithPartners: z.boolean().optional(),
 });
 
 interface DocumentFields {
@@ -222,6 +228,12 @@ const clientObjectNullable = z.object({
   dependents: nullableInt,
   isActive: z.boolean().optional(),
   notes: nullableStr(5000),
+  lgpdConsent: z.boolean().optional(),
+  contactByEmail: z.boolean().optional(),
+  contactByWhatsapp: z.boolean().optional(),
+  contactByPhone: z.boolean().optional(),
+  marketingConsent: z.boolean().optional(),
+  shareWithPartners: z.boolean().optional(),
   acquisitionChannel: z.preprocess(
     emptyToNull,
     z.enum(MARKETING_CHANNELS).nullable().optional(),

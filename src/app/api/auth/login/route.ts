@@ -7,7 +7,20 @@ import { leadforgePlanoUrl } from "@/lib/ia/plano-route";
 import { randomBytes } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPassword, setSessionCookie } from "@/lib/auth";
+import {
+  STAY_LOGGED_IN_MAX_AGE,
+  hashPassword,
+  setSessionCookie,
+  verifyPassword,
+} from "@/lib/auth";
+import { isLoginLocked, nextLoginFailure } from "@/lib/auth/login-lock";
+import {
+  RESET_CODE_TTL_MS,
+  confirmLoginUnlock,
+  requestPasswordReset,
+} from "@/lib/auth/password-reset";
+import { sendTemplatedEmail } from "@/lib/email/send-template";
+import { LoginUnlockCodeEmail } from "@/lib/email/templates/login-unlock-code";
 import {
   resolveTenantContext,
   setActiveTenantCookie,
@@ -37,15 +50,48 @@ function getDummyHash(): Promise<string> {
   return dummyHash;
 }
 
+const LOCKED_MESSAGE =
+  "Por segurança, o login foi bloqueado depois de 3 tentativas. Digite o código que enviamos para o seu e-mail, junto com a senha.";
+
+function lockedResponse(error = LOCKED_MESSAGE) {
+  return NextResponse.json({ error, locked: true }, { status: 401 });
+}
+
+/** Manda o código de 6 dígitos. Não troca a senha. Falha de e-mail não desfaz o bloqueio. */
+async function sendUnlockCode(email: string): Promise<boolean> {
+  const issued = await requestPasswordReset(prisma, email);
+  if (!issued.delivered || !issued.code) return false;
+  const result = await sendTemplatedEmail({
+    to: issued.email,
+    subject: "Código para liberar o login do LegisPro",
+    template: LoginUnlockCodeEmail({
+      recipientName: issued.name,
+      code: issued.code,
+      validMinutes: Math.round(RESET_CODE_TTL_MS / 60_000),
+    }),
+  });
+  return result.sent;
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const { email, password } = await req.json();
+    const body = (await req.json()) as {
+      email?: unknown;
+      password?: unknown;
+      stayLoggedIn?: unknown;
+      unlockCode?: unknown;
+      resendCode?: unknown;
+    };
+    const { email, password } = body;
     if (!email || !password) {
       return NextResponse.json(
         { error: "Informe e-mail e senha." },
         { status: 400 },
       );
     }
+    const stayLoggedIn = body.stayLoggedIn === true;
+    const unlockCode =
+      typeof body.unlockCode === "string" ? body.unlockCode.trim() : "";
 
     const normalizedEmail = String(email).trim().toLowerCase();
     const ip = getClientIp(req);
@@ -83,10 +129,67 @@ export async function POST(req: NextRequest) {
 
     const ok = await verifyPassword(String(password), user.passwordHash);
     if (!ok) {
+      const next = nextLoginFailure(user.failedLoginCount ?? 0);
+      try {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: {
+            failedLoginCount: next.count,
+            ...(next.justLocked ? { loginLockedAt: new Date() } : {}),
+          },
+        });
+      } catch {
+        // O bloqueio é a proteção; se o contador não gravar, a tentativa
+        // ainda falha com a mensagem genérica.
+      }
+      if (next.justLocked) {
+        const sent = await sendUnlockCode(user.email).catch(() => false);
+        return lockedResponse(
+          sent
+            ? LOCKED_MESSAGE
+            : "Por segurança, o login foi bloqueado depois de 3 tentativas. Não foi possível enviar o código agora. Use “Esqueci minha senha” ou tente de novo em alguns minutos.",
+        );
+      }
+      if (isLoginLocked(next.count)) return lockedResponse();
       return NextResponse.json(
         { error: "E-mail ou senha incorretos." },
         { status: 401 },
       );
+    }
+
+    if (isLoginLocked(user.failedLoginCount)) {
+      if (body.resendCode === true && !unlockCode) {
+        const sent = await sendUnlockCode(user.email).catch(() => false);
+        return lockedResponse(
+          sent
+            ? "Enviamos um novo código para o seu e-mail."
+            : "Não foi possível reenviar o código agora. Tente de novo em alguns minutos.",
+        );
+      }
+      if (
+        !unlockCode ||
+        !(await confirmLoginUnlock(prisma, {
+          email: user.email,
+          code: unlockCode,
+        }))
+      ) {
+        return lockedResponse(
+          unlockCode
+            ? "Código incorreto ou vencido. Confira o e-mail ou peça outro código."
+            : LOCKED_MESSAGE,
+        );
+      }
+    }
+
+    if ((user.failedLoginCount ?? 0) > 0) {
+      try {
+        await prisma.user.update({
+          where: { id: user.id },
+          data: { failedLoginCount: 0, loginLockedAt: null },
+        });
+      } catch {
+        // Segue o login; o contador zera de novo na próxima entrada.
+      }
     }
 
     // Feature-048.6: a LeadForge decide o acesso do escritório (reembolso ou
@@ -104,11 +207,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await setSessionCookie({
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-    });
+    await setSessionCookie(
+      {
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+      },
+      {
+        maxAgeSeconds: stayLoggedIn ? STAY_LOGGED_IN_MAX_AGE : null,
+      },
+    );
 
     // BUG-016: nunca era gravado — a tela de usuários sempre mostrava
     // "Nunca acessou" mesmo após logins reais. Falha aqui não deve
@@ -116,7 +224,11 @@ export async function POST(req: NextRequest) {
     try {
       await prisma.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: new Date() },
+        data: {
+          lastLoginAt: new Date(),
+          failedLoginCount: 0,
+          loginLockedAt: null,
+        },
       });
     } catch {
       // não bloqueia o login por falha nesse registro informativo

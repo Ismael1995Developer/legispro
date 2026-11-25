@@ -7,6 +7,7 @@ import { AREA_LABELS } from "@/lib/processos/labels";
 import { formatBRL } from "@/lib/financeiro/labels";
 import type { AttendanceListResult } from "@/lib/atendimentos/types";
 import { Button } from "@/components/ui/button";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 
 function fmtDate(iso: string): string {
   return new Date(iso).toLocaleDateString("pt-BR", { dateStyle: "short" });
@@ -65,18 +66,16 @@ export default function AtendimentosList() {
       </div>
 
       <div className="flex flex-wrap gap-3 rounded-xl border border-gray-200 bg-white p-4">
-        <input
-          type="date"
+        <BrDateInput
           aria-label="Atendimentos a partir de"
           value={from}
-          onChange={(event) => setFrom(event.target.value)}
+          onChange={setFrom}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
         />
-        <input
-          type="date"
+        <BrDateInput
           aria-label="Atendimentos até"
           value={to}
-          onChange={(event) => setTo(event.target.value)}
+          onChange={setTo}
           className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
         />
       </div>

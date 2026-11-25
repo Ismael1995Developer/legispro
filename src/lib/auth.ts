@@ -24,6 +24,11 @@ import type {
 
 const COOKIE_NAME = "blog_session";
 const TOKEN_MAX_AGE = 60 * 60 * 24 * 7; // 7 dias
+/** "Permanecer logado neste PC": no máximo 10 dias, depois o cookie expira. */
+export const STAY_LOGGED_IN_MAX_AGE = 60 * 60 * 24 * 10;
+/** Sem permanecer logado, o cookie morre ao fechar o navegador; o token
+ *  mesmo assim não passa de 12 h se o navegador ficar aberto. */
+const BROWSER_SESSION_MAX_AGE = 60 * 60 * 12;
 
 export interface JWTPayload {
   userId: number;
@@ -62,8 +67,11 @@ export async function verifyPassword(
 
 /* ---------- Tokens ---------- */
 
-export function signToken(payload: JWTPayload): string {
-  return jwt.sign(payload, getJwtSecret(), { expiresIn: TOKEN_MAX_AGE });
+export function signToken(
+  payload: JWTPayload,
+  expiresInSeconds: number = TOKEN_MAX_AGE,
+): string {
+  return jwt.sign(payload, getJwtSecret(), { expiresIn: expiresInSeconds });
 }
 
 export function verifyToken(token: string): JWTPayload | null {
@@ -79,15 +87,24 @@ export function verifyToken(token: string): JWTPayload | null {
 
 /* ---------- Cookie de sessão (httpOnly) ---------- */
 
-export async function setSessionCookie(payload: JWTPayload): Promise<void> {
-  const token = signToken(payload);
+export async function setSessionCookie(
+  payload: JWTPayload,
+  options?: { maxAgeSeconds?: number | null },
+): Promise<void> {
+  // Sem opção: os outros logins (troca de senha, suporte) seguem em 7 dias.
+  // `null` = cookie de sessão. Número = essa duração, no máximo.
+  const persistent =
+    options?.maxAgeSeconds === undefined
+      ? TOKEN_MAX_AGE
+      : options.maxAgeSeconds;
+  const token = signToken(payload, persistent ?? BROWSER_SESSION_MAX_AGE);
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: TOKEN_MAX_AGE,
+    ...(persistent != null ? { maxAge: persistent } : {}),
   });
 }
 

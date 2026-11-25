@@ -353,7 +353,7 @@ export function DeleteStageDialog({
       const query = needsTarget ? `?transferTo=${target}` : "";
       const response = await fetch(
         `/api/painel/acoes/etapas/${stage.id}${query}`,
-        { method: "DELETE" },
+        { method: "DELETE", cache: "no-store" },
       );
       if (!response.ok)
         throw new Error(

@@ -306,6 +306,11 @@ model User {
   sessionsInvalidatedAt DateTime?
   passwordResetCodes    PasswordResetCode[]
   lastLoginAt           DateTime?
+  /// Tentativas seguidas com senha errada. Em 3, o login só volta com o
+  /// código enviado por e-mail. Zerado quando a senha (e o código, se
+  /// houver) estão corretos.
+  failedLoginCount      Int                 @default(0)
+  loginLockedAt         DateTime?
 
   /// Feature-049 (LeadForge, ECA Digital): só maiores de 18. Data de
   /// nascimento (dia civil) e a declaração com a versão do texto. Nulos =
@@ -823,6 +828,20 @@ model Client {
   // Gestão
   isActive Boolean @default(true)
   notes    String?
+
+  /// LGPD: autorizou o tratamento dos dados para o serviço jurídico.
+  lgpdConsent   Boolean   @default(false)
+  lgpdConsentAt DateTime?
+  /// Contato operacional (prazos, audiências, documentos). Padrão ligado
+  /// para não silenciar clientes já cadastrados.
+  contactByEmail    Boolean @default(true)
+  contactByWhatsapp Boolean @default(true)
+  contactByPhone    Boolean @default(true)
+  /// Marketing, separado do serviço. Só fica verdadeiro com opt-in.
+  marketingConsent   Boolean   @default(false)
+  marketingConsentAt DateTime?
+  /// Pode compartilhar dados com parceiros do caso (correspondentes).
+  shareWithPartners Boolean @default(false)
 
   // Origem / conversão (semente já existente no CRM/Agendamentos)
   convertedFromBookingId Int?    @unique

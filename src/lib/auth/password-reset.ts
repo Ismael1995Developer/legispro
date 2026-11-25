@@ -341,3 +341,55 @@ export async function confirmSetPasswordLink(
   );
   return consumed ? { ok: true } : { ok: false, reason: "INVALID_CODE" };
 }
+
+/**
+ * Confere o código de 6 dígitos e o consome, sem trocar a senha.
+ * Usado quando o login travou depois de 3 senhas erradas: o código libera
+ * a conta e a senha continua a mesma. Qualquer falha devolve false
+ * (código errado, vencido, usado ou esgotado).
+ */
+export async function confirmLoginUnlock(
+  prisma: PrismaClient,
+  input: { email: string; code: string },
+  now: Date = new Date(),
+): Promise<boolean> {
+  const email = input.email.trim().toLowerCase();
+  const code = input.code.trim();
+  if (!email || !/^\d{6}$/.test(code)) return false;
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, status: true },
+  });
+  if (!user || user.status === "INACTIVE" || user.status === "SUSPENDED") {
+    return false;
+  }
+
+  const record = await prisma.passwordResetCode.findFirst({
+    where: {
+      userId: user.id,
+      usedAt: null,
+      expiresAt: { gt: now },
+      NOT: { codeHash: { startsWith: LINK_HASH_PREFIX } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  if (
+    !record ||
+    !(await claimAndVerify(
+      prisma,
+      record,
+      record.codeHash,
+      hashResetCode(code, user.id),
+      now,
+    ))
+  ) {
+    return false;
+  }
+
+  const claimed = await prisma.passwordResetCode.updateMany({
+    where: { id: record.id, usedAt: null },
+    data: { usedAt: now },
+  });
+  return claimed.count === 1;
+}

@@ -261,6 +261,7 @@ export default function AcoesKanban({
 
   function onStageDeleted(stageId: number, transferTo: number | null) {
     setDialog(null);
+    notifyDataChanged("acoes:etapa");
     setData((current) => {
       if (!current) return current;
       const target = current.stages.find((stage) => stage.id === transferTo);

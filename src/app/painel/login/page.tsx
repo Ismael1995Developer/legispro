@@ -10,22 +10,28 @@ import { BRAND } from "@/config/brand";
 
 export default function PainelLoginPage() {
   const router = useRouter();
+  const REMEMBER_EMAIL_KEY = "legispro.lembrar-email";
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [rememberLogin, setRememberLogin] = useState(false);
+  const [stayLoggedIn, setStayLoggedIn] = useState(false);
+  const [needsCode, setNeedsCode] = useState(false);
+  const [unlockCode, setUnlockCode] = useState("");
   const [error, setError] = useState("");
   // Feature-048.6: contratação pendente ou conta suspensa levam à área de planos.
   const [planoUrl, setPlanoUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  // Volta do "Entrar com LeadForge" com falha (link vencido ou já usado).
   useEffect(() => {
+    const saved = window.localStorage.getItem(REMEMBER_EMAIL_KEY);
+    if (saved) {
+      setEmail(saved);
+      setRememberLogin(true);
+    }
     const acesso = new URLSearchParams(window.location.search).get("acesso");
-    if (acesso === "leadforge") {
-      setError(
-        "Não foi possível entrar pelo LeadForge (o link venceu ou já foi usado). Entre com seu e-mail e senha ou tente de novo.",
-      );
-    } else if (acesso === "indisponivel") {
-      setError("O acesso pelo LeadForge ainda não está disponível.");
+    if (acesso === "indisponivel") {
+      setError("Não foi possível entrar agora. Tente de novo em instantes.");
     }
   }, []);
 
@@ -38,10 +44,16 @@ export default function PainelLoginPage() {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          stayLoggedIn,
+          unlockCode: needsCode ? unlockCode : undefined,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
+        if (data.locked === true) setNeedsCode(true);
         setError(data.error || "Não foi possível entrar.");
         if (
           typeof data.planoUrl === "string" &&
@@ -51,8 +63,37 @@ export default function PainelLoginPage() {
         }
         return;
       }
+      if (rememberLogin) {
+        window.localStorage.setItem(REMEMBER_EMAIL_KEY, email.trim());
+      } else {
+        window.localStorage.removeItem(REMEMBER_EMAIL_KEY);
+      }
       router.push("/painel");
       router.refresh();
+    } catch {
+      setError("Erro de conexão. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const resendCode = async () => {
+    setError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email,
+          password,
+          stayLoggedIn,
+          resendCode: true,
+        }),
+      });
+      const data = await res.json();
+      if (data.locked === true) setNeedsCode(true);
+      setError(data.error || "Não foi possível reenviar o código.");
     } catch {
       setError("Erro de conexão. Tente novamente.");
     } finally {
@@ -142,19 +183,59 @@ export default function PainelLoginPage() {
               </div>
             </div>
 
+            {needsCode ? (
+              <div>
+                <label
+                  htmlFor="unlock-code"
+                  className="mb-1 block text-sm font-medium text-gray-700"
+                >
+                  Código do e-mail
+                </label>
+                <input
+                  id="unlock-code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={unlockCode}
+                  onChange={(e) =>
+                    setUnlockCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
+                  className="w-full rounded-lg border border-gray-300 px-4 py-3 tracking-[0.3em] focus:border-transparent focus:ring-2 focus:ring-secondary-dark"
+                  placeholder="000000"
+                />
+              </div>
+            ) : null}
+
+            <LoginSwitch
+              id="lembrar-login"
+              checked={rememberLogin}
+              onChange={setRememberLogin}
+              label="Lembrar do login"
+              hint="Guarda só o e-mail neste navegador."
+            />
+            <LoginSwitch
+              id="permanecer-logado"
+              checked={stayLoggedIn}
+              onChange={setStayLoggedIn}
+              label="Permanecer logado neste PC"
+              hint="A sessão dura 10 dias. Depois disso, é preciso entrar de novo."
+            />
+
             <Button type="submit" size="lg" fullWidth loading={loading}>
               {loading ? "Entrando..." : "Entrar"}
             </Button>
+            {needsCode ? (
+              <button
+                type="button"
+                className="w-full text-center text-sm font-medium text-secondary-dark underline underline-offset-2 hover:text-primary"
+                onClick={() => void resendCode()}
+              >
+                Reenviar código
+              </button>
+            ) : null}
           </form>
           <p className="mt-4 text-center text-sm">
-            <a
-              href="/painel/login/leadforge"
-              className="font-medium text-secondary-dark underline underline-offset-2 hover:text-primary"
-            >
-              Entrar com LeadForge
-            </a>
-          </p>
-          <p className="mt-2 text-center text-sm">
             {/* Dourado escuro: o dourado da marca não atinge 4,5:1 sobre branco. */}
             <Link
               href="/painel/recuperar-senha"
@@ -165,6 +246,47 @@ export default function PainelLoginPage() {
           </p>
         </div>
       </div>
+    </div>
+  );
+}
+
+function LoginSwitch({
+  id,
+  checked,
+  onChange,
+  label,
+  hint,
+}: {
+  id: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+  hint: string;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div>
+        <label htmlFor={id} className="block text-sm font-medium text-gray-800">
+          {label}
+        </label>
+        <p className="mt-0.5 text-xs text-legis-muted">{hint}</p>
+      </div>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${
+          checked ? "bg-primary" : "bg-gray-300"
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-neutral-white shadow transition-transform ${
+            checked ? "translate-x-5" : "translate-x-0"
+          }`}
+        />
+      </button>
     </div>
   );
 }

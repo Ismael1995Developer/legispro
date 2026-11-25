@@ -46,7 +46,7 @@ describe("SEO da landing", () => {
     const robots = readFileSync(
       resolve(process.cwd(), "public/robots.txt"),
       "utf8",
-    );
+    ).replace(/\r\n/g, "\n");
     for (const bot of AI_BOTS) {
       const group = robots
         .split("\n\n")

@@ -351,7 +351,7 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                                 ? "Excluir definitivamente"
                                 : "Desative o usuário antes de excluir"
                             }
-                            className="rounded-lg p-2 text-gray-900 hover:bg-red-50 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="rounded-lg p-2 text-gray-700 hover:bg-gray-100 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {deletingId === u.id ? (
                               <Loader2 className="h-4 w-4 animate-spin" />
@@ -483,7 +483,7 @@ function TransferContentModal({
           </Button>
           <Button
             type="button"
-            className="bg-red-600 hover:bg-red-700"
+            variant="danger"
             disabled={!toUserId}
             loading={busy}
             onClick={() => onConfirm(Number(toUserId))}

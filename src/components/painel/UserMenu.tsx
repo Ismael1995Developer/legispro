@@ -214,7 +214,7 @@ export default function UserMenu({ name, email, role, avatar }: UserMenuProps) {
             disabled={loggingOut}
             role="menuitem"
             aria-disabled={loggingOut}
-            className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-red-50 hover:text-red-700 focus:bg-red-50 focus:text-red-700 focus:outline-none disabled:opacity-60"
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-gray-700 hover:bg-gray-100 hover:text-primary focus:bg-gray-100 focus:text-primary focus:outline-none disabled:opacity-60"
           >
             <LogOut className="h-4 w-4" />
             {loggingOut ? "Saindo..." : "Sair"}

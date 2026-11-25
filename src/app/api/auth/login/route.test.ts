@@ -1,6 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { hashPassword, verifyPassword } from "@/lib/auth";
+import { hashPassword, setSessionCookie, verifyPassword } from "@/lib/auth";
+
+const unlock = vi.hoisted(() => ({
+  requestPasswordReset: vi.fn(),
+  confirmLoginUnlock: vi.fn(),
+  sendTemplatedEmail: vi.fn(),
+}));
+vi.mock("@/lib/auth/password-reset", () => ({
+  RESET_CODE_TTL_MS: 15 * 60 * 1000,
+  requestPasswordReset: unlock.requestPasswordReset,
+  confirmLoginUnlock: unlock.confirmLoginUnlock,
+}));
+vi.mock("@/lib/email/send-template", () => ({
+  sendTemplatedEmail: unlock.sendTemplatedEmail,
+}));
+vi.mock("@/lib/email/templates/login-unlock-code", () => ({
+  LoginUnlockCodeEmail: () => null,
+}));
 
 const user = vi.hoisted(() => ({
   findUnique: vi.fn(),
@@ -76,7 +93,11 @@ describe("POST /api/auth/login", () => {
 
     expect(user.update).toHaveBeenCalledWith({
       where: { id: 5 },
-      data: { lastLoginAt: expect.any(Date) },
+      data: {
+        lastLoginAt: expect.any(Date),
+        failedLoginCount: 0,
+        loginLockedAt: null,
+      },
     });
   });
 
@@ -130,7 +151,92 @@ describe("POST /api/auth/login", () => {
       makeRequest({ email: "a@escritorio.com", password: "senha-errada" }),
     );
     expect(res.status).toBe(401);
-    expect(user.update).not.toHaveBeenCalled();
+    expect(user.update).toHaveBeenCalledWith({
+      where: { id: 4 },
+      data: { failedLoginCount: 1 },
+    });
+    const body = await res.json();
+    expect(body.locked).toBeUndefined();
+  });
+
+  it("na 3ª senha errada trava e pede o código do e-mail", async () => {
+    unlock.requestPasswordReset.mockResolvedValue({
+      delivered: true,
+      email: "a@escritorio.com",
+      name: "Ana",
+      code: "123456",
+    });
+    unlock.sendTemplatedEmail.mockResolvedValue({ sent: true, messageId: "1" });
+    const passwordHash = await hashPassword("senha-certa");
+    user.findUnique.mockResolvedValueOnce({
+      id: 4,
+      email: "a@escritorio.com",
+      passwordHash,
+      role: "AUTHOR",
+      status: "ACTIVE",
+      failedLoginCount: 2,
+    });
+
+    const res = await POST(
+      makeRequest({ email: "a@escritorio.com", password: "senha-errada" }),
+    );
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.locked).toBe(true);
+    expect(body.error).toMatch(/código/i);
+    expect(unlock.requestPasswordReset).toHaveBeenCalledWith(
+      expect.anything(),
+      "a@escritorio.com",
+    );
+    expect(setSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it("conta travada não entra só com a senha: exige o código", async () => {
+    const passwordHash = await hashPassword("senha-certa");
+    user.findUnique.mockResolvedValueOnce({
+      id: 4,
+      email: "a@escritorio.com",
+      passwordHash,
+      role: "AUTHOR",
+      status: "ACTIVE",
+      failedLoginCount: 3,
+    });
+
+    const res = await POST(
+      makeRequest({ email: "a@escritorio.com", password: "senha-certa" }),
+    );
+    expect(res.status).toBe(401);
+    expect((await res.json()).locked).toBe(true);
+    expect(unlock.confirmLoginUnlock).not.toHaveBeenCalled();
+    expect(setSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it("conta travada entra com a senha e o código, e a sessão de 10 dias só vale com o interruptor", async () => {
+    unlock.confirmLoginUnlock.mockResolvedValueOnce(true);
+    const passwordHash = await hashPassword("senha-certa");
+    user.findUnique.mockResolvedValueOnce({
+      id: 4,
+      email: "a@escritorio.com",
+      name: "Ana",
+      passwordHash,
+      role: "AUTHOR",
+      status: "ACTIVE",
+      failedLoginCount: 3,
+    });
+
+    const res = await POST(
+      makeRequest({
+        email: "a@escritorio.com",
+        password: "senha-certa",
+        unlockCode: "123456",
+        stayLoggedIn: true,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect(setSessionCookie).toHaveBeenCalledWith(
+      { userId: 4, email: "a@escritorio.com", role: "AUTHOR" },
+      { maxAgeSeconds: 60 * 60 * 24 * 10 },
+    );
   });
 });
 

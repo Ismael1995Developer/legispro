@@ -117,7 +117,7 @@ export default function AdversePartyPicker({
               <button
                 type="button"
                 onClick={() => removeParty(p.id)}
-                className="p-0.5 text-gray-400 hover:text-red-600"
+                className="p-0.5 text-gray-400 hover:text-primary"
                 aria-label="Remover"
               >
                 <X className="w-3.5 h-3.5" />

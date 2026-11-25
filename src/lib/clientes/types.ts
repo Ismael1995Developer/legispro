@@ -28,9 +28,15 @@ export const MARITAL_STATUSES: MaritalStatus[] = [
 ];
 
 /** Registro de cliente serializado para a UI (datas em ISO string). */
-export interface ClientDTO extends Omit<Client, "createdAt" | "updatedAt"> {
+export interface ClientDTO
+  extends Omit<
+    Client,
+    "createdAt" | "updatedAt" | "lgpdConsentAt" | "marketingConsentAt"
+  > {
   createdAt: string;
   updatedAt: string;
+  lgpdConsentAt: string | null;
+  marketingConsentAt: string | null;
 }
 
 /** Filtros aceitos pela listagem paginada. */
@@ -48,6 +54,8 @@ export interface ClientListStats {
   pf: number;
   pj: number;
   inactive: number;
+  /** Clientes do escritório sem nenhum processo vinculado. */
+  withoutProcess: number;
 }
 
 export interface ClientListResult {

@@ -18,6 +18,7 @@ import {
   type ProcessPriority,
 } from "@/lib/processos/types";
 import { cn } from "@/lib/utils";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -244,11 +245,11 @@ export default function ContratoForm({
             <span className="mb-1 block text-sm font-medium text-gray-700">
               Data da assinatura *
             </span>
-            <input
-              type="date"
+            <BrDateInput
               value={signedAt}
-              onChange={(e) => setSignedAt(e.target.value)}
+              onChange={setSignedAt}
               className={inputClass}
+              withCalendar
             />
           </label>
           <label className="sm:col-span-2">
@@ -311,12 +312,11 @@ export default function ContratoForm({
               Escolher data
             </button>
             {reminderMode === "date" && (
-              <input
-                type="date"
+              <BrDateInput
                 aria-label="Data do lembrete"
                 value={reminderDate}
-                onChange={(e) => setReminderDate(e.target.value)}
-                className={cn(inputClass, "w-auto")}
+                onChange={setReminderDate}
+                className={cn(inputClass, "w-36")}
               />
             )}
           </div>

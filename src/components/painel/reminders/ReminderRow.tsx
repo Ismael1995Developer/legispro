@@ -7,6 +7,7 @@ import type { EntityReminderDTO } from "@/lib/reminders/types";
 import { reminderTargetHref } from "@/lib/reminders/logic";
 import { formatBrDate } from "@/lib/dados/br-format";
 import { parseBrazilDate } from "@/lib/acordos/status";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 
 const SNOOZE_PRESETS = [
   { label: "Amanhã", days: 1 },
@@ -108,12 +109,12 @@ export function ReminderRow({
         </label>
         {customOpen && (
           <span className="inline-flex items-center gap-1">
-            <input
-              type="date"
+            <BrDateInput
+              aria-label="Data para adiar"
               autoFocus
               value={customDate}
-              onChange={(event) => setCustomDate(event.target.value)}
-              className="rounded-lg border border-gray-200 px-1.5 py-1 text-xs focus:border-primary focus:outline-none"
+              onChange={setCustomDate}
+              className="w-32 rounded-lg border border-gray-200 px-1.5 py-1 text-xs focus:border-primary focus:outline-none"
             />
             <button
               type="button"

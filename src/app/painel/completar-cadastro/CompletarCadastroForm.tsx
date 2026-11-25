@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
+import { BrDateInput } from "@/components/ui/BrDateInput";
 import {
   ADULT_DECLARATION_TEXT,
   ADULT_DECLARATION_VERSION,
@@ -110,23 +111,15 @@ export default function CompletarCadastroForm({
         >
           Data de nascimento
         </label>
-        <input
+        <BrDateInput
           id="birthDate"
-          type="date"
           autoComplete="bday"
-          required
-          min="1900-01-01"
           value={birthDate}
-          onChange={(e) => setBirthDate(e.target.value)}
-          aria-invalid={dateWarning ? true : undefined}
-          aria-describedby={dateWarning ? "birthDate-aviso" : undefined}
+          onChange={setBirthDate}
+          error={dateWarning ?? undefined}
+          withCalendar
           className="w-full rounded-lg border border-gray-300 px-4 py-3 focus:border-transparent focus:ring-2 focus:ring-primary"
         />
-        {dateWarning && (
-          <p id="birthDate-aviso" className="mt-1 text-sm text-red-700">
-            {dateWarning}
-          </p>
-        )}
       </div>
 
       <label className="flex items-start gap-2 text-sm text-gray-700">
