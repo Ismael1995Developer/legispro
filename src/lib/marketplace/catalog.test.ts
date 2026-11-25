@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+import type { LandingOffer } from "@/lib/landing/offer";
+import { assertContractingDisabled, buildMarketplace } from "./catalog";
+
+const offer: LandingOffer = {
+  productKey: "erp_juridico",
+  versionNumber: 4,
+  currency: "BRL",
+  packages: [
+    {
+      code: "plus",
+      label: "Profissional",
+      monthlyCents: 18900,
+      yearlyCents: null,
+      modules: [
+        {
+          label: "Processos",
+          write: true,
+          planned: false,
+          limits: [{ label: "Processos ativos", unit: null, amount: 300 }],
+        },
+        {
+          label: "Calculadora",
+          write: true,
+          planned: true,
+          limits: [{ label: "Cálculos", unit: null, amount: 0 }],
+        },
+      ],
+    },
+  ],
+  addons: [
+    {
+      key: "storage",
+      label: "Armazenamento extra",
+      summary: "+10 GB",
+      packages: ["plus"],
+      monthlyCents: 1990,
+      yearlyCents: 19900,
+    },
+  ],
+  services: [],
+};
+
+describe("marketplace do cliente", () => {
+  it("não inventa catálogo quando a oferta pública não chega", () => {
+    expect(buildMarketplace({ offer: null, plan: null })).toEqual({
+      available: false,
+      cards: [],
+    });
+  });
+
+  it("usa o preço da oferta e não libera contratação", () => {
+    const result = buildMarketplace({
+      offer,
+      plan: {
+        packageCode: "plus",
+        packageLabel: "Profissional",
+        addonLabels: [],
+      },
+    });
+    const storage = result.cards.find((card) => card.key === "storage");
+    expect(storage).toMatchObject({
+      priceCents: 1990,
+      yearlyCents: 19900,
+      state: "disponivel",
+      purchasable: false,
+    });
+    expect(assertContractingDisabled(result.cards)).toBe(true);
+  });
+
+  it("separa incluído, em breve, contratado e incompatível", () => {
+    const result = buildMarketplace({
+      offer,
+      plan: {
+        packageCode: "free",
+        packageLabel: "Basic",
+        addonLabels: [],
+      },
+    });
+    expect(
+      result.cards.find((card) => card.name === "Processos"),
+    ).toBeUndefined();
+    expect(result.cards.find((card) => card.key === "storage")?.state).toBe(
+      "incompativel",
+    );
+
+    const hired = buildMarketplace({
+      offer,
+      plan: {
+        packageCode: "plus",
+        packageLabel: "Profissional",
+        addonLabels: ["Armazenamento extra"],
+      },
+    });
+    expect(hired.cards.find((card) => card.key === "storage")?.state).toBe(
+      "contratado",
+    );
+    expect(
+      hired.cards.find((card) => card.name === "Calculadora"),
+    ).toMatchObject({
+      state: "em_breve",
+      priceCents: null,
+      limits: ["Cálculos: 0 (não incluído)"],
+    });
+  });
+});
