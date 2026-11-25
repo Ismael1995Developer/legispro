@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   Megaphone,
   MessageCircle,
+  Plug,
   Scale,
   Tag,
   Wallet,
@@ -156,6 +157,17 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     kind: "secao",
   },
   {
+    slug: "integracoes",
+    titulo: "Integrações",
+    icone: Plug,
+    tom: "violet",
+    kind: "pagina",
+  },
+];
+
+/** Google Agenda, WhatsApp e Meta Ads — só dentro de Integrações. */
+export const INTEGRATION_ITEMS: readonly SettingsItem[] = [
+  {
     slug: "google-agenda",
     titulo: "Google Agenda",
     icone: CalendarClock,
@@ -178,13 +190,15 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   },
 ];
 
+const ALL_SETTINGS_ITEMS = [...SETTINGS_ITEMS, ...INTEGRATION_ITEMS];
+
 /** Slugs que a rota dinâmica atende (o resto é 404). */
 export function sectionSlugs(): string[] {
-  return SETTINGS_ITEMS.filter((item) => item.kind === "secao").map(
+  return ALL_SETTINGS_ITEMS.filter((item) => item.kind === "secao").map(
     (item) => item.slug,
   );
 }
 
 export function findSettingsItem(slug: string): SettingsItem | undefined {
-  return SETTINGS_ITEMS.find((item) => item.slug === slug);
+  return ALL_SETTINGS_ITEMS.find((item) => item.slug === slug);
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CreditCard, Gift, LifeBuoy, Rocket, Store } from "lucide-react";
 import {
+  INTEGRATION_ITEMS,
   SETTINGS_ITEMS,
   SETTINGS_TONES,
   type SettingsItem,
@@ -11,15 +12,65 @@ const CARD =
 const CARD_ATIVO =
   "hover:border-primary hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
-function Circulo({ item }: { item: Pick<SettingsItem, "icone" | "tom"> }) {
+function Circulo({
+  item,
+  pequeno = false,
+  title,
+}: {
+  item: Pick<SettingsItem, "icone" | "tom">;
+  pequeno?: boolean;
+  title?: string;
+}) {
   const Icone = item.icone;
   return (
     <span
       aria-hidden="true"
-      className={`flex h-11 w-11 items-center justify-center rounded-full ${SETTINGS_TONES[item.tom]}`}
+      title={title}
+      className={`flex items-center justify-center rounded-full ${SETTINGS_TONES[item.tom]} ${pequeno ? "h-7 w-7" : "h-11 w-11"}`}
     >
-      <Icone className="h-5 w-5" />
+      <Icone className={pequeno ? "h-3.5 w-3.5" : "h-5 w-5"} />
     </span>
+  );
+}
+
+export function SettingsItemCard({ item }: { item: SettingsItem }) {
+  const dentro =
+    item.slug === "integracoes" ? (
+      <span className="flex items-center gap-2">
+        {INTEGRATION_ITEMS.map((filho) => (
+          <Circulo key={filho.slug} item={filho} pequeno title={filho.titulo} />
+        ))}
+      </span>
+    ) : null;
+  const corpo = (
+    <>
+      <Circulo item={item} />
+      <span>{item.titulo}</span>
+      {dentro}
+      {item.kind === "breve" ? (
+        <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+          Em breve
+        </span>
+      ) : null}
+    </>
+  );
+  if (item.kind === "breve") {
+    return (
+      <div
+        aria-disabled="true"
+        className={`${CARD} cursor-not-allowed opacity-70`}
+      >
+        {corpo}
+      </div>
+    );
+  }
+  return (
+    <Link
+      href={`/painel/configuracoes/${item.slug}`}
+      className={`${CARD} ${CARD_ATIVO}`}
+    >
+      {corpo}
+    </Link>
   );
 }
 
@@ -95,26 +146,7 @@ export default function ConfiguracoesGrade({
           ) : null}
           {SETTINGS_ITEMS.map((item) => (
             <li key={item.slug}>
-              {item.kind === "breve" ? (
-                <div
-                  aria-disabled="true"
-                  className={`${CARD} cursor-not-allowed opacity-70`}
-                >
-                  <Circulo item={item} />
-                  <span>{item.titulo}</span>
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
-                    Em breve
-                  </span>
-                </div>
-              ) : (
-                <Link
-                  href={`/painel/configuracoes/${item.slug}`}
-                  className={`${CARD} ${CARD_ATIVO}`}
-                >
-                  <Circulo item={item} />
-                  <span>{item.titulo}</span>
-                </Link>
-              )}
+              <SettingsItemCard item={item} />
             </li>
           ))}
         </ul>
