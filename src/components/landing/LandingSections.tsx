@@ -1,101 +1,85 @@
 /**
- * Seções da landing do Legispro (Feature-032.2). Server Components, sem
- * navbar e sem script de terceiros. Cuidados com o `globals.css` herdado:
- * - `text-neutral-white` no lugar de `text-white` (a classe `.text-white` ganha
- *   sombra preta forçada) e `bg-legis-navy-dark` no lugar de `bg-primary`
- *   (`.bg-primary a` força link branco sublinhado);
- * - nada de `<footer>` (`footer, footer *` fica com cor clara forçada) nem de
- *   `<header>` (vira branco, fixo no topo e com sombra, por regra global).
+ * Seções da landing do Legispro. Server Components, sem navbar.
+ * Cuidados com o `globals.css` herdado:
+ * - `text-neutral-white` no lugar de `text-white`;
+ * - nada de `<footer>` nem de `<header>`.
  */
 
 import Image from "next/image";
-import {
-  Archive,
-  CalendarClock,
-  CheckCircle2,
-  ChevronDown,
-  FileStack,
-  FolderKanban,
-  Layers,
-  Scale,
-  SearchX,
-  Timer,
-  UsersRound,
-  Wallet,
-} from "lucide-react";
+import { LandingCookieSettings } from "./LandingConsent";
+import { CheckCircle2, ChevronDown } from "lucide-react";
 import { BRAND } from "@/config/brand";
 import type { LandingOffer } from "@/lib/landing/offer";
 import { formatBRL } from "@/lib/landing/offer";
+import MonitoringDemo from "./MonitoringDemo";
+import ModuleShowcase from "./ModuleShowcase";
 import {
   ADDONS,
+  BENTO,
+  COMPARE,
   FAQ,
-  FEATURES,
   FINAL_CTA,
   HERO,
+  HERO_DEMO,
+  IMPORT_FIELDS,
+  MODULES,
   MONITORING,
-  PROBLEMS,
+  SECURITY,
   STEPS,
 } from "./content";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-legis-gold-light";
-const BTN_PRIMARY = `inline-flex min-h-[48px] items-center justify-center rounded-xl bg-legis-gold px-6 py-3 text-base text-legis-navy-dark transition motion-safe:hover:-translate-y-0.5 hover:bg-legis-gold-light ${FOCUS}`;
-const BTN_SECONDARY = `inline-flex min-h-[48px] items-center justify-center rounded-xl border border-legis-mist/40 px-6 py-3 text-base text-neutral-white transition hover:border-legis-gold-light hover:text-legis-gold-light ${FOCUS}`;
+const BTN_PRIMARY = `inline-flex min-h-12 items-center justify-center rounded-xl bg-legis-gold px-6 py-3 text-base text-legis-navy-dark transition hover:bg-legis-gold-light ${FOCUS}`;
+const BTN_SECONDARY = `inline-flex min-h-12 items-center justify-center rounded-xl border border-legis-mist/40 px-6 py-3 text-base text-neutral-white transition hover:border-legis-gold-light hover:text-legis-gold-light ${FOCUS}`;
 
-const SECTION = "px-4 py-16 sm:px-6 sm:py-24 scroll-mt-4";
+const SECTION = "scroll-mt-4 px-4 py-16 sm:px-6 sm:py-24";
 const INNER = "mx-auto w-full max-w-6xl";
 const H2 = "[hyphens:manual] text-3xl font-semibold tracking-tight sm:text-4xl";
 
-/* ------------------------------------------------------------------ */
-/* Mockup ilustrativo (nunca dado real)                                */
-/* ------------------------------------------------------------------ */
-
-const MOCK_ROWS = [
-  {
-    numero: "0000000-00.0000.0.00.0000",
-    info: "Última publicação: dd/mm/aaaa",
-    status: "Sincronizado",
-  },
-  {
-    numero: "0000000-00.0000.0.00.0001",
-    info: "Última publicação: dd/mm/aaaa",
-    status: "Sincronizado",
-  },
-  {
-    numero: "0000000-00.0000.0.00.0002",
-    info: "Aguardando triagem",
-    status: "Nova publicação",
-  },
-] as const;
-
-function ProcessMockup({ compact = false }: { compact?: boolean }) {
+function HeroDemo() {
   return (
     <figure
-      className="rounded-2xl border border-legis-mist/30 bg-neutral-cream p-4 shadow-2xl sm:p-5"
+      className="land-rise rounded-2xl bg-neutral-white p-4 text-legis-ink shadow-2xl sm:p-5"
       aria-label={MONITORING.mockLabel}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="text-sm font-semibold text-legis-ink">Processos</span>
-        <span className="rounded-full bg-neutral-light px-2.5 py-1 text-xs text-legis-muted">
-          Última sincronização: dd/mm/aaaa
+      <div className="flex items-start justify-between gap-3">
+        <span>
+          <span className="block text-base font-semibold">
+            {HERO_DEMO.title}
+          </span>
+          <span className="block text-xs text-legis-muted">
+            {HERO_DEMO.sync}
+          </span>
+        </span>
+        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800">
+          {HERO_DEMO.status}
         </span>
       </div>
-      <ul className="space-y-2">
-        {(compact ? MOCK_ROWS.slice(0, 2) : MOCK_ROWS).map((row) => (
+      <ul className="mt-4 grid grid-cols-3 gap-2">
+        {HERO_DEMO.stats.map((stat) => (
+          <li key={stat.label} className="rounded-xl bg-legis-canvas px-2 py-3">
+            <span className="block text-2xl font-semibold text-legis-navy">
+              {stat.value}
+            </span>
+            <span className="block text-xs text-legis-muted">{stat.label}</span>
+          </li>
+        ))}
+      </ul>
+      <ul className="mt-4 divide-y divide-neutral-light">
+        {HERO_DEMO.rows.map((row) => (
           <li
-            key={row.numero}
-            className="flex items-center justify-between gap-3 rounded-xl border border-neutral-light bg-neutral-white px-3 py-2.5"
+            key={row.title}
+            className="flex items-center justify-between gap-3 py-2.5"
           >
-            <span className="min-w-0">
-              <span className="block truncate text-sm font-semibold text-legis-ink">
-                {row.numero}
-              </span>
-              <span className="block truncate text-xs text-legis-muted">
-                {row.info}
+            <span>
+              <span className="block text-sm font-semibold">{row.title}</span>
+              <span className="block text-xs text-legis-muted">
+                {row.detail}
               </span>
             </span>
-            <span className="shrink-0 rounded-full bg-legis-canvas px-2.5 py-1 text-xs text-legis-blue">
-              {row.status}
+            <span aria-hidden="true" className="text-legis-muted">
+              ›
             </span>
           </li>
         ))}
@@ -107,235 +91,229 @@ function ProcessMockup({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* 01 — Hero                                                           */
-/* ------------------------------------------------------------------ */
-
 export function LandingHero() {
   return (
     <section
       aria-label="Apresentação do LegisPro"
-      className="relative overflow-hidden bg-legis-navy-dark px-4 pb-16 pt-8 sm:px-6 sm:pb-24"
+      className="relative overflow-hidden bg-legis-navy-dark px-4 pb-16 pt-6 sm:px-6 sm:pb-24"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "radial-gradient(60rem 30rem at 85% -10%, rgba(201,162,39,0.18), transparent 60%), radial-gradient(40rem 24rem at -10% 110%, rgba(29,78,137,0.45), transparent 60%)",
-        }}
-      />
       <div className={`${INNER} relative`}>
-        <div className="flex items-center justify-between gap-4">
+        <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-4 bg-legis-navy-dark/95 px-4 py-3 sm:-mx-6 sm:px-6">
           <span className="inline-flex rounded-xl bg-neutral-white p-1.5">
             <Image
               src={BRAND.logo}
               alt="LegisPro"
               width={BRAND.logoWidth}
               height={BRAND.logoHeight}
-              className="h-12 w-auto sm:h-14"
+              className="h-10 w-auto sm:h-12"
               priority
             />
           </span>
-          <a
-            href="/painel/login"
-            className={`rounded-lg px-3 py-2 text-sm text-legis-mist underline-offset-4 hover:text-legis-gold-light hover:underline ${FOCUS}`}
-          >
-            Já é cliente? Entrar
-          </a>
+          <span className="flex items-center gap-3">
+            <a
+              href="#planos"
+              className={`hidden rounded-lg px-3 py-2 text-sm text-legis-mist hover:text-legis-gold-light sm:inline ${FOCUS}`}
+            >
+              Planos
+            </a>
+            <a
+              href="/painel/login"
+              className={`rounded-lg px-3 py-2 text-sm text-legis-mist underline-offset-4 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+            >
+              Entrar
+            </a>
+          </span>
         </div>
 
-        <div className="mt-12 grid items-center gap-12 lg:grid-cols-[1.1fr_0.9fr]">
+        <div className="mt-10 grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
           <div>
-            <h1 className="[hyphens:manual] text-4xl font-semibold leading-tight tracking-tight text-neutral-white sm:text-5xl">
+            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-legis-gold-light">
+              {HERO.eyebrow}
+            </p>
+            <h1 className="[hyphens:manual] mt-4 text-4xl font-semibold leading-tight tracking-tight text-neutral-white sm:text-5xl">
               {HERO.title}
             </h1>
-            <p className="mt-6 max-w-2xl text-lg leading-relaxed text-legis-mist">
+            <p className="mt-4 text-lg text-legis-gold-light">{HERO.lead}</p>
+            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-legis-mist">
               {HERO.subtitle}
+            </p>
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-legis-mist">
+              {HERO.text}
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
               <a href="#planos" className={BTN_PRIMARY}>
-                Conhecer os planos
+                {HERO.primary}
               </a>
-              <a href="#funcionalidades" className={BTN_SECONDARY}>
-                Explorar funcionalidades
+              <a href="#em-funcionamento" className={BTN_SECONDARY}>
+                {HERO.secondary}
               </a>
             </div>
-            <ul
-              className="mt-8 flex flex-wrap gap-2"
-              aria-label="Áreas do sistema"
-            >
-              {HERO.areas.map((area) => (
-                <li
-                  key={area}
-                  className="rounded-full border border-legis-mist/30 px-3 py-1 text-sm text-legis-mist"
-                >
-                  {area}
-                </li>
-              ))}
-            </ul>
           </div>
-          <div className="lg:pl-4">
-            <ProcessMockup compact />
-          </div>
+          <HeroDemo />
         </div>
       </div>
     </section>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* 02 — Problemas                                                      */
-/* ------------------------------------------------------------------ */
-
-const PROBLEM_ICONS = [Layers, SearchX, CalendarClock, Archive, Wallet, Timer];
-
-export function LandingProblems() {
-  return (
-    <section
-      className={`${SECTION} bg-legis-canvas`}
-      aria-labelledby="problemas"
-    >
-      <div className={INNER}>
-        <h2 id="problemas" className={`${H2} max-w-3xl text-legis-ink`}>
-          {PROBLEMS.title}
-        </h2>
-        <ul className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {PROBLEMS.items.map((item, i) => {
-            const Icon = PROBLEM_ICONS[i] ?? Layers;
-            return (
-              <li
-                key={item.title}
-                className="rounded-2xl border border-neutral-light bg-neutral-white p-6"
-              >
-                <Icon className="h-7 w-7 text-legis-blue" aria-hidden="true" />
-                <h3 className="[hyphens:manual] mt-4 text-lg font-semibold text-legis-ink">
-                  {item.title}
-                </h3>
-                <p className="mt-2 text-base leading-relaxed text-legis-muted">
-                  {item.text}
-                </p>
-              </li>
-            );
-          })}
-        </ul>
-        <p className="mt-10 max-w-3xl text-xl text-legis-navy">
-          {PROBLEMS.closing}
-        </p>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* 03 — Funcionalidades                                                */
-/* ------------------------------------------------------------------ */
-
-const FEATURE_ICONS = [
-  Scale,
-  FolderKanban,
-  CalendarClock,
-  UsersRound,
-  FileStack,
-  Wallet,
-];
-
-export function LandingFeatures() {
-  return (
-    <section
-      id="funcionalidades"
-      className={`${SECTION} bg-neutral-white`}
-      aria-labelledby="funcionalidades-titulo"
-    >
-      <div className={INNER}>
-        <h2
-          id="funcionalidades-titulo"
-          className={`${H2} max-w-3xl text-legis-ink`}
-        >
-          {FEATURES.title}
-        </h2>
-        <ul className="mt-12 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.items.map((item, i) => {
-            const Icon = FEATURE_ICONS[i] ?? Scale;
-            return (
-              <li
-                key={item.title}
-                className="rounded-2xl border border-neutral-light bg-legis-canvas p-6"
-              >
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-legis-navy">
-                  <Icon
-                    className="h-6 w-6 text-legis-gold-light"
-                    aria-hidden="true"
-                  />
-                </span>
-                <h3 className="[hyphens:manual] mt-4 text-lg font-semibold text-legis-ink">
-                  {item.title}
-                </h3>
-                <ul className="mt-3 space-y-2">
-                  {item.points.map((point) => (
-                    <li
-                      key={point}
-                      className="flex gap-2 text-base leading-snug text-legis-muted"
-                    >
-                      <CheckCircle2
-                        className="mt-0.5 h-5 w-5 shrink-0 text-legis-green"
-                        aria-hidden="true"
-                      />
-                      <span>{point}</span>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* 04 — Destaque: acompanhamento processual                            */
-/* ------------------------------------------------------------------ */
 
 export function LandingMonitoring() {
   return (
     <section
-      className={`${SECTION} bg-legis-navy-dark`}
-      aria-labelledby="monitoramento"
+      id="monitoramento"
+      className={`${SECTION} bg-legis-canvas`}
+      aria-labelledby="monitoramento-titulo"
     >
-      <div className={`${INNER} grid items-center gap-12 lg:grid-cols-2`}>
+      <div
+        className={`${INNER} grid items-start gap-10 lg:grid-cols-[0.9fr_1.1fr]`}
+      >
         <div>
-          <h2 id="monitoramento" className={`${H2} text-neutral-white`}>
+          <h2 id="monitoramento-titulo" className={`${H2} text-legis-ink`}>
             {MONITORING.title}
           </h2>
-          <p className="mt-5 text-lg leading-relaxed text-legis-mist">
+          <p className="mt-5 text-lg leading-relaxed text-legis-muted">
             {MONITORING.subtitle}
           </p>
-          <ul className="mt-8 space-y-3">
-            {MONITORING.bullets.map((bullet) => (
-              <li key={bullet} className="flex gap-3 text-base text-legis-mist">
+          <h3 className="mt-8 text-base font-semibold text-legis-ink">
+            {MONITORING.fieldsTitle}
+          </h3>
+          <ul className="mt-3 space-y-2">
+            {IMPORT_FIELDS.map((field) => (
+              <li key={field} className="flex gap-2 text-sm text-legis-navy">
                 <CheckCircle2
-                  className="mt-0.5 h-5 w-5 shrink-0 text-legis-gold-light"
+                  className="mt-0.5 h-4 w-4 shrink-0 text-legis-green"
                   aria-hidden="true"
                 />
-                <span>{bullet}</span>
+                <span>{field}</span>
               </li>
             ))}
           </ul>
-          <p className="mt-8 rounded-xl border border-legis-mist/30 p-4 text-sm leading-relaxed text-legis-mist">
+          <p className="mt-4 text-sm text-legis-muted">
+            {MONITORING.fieldsNote}
+          </p>
+          <p className="mt-6 rounded-xl border border-neutral-light bg-neutral-white p-4 text-sm leading-relaxed text-legis-muted">
             {MONITORING.notice}
           </p>
         </div>
-        <ProcessMockup />
+        <MonitoringDemo />
+      </div>
+      <p className="mx-auto mt-6 max-w-6xl text-center text-xs text-legis-muted">
+        {MONITORING.mockLabel}
+      </p>
+    </section>
+  );
+}
+
+export function LandingShowcase() {
+  return (
+    <section
+      id="em-funcionamento"
+      className={`${SECTION} bg-neutral-white`}
+      aria-labelledby="funcionamento-titulo"
+    >
+      <div className={INNER}>
+        <h2
+          id="funcionamento-titulo"
+          className={`${H2} max-w-3xl text-legis-ink`}
+        >
+          Conheça por dentro a plataforma que organiza sua advocacia.
+        </h2>
+        <p className="mt-4 max-w-2xl text-lg text-legis-muted">
+          Cada módulo abaixo usa dados de exemplo. Nada aqui é um processo real.
+        </p>
+        <div className="mt-8">
+          <ModuleShowcase />
+        </div>
       </div>
     </section>
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* 05 — Como funciona                                                  */
-/* ------------------------------------------------------------------ */
+export function LandingBento() {
+  const main =
+    MODULES.find((item) => item.id === "monitoramento") ?? MODULES[0];
+  const rest = MODULES.filter((item) => item.id !== main.id);
+  return (
+    <section
+      className={`${SECTION} bg-legis-canvas`}
+      aria-labelledby="ecossistema"
+    >
+      <div className={INNER}>
+        <h2 id="ecossistema" className={`${H2} text-legis-ink`}>
+          {BENTO.title}
+        </h2>
+        <p className="mt-4 max-w-2xl text-lg text-legis-muted">{BENTO.lead}</p>
+        <div className="mt-10 grid gap-4 lg:grid-cols-4">
+          <article className="rounded-2xl border border-neutral-light bg-legis-navy p-6 text-neutral-white lg:col-span-2 lg:row-span-2">
+            <h3 className="text-2xl font-semibold">{main.title}</h3>
+            <p className="mt-3 text-sm leading-relaxed text-legis-mist">
+              {main.text}
+            </p>
+            <ul className="mt-6 space-y-2">
+              {main.mock.map((line) => (
+                <li
+                  key={line}
+                  className="rounded-xl bg-white/10 px-3 py-2 text-sm"
+                >
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </article>
+          {rest.map((item) => (
+            <article
+              key={item.id}
+              className="rounded-2xl border border-neutral-light bg-neutral-white p-4"
+            >
+              <h3 className="text-base font-semibold text-legis-ink">
+                {item.title}
+              </h3>
+              <p className="mt-2 text-sm text-legis-muted">{item.mock[0]}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function LandingBeforeAfter() {
+  return (
+    <section
+      className={`${SECTION} bg-neutral-white`}
+      aria-labelledby="antes-depois"
+    >
+      <div className={INNER}>
+        <h2 id="antes-depois" className={`${H2} max-w-3xl text-legis-ink`}>
+          {COMPARE.title}
+        </h2>
+        <div className="mt-10 grid gap-4 md:grid-cols-2">
+          <div className="rounded-2xl border border-neutral-light bg-legis-canvas p-6">
+            <h3 className="text-lg font-semibold text-legis-ink">
+              {COMPARE.beforeTitle}
+            </h3>
+            <ul className="mt-4 space-y-2">
+              {COMPARE.before.map((item) => (
+                <li key={item} className="text-base text-legis-muted">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="rounded-2xl border border-legis-navy/20 bg-legis-navy p-6 text-neutral-white">
+            <h3 className="text-lg font-semibold">{COMPARE.afterTitle}</h3>
+            <ul className="mt-4 space-y-2">
+              {COMPARE.after.map((item) => (
+                <li key={item} className="text-base text-legis-mist">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
 
 export function LandingSteps() {
   return (
@@ -347,19 +325,19 @@ export function LandingSteps() {
         <h2 id="como-funciona" className={`${H2} text-legis-ink`}>
           {STEPS.title}
         </h2>
-        <ol className="mt-12 grid gap-6 md:grid-cols-3">
-          {STEPS.items.map((step, i) => (
+        <ol className="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {STEPS.items.map((step, index) => (
             <li
               key={step.title}
-              className="relative rounded-2xl border border-neutral-light bg-neutral-white p-6"
+              className="rounded-2xl border border-neutral-light bg-neutral-white p-6"
             >
               <span
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-legis-navy text-lg text-legis-gold-light"
                 aria-hidden="true"
               >
-                {i + 1}
+                {index + 1}
               </span>
-              <h3 className="[hyphens:manual] mt-4 text-lg font-semibold text-legis-ink">
+              <h3 className="mt-4 text-lg font-semibold text-legis-ink">
                 {step.title}
               </h3>
               <p className="mt-2 text-base leading-relaxed text-legis-muted">
@@ -372,10 +350,6 @@ export function LandingSteps() {
     </section>
   );
 }
-
-/* ------------------------------------------------------------------ */
-/* 07 — Recursos adicionais                                            */
-/* ------------------------------------------------------------------ */
 
 export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
   const addons = offer?.addons ?? [];
@@ -396,7 +370,7 @@ export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
                 key={addon.key}
                 className="rounded-2xl border border-neutral-light bg-legis-canvas p-5"
               >
-                <h3 className="[hyphens:manual] text-base font-semibold text-legis-ink">
+                <h3 className="text-base font-semibold text-legis-ink">
                   {addon.label}
                 </h3>
                 {addon.summary ? (
@@ -412,7 +386,6 @@ export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
             ))}
           </ul>
         ) : (
-          // Sem extras publicados: só o conceito, sem preço.
           <ul className="mt-10 flex flex-wrap gap-3">
             {ADDONS.concept.map((item) => (
               <li
@@ -429,9 +402,35 @@ export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* 08 — FAQ                                                            */
-/* ------------------------------------------------------------------ */
+export function LandingSecurity() {
+  return (
+    <section
+      className={`${SECTION} bg-neutral-white`}
+      aria-labelledby="seguranca"
+    >
+      <div className={INNER}>
+        <h2 id="seguranca" className={`${H2} text-legis-ink`}>
+          {SECURITY.title}
+        </h2>
+        <ul className="mt-10 grid gap-4 md:grid-cols-2">
+          {SECURITY.items.map((item) => (
+            <li
+              key={item.title}
+              className="rounded-2xl border border-neutral-light bg-legis-canvas p-5"
+            >
+              <h3 className="text-base font-semibold text-legis-ink">
+                {item.title}
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-legis-muted">
+                {item.text}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
 
 export function LandingFaq() {
   return (
@@ -447,11 +446,11 @@ export function LandingFaq() {
               className="group rounded-2xl border border-neutral-light bg-neutral-white open:shadow-sm"
             >
               <summary
-                className={`flex min-h-[56px] cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-base text-legis-ink marker:content-none ${FOCUS}`}
+                className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-base text-legis-ink marker:content-none ${FOCUS}`}
               >
                 <span className="font-semibold">{item.q}</span>
                 <ChevronDown
-                  className="h-5 w-5 shrink-0 text-legis-blue transition group-open:rotate-180"
+                  className="h-5 w-5 shrink-0 text-legis-blue transition group-open:rotate-180 motion-reduce:transition-none"
                   aria-hidden="true"
                 />
               </summary>
@@ -466,10 +465,6 @@ export function LandingFaq() {
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* 09 — CTA final + 10 — Rodapé                                        */
-/* ------------------------------------------------------------------ */
-
 export function LandingFinalCta() {
   return (
     <section
@@ -483,15 +478,20 @@ export function LandingFinalCta() {
         <p className="mt-5 text-lg leading-relaxed text-legis-mist">
           {FINAL_CTA.text}
         </p>
-        <a href="#planos" className={`${BTN_PRIMARY} mt-8`}>
-          Escolher meu plano
-        </a>
+        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <a href="#planos" className={BTN_PRIMARY}>
+            {FINAL_CTA.primary}
+          </a>
+          <a href="#em-funcionamento" className={BTN_SECONDARY}>
+            {FINAL_CTA.secondary}
+          </a>
+        </div>
       </div>
     </section>
   );
 }
 
-/** Rodapé mínimo. Não usa a tag de rodapé (cor forçada pelo CSS global herdado). */
+/** Não usa a tag de rodapé: o CSS global força a cor dela. */
 export function LandingFooter({ legalBase }: { legalBase: string | null }) {
   const year = new Date().getFullYear();
   return (
@@ -500,8 +500,8 @@ export function LandingFooter({ legalBase }: { legalBase: string | null }) {
         className={`${INNER} flex flex-col items-center justify-between gap-4 text-sm text-legis-mist sm:flex-row`}
       >
         <p>© {year} LegisPro. Todos os direitos reservados.</p>
+        <LandingCookieSettings />
         {legalBase ? (
-          // Lista de documentos legais, não um menu: a página não tem navbar.
           <ul className="flex gap-6" aria-label="Documentos legais">
             <li>
               <a

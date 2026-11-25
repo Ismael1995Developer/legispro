@@ -14,7 +14,7 @@ export async function GET() {
     const user = await requireAdmin();
     const tenant = await resolveTenantContext(user.id);
     const state = signGoogleOAuthState(user, tenant.tenantId);
-    const url = await buildAuthUrl(tenant.tenantId, state);
+    const url = buildAuthUrl(state);
     if (!url) {
       return NextResponse.redirect(
         new URL(

@@ -26,6 +26,9 @@ describe.skipIf(!isLocalDb)(
       for (const slug of [slugA, slugB]) {
         const tenant = await prisma.tenant.findUnique({ where: { slug } });
         if (!tenant) continue;
+        await prisma.systemOption.deleteMany({
+          where: { tenantId: tenant.id },
+        });
         await prisma.legalActionStage.deleteMany({
           where: { tenantId: tenant.id },
         });

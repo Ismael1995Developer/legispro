@@ -10,6 +10,8 @@ import PanelNav from "./PanelNav";
 import UserMenu from "./UserMenu";
 import ReminderBell from "./reminders/ReminderBell";
 import ReminderPopup from "./reminders/ReminderPopup";
+import EscritorioInicial from "./EscritorioInicial";
+import PermissoesNavegador from "./PermissoesNavegador";
 import { ComunicacaoProvider } from "./comunicacao/ComunicacaoProvider";
 import NovidadesBell from "./comunicacao/NovidadesBell";
 import NotificacoesBell from "./notificacoes/NotificacoesBell";
@@ -225,6 +227,8 @@ export default function PanelShell({
         </div>
 
         <ReminderPopup />
+        <EscritorioInicial />
+        <PermissoesNavegador />
         <AnnouncementOverlays />
       </div>
     </ComunicacaoProvider>

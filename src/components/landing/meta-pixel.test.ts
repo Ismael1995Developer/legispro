@@ -25,30 +25,26 @@ function markup(consent: MarketingConsent | null) {
 }
 
 describe("Pixel da landing no HTML", () => {
-  it("sem decisão: banner com os dois botões iguais e nenhum tráfego da Meta", () => {
+  it("sem decisão: banner no formato da LeadForge e nenhum tráfego da Meta", () => {
     const out = markup(null);
-    expect(out).toContain("Aceitar");
-    expect(out).toContain("Recusar");
-    const classes = [...out.matchAll(/<button[^>]*class="([^"]*)"/g)].map(
-      (match) => match[1],
-    );
-    expect(classes).toHaveLength(2);
-    expect(classes[0]).toBe(classes[1]);
+    expect(out).toContain("Sua privacidade é importante para nós");
+    expect(out).toContain("Aceitar todos");
+    expect(out).toContain("Rejeitar opcionais");
+    expect(out).toContain("Configurar preferências");
     expect(out).not.toContain("facebook");
     expect(out).not.toContain(LEGISPRO_META_PIXEL_ID);
-    expect(out).not.toContain("Revogar");
   });
 
   it("recusa: sem banner, sem Pixel e sem beacon", () => {
     const out = markup("denied");
-    expect(out).not.toContain("Aceitar");
+    expect(out).not.toContain("Aceitar todos");
     expect(out).not.toContain("facebook");
     expect(out).not.toContain(LEGISPRO_META_PIXEL_ID);
   });
 
-  it("aceite: PageView, beacon e o botão de revogar", () => {
+  it("aceite: PageView e beacon, sem pedir a decisão de novo", () => {
     const out = markup("granted");
-    expect(out).toContain("Revogar rastreamento de marketing");
+    expect(out).not.toContain("Aceitar todos");
     expect(out).toContain(`fbq('init','${LEGISPRO_META_PIXEL_ID}')`);
     expect(out).toContain("fbq('track','PageView')");
     expect(out).toContain("www.facebook.com/tr");

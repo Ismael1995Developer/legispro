@@ -4,6 +4,7 @@ import {
   consumeLandingPageView,
   LANDING_PAGEVIEW_KEY,
   LEGISPRO_META_PIXEL_ID,
+  consentCookieDomain,
   marketingConsentCookie,
   META_CONSENT_COOKIE,
   parseMarketingConsent,
@@ -29,12 +30,33 @@ describe("consentimento de marketing da landing", () => {
     expect(parseMarketingConsent("granted; Domain=.evil.test")).toBeNull();
   });
 
-  it("o cookie fica no host da landing, sem Domain", () => {
+  it("fora da LeadForge o cookie fica no host, sem Domain", () => {
     const cookie = marketingConsentCookie("denied", true);
     expect(cookie.startsWith(`${META_CONSENT_COOKIE}=denied`)).toBe(true);
     expect(cookie).toContain("Secure");
     expect(cookie).not.toContain("Domain=");
     expect(marketingConsentCookie("granted", false)).not.toContain("Secure");
+    expect(consentCookieDomain("localhost")).toBeNull();
+    expect(consentCookieDomain("evil-leadforgedigital.com.br")).toBeNull();
+  });
+
+  it("no domínio da LeadForge a decisão chega ao checkout", () => {
+    expect(consentCookieDomain("legispro.leadforgedigital.com.br")).toBe(
+      ".leadforgedigital.com.br",
+    );
+    expect(consentCookieDomain("leadforgedigital.com.br")).toBe(
+      ".leadforgedigital.com.br",
+    );
+    const cookie = marketingConsentCookie(
+      "granted",
+      true,
+      ".leadforgedigital.com.br",
+    );
+    expect(cookie).toContain("Domain=.leadforgedigital.com.br");
+    expect(cookie).toContain(`${META_CONSENT_COOKIE}=granted`);
+    expect(marketingConsentCookie("granted", true, ".evil.test")).not.toContain(
+      "Domain=",
+    );
   });
 
   it("lê o valor certo no meio de outros cookies", () => {

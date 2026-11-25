@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import PlanoExtrasShell, { Secao } from "@/components/painel/PlanoExtrasShell";
-import { contratarUrl } from "@/components/painel/UpgradeExtrasPagina";
+import { contratarUrl } from "@/lib/ia/contratar-url";
 import type { ReferralView } from "@/lib/ia/leadforge-client";
 import { formatBRL } from "@/lib/landing/offer";
 

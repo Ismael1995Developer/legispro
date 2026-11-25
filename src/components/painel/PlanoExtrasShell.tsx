@@ -10,6 +10,8 @@ export const ACAO_LEADFORGE =
 export type PonteResposta<T> = {
   available: boolean;
   planoUrl: string | null;
+  /** Conta sem cobrança. A tela de plano explica a isenção. */
+  exempt?: boolean;
 } & Partial<T>;
 
 /**
@@ -29,16 +31,34 @@ export default function PlanoExtrasShell<T>({
   const [data, setData] = useState<PonteResposta<T> | null>(null);
   const [erro, setErro] = useState(false);
 
-  const carregar = useCallback(() => {
-    setErro(false);
-    setData(null);
-    fetch(endpoint, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("falha"))))
-      .then((body: PonteResposta<T>) => setData(body))
-      .catch(() => setErro(true));
-  }, [endpoint]);
+  const carregar = useCallback(
+    (silent = false) => {
+      if (!silent) {
+        setErro(false);
+        setData(null);
+      }
+      fetch(endpoint, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error("falha"))))
+        .then((body: PonteResposta<T>) => {
+          setErro(false);
+          setData(body);
+        })
+        .catch(() => {
+          if (!silent) setErro(true);
+        });
+    },
+    [endpoint],
+  );
 
   useEffect(() => carregar(), [carregar]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") carregar(true);
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
+  }, [carregar]);
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -57,7 +77,7 @@ export default function PlanoExtrasShell<T>({
           </p>
           <button
             type="button"
-            onClick={carregar}
+            onClick={() => carregar()}
             className="rounded-lg border border-gray-300 px-3 py-1.5 font-medium hover:bg-gray-50"
           >
             Tentar de novo

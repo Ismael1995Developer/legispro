@@ -46,6 +46,7 @@ import {
   sumOpenBalance,
 } from "@/lib/financeiro/payment-where";
 import { overdueDueDateLimit } from "@/lib/financeiro/entry-status";
+import { labelAreaSlices, type AreaSlice } from "./areas";
 import { dateKeyInSaoPaulo, toDateOnlyRange } from "./date";
 import { tenantOrLegacy } from "./scope";
 import {
@@ -545,6 +546,19 @@ export async function computeQuarterlyEstimate(
   };
 }
 
+export async function countActiveProcessesByArea(
+  tenantId: string,
+): Promise<AreaSlice[]> {
+  const rows = await prisma.process.groupBy({
+    by: ["area"],
+    where: { ...tenantOrLegacy(tenantId), status: "em_andamento" },
+    _count: { _all: true },
+  });
+  return labelAreaSlices(
+    rows.map((row) => ({ area: row.area, count: row._count._all })),
+  );
+}
+
 export interface ExecutiveDashboardData {
   period: DashboardPeriodRange;
   finance: ExecutiveFinance;
@@ -552,24 +566,32 @@ export interface ExecutiveDashboardData {
   revenueSeries: MonthlyFinancePoint[];
   commercialSeries: MonthlyCommercialPoint[];
   estimate: QuarterlyEstimate;
+  areas: AreaSlice[];
 }
 
 /** Ponto de entrada único da camada executiva — usado pela rota da API.
- * As 5 consultas rodam em paralelo (nenhuma depende do resultado da outra). */
+ * As consultas rodam em paralelo (nenhuma depende do resultado da outra). */
 export async function getExecutiveDashboard(
   input: DashboardPeriodInput,
   tenantId: string,
   now = new Date(),
 ): Promise<ExecutiveDashboardData> {
   const period = resolveDashboardPeriod(input, now);
-  const [finance, commercial, revenueSeries, commercialSeries, estimate] =
-    await Promise.all([
-      computeExecutiveFinance(period, tenantId),
-      computeExecutiveCommercial(period, tenantId),
-      getRevenueSeries(period, tenantId),
-      getCommercialSeries(period, tenantId),
-      computeQuarterlyEstimate(tenantId, now),
-    ]);
+  const [
+    finance,
+    commercial,
+    revenueSeries,
+    commercialSeries,
+    estimate,
+    areas,
+  ] = await Promise.all([
+    computeExecutiveFinance(period, tenantId),
+    computeExecutiveCommercial(period, tenantId),
+    getRevenueSeries(period, tenantId),
+    getCommercialSeries(period, tenantId),
+    computeQuarterlyEstimate(tenantId, now),
+    countActiveProcessesByArea(tenantId),
+  ]);
   return {
     period,
     finance,
@@ -577,5 +599,6 @@ export async function getExecutiveDashboard(
     revenueSeries,
     commercialSeries,
     estimate,
+    areas,
   };
 }

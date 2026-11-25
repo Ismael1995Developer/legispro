@@ -3,6 +3,10 @@ import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
 import { ensureAdminRole, ensurePrimaryUnit } from "./bootstrap-master";
 import { ensureTenantPipelines } from "@/lib/acoes/pipeline-seed";
+import {
+  ensureDefaultFinancialCategories,
+  ensureDefaultPaymentMethods,
+} from "@/lib/config/options-repository";
 import type { ModuleKey } from "@/lib/modules/catalog";
 
 /**
@@ -114,6 +118,8 @@ export async function provisionTenant(
   await ensurePrimaryUnit(prisma, tenant.id, name);
   // Fluxos e etapas do Kanban de Ações do escritório (idempotente).
   await ensureTenantPipelines(prisma, tenant.id);
+  await ensureDefaultFinancialCategories(prisma, tenant.id);
+  await ensureDefaultPaymentMethods(prisma, tenant.id);
 
   if (existingUser) {
     // Feature-049: titular que declarou na LeadForge depois da criação

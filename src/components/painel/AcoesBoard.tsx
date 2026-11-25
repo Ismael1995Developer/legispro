@@ -36,6 +36,7 @@ import {
   type ActionSort,
 } from "@/lib/acoes/sort";
 import { formatDateBR } from "@/lib/datas";
+import { onDataChanged } from "@/lib/painel-events";
 import AcoesKanban from "./acoes/AcoesKanban";
 
 const inputClass =
@@ -72,32 +73,55 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
   const [pipelineId, setPipelineId] = useState("");
 
   useEffect(() => {
-    fetch("/api/painel/acoes/pipelines", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        const list: LegalActionPipelineDTO[] = d?.pipelines ?? [];
-        setPipelines(list);
-        const preferred = readPreferredPipelineKey();
-        if (preferred === ALL_PIPELINES) {
-          setPipelineId(ALL_PIPELINES);
-          setView("list");
-          return;
-        }
-        // Fluxo lembrado > padrão da área lembrada (Processos/CRM) > Geral.
-        const area = readPreferredArea();
-        const chosen =
-          list.find((p) => p.key === preferred) ??
-          (area
-            ? list.find((p) => p.area === area && p.isDefaultForArea)
-            : undefined) ??
-          list.find((p) => p.key === "GERAL") ??
-          list[0];
-        setPipelineId(chosen ? String(chosen.id) : ALL_PIPELINES);
-      })
-      .catch(() => {
-        setPipelines([]);
-        setPipelineId(ALL_PIPELINES);
-      });
+    let cancelled = false;
+    const loadPipelines = () => {
+      fetch("/api/painel/acoes/pipelines", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (cancelled) return;
+          const list: LegalActionPipelineDTO[] = d?.pipelines ?? [];
+          setPipelines(list);
+          setPipelineId((current) => {
+            if (
+              current &&
+              (current === ALL_PIPELINES ||
+                list.some((p) => String(p.id) === current))
+            ) {
+              return current;
+            }
+            const preferred = readPreferredPipelineKey();
+            if (preferred === ALL_PIPELINES) {
+              setView("list");
+              return ALL_PIPELINES;
+            }
+            const area = readPreferredArea();
+            const chosen =
+              list.find((p) => p.key === preferred) ??
+              (area
+                ? list.find((p) => p.area === area && p.isDefaultForArea)
+                : undefined) ??
+              list.find((p) => p.key === "GERAL") ??
+              list[0];
+            return chosen ? String(chosen.id) : ALL_PIPELINES;
+          });
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setPipelines((current) => current ?? []);
+          setPipelineId((current) => current || ALL_PIPELINES);
+        });
+    };
+    loadPipelines();
+    const refresh = () => {
+      if (document.visibilityState === "visible") loadPipelines();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    const stop = onDataChanged(refresh);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", refresh);
+      stop();
+    };
   }, []);
 
   const choosePipeline = (value: string) => {
@@ -211,6 +235,18 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
   const reload = useCallback(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") reload();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    const stop = onDataChanged(refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      stop();
+    };
+  }, [reload]);
   const showError = useCallback((message: string | null) => {
     setError(message);
   }, []);

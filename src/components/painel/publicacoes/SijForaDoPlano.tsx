@@ -19,16 +19,16 @@ export default function SijForaDoPlano({
     >
       <Lock aria-hidden="true" className="h-4 w-4 shrink-0" />
       <p className="min-w-0 flex-1">
-        A importação automática do SIJ não está no seu plano. Ela vem nos planos
-        Plus e Premium e pode ser contratada à parte no Basic. As publicações já
-        importadas continuam disponíveis.
+        A importação automática de publicações e intimações não está no seu
+        plano. Ela vem nos planos Plus e Premium e pode ser contratada à parte
+        no Basic. As publicações já importadas continuam disponíveis.
       </p>
       {podeContratar ? (
         <Link
           href="/painel/configuracoes/upgrade-extras"
           className="rounded-lg bg-primary px-3 py-1.5 font-semibold text-white hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
         >
-          Contratar SIJ
+          Contratar
         </Link>
       ) : null}
     </div>

@@ -15,6 +15,7 @@ import {
   FileText,
   Handshake,
   Inbox,
+  LayoutDashboard,
   Megaphone,
   MessageCircle,
   Scale,
@@ -47,6 +48,7 @@ export type SettingsSectionId =
   | "fluxos-por-area"
   | "categorias-financeiras"
   | "formas-pagamento"
+  | "painel-inicial"
   | "publicacoes"
   | "sij"
   | "google-agenda"
@@ -133,15 +135,22 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     kind: "secao",
   },
   {
+    slug: "painel-inicial",
+    titulo: "Painel inicial",
+    icone: LayoutDashboard,
+    tom: "sky",
+    kind: "secao",
+  },
+  {
     slug: "publicacoes",
-    titulo: "Publicações e intimações",
+    titulo: "Monitoramento de OAB",
     icone: Scale,
     tom: "emerald",
     kind: "secao",
   },
   {
     slug: "sij",
-    titulo: "SIJ — caixa de publicações",
+    titulo: "Publicações e intimações",
     icone: Inbox,
     tom: "indigo",
     kind: "secao",
@@ -165,7 +174,7 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     titulo: "Meta Ads",
     icone: Megaphone,
     tom: "indigo",
-    kind: "secao",
+    kind: "breve",
   },
 ];
 

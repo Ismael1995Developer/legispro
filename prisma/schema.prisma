@@ -328,6 +328,9 @@ model User {
   oabNumber String?
   oabState  String? // UF da seccional (ex.: RS)
 
+  /// Módulos e modo inicial da aba Dashboard. Nulo = painel completo.
+  dashboardPreferences Json?
+
   /// HUMAN | AI — pessoa ou agente de IA, definido na criação e nunca trocado
   /// depois. IA não tem senha nem entra pelo login: acessa a API com chave
   /// própria (`UserApiKey`), com as permissões do cargo dela e nunca nada de

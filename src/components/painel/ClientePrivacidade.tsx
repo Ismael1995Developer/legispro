@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { formatDateBR, saoPauloDateKey } from "@/lib/datas";
 import type { ClientDTO } from "@/lib/clientes/types";
+import Switch from "@/components/ui/switch";
 
 type Flag =
   | "lgpdConsent"
@@ -159,23 +160,12 @@ function Row({
         <span className="block text-sm font-medium text-gray-800">{label}</span>
         {hint && <span className="block text-xs text-gray-500">{hint}</span>}
       </span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
+      <Switch
+        checked={checked}
         disabled={disabled}
-        onClick={onToggle}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
-          checked ? "bg-primary" : "bg-gray-300"
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${
-            checked ? "translate-x-5" : "translate-x-0.5"
-          }`}
-        />
-      </button>
+        label={label}
+        onCheckedChange={onToggle}
+      />
     </div>
   );
 }

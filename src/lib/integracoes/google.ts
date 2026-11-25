@@ -1,8 +1,10 @@
 /**
  * Integração com o Google Agenda (Calendar) via REST (sem dependências).
- * OAuth2 "offline" (refresh token) + criação de eventos. Credenciais e token
- * ficam em `Setting`. Ativa quando o admin configura Client ID/Secret e conclui
- * o "Conectar".
+ * OAuth2 "offline" (refresh token) + criação de eventos.
+ *
+ * O aplicativo OAuth (Client ID e Client Secret) é da plataforma e vem do
+ * ambiente. Cada escritório só autoriza a própria conta Google; o refresh
+ * token fica em `Setting`, por tenant.
  */
 
 import { env } from "@/config/env";
@@ -16,8 +18,6 @@ import jwt from "jsonwebtoken";
 const GOOGLE_HTTP_TIMEOUT_MS = 15_000;
 
 export const GOOGLE_KEYS = {
-  clientId: "google_client_id",
-  clientSecret: "google_client_secret",
   calendarId: "google_calendar_id",
   refreshToken: "google_refresh_token",
   lastSyncedAt: "google_last_synced_at",
@@ -68,8 +68,21 @@ export function redirectUri(): string {
   return `${env.SITE_URL.replace(/\/$/, "")}/api/painel/integracoes/google/callback`;
 }
 
+/** Client ID e Secret do aplicativo OAuth da plataforma. Sem os dois, o
+ * botão de conectar não abre o Google. */
+export function googleAppCredentials(): {
+  clientId: string;
+  clientSecret: string;
+} | null {
+  const clientId = (process.env.GOOGLE_OAUTH_CLIENT_ID ?? "").trim();
+  const clientSecret = (process.env.GOOGLE_OAUTH_CLIENT_SECRET ?? "").trim();
+  if (!clientId || !clientSecret) return null;
+  return { clientId, clientSecret };
+}
+
 export interface GoogleStatus {
-  configured: boolean; // client id/secret salvos
+  /** Aplicativo OAuth da plataforma configurado (variáveis de ambiente). */
+  configured: boolean;
   connected: boolean; // refresh token presente
   calendarId: string;
   /** Resultado da última leitura de eventos (getUpcomingGoogleEvents). */
@@ -78,10 +91,9 @@ export interface GoogleStatus {
 }
 
 export async function getGoogleStatus(tenantId: string): Promise<GoogleStatus> {
+  const app = googleAppCredentials();
   const s = await getSettings(
     [
-      GOOGLE_KEYS.clientId,
-      GOOGLE_KEYS.clientSecret,
       GOOGLE_KEYS.refreshToken,
       GOOGLE_KEYS.calendarId,
       GOOGLE_KEYS.lastSyncedAt,
@@ -90,8 +102,8 @@ export async function getGoogleStatus(tenantId: string): Promise<GoogleStatus> {
     tenantId,
   );
   return {
-    configured: Boolean(s[GOOGLE_KEYS.clientId] && s[GOOGLE_KEYS.clientSecret]),
-    connected: Boolean(s[GOOGLE_KEYS.refreshToken]),
+    configured: Boolean(app),
+    connected: Boolean(app && s[GOOGLE_KEYS.refreshToken]),
     calendarId: s[GOOGLE_KEYS.calendarId] || "primary",
     lastSyncedAt: s[GOOGLE_KEYS.lastSyncedAt] || null,
     lastSyncError: s[GOOGLE_KEYS.lastSyncError] || null,
@@ -162,15 +174,11 @@ export function verifyGoogleOAuthState(
   }
 }
 
-export async function buildAuthUrl(
-  tenantId: string,
-  state?: string,
-): Promise<string | null> {
-  const s = await getSettings([GOOGLE_KEYS.clientId], tenantId);
-  const clientId = s[GOOGLE_KEYS.clientId];
-  if (!clientId) return null;
+export function buildAuthUrl(state?: string): string | null {
+  const app = googleAppCredentials();
+  if (!app) return null;
   const params = new URLSearchParams({
-    client_id: clientId,
+    client_id: app.clientId,
     redirect_uri: redirectUri(),
     response_type: "code",
     scope: SCOPE,
@@ -186,15 +194,8 @@ export async function exchangeCode(
   code: string,
   tenantId: string,
 ): Promise<boolean> {
-  const s = await getSettings(
-    [GOOGLE_KEYS.clientId, GOOGLE_KEYS.clientSecret],
-    tenantId,
-  );
-  const clientId = s[GOOGLE_KEYS.clientId];
-  const clientSecret = s[GOOGLE_KEYS.clientSecret]
-    ? decryptSecret(s[GOOGLE_KEYS.clientSecret])
-    : null;
-  if (!clientId || !clientSecret) return false;
+  const app = googleAppCredentials();
+  if (!app) return false;
 
   const res = await fetch("https://oauth2.googleapis.com/token", {
     signal: AbortSignal.timeout(GOOGLE_HTTP_TIMEOUT_MS),
@@ -202,8 +203,8 @@ export async function exchangeCode(
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       code,
-      client_id: clientId,
-      client_secret: clientSecret,
+      client_id: app.clientId,
+      client_secret: app.clientSecret,
       redirect_uri: redirectUri(),
       grant_type: "authorization_code",
     }),
@@ -245,18 +246,10 @@ export function resetGoogleTokenCache(): void {
 
 /** Obtém um access token (do cache ou novo, a partir do refresh token salvo). */
 async function getAccessToken(tenantId: string): Promise<string | null> {
-  const s = await getSettings(
-    [GOOGLE_KEYS.clientId, GOOGLE_KEYS.clientSecret, GOOGLE_KEYS.refreshToken],
-    tenantId,
-  );
-  if (
-    !s[GOOGLE_KEYS.clientId] ||
-    !s[GOOGLE_KEYS.clientSecret] ||
-    !s[GOOGLE_KEYS.refreshToken]
-  ) {
-    return null;
-  }
-  const key = `${s[GOOGLE_KEYS.clientId]}|${s[GOOGLE_KEYS.refreshToken]}`;
+  const app = googleAppCredentials();
+  const s = await getSettings([GOOGLE_KEYS.refreshToken], tenantId);
+  if (!app || !s[GOOGLE_KEYS.refreshToken]) return null;
+  const key = `${app.clientId}|${s[GOOGLE_KEYS.refreshToken]}`;
   const cached = tokenCache.get(tenantId);
   if (cached && cached.key === key && cached.expiresAt > Date.now()) {
     return cached.token;
@@ -266,8 +259,8 @@ async function getAccessToken(tenantId: string): Promise<string | null> {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
-      client_id: s[GOOGLE_KEYS.clientId],
-      client_secret: decryptSecret(s[GOOGLE_KEYS.clientSecret]),
+      client_id: app.clientId,
+      client_secret: app.clientSecret,
       refresh_token: decryptSecret(s[GOOGLE_KEYS.refreshToken]),
       grant_type: "refresh_token",
     }),

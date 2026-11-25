@@ -10,16 +10,19 @@ vi.mock("next/image", () => ({
 
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
 import type { LandingOffer, LandingPackage } from "@/lib/landing/offer";
+import { FAQ } from "./content";
 import { LandingPlans } from "./LandingPlans";
 import {
   LandingAddons,
+  LandingBeforeAfter,
+  LandingBento,
   LandingFaq,
-  LandingFeatures,
   LandingFinalCta,
   LandingFooter,
   LandingHero,
   LandingMonitoring,
-  LandingProblems,
+  LandingSecurity,
+  LandingShowcase,
   LandingSteps,
 } from "./LandingSections";
 
@@ -77,6 +80,7 @@ const OFFER: LandingOffer = {
     }),
   ],
   addons: [],
+  services: [],
 };
 
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
@@ -216,19 +220,21 @@ describe("Página inteira: marca, navegação e promessas", () => {
   const page = html(
     createElement("div", null, [
       createElement(LandingHero, { key: 1 }),
-      createElement(LandingProblems, { key: 2 }),
-      createElement(LandingFeatures, { key: 3 }),
-      createElement(LandingMonitoring, { key: 4 }),
-      createElement(LandingSteps, { key: 5 }),
+      createElement(LandingMonitoring, { key: 2 }),
+      createElement(LandingShowcase, { key: 3 }),
+      createElement(LandingBento, { key: 4 }),
+      createElement(LandingBeforeAfter, { key: 5 }),
+      createElement(LandingSteps, { key: 6 }),
       createElement(LandingPlans, {
-        key: 6,
+        key: 7,
         result: { status: "ok", offer: OFFER },
         base: BASE,
       }),
-      createElement(LandingAddons, { key: 7, offer: OFFER }),
-      createElement(LandingFaq, { key: 8 }),
-      createElement(LandingFinalCta, { key: 9 }),
-      createElement(LandingFooter, { key: 10, legalBase: BASE }),
+      createElement(LandingAddons, { key: 8, offer: OFFER }),
+      createElement(LandingSecurity, { key: 9 }),
+      createElement(LandingFaq, { key: 10 }),
+      createElement(LandingFinalCta, { key: 11 }),
+      createElement(LandingFooter, { key: 12, legalBase: BASE }),
     ]),
   );
 
@@ -243,19 +249,19 @@ describe("Página inteira: marca, navegação e promessas", () => {
 
   it("tem um único h1 com a promessa e a marca LegisPro", () => {
     expect(page.match(/<h1/g)).toHaveLength(1);
-    expect(page).toContain("Sua advocacia mais organizada");
+    expect(page).toContain("Menos cadastros");
     expect(page).toContain('alt="LegisPro"');
   });
 
   it("os botões do hero rolam até as seções que existem", () => {
     expect(page).toContain('href="#planos"');
-    expect(page).toContain('href="#funcionalidades"');
+    expect(page).toContain('href="#em-funcionamento"');
     expect(page).toContain('id="planos"');
-    expect(page).toContain('id="funcionalidades"');
+    expect(page).toContain('id="em-funcionamento"');
   });
 
-  it("FAQ com as 11 perguntas em acordeão", () => {
-    expect(page.match(/<details/g)).toHaveLength(11);
+  it("FAQ com uma pergunta por item, em acordeão", () => {
+    expect(page.match(/<details/g)).toHaveLength(FAQ.length);
   });
 
   it("não promete o que o produto não faz", () => {

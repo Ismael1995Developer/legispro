@@ -54,6 +54,8 @@ export default function PipelineSettings() {
         ok: false,
         text: await readError(response, "Não foi possível salvar o fluxo."),
       });
+    } else {
+      notifyDataChanged("acoes:pipeline");
     }
     load();
   }
@@ -77,6 +79,7 @@ export default function PipelineSettings() {
       return;
     }
     setName("");
+    notifyDataChanged("acoes:pipeline");
     setMessage({
       ok: true,
       text: 'Fluxo criado com Entrada, Encerrado e Cancelada. Adicione as etapas em "Etapas das ações".',

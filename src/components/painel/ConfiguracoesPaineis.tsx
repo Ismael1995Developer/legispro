@@ -12,17 +12,21 @@ import {
   Loader2,
   Plus,
   Trash2,
-  Eye,
-  EyeOff,
   CheckCircle2,
   AlertTriangle,
   CalendarClock,
+  ChevronDown,
+  CornerDownRight,
   Megaphone,
+  MoreHorizontal,
+  Pencil,
   Scale,
+  Tag,
 } from "lucide-react";
-import { OPTION_KIND_LABELS, type OptionDTO } from "@/lib/config/options";
-import type { LegalActionStageDTO } from "@/lib/acoes/types";
+import type { OptionDTO } from "@/lib/config/options";
 import type { TagDTO } from "@/lib/tags/types";
+import OpcoesCatalogo from "@/components/painel/config/OpcoesCatalogo";
+import CatalogoMoldura from "@/components/painel/config/CatalogoMoldura";
 import { BRAND_COLORS } from "@/config/brand";
 
 /* --------------------------- Tags de processos --------------------------- */
@@ -33,6 +37,11 @@ export function TagSettings() {
   const [color, setColor] = useState<string>(BRAND_COLORS.navy);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<"ativas" | "arquivadas">("ativas");
+  const [query, setQuery] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [menu, setMenu] = useState<number | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
 
   const load = useCallback(() => {
     fetch("/api/painel/tags?includeArchived=1")
@@ -74,206 +83,194 @@ export function TagSettings() {
     load();
   }
 
+  if (tags === null) {
+    return (
+      <div className="flex items-center gap-2 py-4 text-sm text-gray-400">
+        <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
+      </div>
+    );
+  }
+
+  const needle = query.trim().toLowerCase();
+  const visible = tags.filter((tag) => {
+    if (needle && !tag.name.toLowerCase().includes(needle)) return false;
+    return tab === "arquivadas" ? tag.archived : !tag.archived;
+  });
+
   return (
-    <section className="rounded-xl border border-gray-200 bg-white p-4">
-      <h3 className="text-sm font-semibold text-gray-900">Tags de processos</h3>
-      <p className="mt-1 text-xs text-gray-500">
-        Use para marcar processos (urgente, aguardando cliente, alto valor…).
-        Arquivar uma tag não remove o histórico dos processos já marcados.
-      </p>
-      {error && <p className="mt-2 text-xs text-danger">{error}</p>}
-      {tags === null ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-gray-400">
-          <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
-        </div>
+    <CatalogoMoldura
+      description="Marca processos (urgente, aguardando cliente, alto valor). Arquivar preserva o histórico."
+      stats={[
+        {
+          id: "ativas",
+          label: "Ativas",
+          value: tags.filter((tag) => !tag.archived).length,
+          icon: Tag,
+          tone: "text-emerald-700",
+        },
+        {
+          id: "arquivadas",
+          label: "Arquivadas",
+          value: tags.filter((tag) => tag.archived).length,
+          icon: Tag,
+          tone: "text-gray-500",
+        },
+      ]}
+      tabs={[
+        { id: "ativas", label: "Ativas" },
+        { id: "arquivadas", label: "Arquivadas" },
+      ]}
+      tab={tab}
+      onTab={(id) => setTab(id === "arquivadas" ? "arquivadas" : "ativas")}
+      query={query}
+      onQuery={setQuery}
+      searchPlaceholder="Pesquisar tag..."
+      action={
+        adding ? (
+          <form
+            className="flex items-center gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void add();
+            }}
+          >
+            <input
+              type="color"
+              value={color}
+              onChange={(event) => setColor(event.target.value)}
+              className="h-9 w-9 shrink-0 cursor-pointer rounded border border-gray-200"
+              aria-label="Cor da nova tag"
+            />
+            <input
+              autoFocus
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder="Nova tag"
+              aria-label="Nova tag"
+              className="w-40 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={busy || !name.trim()}
+              className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
+            >
+              <Plus className="h-4 w-4" /> Nova tag
+            </button>
+          </form>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-2 text-sm font-medium text-white"
+          >
+            <Plus className="h-4 w-4" /> Nova tag
+          </button>
+        )
+      }
+    >
+      {error ? <p className="text-sm text-amber-800">{error}</p> : null}
+      {visible.length === 0 ? (
+        <p className="py-6 text-center text-sm text-gray-400">
+          Nenhuma tag neste grupo.
+        </p>
       ) : (
-        <ul className="my-3 divide-y divide-gray-100">
-          {tags.map((tag) => (
-            <li key={tag.id} className="flex items-center gap-2 py-2">
-              <input
-                type="color"
-                defaultValue={tag.color}
-                onBlur={(event) =>
-                  event.target.value !== tag.color &&
-                  update(tag, { color: event.target.value })
-                }
-                className="h-7 w-7 shrink-0 cursor-pointer rounded border border-gray-200"
-                aria-label={`Cor de ${tag.name}`}
-              />
-              <input
-                defaultValue={tag.name}
-                onBlur={(event) =>
-                  event.target.value.trim() !== tag.name &&
-                  event.target.value.trim() &&
-                  update(tag, { name: event.target.value.trim() })
-                }
-                className={`min-w-0 flex-1 rounded px-2 py-1 text-sm ${tag.archived ? "text-gray-400 line-through" : "text-gray-800"}`}
-              />
-              <span className="shrink-0 text-xs text-gray-400">
-                {tag.processCount} processo{tag.processCount === 1 ? "" : "s"}
+        <section className="overflow-hidden rounded-xl border border-gray-200">
+          <div className="flex items-center gap-3 px-4 py-3">
+            <ChevronDown className="h-4 w-4 text-gray-500" />
+            <span>
+              <span className="block text-sm font-semibold text-gray-900">
+                Tags de processos
               </span>
-              <button
-                type="button"
-                onClick={() => update(tag, { archived: !tag.archived })}
-                className="rounded p-1.5 text-gray-400 hover:text-brand-primary"
-                title={tag.archived ? "Reativar" : "Arquivar"}
-              >
-                {tag.archived ? (
-                  <EyeOff className="h-4 w-4" />
+              <span className="block text-xs text-gray-500">
+                {visible.length} {visible.length === 1 ? "item" : "itens"}
+              </span>
+            </span>
+          </div>
+          <ul className="divide-y divide-gray-100 border-t border-gray-100">
+            {visible.map((tag) => (
+              <li key={tag.id} className="flex items-center gap-3 px-4 py-3">
+                <CornerDownRight className="h-4 w-4 shrink-0 text-gray-300" />
+                <input
+                  type="color"
+                  defaultValue={tag.color}
+                  onBlur={(event) =>
+                    event.target.value !== tag.color &&
+                    update(tag, { color: event.target.value })
+                  }
+                  className="h-7 w-7 shrink-0 cursor-pointer rounded border border-gray-200"
+                  aria-label={`Cor de ${tag.name}`}
+                />
+                {editing === tag.id ? (
+                  <input
+                    autoFocus
+                    defaultValue={tag.name}
+                    aria-label={`Nome de ${tag.name}`}
+                    className="min-w-0 flex-1 rounded-lg border border-gray-200 px-2 py-1 text-sm"
+                    onBlur={(event) => {
+                      const next = event.target.value.trim();
+                      if (next && next !== tag.name)
+                        update(tag, { name: next });
+                      setEditing(null);
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                  />
                 ) : (
-                  <Eye className="h-4 w-4" />
+                  <span
+                    className={`min-w-0 flex-1 text-sm ${
+                      tag.archived
+                        ? "text-gray-400 line-through"
+                        : "text-gray-800"
+                    }`}
+                  >
+                    {tag.name}
+                    <span className="ml-2 text-xs text-gray-400">
+                      {tag.processCount} processo
+                      {tag.processCount === 1 ? "" : "s"}
+                    </span>
+                  </span>
                 )}
-              </button>
-            </li>
-          ))}
-        </ul>
+                <button
+                  type="button"
+                  className="rounded p-1.5 text-gray-400 hover:text-primary"
+                  aria-label={`Editar ${tag.name}`}
+                  onClick={() => setEditing(tag.id)}
+                >
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    className="rounded p-1.5 text-gray-400 hover:text-primary"
+                    aria-label={`Ações de ${tag.name}`}
+                    onClick={() =>
+                      setMenu((current) => (current === tag.id ? null : tag.id))
+                    }
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </button>
+                  {menu === tag.id ? (
+                    <div className="absolute right-0 z-10 mt-1 w-36 rounded-lg border border-gray-200 bg-white py-1 text-sm shadow-lg">
+                      <button
+                        type="button"
+                        className="block w-full px-3 py-2 text-left text-gray-700 hover:bg-gray-50"
+                        onClick={() => {
+                          void update(tag, { archived: !tag.archived });
+                          setMenu(null);
+                        }}
+                      >
+                        {tag.archived ? "Reativar" : "Arquivar"}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
-      <div className="flex gap-2">
-        <input
-          type="color"
-          value={color}
-          onChange={(event) => setColor(event.target.value)}
-          className="h-9 w-9 shrink-0 cursor-pointer rounded border border-gray-200"
-          aria-label="Cor da nova tag"
-        />
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && add()}
-          placeholder="Nova tag"
-          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
-        />
-        <button
-          type="button"
-          onClick={add}
-          disabled={busy || !name.trim()}
-          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" /> Adicionar
-        </button>
-      </div>
-    </section>
-  );
-}
-
-export function ActionStageSettings() {
-  const [stages, setStages] = useState<LegalActionStageDTO[] | null>(null);
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  const load = useCallback(() => {
-    fetch("/api/painel/acoes/etapas")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((result) => setStages(result?.stages ?? []))
-      .catch(() => setStages([]));
-  }, []);
-
-  useEffect(() => load(), [load]);
-
-  async function add() {
-    const label = name.trim();
-    if (!label) return;
-    const key = label
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toUpperCase()
-      .replace(/[^A-Z0-9]+/g, "_")
-      .replace(/^_|_$/g, "");
-    setBusy(true);
-    await fetch("/api/painel/acoes/etapas", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: label,
-        key,
-        color: "gray",
-        sortOrder: (stages?.length ?? 0) * 10 + 100,
-      }),
-    });
-    setName("");
-    setBusy(false);
-    load();
-  }
-
-  async function update(
-    stage: LegalActionStageDTO,
-    patch: Partial<LegalActionStageDTO>,
-  ) {
-    await fetch(`/api/painel/acoes/etapas/${stage.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    load();
-  }
-
-  return (
-    <section className="rounded-xl border border-gray-200 bg-white p-4">
-      <h3 className="text-sm font-semibold text-gray-900">Etapas das ações</h3>
-      <p className="mt-1 text-xs text-gray-500">
-        Ordem e disponibilidade das colunas do Kanban. Etapas com ações não são
-        excluídas; podem ser desativadas.
-      </p>
-      {stages === null ? (
-        <div className="flex items-center gap-2 py-4 text-sm text-gray-400">
-          <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
-        </div>
-      ) : (
-        <ul className="my-3 divide-y divide-gray-100">
-          {stages.map((stage) => (
-            <li key={stage.id} className="flex items-center gap-2 py-2">
-              <input
-                defaultValue={stage.name}
-                onBlur={(event) =>
-                  event.target.value.trim() !== stage.name &&
-                  update(stage, { name: event.target.value.trim() })
-                }
-                className={`min-w-0 flex-1 rounded px-2 py-1 text-sm ${stage.active ? "text-gray-800" : "text-gray-400 line-through"}`}
-              />
-              <input
-                type="number"
-                aria-label={`Ordem de ${stage.name}`}
-                defaultValue={stage.sortOrder}
-                onBlur={(event) =>
-                  Number(event.target.value) !== stage.sortOrder &&
-                  update(stage, { sortOrder: Number(event.target.value) })
-                }
-                className="w-20 rounded border border-gray-200 px-2 py-1 text-sm"
-              />
-              <button
-                type="button"
-                onClick={() => update(stage, { active: !stage.active })}
-                className="rounded p-1.5 text-gray-400 hover:text-primary"
-                title={stage.active ? "Desativar" : "Ativar"}
-              >
-                {stage.active ? (
-                  <Eye className="h-4 w-4" />
-                ) : (
-                  <EyeOff className="h-4 w-4" />
-                )}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <div className="flex gap-2">
-        <input
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => event.key === "Enter" && add()}
-          placeholder="Nova etapa"
-          className="flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
-        />
-        <button
-          type="button"
-          onClick={add}
-          disabled={busy || !name.trim()}
-          className="inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-2 text-sm font-medium text-white disabled:opacity-50"
-        >
-          <Plus className="h-4 w-4" /> Adicionar
-        </button>
-      </div>
-    </section>
+    </CatalogoMoldura>
   );
 }
 
@@ -515,12 +512,12 @@ export function DjenCard() {
         </span>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-gray-900 flex items-center gap-1.5">
-            Publicações / Intimações (DJEN){" "}
+            Monitoramento de OAB{" "}
             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           </p>
           <p className="text-xs text-gray-500">
-            Traz as intimações do Diário de Justiça Eletrônico Nacional pela
-            OAB. Aparecem no dashboard.
+            Acompanha as intimações do Diário de Justiça pela OAB cadastrada.
+            Elas aparecem no dashboard.
           </p>
           {data && data.fonte === "escritorio" && data.oabs[0] ? (
             <p className="text-xs text-gray-500 mt-1">
@@ -651,72 +648,74 @@ interface GoogleStatus {
   configured: boolean;
   connected: boolean;
   calendarId: string;
-  redirectUri: string;
   lastSyncedAt: string | null;
   lastSyncError: string | null;
 }
 
 export function GoogleCard() {
   const [status, setStatus] = useState<GoogleStatus | null>(null);
-  const [clientId, setClientId] = useState("");
-  const [clientSecret, setClientSecret] = useState("");
-  const [calendarId, setCalendarId] = useState("");
-  const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    fetch("/api/painel/integracoes/google")
+    fetch("/api/painel/integracoes/google", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: GoogleStatus | null) => {
-        if (d) {
-          setStatus(d);
-          setCalendarId((c) => c || d.calendarId);
-        }
+        if (d) setStatus(d);
       })
       .catch(() => {});
   }, []);
 
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  async function save() {
-    setSaving(true);
-    setMsg(null);
-    try {
-      const res = await fetch("/api/painel/integracoes/google", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ clientId, clientSecret, calendarId }),
-      });
-      if (res.ok) {
-        setStatus(await res.json());
-        setClientSecret("");
-        setMsg("Credenciais salvas.");
-      }
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function sync() {
+  const sync = useCallback(async () => {
     setSyncing(true);
     setMsg(null);
     try {
       const res = await fetch("/api/painel/integracoes/google/sync", {
         method: "POST",
       });
-      const d = await res.json();
+      const d = await res.json().catch(() => ({}));
       setMsg(
         res.ok
-          ? `${d.created} evento(s) enviados ao Google Agenda.`
+          ? `${d.created ?? 0} evento(s) enviados ao Google Agenda.`
           : (d.error ?? "Falha ao sincronizar."),
       );
+      load();
     } finally {
       setSyncing(false);
     }
-  }
+  }, [load]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const flag = url.searchParams.get("google");
+    if (!flag) return;
+    url.searchParams.delete("google");
+    const search = url.searchParams.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${url.pathname}${search ? `?${search}` : ""}`,
+    );
+    if (flag === "ok") {
+      void sync();
+      return;
+    }
+    if (flag === "erro") {
+      setMsg(
+        "Não foi possível concluir a autorização no Google. Tente conectar de novo.",
+      );
+      return;
+    }
+    if (flag === "sem_credenciais") {
+      setMsg("A conexão com o Google ainda não está ativada neste sistema.");
+    }
+  }, [sync]);
+
+  const ready = Boolean(status?.configured);
 
   return (
     <div className="bg-white border border-gray-200 rounded-xl p-4">
@@ -734,15 +733,13 @@ export function GoogleCard() {
             )}
           </p>
           <p className="text-xs text-gray-500">
-            Sincroniza prazos e audiências com o Google Calendar. Requer
-            credenciais OAuth de um projeto no Google Cloud.
+            Um clique abre o Google para autorizar a agenda deste escritório.
+            Prazos e audiências passam a sincronizar com essa conta.
           </p>
           {status?.connected && (
-            <p
-              className={`text-xs mt-0.5 ${status.lastSyncError ? "text-red-600" : "text-gray-400"}`}
-            >
+            <p className="text-xs mt-0.5 text-gray-500">
               {status.lastSyncError
-                ? `Falha na última leitura: ${status.lastSyncError}`
+                ? status.lastSyncError
                 : status.lastSyncedAt
                   ? `Última leitura: ${new Date(status.lastSyncedAt).toLocaleString("pt-BR")}`
                   : "Ainda não sincronizado."}
@@ -751,70 +748,35 @@ export function GoogleCard() {
         </div>
       </div>
 
-      <div className="mt-3 space-y-2">
-        <input
-          value={clientId}
-          onChange={(e) => setClientId(e.target.value)}
-          placeholder={
-            status?.configured ? "Client ID (já salvo)" : "Client ID"
-          }
-          className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm"
-        />
-        <input
-          value={clientSecret}
-          onChange={(e) => setClientSecret(e.target.value)}
-          type="password"
-          placeholder={
-            status?.configured
-              ? "Client Secret (deixe em branco p/ manter)"
-              : "Client Secret"
-          }
-          className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm"
-        />
-        <input
-          value={calendarId}
-          onChange={(e) => setCalendarId(e.target.value)}
-          placeholder="ID do calendário (ou 'primary')"
-          className="w-full px-3 py-2 rounded-lg border border-gray-200 text-sm"
-        />
-        {status?.redirectUri && (
-          <p className="text-xs text-gray-400">
-            URI de redirecionamento (registre no Google Cloud):{" "}
-            <code className="bg-gray-100 px-1 rounded break-all">
-              {status.redirectUri}
-            </code>
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={save}
-            disabled={saving}
-            className="px-3 py-1.5 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-50"
-          >
-            {saving ? "Salvando…" : "Salvar credenciais"}
-          </button>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {status === null ? (
+          <span className="inline-flex items-center gap-2 text-sm text-gray-500">
+            <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
+          </span>
+        ) : ready ? (
           <a
             href="/api/painel/integracoes/google/connect"
-            className={`px-3 py-1.5 rounded-lg border text-sm font-medium ${
-              status?.configured
-                ? "border-gray-200 text-gray-700 hover:bg-gray-50"
-                : "border-gray-200 text-gray-300 pointer-events-none"
-            }`}
+            className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-white hover:bg-primary-dark"
           >
-            {status?.connected ? "Reconectar" : "Conectar"}
+            {status.connected ? "Conectar de novo" : "Conectar com o Google"}
           </a>
+        ) : (
+          <p className="text-sm text-gray-600">
+            A conexão com o Google ainda não está ativada neste sistema.
+          </p>
+        )}
+        {status?.connected ? (
           <button
             type="button"
-            onClick={sync}
-            disabled={syncing || !status?.connected}
-            className="px-3 py-1.5 rounded-lg border border-gray-200 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
+            onClick={() => void sync()}
+            disabled={syncing}
+            className="rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40"
           >
             {syncing ? "Sincronizando…" : "Sincronizar agenda"}
           </button>
-        </div>
-        {msg && <p className="text-xs text-gray-500">{msg}</p>}
+        ) : null}
       </div>
+      {msg && <p className="mt-2 text-xs text-gray-600">{msg}</p>}
     </div>
   );
 }
@@ -833,7 +795,11 @@ export function OptionList({ kind }: { kind: string }) {
 
   useEffect(() => {
     load();
-  }, [load]);
+    if (kind !== "area" && kind !== "payment_method") return;
+    const refresh = () => load();
+    window.addEventListener("legispro-office-setup", refresh);
+    return () => window.removeEventListener("legispro-office-setup", refresh);
+  }, [load, kind]);
 
   async function add() {
     const label = novo.trim();
@@ -881,69 +847,25 @@ export function OptionList({ kind }: { kind: string }) {
     load();
   }
 
-  return (
-    <section className="bg-white border border-gray-200 rounded-xl p-4">
-      <h3 className="text-sm font-semibold text-gray-900 mb-3">
-        {OPTION_KIND_LABELS[kind as keyof typeof OPTION_KIND_LABELS] ?? kind}
-      </h3>
-
-      {items === null ? (
-        <div className="flex items-center gap-2 text-gray-400 py-4">
-          <Loader2 className="w-4 h-4 animate-spin" /> Carregando…
-        </div>
-      ) : (
-        <ul className="divide-y divide-gray-100 mb-3">
-          {items.map((o) => (
-            <li key={o.id} className="flex items-center gap-2 py-2">
-              <input
-                defaultValue={o.label}
-                onBlur={(e) => rename(o, e.target.value)}
-                className={`flex-1 text-sm bg-transparent focus:outline-none focus:bg-gray-50 rounded px-2 py-1 ${
-                  o.active ? "text-gray-800" : "text-gray-400 line-through"
-                }`}
-              />
-              <button
-                onClick={() => toggle(o)}
-                title={o.active ? "Desativar" : "Ativar"}
-                className="p-1.5 text-gray-400 hover:text-primary"
-              >
-                {o.active ? (
-                  <Eye className="w-4 h-4" />
-                ) : (
-                  <EyeOff className="w-4 h-4" />
-                )}
-              </button>
-              <button
-                onClick={() => remove(o)}
-                title="Remover"
-                className="p-1.5 text-gray-400 hover:text-primary"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </li>
-          ))}
-          {items.length === 0 && (
-            <li className="text-sm text-gray-400 py-2">Nenhum item.</li>
-          )}
-        </ul>
-      )}
-
-      <div className="flex items-center gap-2">
-        <input
-          value={novo}
-          onChange={(e) => setNovo(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && add()}
-          placeholder="Adicionar item…"
-          className="flex-1 px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary"
-        />
-        <button
-          onClick={add}
-          disabled={busy || !novo.trim()}
-          className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark disabled:opacity-50 transition-colors"
-        >
-          <Plus className="w-4 h-4" /> Adicionar
-        </button>
+  if (items === null) {
+    return (
+      <div className="flex items-center gap-2 py-4 text-gray-400">
+        <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
       </div>
-    </section>
+    );
+  }
+
+  return (
+    <OpcoesCatalogo
+      kind={kind}
+      items={items}
+      novo={novo}
+      onNovo={setNovo}
+      busy={busy}
+      onAdd={() => void add()}
+      onToggle={(item) => void toggle(item)}
+      onRename={(item, label) => void rename(item, label)}
+      onRemove={(item) => void remove(item)}
+    />
   );
 }
