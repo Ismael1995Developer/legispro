@@ -7,7 +7,9 @@
 
 import Image from "next/image";
 import { LandingCookieSettings } from "./LandingConsent";
-import { CheckCircle2, ChevronDown } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import WaitlistForm from "./WaitlistForm";
+import type { PublicWaitlist } from "@/lib/landing/waitlist";
 import { BRAND } from "@/config/brand";
 import type { LandingOffer } from "@/lib/landing/offer";
 import { formatBRL } from "@/lib/landing/offer";
@@ -17,7 +19,6 @@ import {
   ADDONS,
   BENTO,
   COMPARE,
-  FAQ,
   FINAL_CTA,
   HERO,
   HERO_DEMO,
@@ -26,6 +27,7 @@ import {
   MONITORING,
   SECURITY,
   STEPS,
+  WAITLIST,
 } from "./content";
 
 const FOCUS =
@@ -432,33 +434,48 @@ export function LandingSecurity() {
   );
 }
 
-export function LandingFaq() {
+export function LandingWaitlist({ list }: { list: PublicWaitlist | null }) {
   return (
-    <section className={`${SECTION} bg-legis-canvas`} aria-labelledby="faq">
-      <div className="mx-auto w-full max-w-3xl">
-        <h2 id="faq" className={`${H2} text-legis-ink`}>
-          Perguntas frequentes
-        </h2>
-        <div className="mt-10 space-y-3">
-          {FAQ.map((item) => (
-            <details
-              key={item.q}
-              className="group rounded-2xl border border-neutral-light bg-neutral-white open:shadow-sm"
-            >
-              <summary
-                className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-base text-legis-ink marker:content-none ${FOCUS}`}
+    <section
+      id="lista-espera"
+      className={`${SECTION} bg-legis-canvas`}
+      aria-labelledby="lista-espera-titulo"
+    >
+      <div className={`${INNER} grid items-start gap-10 lg:grid-cols-2`}>
+        <div>
+          <h2 id="lista-espera-titulo" className={`${H2} text-legis-ink`}>
+            {WAITLIST.title}
+          </h2>
+          <p className="mt-5 text-lg leading-relaxed text-legis-muted">
+            {WAITLIST.lead}
+          </p>
+          <ul className="mt-8 space-y-3">
+            {WAITLIST.items.map((item) => (
+              <li
+                key={item.title}
+                className="rounded-2xl border border-neutral-light bg-neutral-white p-5"
               >
-                <span className="font-semibold">{item.q}</span>
-                <ChevronDown
-                  className="h-5 w-5 shrink-0 text-legis-blue transition group-open:rotate-180 motion-reduce:transition-none"
-                  aria-hidden="true"
-                />
-              </summary>
-              <p className="px-5 pb-5 text-base leading-relaxed text-legis-muted">
-                {item.a}
-              </p>
-            </details>
-          ))}
+                <h3 className="text-base font-semibold text-legis-ink">
+                  {item.title}
+                </h3>
+                <p className="mt-2 text-sm leading-relaxed text-legis-muted">
+                  {item.text}
+                </p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-6 text-sm text-legis-muted">
+            Quem já usa o sistema entra por aqui.{" "}
+            <a
+              href="/painel/login"
+              className={`font-semibold text-legis-navy underline-offset-4 hover:underline ${FOCUS}`}
+            >
+              Entrar
+            </a>
+          </p>
+        </div>
+        <div className="rounded-2xl border border-neutral-light bg-neutral-white p-6 sm:p-8">
+          <WaitlistForm list={list} />
         </div>
       </div>
     </section>

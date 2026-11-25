@@ -1,13 +1,12 @@
 import type { LandingOffer } from "./offer";
-import { CANONICAL_SENTENCE, FAQ } from "@/components/landing/content";
+import { CANONICAL_SENTENCE } from "@/components/landing/content";
 
 /**
  * Dados estruturados da landing (schema.org), em um único bloco `@graph`:
- * `Organization`, `WebSite`, `SoftwareApplication` e `FAQPage` (o FAQ vem da
- * MESMA fonte do FAQ visível). `offers` só entra quando há oferta REAL
- * carregada da Gestão SaaS, com o preço mensal de cada plano que o publica;
- * sem oferta o bloco não afirma preço nenhum. Devolve o JSON já escapado para
- * ir dentro de um `<script>`.
+ * `Organization`, `WebSite` e `SoftwareApplication`. `offers` só entra quando
+ * há oferta REAL carregada da Gestão SaaS, com o preço mensal de cada plano
+ * que o publica; sem oferta o bloco não afirma preço nenhum. Devolve o JSON
+ * já escapado para ir dentro de um `<script>`.
  */
 export function buildLandingJsonLd(
   siteUrl: string,
@@ -53,14 +52,6 @@ export function buildLandingJsonLd(
         url: siteUrl,
         publisher: { "@id": `${siteUrl}/#organization` },
         ...(offers.length > 0 ? { offers } : {}),
-      },
-      {
-        "@type": "FAQPage",
-        mainEntity: FAQ.map((item) => ({
-          "@type": "Question",
-          name: item.q,
-          acceptedAnswer: { "@type": "Answer", text: item.a },
-        })),
       },
     ],
   };

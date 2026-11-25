@@ -15,9 +15,9 @@ export function GET() {
 
 ## O produto
 
-- [Página inicial](${base}/): o que é o LegisPro, funcionalidades, planos e perguntas frequentes.
+- [Página inicial](${base}/): o que é o LegisPro, funcionalidades e planos.
 - [Planos](${base}/#planos): planos e preços atuais.
-- [Perguntas frequentes](${base}/#faq): respostas sobre planos, dados e acompanhamento de publicações.
+- [Lista de espera](${base}/#lista-espera): cadastro para promoções e dias grátis.
 
 ## Funcionalidades
 

@@ -1,11 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  CANONICAL_SENTENCE,
-  FAQ,
-  SEO_TITLE,
-} from "@/components/landing/content";
+import { CANONICAL_SENTENCE, SEO_TITLE } from "@/components/landing/content";
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
 import sitemap from "./sitemap";
 import { GET as llms } from "./llms.txt/route";
@@ -58,7 +54,7 @@ describe("SEO da landing", () => {
     expect(robots).toMatch(/^Sitemap: https:\/\/.+\/sitemap\.xml$/m);
   });
 
-  it("frase canônica igual na descrição do JSON-LD, no llms.txt e no 1º item do FAQ", async () => {
+  it("frase canônica igual na descrição do JSON-LD e no llms.txt", async () => {
     const graph = JSON.parse(buildLandingJsonLd("https://x.test", null))[
       "@graph"
     ];
@@ -66,14 +62,13 @@ describe("SEO da landing", () => {
       (n: { "@type": string }) => n["@type"] === "SoftwareApplication",
     );
     expect(software.description).toBe(CANONICAL_SENTENCE);
-    expect(FAQ[0].a).toBe(CANONICAL_SENTENCE);
     const res = llms();
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/plain");
     expect(await res.text()).toContain(`> ${CANONICAL_SENTENCE}`);
   });
 
-  it("JSON-LD tem Organization, WebSite, SoftwareApplication e FAQPage idêntico ao FAQ visível", () => {
+  it("JSON-LD tem Organization, WebSite e SoftwareApplication", () => {
     const graph = JSON.parse(buildLandingJsonLd("https://x.test", null))[
       "@graph"
     ];
@@ -81,15 +76,7 @@ describe("SEO da landing", () => {
       "Organization",
       "WebSite",
       "SoftwareApplication",
-      "FAQPage",
     ]);
-    const faq = graph[3].mainEntity as {
-      name: string;
-      acceptedAnswer: { text: string };
-    }[];
-    expect(faq.map((q) => [q.name, q.acceptedAnswer.text])).toEqual(
-      FAQ.map((i) => [i.q, i.a]),
-    );
   });
 
   it("JSON-LD escapa <, > e &", () => {
