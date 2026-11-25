@@ -1,146 +1,130 @@
 "use client";
 
-import PlanoExtrasShell, {
-  ACAO_LEADFORGE,
-  Secao,
-} from "@/components/painel/PlanoExtrasShell";
-import type { ExtrasView } from "@/lib/ia/leadforge-client";
+import PlanoExtrasShell, { Secao } from "@/components/painel/PlanoExtrasShell";
+import Switch from "@/components/ui/switch";
+import type { CatalogItem, UpgradeCatalog } from "@/lib/ia/upgrade-catalog";
 import { formatBRL } from "@/lib/landing/offer";
 
-/**
- * Origem da LeadForge + caminho relativo vindo da ponte. Só caminho que começa
- * com uma barra (nunca `//` nem URL absoluta) e que fica na mesma origem;
- * qualquer outra coisa cai na área do titular. Sem URL configurada, o botão some.
- */
-export function contratarUrl(
-  planoUrl: string | null,
-  path: string | null,
-): string | null {
-  if (!planoUrl) return null;
-  try {
-    const base = new URL(planoUrl);
-    if (!path || !path.startsWith("/") || path.startsWith("//")) {
-      return planoUrl;
-    }
-    const target = new URL(path, base.origin);
-    return target.origin === base.origin ? target.toString() : planoUrl;
-  } catch {
-    return null;
+function SwitchContratar({
+  item,
+}: {
+  item: Pick<CatalogItem, "label" | "href" | "active">;
+}) {
+  if (!item.href && !item.active) {
+    return <span className="text-xs text-gray-500">Sem checkout</span>;
   }
+  return (
+    <span className="inline-flex items-center gap-2 text-xs font-medium text-gray-800">
+      <Switch
+        checked={item.active}
+        href={!item.active && item.href ? item.href : undefined}
+        tone={item.active ? "success" : "primary"}
+        label={
+          item.active ? `${item.label} liberado` : `Contratar ${item.label}`
+        }
+        disabled={item.active}
+      />
+      {item.active ? (
+        <span className="font-medium text-emerald-800">Liberado</span>
+      ) : (
+        "Contratar"
+      )}
+    </span>
+  );
 }
 
-/** Tela "Upgrade e serviços extras": só o que dá para contratar. */
+function Lista({ items, sufixo }: { items: CatalogItem[]; sufixo: string }) {
+  return (
+    <ul className="divide-y divide-gray-100">
+      {items.map((item) => (
+        <li
+          key={item.key}
+          className="flex flex-wrap items-center justify-between gap-3 py-3"
+        >
+          <span className="min-w-0">
+            <span className="font-medium text-gray-900">{item.label}</span>
+            {item.summary ? (
+              <span className="mt-0.5 block text-xs text-gray-500">
+                {item.summary}
+              </span>
+            ) : null}
+          </span>
+          <span className="flex items-center gap-4">
+            <span className="text-sm font-medium text-gray-900">
+              {formatBRL(item.priceCents)}
+              {sufixo}
+            </span>
+            <SwitchContratar item={item} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Tela "Upgrade e serviços extras": planos acima do atual e cada extra da LeadForge. */
 export default function UpgradeExtrasPagina() {
   return (
-    <PlanoExtrasShell<ExtrasView>
+    <PlanoExtrasShell<UpgradeCatalog>
       titulo="Upgrade e serviços extras"
       endpoint="/api/painel/plano/extras"
     >
       {(data) => {
-        const upgrade = data.upgrade ?? null;
+        const upgrades = data.upgrades ?? [];
         const addons = data.addons ?? [];
         const services = data.services ?? [];
-        const upgradeUrl = contratarUrl(data.planoUrl, upgrade?.path ?? null);
-        const geralUrl = contratarUrl(data.planoUrl, null);
-        const vazio = !upgrade && addons.length === 0 && services.length === 0;
         return (
           <>
-            {upgrade ? (
-              <Secao titulo="Upgrade de plano">
-                <p className="text-base font-semibold text-gray-900">
-                  {upgrade.kind === "yearly"
-                    ? `${upgrade.targetLabel} anual`
-                    : upgrade.targetLabel}{" "}
-                  — {formatBRL(upgrade.priceCents)}/
-                  {upgrade.cycle === "yearly" ? "ano" : "mês"}
-                </p>
-                {upgrade.savingsCents ? (
-                  <p className="text-xs text-gray-500">
-                    Economia de {formatBRL(upgrade.savingsCents)} por ano.
-                  </p>
-                ) : null}
-                {upgrade.highlights.length > 0 ? (
-                  <ul className="mt-2 list-disc space-y-1 pl-5">
-                    {upgrade.highlights.map((h) => (
-                      <li key={h}>{h}</li>
-                    ))}
-                  </ul>
-                ) : null}
-                {upgradeUrl ? (
-                  <p className="mt-3">
-                    <a href={upgradeUrl} className={ACAO_LEADFORGE}>
-                      Contratar upgrade
-                    </a>
-                  </p>
-                ) : null}
-              </Secao>
-            ) : null}
+            <p className="text-sm text-gray-600">
+              {data.currentLabel ? `Plano atual: ${data.currentLabel}. ` : ""}
+              Cada interruptor abre o checkout da LeadForge. O serviço entra no
+              escritório depois que o pagamento é confirmado.
+            </p>
 
-            {addons.length > 0 ? (
-              <Secao titulo="Recursos extras">
-                <ul className="divide-y divide-gray-100">
-                  {addons.map((a) => (
+            <Secao titulo="Upgrade de plano">
+              {upgrades.length === 0 ? (
+                <p>Seu plano já inclui as opções publicadas.</p>
+              ) : (
+                <ul className="grid gap-3 sm:grid-cols-2">
+                  {upgrades.map((item) => (
                     <li
-                      key={a.key}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2"
+                      key={item.key}
+                      className="rounded-xl border border-gray-200 p-4"
                     >
-                      <span>
-                        <span className="font-medium">{a.label}</span>
-                        {a.summary ? (
-                          <span className="ml-2 text-xs text-gray-500">
-                            {a.summary}
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="font-medium">
-                        {formatBRL(a.monthlyCents)}/mês
-                      </span>
+                      <p className="text-base font-semibold text-gray-900">
+                        {item.label} — {formatBRL(item.priceCents)}/mês
+                      </p>
+                      {item.highlights.length > 0 ? (
+                        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+                          {item.highlights.map((line) => (
+                            <li key={line}>{line}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                      <p className="mt-3">
+                        <SwitchContratar item={item} />
+                      </p>
                     </li>
                   ))}
                 </ul>
-                {geralUrl ? (
-                  <p className="mt-3">
-                    <a href={geralUrl} className={ACAO_LEADFORGE}>
-                      Contratar extras
-                    </a>
-                  </p>
-                ) : null}
-              </Secao>
-            ) : null}
+              )}
+            </Secao>
 
-            {services.length > 0 ? (
-              <Secao titulo="Serviços (pagamento único)">
-                <ul className="divide-y divide-gray-100">
-                  {services.map((s) => (
-                    <li
-                      key={s.key}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2"
-                    >
-                      <span className="font-medium">{s.label}</span>
-                      <span className="font-medium">
-                        {formatBRL(s.amountCents)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {geralUrl ? (
-                  <p className="mt-3">
-                    <a href={geralUrl} className={ACAO_LEADFORGE}>
-                      Contratar serviço
-                    </a>
-                  </p>
-                ) : null}
-              </Secao>
-            ) : null}
+            <Secao titulo="Recursos extras">
+              {addons.length === 0 ? (
+                <p>Nenhum recurso extra publicado na LeadForge.</p>
+              ) : (
+                <Lista items={addons} sufixo="/mês" />
+              )}
+            </Secao>
 
-            {vazio ? (
-              <Secao titulo="Nada para contratar agora">
-                <p>
-                  Não há upgrades, extras ou serviços publicados para o seu
-                  plano no momento.
-                </p>
-              </Secao>
-            ) : null}
+            <Secao titulo="Serviços">
+              {services.length === 0 ? (
+                <p>Nenhum serviço avulso publicado na LeadForge.</p>
+              ) : (
+                <Lista items={services} sufixo="" />
+              )}
+            </Secao>
           </>
         );
       }}

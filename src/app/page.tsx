@@ -5,13 +5,15 @@ import { GoogleTag, GoogleTagNoscript } from "@/components/landing/GoogleTag";
 import { LandingConsent } from "@/components/landing/LandingConsent";
 import {
   LandingAddons,
+  LandingBeforeAfter,
+  LandingBento,
   LandingFaq,
-  LandingFeatures,
   LandingFinalCta,
   LandingFooter,
   LandingHero,
   LandingMonitoring,
-  LandingProblems,
+  LandingSecurity,
+  LandingShowcase,
   LandingSteps,
 } from "@/components/landing/LandingSections";
 import { CANONICAL_SENTENCE, SEO_TITLE } from "@/components/landing/content";
@@ -79,7 +81,10 @@ export default async function LandingPage() {
 
   return (
     <main id="main-content">
-      <LandingConsent initial={consent} />
+      <LandingConsent
+        initial={consent}
+        privacyHref={base ? `${base}/politicas/privacidade` : null}
+      />
       <MetaPixelScript initial={consent} />
       {consent === "granted" ? <MetaPixelNoscript /> : null}
       <GoogleTag initial={consent} />
@@ -90,12 +95,14 @@ export default async function LandingPage() {
         dangerouslySetInnerHTML={{ __html: jsonLd }}
       />
       <LandingHero />
-      <LandingProblems />
-      <LandingFeatures />
       <LandingMonitoring />
+      <LandingShowcase />
+      <LandingBento />
+      <LandingBeforeAfter />
       <LandingSteps />
       <LandingPlans result={result} base={base} />
       <LandingAddons offer={offer} />
+      <LandingSecurity />
       <LandingFaq />
       <LandingFinalCta />
       <LandingFooter legalBase={base} />

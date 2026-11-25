@@ -40,15 +40,34 @@ const addonSchema = z.object({
   packages: z.array(z.enum(["free", "plus", "premium"])),
   monthlyCents: z.number().int().nonnegative(),
   yearlyCents: priceCents,
+  path: z.string().max(400).nullable().optional(),
 });
 
-/** Forma pública devolvida pela LeadForge (`PublicOffer`). Campo desconhecido é ignorado. */
+const serviceSchema = z.object({
+  key: z.string().min(1).max(80),
+  label: z.string().min(1).max(120),
+  amountCents: z.number().int().nonnegative().max(100_000_000),
+  path: z.string().max(400).nullable().optional(),
+});
+
+/** Forma pública devolvida pela LeadForge (`PublicOffer`). Campo desconhecido é ignorado.
+ * Serviço malformado é descartado para não derrubar o catálogo inteiro. */
 export const landingOfferSchema = z.object({
   productKey: z.literal("erp_juridico"),
   versionNumber: z.number().int().positive(),
   currency: z.literal("BRL"),
   packages: z.array(packageSchema).min(1).max(3),
-  addons: z.array(addonSchema).max(30).default([]),
+  addons: z.array(addonSchema).max(40).default([]),
+  services: z
+    .array(z.unknown())
+    .max(40)
+    .default([])
+    .transform((items) =>
+      items.flatMap((item) => {
+        const parsed = serviceSchema.safeParse(item);
+        return parsed.success ? [parsed.data] : [];
+      }),
+    ),
 });
 
 export type LandingOffer = z.infer<typeof landingOfferSchema>;

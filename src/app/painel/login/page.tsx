@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import Switch from "@/components/ui/switch";
 import { BRAND } from "@/config/brand";
 
 export default function PainelLoginPage() {
@@ -271,22 +272,12 @@ function LoginSwitch({
         </label>
         <p className="mt-0.5 text-xs text-legis-muted">{hint}</p>
       </div>
-      <button
+      <Switch
         id={id}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        onClick={() => onChange(!checked)}
-        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${
-          checked ? "bg-primary" : "bg-gray-300"
-        }`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-neutral-white shadow transition-transform ${
-            checked ? "translate-x-5" : "translate-x-0"
-          }`}
-        />
-      </button>
+        checked={checked}
+        label={label}
+        onCheckedChange={onChange}
+      />
     </div>
   );
 }

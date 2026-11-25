@@ -297,6 +297,8 @@ describe("Feature-031.6 — o app migra antes de subir e o cron tem agendador", 
       "LEGISPRO_PLATFORM_SECRET",
       "LEADFORGE_BRIDGE_URL",
       "SIJ_API_TOKEN",
+      "GOOGLE_OAUTH_CLIENT_ID",
+      "GOOGLE_OAUTH_CLIENT_SECRET",
       "CRON_SECRET",
     ]) {
       expect(block).toContain(name);

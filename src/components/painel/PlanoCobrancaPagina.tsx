@@ -47,6 +47,19 @@ export default function PlanoCobrancaPagina() {
       endpoint="/api/painel/plano"
     >
       {(data) => {
+        if (data.exempt) {
+          return (
+            <Secao titulo="Conta isenta">
+              <p className="text-base font-semibold text-gray-900">
+                Parabéns. Esta conta é isenta de cobrança.
+              </p>
+              <p className="mt-2">
+                Por isso o plano, a próxima cobrança e as faturas não aparecem
+                aqui. O escritório segue com acesso, sem mensalidade.
+              </p>
+            </Secao>
+          );
+        }
         const sub = data.subscription ?? null;
         const invoices = data.invoices ?? [];
         return (

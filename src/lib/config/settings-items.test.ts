@@ -20,8 +20,9 @@ describe("itens de Configurações", () => {
       "Fluxos por área",
       "Categorias financeiras",
       "Formas de pagamento",
+      "Painel inicial",
+      "Monitoramento de OAB",
       "Publicações e intimações",
-      "SIJ — caixa de publicações",
       "Google Agenda",
       "WhatsApp",
       "Meta Ads",
@@ -46,8 +47,10 @@ describe("itens de Configurações", () => {
     expect(sections).not.toContain("importacao-exportacao");
     expect(sections).not.toContain("parceiros");
     expect(sections).not.toContain("whatsapp");
+    expect(sections).not.toContain("meta-ads");
     expect(sections).toContain("tags");
     expect(findSettingsItem("whatsapp")?.kind).toBe("breve");
+    expect(findSettingsItem("meta-ads")?.kind).toBe("breve");
     expect(findSettingsItem("nao-existe")).toBeUndefined();
   });
 

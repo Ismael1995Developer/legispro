@@ -4,6 +4,8 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { financialDefaultsToSeed } from "./finance-defaults";
+import { paymentDefaultsToSeed } from "./payment-defaults";
 import { slugifyOption, type OptionDTO } from "./options";
 
 export class OptionNotFoundError extends Error {
@@ -31,11 +33,60 @@ function toDTO(o: {
   };
 }
 
+export async function ensureDefaultFinancialCategories(
+  db: Pick<typeof prisma, "systemOption">,
+  tenantId: string,
+): Promise<void> {
+  await ensureOptionKit(
+    db,
+    tenantId,
+    "financial_category",
+    financialDefaultsToSeed,
+  );
+}
+
+export async function ensureDefaultPaymentMethods(
+  db: Pick<typeof prisma, "systemOption">,
+  tenantId: string,
+): Promise<void> {
+  await ensureOptionKit(db, tenantId, "payment_method", paymentDefaultsToSeed);
+}
+
+async function ensureOptionKit(
+  db: Pick<typeof prisma, "systemOption">,
+  tenantId: string,
+  kind: string,
+  rowsFor: (existingCount: number) => { value: string; label: string }[],
+): Promise<void> {
+  const existing = await db.systemOption.count({
+    where: { kind, tenantId },
+  });
+  const rows = rowsFor(existing);
+  if (rows.length === 0) return;
+  await db.systemOption.createMany({
+    data: rows.map((item, index) => ({
+      tenantId,
+      kind,
+      value: item.value,
+      label: item.label,
+      sortOrder: index + 1,
+      active: true,
+    })),
+    skipDuplicates: true,
+  });
+}
+
 export async function listOptions(
   kind: string,
   tenantId: string,
   opts: { activeOnly?: boolean } = {},
 ): Promise<OptionDTO[]> {
+  if (kind === "financial_category") {
+    await ensureDefaultFinancialCategories(prisma, tenantId);
+  }
+  if (kind === "payment_method") {
+    await ensureDefaultPaymentMethods(prisma, tenantId);
+  }
   const rows = await prisma.systemOption.findMany({
     where: { kind, tenantId, ...(opts.activeOnly ? { active: true } : {}) },
     orderBy: [{ sortOrder: "asc" }, { label: "asc" }],

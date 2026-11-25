@@ -275,6 +275,103 @@ select:focus {
   animation: fadeIn 0.6s ease-out;
 }
 
+@keyframes dash-rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.dash-rise {
+  animation: dash-rise 240ms ease-out both;
+}
+
+.dash-card {
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dash-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(15, 42, 90, 0.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-rise,
+  .dash-card {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Interruptor. Fora das regras globais de botão (mínimo de 44px no
+   celular e opacidade no hover), que espremiam o círculo na trilha. */
+.legis-switch {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 2.75rem;
+  height: 1.5rem;
+  min-width: 2.75rem !important;
+  min-height: 1.5rem !important;
+  padding: 2px;
+  border: 0;
+  border-radius: 9999px;
+  background-color: #d1d5db;
+  opacity: 1;
+  text-decoration: none;
+  transition: background-color 150ms ease;
+}
+
+.legis-switch[data-state="on"] {
+  background-color: #0f2a5a;
+}
+
+.legis-switch[data-state="on"][data-tone="success"] {
+  background-color: #059669;
+}
+
+.legis-switch:hover,
+.legis-switch:focus {
+  opacity: 1;
+}
+
+.legis-switch > span {
+  display: block;
+  flex: 0 0 1.25rem;
+  width: 1.25rem;
+  height: 1.25rem;
+  border: 0;
+  border-radius: 9999px;
+  background-color: #ffffff !important;
+  box-shadow: 0 1px 2px rgba(15, 42, 90, 0.28);
+  transform: translateX(0);
+  transition: transform 150ms ease;
+}
+
+.legis-switch[data-state="on"] > span {
+  transform: translateX(1.25rem);
+}
+
+.legis-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .legis-switch,
+  .legis-switch > span {
+    transition: none;
+  }
+}
+
 /* Card de ação com prazo vencido. Não usa `border-red-*` + `bg-white`:
    essa combinação vira bloco vermelho sólido nas regras de aviso. */
 @keyframes legis-due-expand {
@@ -400,6 +497,15 @@ img {
   input[type="submit"] {
     min-height: 44px;
     min-width: 44px;
+  }
+
+  button.legis-switch,
+  a.legis-switch {
+    min-height: 26px !important;
+    min-width: 46px !important;
+    width: 46px !important;
+    height: 26px !important;
+    padding: 3px !important;
   }
 
   /* Container principal */
@@ -1306,6 +1412,11 @@ button:hover {
   transition: opacity 0.2s ease-in-out;
 }
 
+button.legis-switch:hover,
+a.legis-switch:hover {
+  opacity: 1;
+}
+
 /* Garantir que imagens tenham alt text (visualmente) */
 img:not([alt]) {
   border: 2px dashed #ef4444;
@@ -1561,4 +1672,25 @@ html body .border-rose-200.bg-rose-50 :is(input, textarea, select) {
 h3[class*="!text-primary"],
 p[class*="!text-primary"] {
   color: #0f2a5a !important; /* azul-marinho da marca */
+}
+
+@keyframes land-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.land-rise {
+  animation: land-rise 360ms ease both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .land-rise {
+    animation: none;
+  }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { contratarUrl } from "./UpgradeExtrasPagina";
+import { contratarUrl } from "@/lib/ia/contratar-url";
 
 const PLANO = "https://lf.test/conta/plano?produto=erp_juridico";
 

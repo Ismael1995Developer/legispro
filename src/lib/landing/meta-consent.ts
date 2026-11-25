@@ -38,13 +38,32 @@ export function readCookie(header: string, name: string): string | null {
   return null;
 }
 
-/** Cookie do host da landing. Sem `Domain`: não vaza a decisão para a LeadForge. */
+const CONSENT_PARENT_DOMAIN = "leadforgedigital.com.br";
+
+/**
+ * No site da LeadForge e nos subdomínios, a decisão vai no domínio pai para o
+ * checkout ler o mesmo aceite. Fora disso, o cookie fica só no host.
+ */
+export function consentCookieDomain(hostname: string): string | null {
+  const host = hostname.trim().toLowerCase().replace(/\.+$/, "");
+  if (
+    host === CONSENT_PARENT_DOMAIN ||
+    host.endsWith(`.${CONSENT_PARENT_DOMAIN}`)
+  ) {
+    return `.${CONSENT_PARENT_DOMAIN}`;
+  }
+  return null;
+}
+
 export function marketingConsentCookie(
   decision: MarketingConsent,
   secure: boolean,
+  domain: string | null = null,
 ): string {
   const secureAttr = secure ? "; Secure" : "";
-  return `${META_CONSENT_COOKIE}=${decision}; Path=/; Max-Age=31536000; SameSite=Lax${secureAttr}`;
+  const domainAttr =
+    domain === `.${CONSENT_PARENT_DOMAIN}` ? `; Domain=${domain}` : "";
+  return `${META_CONSENT_COOKIE}=${decision}; Path=/; Max-Age=31536000; SameSite=Lax${secureAttr}${domainAttr}`;
 }
 
 export function readDocumentConsent(): MarketingConsent | null {
@@ -57,7 +76,11 @@ export function readDocumentConsent(): MarketingConsent | null {
 export function writeDocumentConsent(decision: MarketingConsent): void {
   if (typeof document === "undefined" || typeof window === "undefined") return;
   const secure = window.location.protocol === "https:";
-  document.cookie = marketingConsentCookie(decision, secure);
+  document.cookie = marketingConsentCookie(
+    decision,
+    secure,
+    consentCookieDomain(window.location.hostname),
+  );
   window.dispatchEvent(new Event(META_CONSENT_EVENT));
 }
 

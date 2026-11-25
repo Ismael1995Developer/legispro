@@ -3,8 +3,8 @@
 import VoltarConfiguracoes from "@/components/painel/VoltarConfiguracoes";
 import SijSettingsCard from "@/components/painel/publicacoes/SijSettingsCard";
 import PipelineSettings from "@/components/painel/acoes/PipelineSettings";
+import StageSettings from "@/components/painel/acoes/StageSettings";
 import {
-  ActionStageSettings,
   DjenCard,
   GoogleCard,
   MetaAdsCard,
@@ -12,6 +12,7 @@ import {
   TagSettings,
 } from "@/components/painel/ConfiguracoesPaineis";
 import { OPTION_SLUGS } from "@/lib/config/settings-items";
+import DashboardPreferencesForm from "@/components/painel/DashboardPreferencesForm";
 
 function Editor({ slug }: { slug: string }) {
   const optionKind = OPTION_SLUGS[slug];
@@ -20,7 +21,7 @@ function Editor({ slug }: { slug: string }) {
     case "tags":
       return <TagSettings />;
     case "etapas-acoes":
-      return <ActionStageSettings />;
+      return <StageSettings />;
     case "fluxos-por-area":
       return <PipelineSettings />;
     case "publicacoes":
@@ -29,6 +30,8 @@ function Editor({ slug }: { slug: string }) {
       return <SijSettingsCard />;
     case "google-agenda":
       return <GoogleCard />;
+    case "painel-inicial":
+      return <DashboardPreferencesForm />;
     case "meta-ads":
       return <MetaAdsCard />;
     default:

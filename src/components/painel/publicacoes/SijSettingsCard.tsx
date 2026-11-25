@@ -221,9 +221,7 @@ export default function SijSettingsCard() {
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm text-gray-900">
-            <strong className="font-semibold">
-              SIJ — publicações e intimações
-            </strong>
+            <strong className="font-semibold">Publicações e intimações</strong>
           </p>
           <p className="mt-0.5 text-xs text-gray-500">
             Importação automática 2x/dia (08h e 14h) para a caixa de publicações
@@ -300,7 +298,7 @@ export default function SijSettingsCard() {
             className="mt-0.5"
           />
           <span>
-            Pausar a sincronização com o SIJ
+            Pausar a sincronização das publicações
             <span className="block text-xs text-gray-500">
               Cron e &quot;Sincronizar agora&quot; não buscam nada enquanto
               estiver pausado. O que já foi importado continua na caixa.
