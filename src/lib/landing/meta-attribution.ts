@@ -8,7 +8,7 @@
  * passar a ler, os eventos InitiateCheckout, CompleteRegistration e Purchase
  * devem ir ao dataset 1484249093573500. Purchase só depois do pagamento
  * approved, com value numérico, currency BRL e event_id da cobrança.
- * Este repositório não envia esses eventos.
+ * Este repositório envia o ViewContent; o checkout envia o resto.
  */
 
 import {
@@ -106,6 +106,26 @@ export function attributionSetCookie(
   return `${META_ATTRIBUTION_COOKIE}=${value}; Path=/; SameSite=Lax${domain}${secureAttr}`;
 }
 
+/** Tempo para o hit sair antes da troca de domínio. Clique modificado não espera. */
+export const SUBSCRIBE_NAVIGATION_DELAY_MS = 300;
+
+/**
+ * O clique primário espera o Pixel. Nova aba, meio, Ctrl, Cmd e Shift abrem
+ * na hora: o navegador já trata esses gestos e um atraso atrapalha.
+ */
+export function shouldDelaySubscribeNavigation(input: {
+  button: number;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+  target: string | null;
+}): boolean {
+  if (input.target === "_blank") return false;
+  if (input.button !== 0) return false;
+  if (input.metaKey || input.ctrlKey || input.shiftKey) return false;
+  return true;
+}
+
 /** Interesse no plano. Sem value e sem currency: não é receita nem Purchase. */
 export function buildViewContentParams(
   input: SubscribeInterest,
@@ -124,10 +144,11 @@ export function applySubscribeInterest(
   cookie: string | null;
   tracked: boolean;
   params: Record<string, string> | null;
+  eventId: string | null;
 } {
   const params = buildViewContentParams(input);
   if (ctx.consent !== "granted" || !params) {
-    return { cookie: null, tracked: false, params: null };
+    return { cookie: null, tracked: false, params: null, eventId: null };
   }
   const cookie = attributionSetCookie(
     buildAttributionRecord({
@@ -138,13 +159,16 @@ export function applySubscribeInterest(
     attributionCookieScope(ctx.hostname, ctx.nodeEnv),
     ctx.secure,
   );
-  ctx.fbq?.("track", "ViewContent", params);
-  return { cookie, tracked: true, params };
+  const eventId = globalThis.crypto.randomUUID();
+  ctx.fbq?.("track", "ViewContent", params, { eventID: eventId });
+  return { cookie, tracked: true, params, eventId };
 }
 
-/** Clique em Assinar no navegador. A navegação do link segue normal. */
-export function trackLandingSubscribe(input: SubscribeInterest): void {
-  if (typeof window === "undefined" || typeof document === "undefined") return;
+/** Clique em Assinar no navegador. Devolve se o ViewContent saiu. */
+export function trackLandingSubscribe(input: SubscribeInterest): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return false;
+  }
   const result = applySubscribeInterest(input, {
     consent: readDocumentConsent(),
     search: window.location.search,
@@ -156,4 +180,5 @@ export function trackLandingSubscribe(input: SubscribeInterest): void {
     fbq: window.fbq,
   });
   if (result.cookie) document.cookie = result.cookie;
+  return result.tracked;
 }
