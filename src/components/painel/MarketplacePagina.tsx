@@ -2,6 +2,10 @@
 
 import { useMemo, useState } from "react";
 import PlanoExtrasShell from "@/components/painel/PlanoExtrasShell";
+import {
+  MARKETPLACE_MODULES,
+  SETTINGS_TONES,
+} from "@/lib/config/settings-items";
 import { formatBRL } from "@/lib/landing/offer";
 import type {
   MarketplaceCard,
@@ -18,6 +22,19 @@ const TABS = [
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
+
+const MODULE_TEXT: Record<string, string> = {
+  "mod-essencial":
+    "Clientes, agenda e usuários. A quantidade de usuários é a do plano pago.",
+  "mod-processos":
+    "Ficha, prazos e audiências. A cota de processos ativos é a do plano pago.",
+  "mod-documentos":
+    "Modelos e documentos gerados. O armazenamento em GB é o do plano pago.",
+  "mod-honorarios":
+    "Financeiro do escritório. Entra quando o plano contratado inclui o módulo.",
+  "mod-sij":
+    "Publicações dos tribunais. Incluso no Plus e no Premium; no Basic, só com o adicional pago.",
+};
 
 const STATE_LABEL: Record<MarketplaceState, string> = {
   disponivel: "Disponível",
@@ -81,6 +98,7 @@ function MarketplaceConteudo({
 
   return (
     <div className="space-y-5">
+      <EstruturaModulos />
       <header>
         <p className="max-w-2xl text-sm text-gray-600">
           Personalize sua experiência com módulos, ferramentas jurídicas,
@@ -244,6 +262,43 @@ function MarketplaceConteudo({
         </aside>
       ) : null}
     </div>
+  );
+}
+
+function EstruturaModulos() {
+  return (
+    <section aria-labelledby="estrutura-modulos">
+      <h2
+        id="estrutura-modulos"
+        className="text-sm font-semibold text-gray-900"
+      >
+        Estrutura dos módulos
+      </h2>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        {MARKETPLACE_MODULES.map((item) => {
+          const Icone = item.icone;
+          return (
+            <li
+              key={item.slug}
+              className="rounded-xl border border-gray-200 bg-neutral-white p-4"
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  aria-hidden="true"
+                  className={`flex h-9 w-9 items-center justify-center rounded-full ${SETTINGS_TONES[item.tom]}`}
+                >
+                  <Icone className="h-4 w-4" />
+                </span>
+                <h3 className="font-semibold text-gray-900">{item.titulo}</h3>
+              </div>
+              <p className="mt-2 text-sm text-gray-600">
+                {MODULE_TEXT[item.slug]}
+              </p>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

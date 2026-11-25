@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { CreditCard, Gift, LifeBuoy, Rocket, Store } from "lucide-react";
+import { CreditCard, Gift, LifeBuoy, Rocket } from "lucide-react";
 import {
   INTEGRATION_ITEMS,
+  MARKETPLACE_MODULES,
   SETTINGS_ITEMS,
   SETTINGS_TONES,
   type SettingsItem,
@@ -34,14 +35,19 @@ function Circulo({
 }
 
 export function SettingsItemCard({ item }: { item: SettingsItem }) {
-  const dentro =
-    item.slug === "integracoes" ? (
-      <span className="flex items-center gap-2">
-        {INTEGRATION_ITEMS.map((filho) => (
-          <Circulo key={filho.slug} item={filho} pequeno title={filho.titulo} />
-        ))}
-      </span>
-    ) : null;
+  const filhos =
+    item.slug === "integracoes"
+      ? INTEGRATION_ITEMS
+      : item.slug === "marketplace"
+        ? MARKETPLACE_MODULES
+        : null;
+  const dentro = filhos ? (
+    <span className="flex flex-wrap items-center justify-center gap-2">
+      {filhos.map((filho) => (
+        <Circulo key={filho.slug} item={filho} pequeno title={filho.titulo} />
+      ))}
+    </span>
+  ) : null;
   const corpo = (
     <>
       <Circulo item={item} />
@@ -112,15 +118,6 @@ export default function ConfiguracoesGrade({
                 >
                   <Circulo item={{ icone: Rocket, tom: "emerald" }} />
                   <span>Upgrade e serviços extras</span>
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/painel/configuracoes/marketplace"
-                  className={`${CARD} ${CARD_ATIVO}`}
-                >
-                  <Circulo item={{ icone: Store, tom: "indigo" }} />
-                  <span>LeadForge Marketplace</span>
                 </Link>
               </li>
               {/* Feature-044: suporte e indicações, também pela ponte. */}

@@ -23,6 +23,7 @@ import {
   assertActiveMembers,
   assertAllFound,
 } from "@/lib/tenant/assert-in-tenant";
+import { assertActiveProcessSlot } from "@/lib/modules/quotas";
 import { computeDeadlineStatus } from "./deadline-status";
 import type {
   DeadlineDTO,
@@ -347,6 +348,10 @@ export async function createProcess(
 ): Promise<ProcessDTO> {
   assertProcessNumberRule(input.status ?? "em_andamento", input.processNumber);
   if (tenantId) {
+    const status = input.status ?? "em_andamento";
+    if (status !== "arquivado" && status !== "finalizado") {
+      await assertActiveProcessSlot(db, tenantId);
+    }
     // Fase 1.2O: cliente precisa pertencer ao MESMO tenant — FK sozinha só
     // garante que o cliente existe, não que é deste tenant.
     const client = await db.client.findFirst({

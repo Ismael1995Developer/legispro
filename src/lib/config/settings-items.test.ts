@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   INTEGRATION_ITEMS,
+  MARKETPLACE_MODULES,
   OPTION_SLUGS,
   SETTINGS_ITEMS,
   SETTINGS_TONES,
@@ -25,6 +26,7 @@ describe("itens de Configurações", () => {
       "Monitoramento de OAB",
       "Publicações e intimações",
       "Integrações",
+      "Marketplace",
     ]);
   });
 
@@ -36,6 +38,15 @@ describe("itens de Configurações", () => {
     ]);
     expect(SETTINGS_ITEMS.map((i) => i.slug)).not.toContain("google-agenda");
     expect(findSettingsItem("integracoes")?.kind).toBe("pagina");
+    expect(findSettingsItem("marketplace")?.kind).toBe("pagina");
+    expect(MARKETPLACE_MODULES.map((item) => item.titulo)).toEqual([
+      "Essencial",
+      "Processos",
+      "Documentos",
+      "Honorários",
+      "Publicações SIJ",
+    ]);
+    expect(sectionSlugs()).not.toContain("marketplace");
   });
 
   it("slugs únicos e só em minúsculas com hífen", () => {

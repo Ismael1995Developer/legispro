@@ -14,6 +14,10 @@ const leadNote = vi.hoisted(() => ({ count: vi.fn(), updateMany: vi.fn() }));
 // não é o foco (os testes de isolamento por tenant sobrescrevem para null).
 const tenantMembership = vi.hoisted(() => ({
   findFirst: vi.fn().mockResolvedValue({ id: "m1" }),
+  count: vi.fn().mockResolvedValue(0),
+}));
+const tenant = vi.hoisted(() => ({
+  findUnique: vi.fn().mockResolvedValue({ entitlements: null }),
 }));
 const $transaction = vi.hoisted(() =>
   vi.fn(async (cb: (tx: unknown) => unknown) =>
@@ -21,7 +25,15 @@ const $transaction = vi.hoisted(() =>
   ),
 );
 vi.mock("@/lib/prisma", () => ({
-  prisma: { user, role, post, leadNote, tenantMembership, $transaction },
+  prisma: {
+    user,
+    role,
+    post,
+    leadNote,
+    tenant,
+    tenantMembership,
+    $transaction,
+  },
 }));
 
 const recordAudit = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
@@ -299,6 +311,28 @@ describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em adm
         10,
         "t1",
         "AUTHOR",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("createUser recusa o usuário além da cota do plano", async () => {
+    user.findUnique.mockResolvedValueOnce(null);
+    tenant.findUnique.mockResolvedValueOnce({
+      entitlements: { modules: ["essencial"], limits: { users: 1 } },
+    });
+    tenantMembership.count.mockResolvedValueOnce(1);
+
+    await expect(
+      createUser(
+        {
+          name: "Novo",
+          email: "novo-cota@x.com",
+          status: "ACTIVE",
+        } as never,
+        10,
+        "t1",
+        "ADMIN",
       ),
     ).rejects.toMatchObject({ status: 403 });
     expect($transaction).not.toHaveBeenCalled();

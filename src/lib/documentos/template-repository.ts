@@ -6,6 +6,7 @@
 
 import { prisma } from "@/lib/prisma";
 import type { DocumentTemplate, Prisma } from "@prisma/client";
+import { assertStorageRoom, utf8Bytes } from "@/lib/modules/quotas";
 import { extractVariableKeys } from "./variables";
 import type {
   DocumentType,
@@ -82,6 +83,7 @@ export async function createTemplate(
   tenantId: string,
   userId?: number,
 ): Promise<TemplateDTO> {
+  await assertStorageRoom(tenantId, utf8Bytes(input.content));
   const t = await prisma.documentTemplate.create({
     data: {
       name: input.name,
@@ -105,7 +107,7 @@ export async function updateTemplate(
 ): Promise<TemplateDTO> {
   const owned = await prisma.documentTemplate.findFirst({
     where: { id, tenantId },
-    select: { id: true },
+    select: { id: true, content: true },
   });
   if (!owned)
     throw Object.assign(new Error("Modelo não encontrado"), { status: 404 });
@@ -117,6 +119,8 @@ export async function updateTemplate(
   if (input.category !== undefined) data.category = input.category ?? null;
   if (input.isActive !== undefined) data.isActive = input.isActive;
   if (input.content !== undefined) {
+    const extra = utf8Bytes(input.content) - utf8Bytes(owned.content);
+    await assertStorageRoom(tenantId, extra);
     data.content = input.content;
     data.variables = extractVariableKeys(input.content);
   }
@@ -141,6 +145,7 @@ export async function duplicateTemplate(
   const original = await prisma.documentTemplate.findFirstOrThrow({
     where: { id, tenantId },
   });
+  await assertStorageRoom(tenantId, utf8Bytes(original.content));
   const t = await prisma.documentTemplate.create({
     data: {
       name: newName,

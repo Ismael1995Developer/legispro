@@ -7,6 +7,7 @@
  * - `breve`: ainda não existe; o cartão aparece desabilitado ("Em breve").
  */
 import {
+  Blocks,
   Briefcase,
   CalendarClock,
   Columns3,
@@ -162,6 +163,55 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     icone: Plug,
     tom: "violet",
     kind: "pagina",
+  },
+  {
+    slug: "marketplace",
+    titulo: "Marketplace",
+    icone: Blocks,
+    tom: "indigo",
+    kind: "pagina",
+  },
+];
+
+/**
+ * Estrutura comercial dos módulos, a mesma da Gestão de Módulos da LeadForge.
+ * Os ícones ficam dentro do cartão Marketplace. Não são seções próprias.
+ */
+export const MARKETPLACE_MODULES: readonly SettingsItem[] = [
+  {
+    slug: "mod-essencial",
+    titulo: "Essencial",
+    icone: LayoutDashboard,
+    tom: "sky",
+    kind: "breve",
+  },
+  {
+    slug: "mod-processos",
+    titulo: "Processos",
+    icone: Scale,
+    tom: "emerald",
+    kind: "breve",
+  },
+  {
+    slug: "mod-documentos",
+    titulo: "Documentos",
+    icone: FileText,
+    tom: "violet",
+    kind: "breve",
+  },
+  {
+    slug: "mod-honorarios",
+    titulo: "Honorários",
+    icone: Wallet,
+    tom: "amber",
+    kind: "breve",
+  },
+  {
+    slug: "mod-sij",
+    titulo: "Publicações SIJ",
+    icone: Inbox,
+    tom: "indigo",
+    kind: "breve",
   },
 ];
 

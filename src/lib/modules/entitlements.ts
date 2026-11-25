@@ -68,9 +68,8 @@ export const DJEN_OABS_MAX = 5;
 
 /**
  * Quantas OABs o escritório pode monitorar no DJEN, a partir do JSON
- * `Tenant.entitlements`. Tenant sem plano (`null`, base antiga) fica com o
- * teto; plano sem o limite gravado (ponte antiga) fica com a inclusa. Valor
- * fora da faixa é aparado, nunca confiado.
+ * `Tenant.entitlements`. Escritório sem JSON (`null`) fica no teto legado.
+ * Plano gravado sem número válido fica na inclusa (1), nunca no teto de 5.
  */
 export function djenOabLimit(raw: unknown): number {
   if (raw === null || raw === undefined) return DJEN_OABS_MAX;
@@ -88,25 +87,86 @@ export function djenOabLimit(raw: unknown): number {
   return Math.min(DJEN_OABS_MAX, Math.max(DJEN_OABS_INCLUDED, value));
 }
 
+export interface PlanLimits {
+  djenOabs?: number;
+  users?: number;
+  storageGb?: number;
+  activeProcesses?: number;
+}
+
+const QUOTA_KEYS = ["users", "storageGb", "activeProcesses"] as const;
+export type PlanQuotaKey = (typeof QUOTA_KEYS)[number];
+
+const QUOTA_MAX = 1_000_000;
+
+function isQuota(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= QUOTA_MAX
+  );
+}
+
 /**
- * Limites enviados pela ponte (Feature-042). Ausente = `{}` (só módulos).
- * Campo desconhecido ou valor fora de 1..5 = inválido (`null`).
+ * Cota numérica do JSON da ponte.
+ * - `null`: escritório antigo, sem plano gravado (a chamada segue no legado).
+ * - número: teto enviado pela ponte.
+ * - `0`: a ponte já gravou `modules` e a cota não veio, ou veio inválida.
+ *   Ausência não vira ilimitado.
  */
-export function normalizeLimits(input: unknown): { djenOabs?: number } | null {
+export function planQuota(raw: unknown, key: PlanQuotaKey): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) return 0;
+  const body = raw as { modules?: unknown; limits?: unknown };
+  const limits =
+    body.limits &&
+    typeof body.limits === "object" &&
+    !Array.isArray(body.limits)
+      ? (body.limits as Record<string, unknown>)
+      : undefined;
+  const value = limits?.[key];
+  if (isQuota(value)) return value;
+  return Array.isArray(body.modules) ? 0 : 0;
+}
+
+/** `limit === null` é o legado (sem plano). Com número, `used + incoming` não passa do teto. */
+export function withinQuota(
+  limit: number | null,
+  used: number,
+  incoming = 1,
+): boolean {
+  if (limit === null) return true;
+  if (!Number.isFinite(used) || used < 0) return false;
+  return used + incoming <= limit;
+}
+
+/**
+ * Limites enviados pela ponte. Ausente = `{}` (só módulos).
+ * Campo desconhecido ou valor fora da faixa = inválido (`null`).
+ */
+export function normalizeLimits(input: unknown): PlanLimits | null {
   if (input === undefined) return {};
   if (!input || typeof input !== "object" || Array.isArray(input)) return null;
-  const out: { djenOabs?: number } = {};
+  const out: PlanLimits = {};
   for (const [key, value] of Object.entries(input)) {
-    if (key !== "djenOabs") return null;
-    if (
-      typeof value !== "number" ||
-      !Number.isInteger(value) ||
-      value < DJEN_OABS_INCLUDED ||
-      value > DJEN_OABS_MAX
-    ) {
-      return null;
+    if (key === "djenOabs") {
+      if (
+        typeof value !== "number" ||
+        !Number.isInteger(value) ||
+        value < DJEN_OABS_INCLUDED ||
+        value > DJEN_OABS_MAX
+      ) {
+        return null;
+      }
+      out.djenOabs = value;
+      continue;
     }
-    out.djenOabs = value;
+    if ((QUOTA_KEYS as readonly string[]).includes(key) && isQuota(value)) {
+      out[key as PlanQuotaKey] = value;
+      continue;
+    }
+    return null;
   }
   return out;
 }
