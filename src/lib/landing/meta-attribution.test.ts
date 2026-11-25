@@ -6,6 +6,7 @@ import {
   buildAttributionRecord,
   buildViewContentParams,
   META_ATTRIBUTION_COOKIE,
+  shouldDelaySubscribeNavigation,
 } from "./meta-attribution";
 
 const FBP = "fb.1.1710000000000.AbCdEf123";
@@ -103,7 +104,12 @@ describe("ViewContent no clique", () => {
         fbq,
       },
     );
-    expect(result).toEqual({ cookie: null, tracked: false, params: null });
+    expect(result).toEqual({
+      cookie: null,
+      tracked: false,
+      params: null,
+      eventId: null,
+    });
     expect(fbq).not.toHaveBeenCalled();
   });
 
@@ -130,7 +136,10 @@ describe("ViewContent no clique", () => {
     expect(result.params).not.toHaveProperty("value");
     expect(result.params).not.toHaveProperty("currency");
     expect(fbq).toHaveBeenCalledTimes(1);
-    expect(fbq).toHaveBeenCalledWith("track", "ViewContent", result.params);
+    expect(fbq).toHaveBeenCalledWith("track", "ViewContent", result.params, {
+      eventID: result.eventId,
+    });
+    expect(result.eventId).toEqual(expect.any(String));
     expect(JSON.stringify(fbq.mock.calls)).not.toContain("Purchase");
     expect(result.cookie).not.toContain("52998224725");
     expect(result.cookie).not.toContain("/assinar");
@@ -144,5 +153,35 @@ describe("ViewContent no clique", () => {
     expect(
       buildViewContentParams({ plano: "plus", ciclo: "weekly" }),
     ).toBeNull();
+  });
+});
+
+describe("navegação do Assinar", () => {
+  const plain = {
+    button: 0,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    target: null,
+  };
+
+  it("espera só o clique primário na mesma aba", () => {
+    expect(shouldDelaySubscribeNavigation(plain)).toBe(true);
+  });
+
+  it("abre na hora com nova aba, meio, Ctrl, Cmd ou Shift", () => {
+    expect(shouldDelaySubscribeNavigation({ ...plain, target: "_blank" })).toBe(
+      false,
+    );
+    expect(shouldDelaySubscribeNavigation({ ...plain, button: 1 })).toBe(false);
+    expect(shouldDelaySubscribeNavigation({ ...plain, ctrlKey: true })).toBe(
+      false,
+    );
+    expect(shouldDelaySubscribeNavigation({ ...plain, metaKey: true })).toBe(
+      false,
+    );
+    expect(shouldDelaySubscribeNavigation({ ...plain, shiftKey: true })).toBe(
+      false,
+    );
   });
 });

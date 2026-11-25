@@ -11,7 +11,11 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { CheckCircle2 } from "lucide-react";
-import { trackLandingSubscribe } from "@/lib/landing/meta-attribution";
+import {
+  shouldDelaySubscribeNavigation,
+  SUBSCRIBE_NAVIGATION_DELAY_MS,
+  trackLandingSubscribe,
+} from "@/lib/landing/meta-attribution";
 import {
   annualSavings,
   formatBRL,
@@ -226,12 +230,29 @@ function PlanCard({
       {url ? (
         <a
           href={url}
-          onClick={() =>
-            trackLandingSubscribe({
+          onClick={(event) => {
+            const tracked = trackLandingSubscribe({
               plano: pkg.code === "free" ? "basic" : pkg.code,
               ciclo: cycle,
-            })
-          }
+            });
+            if (
+              !tracked ||
+              !shouldDelaySubscribeNavigation({
+                button: event.button,
+                metaKey: event.metaKey,
+                ctrlKey: event.ctrlKey,
+                shiftKey: event.shiftKey,
+                target: event.currentTarget.target || null,
+              })
+            ) {
+              return;
+            }
+            event.preventDefault();
+            const href = event.currentTarget.href;
+            window.setTimeout(() => {
+              window.location.assign(href);
+            }, SUBSCRIBE_NAVIGATION_DELAY_MS);
+          }}
           className={`mt-8 inline-flex min-h-[48px] items-center justify-center rounded-xl px-6 py-3 text-base transition ${FOCUS} ${
             featured
               ? "bg-legis-gold text-legis-navy-dark hover:bg-legis-gold-light"
