@@ -174,7 +174,9 @@ function PlanCard({
   const showsOabMonitoring =
     pkg.code !== "free" &&
     includesProcesses &&
-    !modules.some((module) => module.label === "Monitoramento de processos pela OAB");
+    !modules.some(
+      (module) => module.label === "Monitoramento de processos pela OAB",
+    );
 
   return (
     <li

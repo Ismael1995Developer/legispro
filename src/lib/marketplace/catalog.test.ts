@@ -152,7 +152,9 @@ describe("marketplace do cliente", () => {
       purchasable: true,
       href,
     });
-    expect(linked.find((card) => card.key === "incluso:Processos")).toMatchObject({
+    expect(
+      linked.find((card) => card.key === "incluso:Processos"),
+    ).toMatchObject({
       purchasable: false,
       href: null,
     });
