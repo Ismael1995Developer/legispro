@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard, Gift, LifeBuoy, Rocket } from "lucide-react";
+import { CreditCard, Gift, LifeBuoy, Rocket, Store } from "lucide-react";
 import {
   SETTINGS_ITEMS,
   SETTINGS_TONES,
@@ -61,6 +61,15 @@ export default function ConfiguracoesGrade({
                 >
                   <Circulo item={{ icone: Rocket, tom: "emerald" }} />
                   <span>Upgrade e serviços extras</span>
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/painel/configuracoes/marketplace"
+                  className={`${CARD} ${CARD_ATIVO}`}
+                >
+                  <Circulo item={{ icone: Store, tom: "indigo" }} />
+                  <span>LeadForge Marketplace</span>
                 </Link>
               </li>
               {/* Feature-044: suporte e indicações, também pela ponte. */}
