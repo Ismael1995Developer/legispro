@@ -1,4 +1,15 @@
 import { PrismaClient } from "@prisma/client";
+
+/** Marca as conexões deste processo para o cartão de capacidade contar o
+ * pool sem precisar do socket do Docker. Não troca senha nem host. */
+function tagDatabaseApplication(): void {
+  const url = process.env.DATABASE_URL;
+  if (!url || url.includes("application_name=")) return;
+  const join = url.includes("?") ? "&" : "?";
+  process.env.DATABASE_URL = `${url}${join}application_name=legispro`;
+}
+
+tagDatabaseApplication();
 import {
   SLOW_QUERY_MS,
   shouldReportSlow,

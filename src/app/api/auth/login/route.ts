@@ -34,10 +34,11 @@ export const dynamic = "force-dynamic";
 // BUG-007: login não tinha nenhuma limitação — brute force/credential
 // stuffing eram viáveis sem restrição. Duas chaves, mesma janela de 10min
 // já usada em contato/agendamento: por IP (mais tolerante — cobre NAT/
-// escritório compartilhado) e por conta tentada (mais rígido — é o alvo
-// direto de um ataque de força bruta contra um único e-mail).
+// escritório compartilhado, inclusive um turno de 100 pessoas) e por conta
+// tentada (mais rígido — é o alvo direto de um ataque de força bruta contra
+// um único e-mail).
 const LOGIN_WINDOW_MS = 10 * 60 * 1000;
-const LOGIN_MAX_PER_IP = 20;
+const LOGIN_MAX_PER_IP = 120;
 const LOGIN_MAX_PER_ACCOUNT = 5;
 
 /** Feature-031.6/031.7 — e-mail inexistente (ou conta bloqueada) respondia 401

@@ -2967,3 +2967,18 @@ model WebVitalSample {
   @@index([createdAt])
   @@index([page, metric, createdAt])
 }
+
+/// Amostra de ocupação do processo, uma por minuto, por 30 dias.
+/// Sem usuário e sem escritório. O cartão da Gestão SaaS lê daqui o pico
+/// e o histórico. A gravação falha em silêncio se a tabela ainda não subiu.
+model CapacitySample {
+  id                Int      @id @default(autoincrement())
+  checkedAt         DateTime @default(now())
+  online            Int
+  configuredCeiling Int
+  memoryRatio       Float
+  cpuRatio          Float?
+  eventLoopMs       Int
+
+  @@index([checkedAt])
+}
