@@ -295,28 +295,6 @@ export const ADDONS = {
   ],
 } as const;
 
-export const SECURITY = {
-  title: "Cada escritório no seu espaço",
-  items: [
-    {
-      title: "Acesso por login",
-      text: "Entrada com e-mail e senha. A senha provisória pede troca no primeiro acesso.",
-    },
-    {
-      title: "Permissão por cargo",
-      text: "Cada usuário vê e altera só o que o cargo permite.",
-    },
-    {
-      title: "Escritórios separados",
-      text: "Os dados de um escritório não se misturam com os de outro.",
-    },
-    {
-      title: "Termos e privacidade",
-      text: "As regras de uso e de privacidade ficam nos documentos do rodapé.",
-    },
-  ],
-} as const;
-
 export const WAITLIST = {
   title: "Cadastre-se na lista de espera",
   lead: "Receba as promoções e dias grátis para usar o sistema.",
@@ -338,9 +316,12 @@ export const WAITLIST = {
     "Autorizo o uso do meu nome, e-mail e Instagram para avisar promoções, dias grátis e novidades da lista de espera do LegisPro.",
 } as const;
 
+/** Contato comercial do CTA final. Só vai no `href`, nunca no texto visível. */
+export const CONTACT_EMAIL = "contato@leadforgedigital.com.br";
+
 export const FINAL_CTA = {
   title: "Sua advocacia merece menos trabalho manual e mais inteligência.",
-  text: "Centralize seus processos, acompanhe movimentações e organize a gestão do seu escritório com o LegisPro.",
-  primary: "Conhecer os planos",
-  secondary: "Ver o sistema funcionando",
+  text: "Quer entender como o LegisPro se encaixa na rotina do seu escritório? Mande uma mensagem e a nossa equipe responde por e-mail.",
+  primary: "Saiba mais",
+  subject: "Quero saber mais sobre o LegisPro",
 } as const;

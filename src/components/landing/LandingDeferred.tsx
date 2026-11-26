@@ -6,7 +6,6 @@ import {
   LandingBeforeAfter,
   LandingBento,
   LandingFinalCta,
-  LandingSecurity,
   LandingShowcase,
   LandingSteps,
   LandingWaitlist,
@@ -75,7 +74,6 @@ export function LandingDeferred() {
       ) : (
         <div className="min-h-40" aria-busy="true" />
       )}
-      <LandingSecurity />
       <LandingFinalCta />
     </>
   );
