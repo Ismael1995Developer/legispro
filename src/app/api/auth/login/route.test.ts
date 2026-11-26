@@ -268,7 +268,8 @@ describe("POST /api/auth/login — BUG-007 (rate limit)", () => {
     user.findUnique.mockResolvedValue(null);
 
     let last: Response | undefined;
-    for (let i = 0; i < 21; i++) {
+    // 120 entradas cabem no mesmo IP (um escritório inteiro). A 121ª bloqueia.
+    for (let i = 0; i < 121; i++) {
       last = await POST(
         makeRequest(
           { email: `vitima-${i}@escritorio.com`, password: "qualquer" },
@@ -277,7 +278,7 @@ describe("POST /api/auth/login — BUG-007 (rate limit)", () => {
       );
     }
     expect(last?.status).toBe(429);
-  });
+  }, 60_000);
 
   it("não bloqueia login legítimo dentro do limite", async () => {
     const passwordHash = await hashPassword("senha-correta-789");
