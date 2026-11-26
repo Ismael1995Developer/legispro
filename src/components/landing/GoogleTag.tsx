@@ -14,6 +14,7 @@ export function GoogleTag({ initial }: { initial: MarketingConsent | null }) {
   const [consent, setConsent] = useState<MarketingConsent | null>(initial);
 
   useEffect(() => {
+    setConsent(readDocumentConsent());
     const sync = () => setConsent(readDocumentConsent());
     window.addEventListener(META_CONSENT_EVENT, sync);
     return () => window.removeEventListener(META_CONSENT_EVENT, sync);
@@ -28,7 +29,10 @@ export function GoogleTag({ initial }: { initial: MarketingConsent | null }) {
   );
 }
 
-/** Iframe do GTM para navegador sem JavaScript. O servidor só o renderiza com aceite. */
+/**
+ * Iframe do GTM para navegador sem JavaScript. Não entra na home em cache:
+ * a decisão de cada visitante só existe no cookie do navegador.
+ */
 export function GoogleTagNoscript() {
   return (
     <noscript>

@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * Seção "Planos" da landing (Feature-032.2). Recebe a oferta já buscada no
- * servidor, que vem da Gestão SaaS: nome, preços, limites e módulos. Aqui só
+ * Seção "Planos" da landing (Feature-032.2). Recebe a oferta já validada
+ * (o cliente busca depois do HTML): nome, preços, limites e módulos. Aqui só
  * se escolhe o ciclo e se monta o link de assinatura. Sem oferta válida mostra
  * "planos indisponíveis": nunca preço guardado no código nem valor antigo, e o
  * botão de assinar não existe sem preço validado.

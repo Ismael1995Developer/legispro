@@ -19,6 +19,7 @@ export function MetaPixelScript({
   const [consent, setConsent] = useState<MarketingConsent | null>(initial);
 
   useEffect(() => {
+    setConsent(readDocumentConsent());
     const sync = () => setConsent(readDocumentConsent());
     window.addEventListener(META_CONSENT_EVENT, sync);
     return () => window.removeEventListener(META_CONSENT_EVENT, sync);
@@ -38,7 +39,10 @@ export function MetaPixelScript({
   );
 }
 
-/** Beacon para navegador sem JavaScript. O servidor só o renderiza com aceite. */
+/**
+ * Beacon para navegador sem JavaScript. Não entra na home: o HTML em cache
+ * é compartilhado e não pode disparar o pixel de quem aceitou.
+ */
 export function MetaPixelNoscript() {
   return (
     <noscript>

@@ -1,8 +1,9 @@
 /**
  * Consentimento de marketing da landing do LegisPro.
  *
- * Cookie (não localStorage): o servidor precisa da mesma decisão para decidir
- * se o beacon noscript entra no HTML. Sem decisão, o Pixel não carrega.
+ * Cookie lido só no navegador. A home é a mesma para todo mundo no cache,
+ * então o HTML não pode trazer pixel, GTM nem a decisão de um visitante.
+ * Sem decisão, o Pixel não carrega.
  *
  * O dataset da landing é fixo e público. Não é o pixel do CRM
  * (`NEXT_PUBLIC_FB_PIXEL_ID`) nem o do site da LeadForge.

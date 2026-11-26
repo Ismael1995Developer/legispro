@@ -33,6 +33,12 @@ const bodySchema = z.object({
   website: z.string().max(200).optional(),
 });
 
+/** Texto público do aceite. Sem dados de quem se inscreveu. */
+export async function GET() {
+  const list = await fetchPublicWaitlist();
+  return NextResponse.json({ list }, { headers: NO_STORE });
+}
+
 export async function POST(request: NextRequest) {
   const ip = getClientIp(request);
   if (isRateLimited(`waitlist:${ip}`, 10 * 60_000, 5)) {
