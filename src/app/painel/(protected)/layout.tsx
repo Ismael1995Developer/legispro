@@ -7,6 +7,7 @@ import { resolveTenantContext } from "@/lib/tenant/context";
 import { RESOURCE_MODULE } from "@/lib/modules/catalog";
 import { isResourceEnabled } from "@/lib/modules/entitlements";
 import PanelShell from "@/components/painel/PanelShell";
+import PresencePulse from "@/components/painel/PresencePulse";
 
 export const dynamic = "force-dynamic";
 
@@ -76,6 +77,7 @@ export default async function PanelLayout({
       disabledResources={disabledResources}
       initialSidebarCollapsed={initialSidebarCollapsed}
     >
+      <PresencePulse />
       {supportTenantName ? (
         <SupportBanner tenantName={supportTenantName} mode={supportMode} />
       ) : null}

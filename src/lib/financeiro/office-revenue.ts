@@ -91,6 +91,17 @@ export const officeRevenueRelation = {
   },
 } satisfies Prisma.FinancialEntrySelect;
 
+/** Honorários brutos, sem a árvore de parceiros. Serve o dashboard inicial,
+ * que usa `officeRevenueAmount` e não desconta participação. */
+export const officeRevenueAmountRelation = {
+  agreementInstallment: {
+    select: {
+      feeAmount: true,
+      succumbencyFeeAmount: true,
+    },
+  },
+} satisfies Prisma.FinancialEntrySelect;
+
 const partnerLawyersSelect =
   officeRevenueRelation.agreementInstallment.select.agreement.select.process
     .select.partnerLawyers.select;

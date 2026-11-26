@@ -5,8 +5,8 @@ import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
 import { decimalToNumberOrNull, decimalToNumber, sumMoney } from "@/lib/money";
 import {
   officeRevenueAmount,
+  officeRevenueAmountRelation,
   officeRevenuePaidAmount,
-  officeRevenueRelation,
   openFraction,
 } from "@/lib/financeiro/office-revenue";
 import {
@@ -114,7 +114,7 @@ export async function computeDashboardFinance(
           amount: true,
           paidAt: true,
           paidAmount: true,
-          ...officeRevenueRelation,
+          ...officeRevenueAmountRelation,
         },
       }),
       prisma.financialEntry.findMany({
@@ -124,7 +124,11 @@ export async function computeDashboardFinance(
           paidAt: paidThisMonth,
           canceledAt: null,
         },
-        select: { amount: true, paidAmount: true, ...officeRevenueRelation },
+        select: {
+          amount: true,
+          paidAmount: true,
+          ...officeRevenueAmountRelation,
+        },
       }),
       sumOpenBalance({ tenantId, type: "despesa", canceledAt: null }),
       prisma.financialEntry.findMany({
@@ -148,7 +152,7 @@ export async function computeDashboardFinance(
           amount: true,
           paidAt: true,
           paidAmount: true,
-          ...officeRevenueRelation,
+          ...officeRevenueAmountRelation,
         },
       }),
     ]);
