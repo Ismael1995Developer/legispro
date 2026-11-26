@@ -20,7 +20,6 @@ import {
   LandingFooter,
   LandingHero,
   LandingMonitoring,
-  LandingSecurity,
   LandingShowcase,
   LandingSteps,
 } from "./LandingSections";
@@ -224,7 +223,6 @@ describe("Página inteira: marca, navegação e promessas", () => {
         base: BASE,
       }),
       createElement(LandingAddons, { key: 8, offer: OFFER }),
-      createElement(LandingSecurity, { key: 9 }),
       createElement(LandingWaitlist, {
         key: 10,
         list: {
@@ -259,6 +257,23 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page).toContain('href="#em-funcionamento"');
     expect(page).toContain('id="planos"');
     expect(page).toContain('id="em-funcionamento"');
+  });
+
+  it("sem a seção de segurança e com o CTA final indo para o e-mail de contato", () => {
+    expect(page).not.toContain("Cada escritório no seu espaço");
+    const cta = html(createElement(LandingFinalCta));
+    expect(cta).toContain("Saiba mais");
+    expect(cta).toContain(
+      'href="mailto:contato@leadforgedigital.com.br?subject=',
+    );
+    expect(cta).not.toContain("#planos");
+    expect(cta).not.toContain("Conhecer os planos");
+  });
+
+  it("a demonstração imita o painel: sidebar com os módulos e telas de exemplo", () => {
+    expect(page).toContain('role="tablist"');
+    expect(page).toContain("Painel de gestão");
+    expect(page.match(/role="tabpanel"/g)).toHaveLength(10);
   });
 
   it("lista de espera em duas colunas, com nome, e-mail e Instagram", () => {

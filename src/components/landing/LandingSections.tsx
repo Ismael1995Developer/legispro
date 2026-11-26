@@ -7,7 +7,7 @@
 
 import Image from "next/image";
 import { LandingCookieSettings } from "./LandingConsent";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Mail } from "lucide-react";
 import WaitlistForm from "./WaitlistForm";
 import type { PublicWaitlist } from "@/lib/landing/waitlist";
 import { BRAND } from "@/config/brand";
@@ -15,17 +15,18 @@ import type { LandingOffer } from "@/lib/landing/offer";
 import { formatBRL } from "@/lib/landing/offer";
 import MonitoringDemo from "./MonitoringDemo";
 import ModuleShowcase from "./ModuleShowcase";
+import { MODULE_ICONS } from "./module-icons";
 import {
   ADDONS,
   BENTO,
   COMPARE,
+  CONTACT_EMAIL,
   FINAL_CTA,
   HERO,
   HERO_DEMO,
   IMPORT_FIELDS,
   MODULES,
   MONITORING,
-  SECURITY,
   STEPS,
   WAITLIST,
 } from "./content";
@@ -234,6 +235,7 @@ export function LandingBento() {
   const main =
     MODULES.find((item) => item.id === "monitoramento") ?? MODULES[0];
   const rest = MODULES.filter((item) => item.id !== main.id);
+  const MainIcon = MODULE_ICONS[main.id];
   return (
     <section
       className={`${SECTION} bg-legis-canvas`}
@@ -244,35 +246,51 @@ export function LandingBento() {
           {BENTO.title}
         </h2>
         <p className="mt-4 max-w-2xl text-lg text-legis-muted">{BENTO.lead}</p>
-        <div className="mt-10 grid gap-4 lg:grid-cols-4">
-          <article className="rounded-2xl border border-neutral-light bg-legis-navy p-6 text-neutral-white lg:col-span-2 lg:row-span-2">
-            <h3 className="text-2xl font-semibold">{main.title}</h3>
-            <p className="mt-3 text-sm leading-relaxed text-legis-mist">
+        {/* 4 colunas: o destaque ocupa 3 linhas da 1ª e os outros 9 fecham a grade, sem sobra. */}
+        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <li className="flex flex-col rounded-2xl border-b-4 border-legis-gold bg-legis-navy p-6 text-neutral-white sm:col-span-2 lg:col-span-1 lg:row-span-3">
+            <span className="inline-flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-legis-gold-light">
+              <MainIcon className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h3 className="mb-0 mt-5 text-2xl font-semibold">{main.title}</h3>
+            <span className="mt-3 block text-sm leading-relaxed text-legis-mist">
               {main.text}
-            </p>
-            <ul className="mt-6 space-y-2">
+            </span>
+            <ul className="mt-6 space-y-2 lg:mt-auto lg:pt-6">
               {main.mock.map((line) => (
                 <li
                   key={line}
-                  className="rounded-xl bg-white/10 px-3 py-2 text-sm"
+                  className="flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5 text-sm"
                 >
+                  <CheckCircle2
+                    className="h-4 w-4 shrink-0 text-legis-gold-light"
+                    aria-hidden="true"
+                  />
                   {line}
                 </li>
               ))}
             </ul>
-          </article>
-          {rest.map((item) => (
-            <article
-              key={item.id}
-              className="rounded-2xl border border-neutral-light bg-neutral-white p-4"
-            >
-              <h3 className="text-base font-semibold text-legis-ink">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-sm text-legis-muted">{item.mock[0]}</p>
-            </article>
-          ))}
-        </div>
+          </li>
+          {rest.map((item) => {
+            const Icon = MODULE_ICONS[item.id];
+            return (
+              <li
+                key={item.id}
+                className="rounded-2xl border border-neutral-light bg-neutral-white p-5 transition-shadow hover:shadow-md sm:last:col-span-2 lg:last:col-span-1"
+              >
+                <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-legis-navy text-legis-gold-light">
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <h3 className="mb-0 mt-4 text-base font-semibold text-legis-ink">
+                  {item.title}
+                </h3>
+                <span className="mt-1.5 block text-sm leading-relaxed text-legis-muted">
+                  {item.text}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     </section>
   );
@@ -404,36 +422,6 @@ export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
   );
 }
 
-export function LandingSecurity() {
-  return (
-    <section
-      className={`${SECTION} bg-neutral-white`}
-      aria-labelledby="seguranca"
-    >
-      <div className={INNER}>
-        <h2 id="seguranca" className={`${H2} text-legis-ink`}>
-          {SECURITY.title}
-        </h2>
-        <ul className="mt-10 grid gap-4 md:grid-cols-2">
-          {SECURITY.items.map((item) => (
-            <li
-              key={item.title}
-              className="rounded-2xl border border-neutral-light bg-legis-canvas p-5"
-            >
-              <h3 className="text-base font-semibold text-legis-ink">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-legis-muted">
-                {item.text}
-              </p>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 export function LandingWaitlist({ list }: { list: PublicWaitlist | null }) {
   return (
     <section
@@ -495,12 +483,13 @@ export function LandingFinalCta() {
         <p className="mt-5 text-lg leading-relaxed text-legis-mist">
           {FINAL_CTA.text}
         </p>
-        <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <a href="#planos" className={BTN_PRIMARY}>
+        <div className="mt-8 flex justify-center">
+          <a
+            href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(FINAL_CTA.subject)}`}
+            className={`${BTN_PRIMARY} gap-2`}
+          >
+            <Mail className="h-5 w-5" aria-hidden="true" />
             {FINAL_CTA.primary}
-          </a>
-          <a href="#em-funcionamento" className={BTN_SECONDARY}>
-            {FINAL_CTA.secondary}
           </a>
         </div>
       </div>
