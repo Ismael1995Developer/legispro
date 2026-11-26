@@ -1,39 +1,24 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
 import { env } from "@/config/env";
-import { GoogleTag, GoogleTagNoscript } from "@/components/landing/GoogleTag";
+import { GoogleTag } from "@/components/landing/GoogleTag";
 import { LandingConsent } from "@/components/landing/LandingConsent";
+import { LandingDeferredLoader } from "@/components/landing/LandingDeferredLoader";
 import {
-  LandingAddons,
-  LandingBeforeAfter,
-  LandingBento,
-  LandingFinalCta,
-  LandingWaitlist,
   LandingFooter,
   LandingHero,
   LandingMonitoring,
-  LandingSecurity,
-  LandingShowcase,
-  LandingSteps,
 } from "@/components/landing/LandingSections";
 import { CANONICAL_SENTENCE, SEO_TITLE } from "@/components/landing/content";
-import {
-  MetaPixelNoscript,
-  MetaPixelScript,
-} from "@/components/landing/MetaPixel";
-import { LandingPlans } from "@/components/landing/LandingPlans";
+import { MetaPixelScript } from "@/components/landing/MetaPixel";
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
-import {
-  META_CONSENT_COOKIE,
-  parseMarketingConsent,
-} from "@/lib/landing/meta-consent";
-import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
-import { fetchPublicWaitlist } from "@/lib/landing/waitlist";
+import { readLeadforgeBase } from "@/lib/landing/offer";
 
-// Os planos vêm da Gestão SaaS a cada requisição (com cache curto em memória,
-// ver `fetchLandingOffer`). Estática, a página gravaria no build o estado
-// "indisponível" (sem a LeadForge configurada) e só mudaria depois do 1º acesso.
-export const dynamic = "force-dynamic";
+// Planos e lista chegam no cliente (`/api/landing/oferta` e
+// `/api/landing/lista-espera`). A página não lê cookie nem busca nada,
+// então o build pode guardá-la e a Cloudflare reutiliza o mesmo HTML.
+// O número precisa ser literal: o Next não aceita constante importada aqui.
+// Tem de bater com PUBLIC_PAGE_REVALIDATE_SECONDS (300).
+export const revalidate = 300;
 
 const TITLE = SEO_TITLE;
 const DESCRIPTION = CANONICAL_SENTENCE;
@@ -71,42 +56,26 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function LandingPage() {
-  const result = await fetchLandingOffer();
-  const waitlist = await fetchPublicWaitlist();
+export default function LandingPage() {
   const base = readLeadforgeBase();
-  const offer = result.status === "ok" ? result.offer : null;
-  const jsonLd = buildLandingJsonLd(env.SITE_URL, offer);
-  const consent = parseMarketingConsent(
-    (await cookies()).get(META_CONSENT_COOKIE)?.value,
-  );
+  const jsonLd = buildLandingJsonLd(env.SITE_URL, null);
 
   return (
     <main id="main-content">
       <LandingConsent
-        initial={consent}
+        initial={null}
         privacyHref={base ? `${base}/politicas/privacidade` : null}
       />
-      <MetaPixelScript initial={consent} />
-      {consent === "granted" ? <MetaPixelNoscript /> : null}
-      <GoogleTag initial={consent} />
-      {consent === "granted" ? <GoogleTagNoscript /> : null}
+      <MetaPixelScript initial={null} />
+      <GoogleTag initial={null} />
       <script
         type="application/ld+json"
-        // JSON-LD próprio (dados do produto), nunca conteúdo de usuário.
+        // JSON-LD do produto, sem preço ao vivo e sem dado de visitante.
         dangerouslySetInnerHTML={{ __html: jsonLd }}
       />
       <LandingHero />
       <LandingMonitoring />
-      <LandingShowcase />
-      <LandingBento />
-      <LandingBeforeAfter />
-      <LandingSteps />
-      <LandingPlans result={result} base={base} />
-      <LandingAddons offer={offer} />
-      <LandingSecurity />
-      <LandingWaitlist list={waitlist} />
-      <LandingFinalCta />
+      <LandingDeferredLoader />
       <LandingFooter legalBase={base} />
     </main>
   );

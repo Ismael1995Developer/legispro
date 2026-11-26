@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { cacheControlFor, middleware } from "./middleware";
+import { PUBLIC_PAGE_CACHE } from "@/lib/landing/public-cache";
 
 describe("cacheControlFor (Feature-031.6)", () => {
   it("assets estáticos do build e fontes: 1 ano, imutável", () => {
@@ -32,10 +33,23 @@ describe("cacheControlFor (Feature-031.6)", () => {
   });
 
   it("páginas e rotas dinâmicas (/login, /health, /painel, /api) não são cacheadas", () => {
-    for (const path of ["/login", "/health", "/painel/login", "/api/health"]) {
+    for (const path of [
+      "/login",
+      "/health",
+      "/painel",
+      "/painel/login",
+      "/api/health",
+      "/api/landing/oferta",
+    ]) {
       expect(cacheControlFor(path)).toContain("no-store");
     }
-    expect(cacheControlFor("/")).toContain("no-store");
+  });
+
+  it("a home pública pode ser guardada na Cloudflare", () => {
+    expect(cacheControlFor("/")).toBe(PUBLIC_PAGE_CACHE);
+    expect(PUBLIC_PAGE_CACHE).toBe(
+      "public, s-maxage=300, stale-while-revalidate=600",
+    );
   });
 });
 
@@ -46,5 +60,16 @@ describe("middleware — cabeçalhos", () => {
     expect(res.headers.get("cache-control")).toContain("no-store");
     expect(res.headers.get("pragma")).toBe("no-cache");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+  });
+
+  it("a home sai com cache público e o painel continua no-store", () => {
+    const home = middleware(new NextRequest("http://localhost/"));
+    const painel = middleware(new NextRequest("http://localhost/painel"));
+    const login = middleware(new NextRequest("http://localhost/painel/login"));
+    expect(home.headers.get("cache-control")).toBe(PUBLIC_PAGE_CACHE);
+    expect(home.headers.get("pragma")).toBeNull();
+    expect(painel.headers.get("cache-control")).toContain("no-store");
+    expect(login.headers.get("cache-control")).toContain("no-store");
+    expect(painel.headers.get("pragma")).toBe("no-cache");
   });
 });

@@ -35,6 +35,7 @@ export function LandingConsent({
   const [marketing, setMarketing] = useState(false);
 
   useEffect(() => {
+    setConsent(readDocumentConsent());
     const sync = () => setConsent(readDocumentConsent());
     const open = () => {
       setMarketing(readDocumentConsent() === "granted");

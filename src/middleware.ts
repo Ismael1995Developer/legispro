@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import {
+  isPublicMarketingPath,
+  PUBLIC_PAGE_CACHE,
+} from "@/lib/landing/public-cache";
 
 /** Métodos que não alteram nada. */
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -21,14 +25,16 @@ export function supportWriteBlocked(request: NextRequest): boolean {
   );
 }
 
-/** Cache só para o que é ESTÁTICO e público. Páginas (/login, /health, a raiz)
- * e o que o usuário enviou (/uploads: fotos de perfil) nunca ficam em cache
- * público de proxy; antes o "resto" caía em `public, max-age=3600` e as fotos
- * (.png/.jpg) em `public` por 1 ano (Feature-031.6). */
+/** Cache só para o que é público e igual para todo visitante.
+ * A home pode ficar na Cloudflare. Painel, API, login e o que o usuário
+ * enviou (/uploads) nunca ficam em cache público. */
 export function cacheControlFor(pathname: string): string {
   const noStore = "private, no-store, no-cache, must-revalidate";
   if (pathname.startsWith("/api/") || pathname.startsWith("/painel")) {
     return noStore;
+  }
+  if (isPublicMarketingPath(pathname)) {
+    return PUBLIC_PAGE_CACHE;
   }
   if (pathname.startsWith("/uploads/")) {
     return "private, max-age=300";
