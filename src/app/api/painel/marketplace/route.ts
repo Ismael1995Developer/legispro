@@ -111,7 +111,7 @@ export async function GET() {
       hrefByKey,
     );
     return NextResponse.json({
-      available: catalog.available || remote.length > 0,
+      available: true,
       contractingEnabled: cards.some((card) => card.purchasable),
       versionNumber: offer?.versionNumber ?? null,
       planLabel: plan?.packageLabel ?? null,

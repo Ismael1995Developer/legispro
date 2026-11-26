@@ -3,8 +3,11 @@ import {
   assertResourceEnabled,
   enabledModuleKeys,
   isResourceEnabled,
+  normalizeLimits,
   normalizeModuleList,
   parseEntitlements,
+  planQuota,
+  withinQuota,
 } from "./entitlements";
 import { RESOURCE_MODULE } from "./catalog";
 import { RESOURCE_CATALOG } from "@/lib/permissions/catalog";
@@ -68,6 +71,43 @@ describe("normalizeModuleList", () => {
     ).toEqual(["essencial", "honorarios"]);
     expect(normalizeModuleList(["essencial", "x"])).toBeNull();
     expect(normalizeModuleList("essencial")).toBeNull();
+  });
+});
+
+describe("cotas do plano pago", () => {
+  const synced = {
+    modules: ["essencial", "processos"],
+    limits: { users: 2, storageGb: 20, activeProcesses: 30, djenOabs: 1 },
+  };
+
+  it("JSON ausente segue no legado; com modules, cota ausente fecha", () => {
+    expect(planQuota(null, "users")).toBeNull();
+    expect(planQuota(undefined, "activeProcesses")).toBeNull();
+    expect(planQuota({ modules: ["essencial"] }, "users")).toBe(0);
+    expect(planQuota({ modules: ["essencial"] }, "storageGb")).toBe(0);
+    expect(planQuota({ modules: ["processos"] }, "activeProcesses")).toBe(0);
+    expect(planQuota(synced, "users")).toBe(2);
+    expect(withinQuota(2, 2)).toBe(false);
+    expect(withinQuota(2, 1)).toBe(true);
+    expect(withinQuota(null, 99)).toBe(true);
+  });
+
+  it("a ponte aceita usuários, armazenamento, processos e OABs", () => {
+    expect(normalizeLimits(synced.limits)).toEqual(synced.limits);
+    expect(normalizeLimits({ users: -1 })).toBeNull();
+    expect(normalizeLimits({ outro: 1 })).toBeNull();
+  });
+
+  it("módulo sij ausente responde 403", () => {
+    const modules = parseEntitlements({ modules: ["processos"] });
+    expect(() => assertResourceEnabled(modules, "sij")).toThrowError(
+      /Publicações SIJ/,
+    );
+    try {
+      assertResourceEnabled(modules, "sij");
+    } catch (error) {
+      expect((error as { status?: number }).status).toBe(403);
+    }
   });
 });
 

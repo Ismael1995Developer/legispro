@@ -37,8 +37,13 @@ export interface ProvisionTenantInput {
     adultDeclaredAt?: Date;
     adultDeclarationVersion?: string;
   };
-  /** Feature-042: limites do plano (OABs do DJEN). Vazio = só módulos. */
-  limits?: { djenOabs?: number };
+  /** Cotas do plano: OABs, usuários, armazenamento e processos ativos. */
+  limits?: {
+    djenOabs?: number;
+    users?: number;
+    storageGb?: number;
+    activeProcesses?: number;
+  };
 }
 
 export type ProvisionTenantResult =

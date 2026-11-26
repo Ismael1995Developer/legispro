@@ -6,6 +6,7 @@
 
 import { prisma } from "@/lib/prisma";
 import type { GeneratedDocument, Prisma } from "@prisma/client";
+import { assertStorageRoom, utf8Bytes } from "@/lib/modules/quotas";
 import { buildContext, replaceVariables } from "./render";
 import type {
   DocumentType,
@@ -165,6 +166,7 @@ export async function generateDocument(
   const merged = input.values ? { ...context, ...input.values } : context;
   const content = replaceVariables(template.content, merged);
   const title = input.title?.trim() || `${template.name} — ${client.name}`;
+  await assertStorageRoom(tenantId, utf8Bytes(content));
 
   const created = await prisma.generatedDocument.create({
     data: {

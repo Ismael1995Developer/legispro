@@ -10,14 +10,13 @@ vi.mock("next/image", () => ({
 
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
 import type { LandingOffer, LandingPackage } from "@/lib/landing/offer";
-import { FAQ } from "./content";
 import { LandingPlans } from "./LandingPlans";
 import {
   LandingAddons,
   LandingBeforeAfter,
   LandingBento,
-  LandingFaq,
   LandingFinalCta,
+  LandingWaitlist,
   LandingFooter,
   LandingHero,
   LandingMonitoring,
@@ -226,7 +225,15 @@ describe("Página inteira: marca, navegação e promessas", () => {
       }),
       createElement(LandingAddons, { key: 8, offer: OFFER }),
       createElement(LandingSecurity, { key: 9 }),
-      createElement(LandingFaq, { key: 10 }),
+      createElement(LandingWaitlist, {
+        key: 10,
+        list: {
+          purpose: "Avisar promoções e dias grátis.",
+          consentText: "Autorizo o contato sobre a lista de espera.",
+          consentVersion: 1,
+          open: true,
+        },
+      }),
       createElement(LandingFinalCta, { key: 11 }),
       createElement(LandingFooter, { key: 12, legalBase: BASE }),
     ]),
@@ -254,8 +261,14 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page).toContain('id="em-funcionamento"');
   });
 
-  it("FAQ com uma pergunta por item, em acordeão", () => {
-    expect(page.match(/<details/g)).toHaveLength(FAQ.length);
+  it("lista de espera em duas colunas, com nome, e-mail e Instagram", () => {
+    expect(page).toContain('id="lista-espera"');
+    expect(page).toContain("lg:grid-cols-2");
+    expect(page).toContain("Cadastre-se na lista de espera");
+    expect(page).toContain('id="wl-nome"');
+    expect(page).toContain('id="wl-email"');
+    expect(page).toContain('id="wl-instagram"');
+    expect(page).not.toContain("Perguntas frequentes");
   });
 
   it("não promete o que o produto não faz", () => {

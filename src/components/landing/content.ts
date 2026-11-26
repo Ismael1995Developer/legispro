@@ -6,7 +6,7 @@
 
 /**
  * Frase canônica do produto (SEO/GEO): a MESMA na meta description, na
- * descrição do JSON-LD, na citação do /llms.txt e na 1ª resposta do FAQ.
+ * descrição do JSON-LD e na citação do /llms.txt.
  * Um teste trava a igualdade.
  */
 export const CANONICAL_SENTENCE =
@@ -317,69 +317,26 @@ export const SECURITY = {
   ],
 } as const;
 
-export const FAQ = [
-  { q: "O que é o LegisPro?", a: CANONICAL_SENTENCE },
-  {
-    q: "Como funciona o monitoramento processual?",
-    a: "Com o módulo de processos no plano, o LegisPro busca as publicações da OAB e da UF cadastradas no escritório e as reúne numa caixa. A ligação com o processo usa o número CNJ. A cobertura depende da integração e do plano.",
-  },
-  {
-    q: "Preciso cadastrar todos os processos manualmente?",
-    a: "Não é preciso redigitar o que a publicação já traz. O cadastro sugere número, UF, órgão e classe, e você escolhe o cliente e completa o resto. Planilha também importa clientes e processos.",
-  },
-  {
-    q: "Quais informações podem ser importadas?",
-    a: "Da publicação: número CNJ, tribunal, órgão, classe, data, tipo e o texto. No cadastro do processo, a sugestão é número, UF, órgão, classe e, quando o número indica, a área trabalhista. Cliente, valor da causa, assunto, polos e comarca não vêm prontos.",
-  },
-  {
-    q: "O monitoramento utiliza minha OAB?",
-    a: "Sim. Ele usa a OAB e a UF dos advogados cadastrados no escritório para localizar as publicações.",
-  },
-  {
-    q: "Quais tribunais e fontes estão disponíveis?",
-    a: "A cobertura é a da integração contratada no plano. O LegisPro não afirma cobertura integral nem atualização na mesma hora.",
-  },
-  {
-    q: "Posso acompanhar novas movimentações?",
-    a: "As publicações novas entram na caixa do escritório, com a data e o número do processo, para a equipe conferir.",
-  },
-  {
-    q: "O sistema substitui a conferência dos prazos?",
-    a: "Não. O advogado continua responsável por verificar as informações e os prazos processuais. O LegisPro não calcula o prazo no lugar de quem assina a peça.",
-  },
-  {
-    q: "Posso gerenciar meus clientes?",
-    a: "Sim. Há cadastro, contato, processos vinculados, atendimentos e importação por planilha.",
-  },
-  {
-    q: "O sistema possui gestão financeira?",
-    a: "Sim. Honorários, contas a pagar e a receber, despesas ligadas ao processo e acordos com parcelas.",
-  },
-  {
-    q: "Posso importar dados de planilhas?",
-    a: "Sim. A importação de planilha está no painel, para clientes e processos.",
-  },
-  {
-    q: "Posso utilizar mais de um usuário?",
-    a: "Cada plano define um número de usuários. Quando a oferta publica recurso extra, ele aparece na seção de adicionais.",
-  },
-  {
-    q: "Como funcionam os planos?",
-    a: "Os nomes, preços, limites e o que cada plano inclui vêm da gestão de planos. Quando há valor mensal e anual, você escolhe o ciclo na página.",
-  },
-  {
-    q: "Posso contratar recursos adicionais?",
-    a: "Quando a oferta publica extras, eles aparecem com o preço da própria oferta. Sem extra publicado, a página não inventa valor.",
-  },
-  {
-    q: "Como funciona o cancelamento?",
-    a: "O cancelamento segue as condições da assinatura, descritas nos Termos de Uso. O acesso acompanha a situação da assinatura.",
-  },
-  {
-    q: "Como meus dados são protegidos?",
-    a: "Os dados de cada escritório ficam separados dos demais, o acesso é por login com senha e cada usuário só vê o que o seu cargo permite. A senha provisória exige troca no primeiro acesso.",
-  },
-] as const;
+export const WAITLIST = {
+  title: "Cadastre-se na lista de espera",
+  lead: "Receba as promoções e dias grátis para usar o sistema.",
+  items: [
+    {
+      title: "Promoções",
+      text: "Condições especiais chegam no e-mail que você informar.",
+    },
+    {
+      title: "Dias grátis",
+      text: "Quando a vaga abrir, o convite traz dias para usar o sistema.",
+    },
+    {
+      title: "Contato",
+      text: "Nome, e-mail e Instagram servem para avisar você e para o contato desta lista.",
+    },
+  ],
+  consentFallback:
+    "Autorizo o uso do meu nome, e-mail e Instagram para avisar promoções, dias grátis e novidades da lista de espera do LegisPro.",
+} as const;
 
 export const FINAL_CTA = {
   title: "Sua advocacia merece menos trabalho manual e mais inteligência.",

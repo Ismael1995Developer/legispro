@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  INTEGRATION_ITEMS,
+  MARKETPLACE_MODULES,
   OPTION_SLUGS,
   SETTINGS_ITEMS,
   SETTINGS_TONES,
@@ -23,20 +25,38 @@ describe("itens de Configurações", () => {
       "Painel inicial",
       "Monitoramento de OAB",
       "Publicações e intimações",
+      "Integrações",
+      "Marketplace",
+    ]);
+  });
+
+  it("Google Agenda, WhatsApp e Meta Ads ficam dentro de Integrações", () => {
+    expect(INTEGRATION_ITEMS.map((i) => i.titulo)).toEqual([
       "Google Agenda",
       "WhatsApp",
       "Meta Ads",
     ]);
+    expect(SETTINGS_ITEMS.map((i) => i.slug)).not.toContain("google-agenda");
+    expect(findSettingsItem("integracoes")?.kind).toBe("pagina");
+    expect(findSettingsItem("marketplace")?.kind).toBe("pagina");
+    expect(MARKETPLACE_MODULES.map((item) => item.titulo)).toEqual([
+      "Essencial",
+      "Processos",
+      "Documentos",
+      "Honorários",
+      "Publicações SIJ",
+    ]);
+    expect(sectionSlugs()).not.toContain("marketplace");
   });
 
   it("slugs únicos e só em minúsculas com hífen", () => {
-    const slugs = SETTINGS_ITEMS.map((i) => i.slug);
+    const slugs = [...SETTINGS_ITEMS, ...INTEGRATION_ITEMS].map((i) => i.slug);
     expect(new Set(slugs).size).toBe(slugs.length);
     for (const slug of slugs) expect(slug).toMatch(/^[a-z]+(-[a-z]+)*$/);
   });
 
   it("todo tom existe e nenhum é vermelho", () => {
-    for (const item of SETTINGS_ITEMS) {
+    for (const item of [...SETTINGS_ITEMS, ...INTEGRATION_ITEMS]) {
       expect(SETTINGS_TONES[item.tom]).toBeTruthy();
     }
     expect(Object.values(SETTINGS_TONES).join(" ")).not.toMatch(/red/);
@@ -49,6 +69,7 @@ describe("itens de Configurações", () => {
     expect(sections).not.toContain("whatsapp");
     expect(sections).not.toContain("meta-ads");
     expect(sections).toContain("tags");
+    expect(sections).toContain("google-agenda");
     expect(findSettingsItem("whatsapp")?.kind).toBe("breve");
     expect(findSettingsItem("meta-ads")?.kind).toBe("breve");
     expect(findSettingsItem("nao-existe")).toBeUndefined();

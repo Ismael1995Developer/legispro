@@ -91,37 +91,7 @@ export default function ModuleShowcase() {
             <p className="mt-4 max-w-xl text-lg leading-relaxed text-legis-muted">
               {item.text}
             </p>
-            <ul className="mt-8 grid gap-3 sm:grid-cols-2">
-              {item.points.map((point) => (
-                <li
-                  key={point}
-                  className="rounded-2xl bg-neutral-white px-4 py-3 text-base text-legis-navy"
-                >
-                  {point}
-                </li>
-              ))}
-            </ul>
-            <div
-              className="mt-8 overflow-hidden rounded-2xl border border-neutral-light bg-neutral-white"
-              aria-hidden="true"
-            >
-              <div className="flex gap-2 border-b border-neutral-light px-4 py-3">
-                <span className="h-2.5 w-2.5 rounded-full bg-legis-gold" />
-                <span className="h-2.5 w-2.5 rounded-full bg-neutral-light" />
-                <span className="h-2.5 w-2.5 rounded-full bg-neutral-light" />
-              </div>
-              <ul className="space-y-3 p-5">
-                {item.mock.map((line, lineIndex) => (
-                  <li
-                    key={line}
-                    className="land-rise rounded-xl bg-legis-canvas px-4 py-3 text-base text-legis-ink"
-                    style={{ animationDelay: `${lineIndex * 70}ms` }}
-                  >
-                    {line}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <ModuleScreen item={item} />
             <a
               href="#planos"
               className="mt-8 inline-flex min-h-12 items-center rounded-2xl bg-legis-navy px-5 py-3 text-base text-neutral-white"
@@ -132,6 +102,86 @@ export default function ModuleShowcase() {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+type ModuleItem = (typeof MODULES)[number];
+
+/** Recorte estático do painel: faixa azul, cartões e a lista do módulo. */
+function ModuleScreen({ item }: { item: ModuleItem }) {
+  if (item.id === "acoes") {
+    return (
+      <div className="mt-8 overflow-hidden rounded-2xl border border-neutral-light bg-neutral-white shadow-sm">
+        <ScreenBar title="Quadro" subtitle={item.title} />
+        <div className="grid grid-cols-3 gap-2 bg-legis-canvas p-3">
+          {item.mock.map((column) => (
+            <div key={column}>
+              <p className="px-1 text-xs font-semibold text-legis-muted">
+                {column}
+              </p>
+              <div className="mt-2 rounded-xl border border-neutral-light bg-neutral-white p-3 text-sm text-legis-ink">
+                {item.points[0]}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-8 overflow-hidden rounded-2xl border border-neutral-light bg-legis-canvas shadow-sm">
+      <ScreenBar title="Bom dia" subtitle={item.title} />
+      <div className="grid gap-3 p-4 sm:grid-cols-2">
+        {item.points.map((point, index) => (
+          <div
+            key={point}
+            className="rounded-xl border border-neutral-light bg-neutral-white p-3"
+          >
+            <span className="mb-2 inline-flex rounded-lg bg-legis-navy p-1.5">
+              <span className="block h-3 w-3 rounded-sm bg-neutral-white/80" />
+            </span>
+            <p className="text-base font-bold text-legis-ink">
+              {item.mock[index] ?? "—"}
+            </p>
+            <p className="text-xs text-legis-muted">{point}</p>
+          </div>
+        ))}
+      </div>
+      <div className="px-4 pb-4">
+        <div className="overflow-hidden rounded-xl border border-neutral-light bg-neutral-white">
+          <div className="grid grid-cols-[1fr_auto] border-b border-neutral-light px-3 py-2 text-xs font-medium text-legis-muted">
+            <span>Registro</span>
+            <span>Situação</span>
+          </div>
+          {item.mock.map((line) => (
+            <div
+              key={line}
+              className="grid grid-cols-[1fr_auto] items-center gap-3 border-b border-neutral-light px-3 py-2.5 last:border-0"
+            >
+              <span className="text-sm text-legis-ink">{line}</span>
+              <span className="rounded-full bg-neutral-light px-2 py-0.5 text-xs text-legis-navy">
+                No prazo
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ScreenBar({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 bg-legis-navy px-4 py-4 text-neutral-white">
+      <div>
+        <p className="text-lg font-bold tracking-tight">{title}</p>
+        <p className="text-xs text-legis-mist">{subtitle} · dados de exemplo</p>
+      </div>
+      <span className="rounded-lg bg-neutral-white px-3 py-1.5 text-xs font-medium text-legis-navy">
+        Atualizar
+      </span>
     </div>
   );
 }

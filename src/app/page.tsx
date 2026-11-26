@@ -7,8 +7,8 @@ import {
   LandingAddons,
   LandingBeforeAfter,
   LandingBento,
-  LandingFaq,
   LandingFinalCta,
+  LandingWaitlist,
   LandingFooter,
   LandingHero,
   LandingMonitoring,
@@ -28,6 +28,7 @@ import {
   parseMarketingConsent,
 } from "@/lib/landing/meta-consent";
 import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
+import { fetchPublicWaitlist } from "@/lib/landing/waitlist";
 
 // Os planos vêm da Gestão SaaS a cada requisição (com cache curto em memória,
 // ver `fetchLandingOffer`). Estática, a página gravaria no build o estado
@@ -72,6 +73,7 @@ export const metadata: Metadata = {
 
 export default async function LandingPage() {
   const result = await fetchLandingOffer();
+  const waitlist = await fetchPublicWaitlist();
   const base = readLeadforgeBase();
   const offer = result.status === "ok" ? result.offer : null;
   const jsonLd = buildLandingJsonLd(env.SITE_URL, offer);
@@ -103,7 +105,7 @@ export default async function LandingPage() {
       <LandingPlans result={result} base={base} />
       <LandingAddons offer={offer} />
       <LandingSecurity />
-      <LandingFaq />
+      <LandingWaitlist list={waitlist} />
       <LandingFinalCta />
       <LandingFooter legalBase={base} />
     </main>

@@ -10,6 +10,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import type { Prisma } from "@prisma/client";
 import {
   isValidPlatformSecret,
   platformSecretConfigured,
@@ -88,7 +89,7 @@ export async function PUT(
   try {
     const result = await prisma.tenant.updateMany({
       where: { slug },
-      data: { entitlements },
+      data: { entitlements: entitlements as Prisma.InputJsonValue },
     });
     if (result.count === 0) {
       return NextResponse.json(

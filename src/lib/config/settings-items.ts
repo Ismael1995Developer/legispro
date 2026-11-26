@@ -7,6 +7,7 @@
  * - `breve`: ainda não existe; o cartão aparece desabilitado ("Em breve").
  */
 import {
+  Blocks,
   Briefcase,
   CalendarClock,
   Columns3,
@@ -18,6 +19,7 @@ import {
   LayoutDashboard,
   Megaphone,
   MessageCircle,
+  Plug,
   Scale,
   Tag,
   Wallet,
@@ -156,6 +158,66 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     kind: "secao",
   },
   {
+    slug: "integracoes",
+    titulo: "Integrações",
+    icone: Plug,
+    tom: "violet",
+    kind: "pagina",
+  },
+  {
+    slug: "marketplace",
+    titulo: "Marketplace",
+    icone: Blocks,
+    tom: "indigo",
+    kind: "pagina",
+  },
+];
+
+/**
+ * Estrutura comercial dos módulos, a mesma da Gestão de Módulos da LeadForge.
+ * Os ícones ficam dentro do cartão Marketplace. Não são seções próprias.
+ */
+export const MARKETPLACE_MODULES: readonly SettingsItem[] = [
+  {
+    slug: "mod-essencial",
+    titulo: "Essencial",
+    icone: LayoutDashboard,
+    tom: "sky",
+    kind: "breve",
+  },
+  {
+    slug: "mod-processos",
+    titulo: "Processos",
+    icone: Scale,
+    tom: "emerald",
+    kind: "breve",
+  },
+  {
+    slug: "mod-documentos",
+    titulo: "Documentos",
+    icone: FileText,
+    tom: "violet",
+    kind: "breve",
+  },
+  {
+    slug: "mod-honorarios",
+    titulo: "Honorários",
+    icone: Wallet,
+    tom: "amber",
+    kind: "breve",
+  },
+  {
+    slug: "mod-sij",
+    titulo: "Publicações SIJ",
+    icone: Inbox,
+    tom: "indigo",
+    kind: "breve",
+  },
+];
+
+/** Google Agenda, WhatsApp e Meta Ads — só dentro de Integrações. */
+export const INTEGRATION_ITEMS: readonly SettingsItem[] = [
+  {
     slug: "google-agenda",
     titulo: "Google Agenda",
     icone: CalendarClock,
@@ -178,13 +240,15 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   },
 ];
 
+const ALL_SETTINGS_ITEMS = [...SETTINGS_ITEMS, ...INTEGRATION_ITEMS];
+
 /** Slugs que a rota dinâmica atende (o resto é 404). */
 export function sectionSlugs(): string[] {
-  return SETTINGS_ITEMS.filter((item) => item.kind === "secao").map(
+  return ALL_SETTINGS_ITEMS.filter((item) => item.kind === "secao").map(
     (item) => item.slug,
   );
 }
 
 export function findSettingsItem(slug: string): SettingsItem | undefined {
-  return SETTINGS_ITEMS.find((item) => item.slug === slug);
+  return ALL_SETTINGS_ITEMS.find((item) => item.slug === slug);
 }

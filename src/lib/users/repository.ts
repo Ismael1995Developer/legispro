@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { hashPassword, verifyPassword } from "@/lib/auth";
+import { assertUserSeat } from "@/lib/modules/quotas";
 import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
 import { resolvePermissionIds } from "@/lib/permissions/resolve";
@@ -354,6 +355,7 @@ export async function createUser(
   }
   const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
   assertActorCanManageRole(actorRole, legacyRole);
+  await assertUserSeat(tenantId);
 
   const usesTempPassword = !input.password;
   const rawPassword = input.password || generateTempPassword();

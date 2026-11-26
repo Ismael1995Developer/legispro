@@ -71,6 +71,9 @@ function fakeDb() {
         ),
       ),
     },
+    tenant: {
+      findUnique: vi.fn(async () => ({ entitlements: null })),
+    },
     process: {
       findFirst: vi.fn(
         async ({ where }) =>
@@ -79,6 +82,7 @@ function fakeDb() {
           ) ?? null,
       ),
       findUnique: vi.fn(),
+      count: vi.fn(async () => 0),
       create,
       update,
     },
@@ -149,6 +153,25 @@ describe("createProcess — referências de outro escritório (Feature-031.1)", 
       db,
     ).catch(() => undefined); // o DTO simulado é mínimo; só importa que gravou
     expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("recusa o processo quando a cota de ativos já está cheia", async () => {
+    const { db, create } = fakeDb();
+    const store = db as unknown as {
+      tenant: { findUnique: ReturnType<typeof vi.fn> };
+      process: { count: ReturnType<typeof vi.fn> };
+    };
+    store.tenant.findUnique.mockResolvedValueOnce({
+      entitlements: {
+        modules: ["processos"],
+        limits: { activeProcesses: 1 },
+      },
+    });
+    store.process.count.mockResolvedValueOnce(1);
+    await expect(createProcess(base, "t1", 1, db)).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(create).not.toHaveBeenCalled();
   });
 });
 
