@@ -65,6 +65,9 @@ describe.skipIf(!isLocalDb)(
       await prisma.user.deleteMany({ where: { email: { in: emails } } });
       await prisma.role.deleteMany({ where: t });
       await prisma.tenantUnit.deleteMany({ where: t });
+      // O provisionamento passou a criar opções do sistema; sem isto a
+      // limpeza esbarra na FK (achado ao rodar num banco _test isolado).
+      await prisma.systemOption.deleteMany({ where: t });
       await prisma.tenant.delete({ where: { id: tenant.id } });
     }
 

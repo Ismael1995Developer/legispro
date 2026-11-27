@@ -10,12 +10,12 @@ import { saoPauloDateRange } from "@/lib/dashboard/date";
 import { parseBrazilDate } from "@/lib/acordos/status";
 import { decimalToNumberOrNull } from "@/lib/money";
 import { parseDateTimeInput } from "@/lib/datas";
-import type {
-  Deadline,
-  Hearing,
+import {
   Prisma,
-  PrismaClient,
-  Process,
+  type Deadline,
+  type Hearing,
+  type PrismaClient,
+  type Process,
 } from "@prisma/client";
 import { isValidCnjFormat, onlyDigits } from "./cnj";
 import { resolveRemindersByTarget } from "@/lib/reminders/repository";
@@ -23,7 +23,11 @@ import {
   assertActiveMembers,
   assertAllFound,
 } from "@/lib/tenant/assert-in-tenant";
-import { assertActiveProcessSlot } from "@/lib/modules/quotas";
+import {
+  assertActiveProcessSlot,
+  INACTIVE_PROCESS,
+  withQuotaLock,
+} from "@/lib/modules/quotas";
 import { computeDeadlineStatus } from "./deadline-status";
 import type {
   DeadlineDTO,
@@ -346,6 +350,23 @@ export async function createProcess(
   userId?: number,
   db: ProcessDb = prisma,
 ): Promise<ProcessDTO> {
+  // BUG-002: processo ativo conta na cota do plano. Checagem e inserção
+  // na mesma transação, sob a trava da cota do escritório.
+  const status = input.status ?? "em_andamento";
+  if (tenantId && !INACTIVE_PROCESS.includes(status)) {
+    return withQuotaLock(db, tenantId, "activeProcesses", (tx) =>
+      createProcessUnlocked(input, tenantId, userId, tx),
+    );
+  }
+  return createProcessUnlocked(input, tenantId, userId, db);
+}
+
+async function createProcessUnlocked(
+  input: ProcessCreateInput,
+  tenantId: string | null,
+  userId: number | undefined,
+  db: ProcessDb,
+): Promise<ProcessDTO> {
   assertProcessNumberRule(input.status ?? "em_andamento", input.processNumber);
   if (tenantId) {
     const status = input.status ?? "em_andamento";
@@ -420,12 +441,18 @@ export async function updateProcess(
     });
   }
 
+  // BUG-002: desarquivar/reabrir volta a ocupar a cota de processos ativos.
+  let reactivates = false;
   if (data.status !== undefined || data.processNumber !== undefined) {
     const existing = await db.process.findUnique({
       where: { id },
       select: { status: true, processNumber: true },
     });
     if (!existing) throw new NotFoundError("Processo não encontrado");
+    reactivates =
+      typeof data.status === "string" &&
+      INACTIVE_PROCESS.includes(existing.status) &&
+      !INACTIVE_PROCESS.includes(data.status);
     assertProcessNumberRule(
       (data.status as string | undefined) ?? existing.status,
       data.processNumber !== undefined
@@ -434,28 +461,36 @@ export async function updateProcess(
     );
   }
 
-  const p = await db.process.update({
-    where: { id },
-    data: {
-      ...data,
-      ...(adversePartyIds !== undefined
-        ? {
-            adverseParties: {
-              set: (adversePartyIds as number[]).map((pid) => ({ id: pid })),
-            },
-          }
-        : {}),
-      ...(tagIds !== undefined
-        ? { tags: { set: (tagIds as number[]).map((tid) => ({ id: tid })) } }
-        : {}),
-    },
-    include: {
-      client: { select: { name: true } },
-      responsibleLawyer: { select: { name: true } },
-      adverseParties: adversePartySelect,
-      tags: { select: { id: true, name: true, color: true, archived: true } },
-    },
-  });
+  const write = (dbx: ProcessDb) =>
+    dbx.process.update({
+      where: { id },
+      data: {
+        ...data,
+        ...(adversePartyIds !== undefined
+          ? {
+              adverseParties: {
+                set: (adversePartyIds as number[]).map((pid) => ({ id: pid })),
+              },
+            }
+          : {}),
+        ...(tagIds !== undefined
+          ? { tags: { set: (tagIds as number[]).map((tid) => ({ id: tid })) } }
+          : {}),
+      },
+      include: {
+        client: { select: { name: true } },
+        responsibleLawyer: { select: { name: true } },
+        adverseParties: adversePartySelect,
+        tags: { select: { id: true, name: true, color: true, archived: true } },
+      },
+    });
+  const p =
+    reactivates && tenantId
+      ? await withQuotaLock(db, tenantId, "activeProcesses", async (tx) => {
+          await assertActiveProcessSlot(tx, tenantId);
+          return write(tx);
+        })
+      : await write(db);
   return toProcessDTO(p);
 }
 
@@ -578,10 +613,16 @@ export async function protocolProcess(
 export async function countProcessDependents(
   id: number,
   tenantId: string | null,
+  db: ProcessDb = prisma,
 ): Promise<number> {
-  const process = await prisma.process.findFirst({
+  const process = await db.process.findFirst({
     where: tenantId ? { id, tenantId } : { id },
     select: {
+      // BUG-006: TODAS as relações que apontam para Process (ver o mapa em
+      // docs/reliability/BUGS.md). As `Cascade` (honorários, parceiros)
+      // sumiam sem aviso; as `Restrict` (valores, eventos, casos) viravam
+      // erro de FK (500).
+      succumbencyFee: { select: { id: true } },
       _count: {
         select: {
           deadlines: true,
@@ -592,14 +633,21 @@ export async function countProcessDependents(
           agendaEvents: true,
           agreements: true,
           legalActions: true,
+          feeConfigurations: true,
+          partnerLawyers: true,
+          clientCaseReceipts: true,
+          workflowInstances: true,
+          judicialEvents: true,
+          courtPublications: true,
+          processValues: true,
         },
       },
     },
   });
   if (!process) return 0;
-  return Object.values(process._count).reduce(
-    (total, count) => total + count,
-    0,
+  return (
+    (process.succumbencyFee ? 1 : 0) +
+    Object.values(process._count).reduce((total, count) => total + count, 0)
   );
 }
 
@@ -614,28 +662,40 @@ export async function deleteProcess(
   });
   if (!process) throw new NotFoundError("Processo não encontrado");
 
-  const linked = await countProcessDependents(id, tenantId);
-  if (linked > 0) {
-    throw new ProcessConflictError(
+  const conflict = () =>
+    new ProcessConflictError(
       "O processo possui vínculos (prazos, audiências, financeiro, documentos, acordos, etc.). Não é possível excluir.",
     );
-  }
 
-  await prisma.$transaction(async (tx) => {
-    if (actorId) {
-      await recordAudit(
-        {
-          actorId,
-          action: "DELETE",
-          entityType: "Process",
-          entityId: id,
-          changes: { processNumber: process.processNumber },
-        },
-        tx,
-      );
-    }
-    await tx.process.delete({ where: { id } });
-  });
+  // BUG-006: contagem e exclusão na MESMA transação; se ainda assim o banco
+  // recusar por FK (relação nova fora da contagem), responde 409, não 500.
+  await prisma
+    .$transaction(async (tx) => {
+      if ((await countProcessDependents(id, tenantId, tx)) > 0)
+        throw conflict();
+      if (actorId) {
+        await recordAudit(
+          {
+            actorId,
+            action: "DELETE",
+            entityType: "Process",
+            entityId: id,
+            changes: { processNumber: process.processNumber },
+          },
+          tx,
+        );
+      }
+      await tx.process.delete({ where: { id } });
+    })
+    .catch((error: unknown) => {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2003"
+      ) {
+        throw conflict();
+      }
+      throw error;
+    });
 }
 
 /* ------------------------------- Prazos ------------------------------ */

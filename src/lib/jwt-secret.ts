@@ -1,9 +1,25 @@
+import { createHmac } from "node:crypto";
 import { readSecretFromFileOrEnv } from "@/lib/secrets";
 
 /**
- * Segredo único usado para assinar/verificar o JWT de sessão (`auth.ts`), o
- * "state" do OAuth do Google (`integracoes/google.ts`) e para derivar a
- * chave de criptografia dos segredos do Google em repouso
+ * SEC-002 (docs/reliability/SECURITY.md) — chave própria de cada finalidade,
+ * derivada do mesmo segredo: HMAC-SHA256(JWT_SECRET, "legispro:key:v1:<fim>").
+ * Um token assinado com a chave de uma finalidade nunca verifica com a de
+ * outra, então o "state" do OAuth não serve como sessão, nem o contrário.
+ * Rotacionar JWT_SECRET troca todas as chaves derivadas juntas.
+ */
+export type JwtKeyPurpose = "google_oauth_state";
+
+export function getPurposeKey(purpose: JwtKeyPurpose): string {
+  return createHmac("sha256", getJwtSecret())
+    .update(`legispro:key:v1:${purpose}`)
+    .digest("base64url");
+}
+
+/**
+ * Segredo usado para assinar/verificar o JWT de sessão (`auth/session-token.ts`)
+ * e de onde derivam a chave do "state" do OAuth do Google (`getPurposeKey`,
+ * SEC-002) e a chave de criptografia dos segredos do Google em repouso
  * (`integracoes/crypto.ts`).
  *
  * Sem fallback: um valor hardcoded aqui permitiria a qualquer um que leia o

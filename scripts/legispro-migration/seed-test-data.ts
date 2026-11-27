@@ -5,7 +5,7 @@
  * (mesma trava de segurança do backfill).
  */
 import { PrismaClient } from "@prisma/client";
-import { isSafeTestDatabase } from "../../src/lib/test-support/database-guard";
+import { isLocalScriptDatabase as isSafeTestDatabase } from "../../src/lib/test-support/script-database-guard";
 
 const prisma = new PrismaClient();
 

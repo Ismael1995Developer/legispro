@@ -1,3 +1,4 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { planQuota, withinQuota, type PlanQuotaKey } from "./entitlements";
 
@@ -31,12 +32,60 @@ async function storedQuota(
   return planQuota(tenant?.entitlements ?? null, key);
 }
 
-/** Recusa o membro novo quando os membros ativos já ocupam `limits.users`. */
-export async function assertUserSeat(tenantId: string): Promise<void> {
-  const limit = await storedQuota(tenantId, "users");
+type Db = PrismaClient | Prisma.TransactionClient;
+
+/**
+ * BUG-002 — trava da cota de um recurso de UM escritório, presa à transação
+ * (`pg_advisory_xact_lock`, liberada no commit/rollback). Quem conta e quem
+ * insere precisam estar na MESMA transação, depois desta trava: assim duas
+ * requisições simultâneas não veem a mesma contagem antiga.
+ */
+export async function lockTenantQuota(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  key: PlanQuotaKey,
+): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`legispro:quota:${key}`}), hashtext(${tenantId}))`;
+}
+
+/** Roda `fn` com a trava da cota: abre a transação, ou usa a do chamador. */
+export async function withQuotaLock<T>(
+  db: Db,
+  tenantId: string,
+  key: PlanQuotaKey,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  const run = async (tx: Prisma.TransactionClient) => {
+    await lockTenantQuota(tx, tenantId, key);
+    return fn(tx);
+  };
+  return "$transaction" in db
+    ? (db as PrismaClient).$transaction(run)
+    : run(db as Prisma.TransactionClient);
+}
+
+/** Status de usuário que NÃO ocupa vaga (BUG-002): desativado libera. */
+export const SEAT_FREE_USER_STATUSES = ["INACTIVE"];
+
+/**
+ * Recusa o membro novo quando as vagas já estão ocupadas (`limits.users`).
+ * Ocupa vaga o vínculo ativo de usuário que não está desativado — antes
+ * contava também quem foi desativado, que nunca liberava a vaga.
+ * Chamar com `db` = transação já travada (`lockTenantQuota`) para valer sob
+ * concorrência; sem ela é só uma checagem antecipada.
+ */
+export async function assertUserSeat(
+  tenantId: string,
+  db: Db = prisma,
+): Promise<void> {
+  const limit = await storedQuota(tenantId, "users", db);
   if (limit === null) return;
-  const used = await prisma.tenantMembership.count({
-    where: { tenantId, active: true },
+  const used = await db.tenantMembership.count({
+    where: {
+      tenantId,
+      active: true,
+      user: { status: { notIn: SEAT_FREE_USER_STATUSES } },
+    },
   });
   if (!withinQuota(limit, used)) {
     throw new QuotaError(
@@ -45,7 +94,8 @@ export async function assertUserSeat(tenantId: string): Promise<void> {
   }
 }
 
-const INACTIVE_PROCESS = ["arquivado", "finalizado"];
+/** Status de processo que não ocupa cota de processos ativos. */
+export const INACTIVE_PROCESS = ["arquivado", "finalizado"];
 
 type ProcessQuotaDb = {
   tenant: EntitlementsLookup;

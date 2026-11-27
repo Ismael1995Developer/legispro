@@ -20,6 +20,7 @@ import {
   reconcileHearing,
 } from "./google-sync";
 import { processSel, agendaEventInclude } from "./repository-shared";
+import { hideForeignResponsibles } from "./member-redaction";
 import {
   deadlineStatusToKanban,
   hearingStatusToKanban,
@@ -130,7 +131,7 @@ export async function getKanbanItems(
       origin: "INTERNO",
       processId: d.processId,
       processNumber: d.process.processNumber,
-      clientId: null,
+      clientId: d.process.client?.id ?? null,
       clientName: d.process.client?.name ?? null,
       responsibleId: d.responsibleId,
       responsibleName: d.responsible?.name ?? null,
@@ -148,7 +149,7 @@ export async function getKanbanItems(
       origin: "INTERNO",
       processId: h.processId,
       processNumber: h.process.processNumber,
-      clientId: null,
+      clientId: h.process.client?.id ?? null,
       clientName: h.process.client?.name ?? null,
       responsibleId: h.responsibleId,
       responsibleName: h.responsible?.name ?? null,
@@ -195,7 +196,8 @@ export async function getKanbanItems(
     })),
   ];
 
-  return items;
+  // SEC-003: nome só de responsável com vínculo ativo no escritório.
+  return hideForeignResponsibles(tenantId, items);
 }
 
 export interface MoveResult {
@@ -231,6 +233,7 @@ export async function moveKanbanItem(
   id: number,
   tenantId: string,
   targetStatus: AgendaStatus,
+  actorId: number | null = null,
 ): Promise<MoveResult> {
   switch (kind) {
     case "prazo": {
@@ -294,7 +297,7 @@ export async function moveKanbanItem(
       return { ok: true };
     }
     case "agenda_event": {
-      await updateAgendaEventStatus(id, tenantId, targetStatus);
+      await updateAgendaEventStatus(id, tenantId, targetStatus, actorId);
       return { ok: true };
     }
     default:

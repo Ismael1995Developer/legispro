@@ -222,6 +222,13 @@ docs/*
 # referência de produto, não nota de trabalho — versionada
 !docs/legispro/
 !docs/legispro/*
+# Projeto Reliability & Security — versionado, EXCETO docs/reliability/private/
+# (registro de vulnerabilidades com reprodução), reignorado no fim do arquivo.
+!docs/reliability/
+!docs/reliability/*
+# Projeto de monitoramento jurídico (SIJ) — versionado.
+!docs/monitoramento-juridico/
+!docs/monitoramento-juridico/*
 
 #scripts
 scripts/*
@@ -244,6 +251,10 @@ scripts/*
 # contra rodar fora do banco paralelo.
 !scripts/legispro-migration/
 !scripts/legispro-migration/*
+# Reliability (docs/reliability/RUNBOOK.md) — scripts SOMENTE LEITURA de
+# evidência e detecção para rodar na VPS; sem segredo nem dado.
+!scripts/reliability/
+!scripts/reliability/*
 
 #modules
 modules/*
@@ -266,3 +277,10 @@ modules/*
 
 # Gerado pelo next-sitemap no postbuild
 /public/sitemap.xml
+
+# Reliability (docs/reliability/README.md) — credenciais locais e registro
+# privado de vulnerabilidades NUNCA entram no Git. SEC-001: o client_secret
+# do Google OAuth estava em public/ (servido estaticamente pelo Next).
+/secrets/
+client_secret_*.json
+docs/reliability/private/

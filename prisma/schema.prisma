@@ -304,6 +304,8 @@ model User {
   /// "Revogar sessões" (Épico 32): qualquer token emitido ANTES deste
   /// instante para de valer, mesmo sem expirar naturalmente.
   sessionsInvalidatedAt DateTime?
+  /// SEC-007: sessões revogadas uma a uma (logout). Ver SessionRevocation.
+  sessionRevocations    SessionRevocation[]
   passwordResetCodes    PasswordResetCode[]
   lastLoginAt           DateTime?
   /// Tentativas seguidas com senha errada. Em 3, o login só volta com o
@@ -1229,6 +1231,11 @@ model AgendaEvent {
 
   createdById Int?
   createdBy   User? @relation("AgendaEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  /// Espelho do prazo da ação (`LegalAction.dueDate`). No máximo um por ação.
+  /// Concluir aqui conclui a ação; gravar o prazo na ação cria/atualiza este evento.
+  legalActionId Int?         @unique
+  legalAction   LegalAction? @relation(fields: [legalActionId], references: [id], onDelete: Cascade)
 
   participants User[]     @relation("AgendaEventParticipants")
   reminders    Reminder[]
@@ -2294,6 +2301,9 @@ model LegalAction {
 
   publicationSuggestions PublicationSuggestion[]
 
+  /// Prazo espelhado na Agenda. Some junto com a ação.
+  agendaEvent AgendaEvent?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2981,4 +2991,20 @@ model CapacitySample {
   eventLoopMs       Int
 
   @@index([checkedAt])
+}
+
+/// SEC-007 (docs/reliability/SECURITY.md): token de sessão revogado antes de
+/// expirar (logout). `jti` = id do token. A linha só precisa existir até
+/// `expiresAt`; depois o próprio token já não vale e ela pode ser apagada.
+/// No Postgres (fonte da verdade), não no cache: revogação não pode sumir
+/// num restart (docs/reliability/REDIS.md, princípio 0).
+model SessionRevocation {
+  jti       String   @id
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }

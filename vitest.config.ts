@@ -21,5 +21,10 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.{test,spec}.ts"],
+    // Trava dos testes de integração (docs/reliability/TESTING.md): só
+    // TEST_DATABASE_URL local `_test`/`_ci`, nunca DATABASE_URL; o banco
+    // conectado é conferido uma vez antes da suíte.
+    setupFiles: ["./src/lib/test-support/vitest-setup.ts"],
+    globalSetup: ["./src/lib/test-support/vitest-global-setup.ts"],
   },
 });

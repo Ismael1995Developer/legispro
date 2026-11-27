@@ -10,6 +10,10 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { ingestLead } from "@/lib/crm/lead-repository";
+import {
+  getClientIp,
+  isRateLimited as isRateLimitedCentral,
+} from "@/lib/rate-limit";
 import { assessTrackRequest } from "@/lib/crm/bot-guard";
 import { requiresTurnstile, verifyTurnstile } from "@/lib/security/turnstile";
 import {
@@ -26,28 +30,17 @@ import type {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const RATE_LIMIT = new Map<string, number[]>();
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
 const RATE_LIMIT_MAX = 40; // sync é frequente; janela generosa por IP
 
-function getClientIp(request: NextRequest): string {
-  const xff = request.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0]?.trim() || "unknown";
-  return (
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
+// SEC-004: IP pelo contrato com o proxy e limitador central (memória com
+// teto). Antes, cópia local que confiava no X-Forwarded-For do cliente.
+function isRateLimited(ip: string) {
+  return isRateLimitedCentral(
+    `crm-track:${ip}`,
+    RATE_LIMIT_WINDOW_MS,
+    RATE_LIMIT_MAX,
   );
-}
-
-function isRateLimited(ip: string): boolean {
-  const now = Date.now();
-  const recent = (RATE_LIMIT.get(ip) || []).filter(
-    (t) => now - t < RATE_LIMIT_WINDOW_MS,
-  );
-  recent.push(now);
-  RATE_LIMIT.set(ip, recent);
-  return recent.length > RATE_LIMIT_MAX;
 }
 
 function clamp(value: unknown, min: number, max: number): number {

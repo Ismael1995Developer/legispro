@@ -13,7 +13,12 @@ import {
   setSessionCookie,
   verifyPassword,
 } from "@/lib/auth";
-import { isLoginLocked, nextLoginFailure } from "@/lib/auth/login-lock";
+import {
+  clearLoginFailures,
+  isLoginKeyLocked,
+  loginLockKey,
+  registerLoginFailure,
+} from "@/lib/auth/login-lock";
 import {
   RESET_CODE_TTL_MS,
   confirmLoginUnlock,
@@ -51,8 +56,14 @@ function getDummyHash(): Promise<string> {
   return dummyHash;
 }
 
+// SEC-005: mensagens fixas — não variam com a existência da conta nem com o
+// sucesso do envio do e-mail.
 const LOCKED_MESSAGE =
-  "Por segurança, o login foi bloqueado depois de 3 tentativas. Digite o código que enviamos para o seu e-mail, junto com a senha.";
+  "Por segurança, o login foi bloqueado depois de 3 tentativas. Digite o código que enviamos para o e-mail da conta, junto com a senha. Se não chegar em alguns minutos, peça outro código ou use “Esqueci minha senha”.";
+const RESENT_MESSAGE =
+  "Se o e-mail estiver cadastrado, enviamos um novo código.";
+const WRONG_CODE_MESSAGE =
+  "Código incorreto ou vencido. Confira o e-mail ou peça outro código.";
 
 function lockedResponse(error = LOCKED_MESSAGE) {
   return NextResponse.json({ error, locked: true }, { status: 401 });
@@ -112,6 +123,12 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // SEC-005: trava por e-mail digitado + IP, exista a conta ou não. A
+    // sequência de respostas é a MESMA nos dois casos (nada revela quem tem
+    // conta), e errar a senha de um IP não trava o dono em outro IP.
+    const lockKey = loginLockKey(normalizedEmail, ip);
+    const lockedHere = isLoginKeyLocked(lockKey);
+
     const user = await prisma.user.findUnique({
       where: { email: normalizedEmail },
     });
@@ -120,52 +137,31 @@ export async function POST(req: NextRequest) {
     // verdade que `getCurrentUser()` (auth.ts) já usa: `status`, não o
     // booleano legado. INVITED precisa logar para cair no fluxo obrigatório
     // de troca de senha (BUG-009); só INACTIVE/SUSPENDED bloqueiam aqui.
-    if (!user || user.status === "INACTIVE" || user.status === "SUSPENDED") {
-      await verifyPassword(String(password), await getDummyHash());
+    const usable =
+      user && user.status !== "INACTIVE" && user.status !== "SUSPENDED";
+    const ok = usable
+      ? await verifyPassword(String(password), user.passwordHash)
+      : (await verifyPassword(String(password), await getDummyHash()), false);
+
+    if (!ok || !user) {
+      const failure = registerLoginFailure(lockKey);
+      if (failure.justLocked && usable && user) {
+        // Sem `await`: o tempo de resposta não pode depender do SMTP nem de
+        // a conta existir. Falha de envio não desfaz a trava (o dono pode
+        // pedir outro código ou usar "Esqueci minha senha").
+        void sendUnlockCode(user.email).catch(() => false);
+      }
+      if (failure.locked) return lockedResponse();
       return NextResponse.json(
         { error: "E-mail ou senha incorretos." },
         { status: 401 },
       );
     }
 
-    const ok = await verifyPassword(String(password), user.passwordHash);
-    if (!ok) {
-      const next = nextLoginFailure(user.failedLoginCount ?? 0);
-      try {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: {
-            failedLoginCount: next.count,
-            ...(next.justLocked ? { loginLockedAt: new Date() } : {}),
-          },
-        });
-      } catch {
-        // O bloqueio é a proteção; se o contador não gravar, a tentativa
-        // ainda falha com a mensagem genérica.
-      }
-      if (next.justLocked) {
-        const sent = await sendUnlockCode(user.email).catch(() => false);
-        return lockedResponse(
-          sent
-            ? LOCKED_MESSAGE
-            : "Por segurança, o login foi bloqueado depois de 3 tentativas. Não foi possível enviar o código agora. Use “Esqueci minha senha” ou tente de novo em alguns minutos.",
-        );
-      }
-      if (isLoginLocked(next.count)) return lockedResponse();
-      return NextResponse.json(
-        { error: "E-mail ou senha incorretos." },
-        { status: 401 },
-      );
-    }
-
-    if (isLoginLocked(user.failedLoginCount)) {
+    if (lockedHere) {
       if (body.resendCode === true && !unlockCode) {
-        const sent = await sendUnlockCode(user.email).catch(() => false);
-        return lockedResponse(
-          sent
-            ? "Enviamos um novo código para o seu e-mail."
-            : "Não foi possível reenviar o código agora. Tente de novo em alguns minutos.",
-        );
+        void sendUnlockCode(user.email).catch(() => false);
+        return lockedResponse(RESENT_MESSAGE);
       }
       if (
         !unlockCode ||
@@ -174,24 +170,10 @@ export async function POST(req: NextRequest) {
           code: unlockCode,
         }))
       ) {
-        return lockedResponse(
-          unlockCode
-            ? "Código incorreto ou vencido. Confira o e-mail ou peça outro código."
-            : LOCKED_MESSAGE,
-        );
+        return lockedResponse(unlockCode ? WRONG_CODE_MESSAGE : LOCKED_MESSAGE);
       }
     }
-
-    if ((user.failedLoginCount ?? 0) > 0) {
-      try {
-        await prisma.user.update({
-          where: { id: user.id },
-          data: { failedLoginCount: 0, loginLockedAt: null },
-        });
-      } catch {
-        // Segue o login; o contador zera de novo na próxima entrada.
-      }
-    }
+    clearLoginFailures(lockKey);
 
     // Feature-048.6: a LeadForge decide o acesso do escritório (reembolso ou
     // contratação pendente). Só depois da senha correta: nada é revelado a quem

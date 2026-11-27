@@ -5,6 +5,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { hideForeignResponsibles } from "./member-redaction";
 import { computeDeadlineStatus } from "@/lib/processos/deadline-status";
 import { pullGoogleShadows } from "./google-pull";
 import { bookingUrgencyToPriority } from "./kanban-status";
@@ -171,13 +172,14 @@ export async function getAgenda(
         orderBy: { preferredDate: "asc" },
         take: 100,
       }),
-      // Eventos avulsos criados no próprio sistema (Reunião/Perícia/Outro).
+      // Eventos do escritório. Prazo (inclusive o espelho da ação) entra
+      // mesmo vencido — igual ao prazo do processo. O resto só de hoje em diante.
       prisma.agendaEvent.findMany({
         where: {
           tenantId,
           origin: "INTERNO",
           status: { notIn: ["CONCLUIDO", "CANCELADO"] },
-          start: { gte: today },
+          OR: [{ start: { gte: today } }, { category: "PRAZO" }],
         },
         orderBy: { start: "asc" },
         take: 100,
@@ -276,5 +278,8 @@ export async function getAgenda(
   const scopedItems = clientId
     ? items.filter((item) => "clientId" in item && item.clientId === clientId)
     : items;
-  return scopedItems.sort((a, b) => a.date.localeCompare(b.date));
+  // SEC-003: nome só de responsável com vínculo ativo no escritório.
+  return (await hideForeignResponsibles(tenantId, scopedItems)).sort((a, b) =>
+    a.date.localeCompare(b.date),
+  );
 }

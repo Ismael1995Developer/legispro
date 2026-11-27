@@ -20,7 +20,7 @@ const dashboardModels = vi.hoisted(() => ({
   legalAction: { count: vi.fn() },
   agreement: { count: vi.fn() },
   entityReminder: { count: vi.fn() },
-  agendaEvent: { findMany: vi.fn() },
+  agendaEvent: { findMany: vi.fn(), count: vi.fn() },
 }));
 const refreshGoogle = vi.hoisted(() => vi.fn());
 
@@ -188,6 +188,8 @@ describe("getDashboard", () => {
       .mockResolvedValueOnce(15)
       .mockResolvedValueOnce(16);
     dashboardModels.agreement.count.mockResolvedValue(17);
+    dashboardModels.agendaEvent.findMany.mockResolvedValue([]);
+    dashboardModels.agendaEvent.count.mockResolvedValue(0);
     refreshGoogle.mockResolvedValue(true);
 
     const now = new Date("2026-08-05T15:00:00.000Z");
@@ -255,6 +257,44 @@ describe("getDashboard", () => {
     });
     expect(dashboardModels.lead.count).toHaveBeenCalledWith({
       where: { tenantId: TENANT, temperature: "hot", isBot: false },
+    });
+  });
+});
+
+describe("getDashboard — BUG-013: prazos de ação vencidos", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    financialEntry.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+    financialEntry.findMany.mockResolvedValue([]);
+    for (const model of Object.values(dashboardModels)) {
+      for (const fn of Object.values(model)) {
+        const mock = fn as unknown as {
+          mockResolvedValue: (v: unknown) => void;
+        };
+        mock.mockResolvedValue(0);
+      }
+    }
+    dashboardModels.deadline.findMany.mockResolvedValue([]);
+    dashboardModels.hearing.findMany.mockResolvedValue([]);
+    dashboardModels.lead.findMany.mockResolvedValue([]);
+    dashboardModels.booking.findMany.mockResolvedValue([]);
+    dashboardModels.agendaEvent.findMany.mockResolvedValue([]);
+    refreshGoogle.mockResolvedValue(true);
+  });
+
+  it("conta só eventos ESPELHO de ação (manuais e do Google ficam de fora)", async () => {
+    const now = new Date("2026-08-05T15:00:00.000Z");
+    const periods = dashboardPeriods(now);
+    await getDashboard(TENANT, now);
+
+    expect(dashboardModels.agendaEvent.count).toHaveBeenCalledWith({
+      where: {
+        tenantId: TENANT,
+        legalActionId: { not: null },
+        category: "PRAZO",
+        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+        start: { lt: periods.todayStart },
+      },
     });
   });
 });

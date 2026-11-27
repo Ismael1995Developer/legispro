@@ -29,6 +29,8 @@ import type {
   CreateAgendaEventInput,
   UpdateAgendaEventInput,
 } from "./agenda-event-validation";
+import { applyAgendaEventToAction } from "./action-sync";
+import { assertActiveMembers } from "@/lib/tenant/assert-in-tenant";
 
 export class AgendaEventError extends Error {
   constructor(
@@ -149,6 +151,26 @@ async function pushToGoogle(
   }
 }
 
+/** SEC-003 — responsável e participantes precisam ter vínculo ATIVO com o
+ * escritório. Sem isto, um id de usuário de outro escritório era aceito: a
+ * resposta devolvia nome e e-mail dele e os lembretes iam para ele. Mesma
+ * mensagem para "outro escritório" e "inexistente" (não revela o id). */
+export const AGENDA_MEMBER_ERROR =
+  "Responsável ou participante não pertence a este escritório";
+
+async function assertAgendaMembers(
+  tenantId: string,
+  responsibleId: number | null | undefined,
+  participantIds: ReadonlyArray<number>,
+): Promise<void> {
+  await assertActiveMembers(
+    prisma,
+    tenantId,
+    [responsibleId, ...participantIds],
+    AGENDA_MEMBER_ERROR,
+  );
+}
+
 /** Fase 1.2D (MT-3) — `Client`/`Process` opcionais precisam do MESMO tenant
  * quando informados; FK sozinha não garante isso. */
 async function assertSameTenantRelations(
@@ -178,9 +200,10 @@ export async function createAgendaEvent(
   createdById: number,
 ) {
   await assertSameTenantRelations(tenantId, input.clientId, input.processId);
+  const responsibleId = input.responsibleId ?? createdById;
+  await assertAgendaMembers(tenantId, responsibleId, input.participantIds);
   const { start, end } = buildStartEnd(input);
   const online = input.modality === "online";
-  const responsibleId = input.responsibleId ?? createdById;
 
   const created = await prisma.agendaEvent.create({
     data: {
@@ -255,6 +278,7 @@ export async function updateAgendaEvent(
   id: number,
   tenantId: string,
   input: UpdateAgendaEventInput,
+  actorId: number | null = null,
 ) {
   const existing = await prisma.agendaEvent.findFirst({
     where: { id, tenantId },
@@ -262,31 +286,39 @@ export async function updateAgendaEvent(
   if (!existing) return null;
 
   await assertSameTenantRelations(tenantId, input.clientId, input.processId);
+  await assertAgendaMembers(
+    tenantId,
+    input.responsibleId ?? null,
+    input.participantIds,
+  );
   const { start, end } = buildStartEnd(input);
   const online = input.modality === "online";
 
-  await prisma.agendaEvent.update({
-    where: { id },
-    data: {
-      title: input.title,
-      description: input.description || null,
-      start,
-      end,
-      allDay: input.allDay,
-      category: input.category,
-      // Qualquer edição explícita passa a "travar" a categoria: um resync de
-      // evento do Google nunca mais sobrescreve o que foi confirmado aqui.
-      categorySource: "MANUAL",
-      status: input.status,
-      priority: input.priority,
-      responsibleId: input.responsibleId ?? null,
-      clientId: input.clientId ?? null,
-      processId: input.processId ?? null,
-      location: online ? "Online" : input.location || null,
-      modality: input.modality,
-      notes: input.notes || null,
-      participants: { set: input.participantIds.map((pid) => ({ id: pid })) },
-    },
+  await prisma.$transaction(async (tx) => {
+    await tx.agendaEvent.update({
+      where: { id },
+      data: {
+        title: input.title,
+        description: input.description || null,
+        start,
+        end,
+        allDay: input.allDay,
+        category: input.category,
+        // Qualquer edição explícita passa a "travar" a categoria: um resync de
+        // evento do Google nunca mais sobrescreve o que foi confirmado aqui.
+        categorySource: "MANUAL",
+        status: input.status,
+        priority: input.priority,
+        responsibleId: input.responsibleId ?? null,
+        clientId: input.clientId ?? null,
+        processId: input.processId ?? null,
+        location: online ? "Online" : input.location || null,
+        modality: input.modality,
+        notes: input.notes || null,
+        participants: { set: input.participantIds.map((pid) => ({ id: pid })) },
+      },
+    });
+    await applyAgendaEventToAction(tx, id, tenantId, actorId);
   });
 
   // Cancelado sai do Google; qualquer outro status publica/atualiza (um
@@ -448,15 +480,20 @@ export async function updateAgendaEventStatus(
   id: number,
   tenantId: string,
   status: string,
+  actorId: number | null = null,
 ) {
   const previous = await prisma.agendaEvent.findFirst({
     where: { id, tenantId },
     select: { status: true },
   });
   if (!previous) throw new AgendaEventError("Evento não encontrado");
-  const updated = await prisma.agendaEvent.update({
-    where: { id },
-    data: { status },
+  const updated = await prisma.$transaction(async (tx) => {
+    const row = await tx.agendaEvent.update({
+      where: { id },
+      data: { status },
+    });
+    await applyAgendaEventToAction(tx, id, tenantId, actorId);
+    return row;
   });
   if (status === "CONCLUIDO" || status === "CANCELADO") {
     await cancelReminders("agendaEvent", id);

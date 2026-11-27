@@ -5,9 +5,8 @@
  * ou corpo. Fora de uma requisição (ou com token inválido) não há suporte: o
  * caminho normal segue, o que não concede nada.
  */
-import jwt from "jsonwebtoken";
 import { cookies } from "next/headers";
-import { getJwtSecret } from "@/lib/jwt-secret";
+import { verifySessionJwt } from "@/lib/auth/session-token";
 
 export const SESSION_COOKIE = "blog_session";
 
@@ -26,15 +25,16 @@ export async function readSupportClaim(): Promise<SupportClaim | null> {
     return null;
   }
   if (!token) return null;
+  // SEC-002: mesma verificação da sessão (algoritmo, expiração e finalidade);
+  // um token de outra finalidade nunca carrega claim de suporte.
+  let payload: ReturnType<typeof verifySessionJwt>;
   try {
-    const payload = jwt.verify(token, getJwtSecret()) as {
-      support?: SupportClaim;
-    };
-    const s = payload.support;
-    return s && typeof s.tenantId === "string" && typeof s.entryId === "string"
-      ? { tenantId: s.tenantId, entryId: s.entryId, demo: s.demo === true }
-      : null;
+    payload = verifySessionJwt(token);
   } catch {
     return null;
   }
+  const s = payload?.support;
+  return s && typeof s.tenantId === "string" && typeof s.entryId === "string"
+    ? { tenantId: s.tenantId, entryId: s.entryId, demo: s.demo === true }
+    : null;
 }

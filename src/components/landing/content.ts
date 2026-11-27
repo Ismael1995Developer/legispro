@@ -32,12 +32,12 @@ export const HERO_DEMO = {
   status: "Ativo",
   stats: [
     { value: "84", label: "Processos localizados" },
-    { value: "12", label: "Novas movimentações" },
+    { value: "12", label: "Novas publicações" },
     { value: "76", label: "Dados importados" },
   ],
   rows: [
     { title: "Processo 000XXXX-01", detail: "Informações importadas" },
-    { title: "Processo 000XXXX-02", detail: "Nova movimentação" },
+    { title: "Processo 000XXXX-02", detail: "Nova intimação" },
     { title: "Processo 000XXXX-03", detail: "Aguardando conferência" },
   ],
 } as const;
@@ -55,7 +55,7 @@ export const MONITORING = {
   title:
     "Seus processos já existem. Por que começar todos os cadastros do zero?",
   subtitle:
-    "Com o monitoramento ativo, o LegisPro consulta as publicações disponíveis, sugere os campos que elas trazem e centraliza as movimentações para o escritório conferir.",
+    "Com o monitoramento ativo, o LegisPro consulta as publicações disponíveis, sugere os campos que elas trazem e reúne publicações, intimações e comunicações judiciais para o escritório conferir.",
   fieldsTitle: "O que a publicação pode sugerir",
   fieldsNote:
     "O cliente continua sendo escolhido por você. Valor da causa, assunto, polos e comarca não entram prontos no cadastro.",

@@ -9,7 +9,11 @@ import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { hashPassword, verifyPassword } from "@/lib/auth";
-import { assertUserSeat } from "@/lib/modules/quotas";
+import {
+  assertUserSeat,
+  lockTenantQuota,
+  SEAT_FREE_USER_STATUSES,
+} from "@/lib/modules/quotas";
 import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
 import { resolvePermissionIds } from "@/lib/permissions/resolve";
@@ -51,6 +55,56 @@ async function assertUserInTenant(
   });
   if (!membership) {
     throw new UserRepositoryError("Usuário não encontrado.", 404);
+  }
+}
+
+/**
+ * SEC-013 — gestor e departamentos do usuário precisam ser deste escritório.
+ * Antes, `managerId`/`primaryDepartmentId`/`additionalDepartmentIds` de
+ * outro escritório eram gravados sem checagem (a FK só garante que o id
+ * existe). Departamentos são listados na tela sempre por `tenantId`, então a
+ * mesma regra vale aqui.
+ */
+async function assertUserRelationsInTenant(
+  tenantId: string,
+  input: {
+    managerId?: number | null;
+    primaryDepartmentId?: number | null;
+    additionalDepartmentIds?: number[];
+  },
+  /** Na edição: vínculos que o usuário JÁ tem não são revalidados, para que
+   * um dado legado (departamento com `tenantId` nulo, DB-003) não impeça
+   * salvar outras mudanças. Só o que muda precisa ser deste escritório. */
+  unchanged: { managerId: number | null; departmentIds: number[] } = {
+    managerId: null,
+    departmentIds: [],
+  },
+): Promise<void> {
+  if (input.managerId && input.managerId !== unchanged.managerId) {
+    const manager = await prisma.tenantMembership.findFirst({
+      where: { userId: input.managerId, tenantId, active: true },
+      select: { id: true },
+    });
+    if (!manager) {
+      throw new UserRepositoryError("Gestor não encontrado.", 400);
+    }
+  }
+  const keep = new Set(unchanged.departmentIds);
+  const departmentIds = [
+    ...new Set(
+      [
+        input.primaryDepartmentId,
+        ...(input.additionalDepartmentIds ?? []),
+      ].filter((id): id is number => typeof id === "number" && !keep.has(id)),
+    ),
+  ];
+  if (departmentIds.length > 0) {
+    const found = await prisma.department.count({
+      where: { id: { in: departmentIds }, tenantId },
+    });
+    if (found !== departmentIds.length) {
+      throw new UserRepositoryError("Departamento não encontrado.", 400);
+    }
   }
 }
 
@@ -355,6 +409,7 @@ export async function createUser(
   }
   const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
   assertActorCanManageRole(actorRole, legacyRole);
+  await assertUserRelationsInTenant(tenantId, input);
   await assertUserSeat(tenantId);
 
   const usesTempPassword = !input.password;
@@ -373,6 +428,10 @@ export async function createUser(
       : jobRole?.name === "Advogado";
 
   const userId = await prisma.$transaction(async (tx) => {
+    // BUG-002: a vaga é conferida de novo AQUI, sob a trava da cota do
+    // escritório (a checagem acima é só antecipada, antes do bcrypt).
+    await lockTenantQuota(tx, tenantId, "users");
+    await assertUserSeat(tenantId, tx);
     const user = await tx.user.create({
       data: {
         name: input.name,
@@ -487,6 +546,20 @@ export async function updateUser(
   const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
   assertActorCanManageRole(actorRole, legacyRole);
 
+  const currentDepartments = await prisma.userDepartment.findMany({
+    where: { userId: id },
+    select: { departmentId: true },
+  });
+  await assertUserRelationsInTenant(tenantId, input, {
+    managerId: existing.managerId,
+    departmentIds: [
+      ...(existing.primaryDepartmentId != null
+        ? [existing.primaryDepartmentId]
+        : []),
+      ...currentDepartments.map((d) => d.departmentId),
+    ],
+  });
+
   const wasActiveManager =
     existing.status === "ACTIVE" &&
     (await prisma.role.findFirst({
@@ -531,7 +604,16 @@ export async function updateUser(
 
   const statusChanged = existing.status !== input.status;
 
+  // BUG-002: quem estava desativado (sem vaga) volta a ocupar vaga.
+  const reoccupiesSeat =
+    SEAT_FREE_USER_STATUSES.includes(existing.status) &&
+    !SEAT_FREE_USER_STATUSES.includes(input.status);
+
   await prisma.$transaction(async (tx) => {
+    if (reoccupiesSeat) {
+      await lockTenantQuota(tx, tenantId, "users");
+      await assertUserSeat(tenantId, tx);
+    }
     await tx.user.update({
       where: { id },
       data: {
@@ -638,7 +720,7 @@ export async function changeOwnPassword(
   userId: number,
   currentPassword: string,
   newPassword: string,
-): Promise<void> {
+): Promise<Date> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: { passwordHash: true },
@@ -656,6 +738,9 @@ export async function changeOwnPassword(
   }
 
   const passwordHash = await hashPassword(newPassword);
+  // BUG-012: quem chama usa este instante para emitir o cookie novo depois
+  // da revogação (ver setSessionCookie `issuedAfter`).
+  const sessionsInvalidatedAt = new Date();
   // BUG-022: update + audit na mesma transação.
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
@@ -663,7 +748,7 @@ export async function changeOwnPassword(
       data: {
         passwordHash,
         mustChangePassword: false,
-        sessionsInvalidatedAt: new Date(),
+        sessionsInvalidatedAt,
       },
     });
     await recordAudit(
@@ -676,6 +761,7 @@ export async function changeOwnPassword(
       tx,
     );
   });
+  return sessionsInvalidatedAt;
 }
 
 export async function revokeUserSessions(

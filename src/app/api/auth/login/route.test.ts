@@ -40,6 +40,8 @@ vi.mock("@/lib/auth", async (importOriginal) => {
 });
 
 const { POST } = await import("./route");
+const { resetLoginLocksForTests } = await import("@/lib/auth/login-lock");
+const { resetRateLimitForTests } = await import("@/lib/rate-limit");
 
 function makeRequest(body: unknown, ip = "unknown") {
   return new NextRequest("http://localhost/api/auth/login", {
@@ -54,6 +56,9 @@ describe("POST /api/auth/login", () => {
     vi.clearAllMocks();
     process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
     user.update.mockResolvedValue({});
+    // SEC-005: trava e limites são em memória; cada caso começa limpo.
+    resetLoginLocksForTests();
+    resetRateLimitForTests();
   });
 
   it("BUG-008: usuário INVITED consegue logar (precisa entrar para trocar a senha)", async () => {
@@ -151,13 +156,33 @@ describe("POST /api/auth/login", () => {
       makeRequest({ email: "a@escritorio.com", password: "senha-errada" }),
     );
     expect(res.status).toBe(401);
-    expect(user.update).toHaveBeenCalledWith({
-      where: { id: 4 },
-      data: { failedLoginCount: 1 },
-    });
     const body = await res.json();
     expect(body.locked).toBeUndefined();
   });
+
+  // SEC-005: a trava agora é por conta + IP (em memória), não um contador
+  // global no banco. Os três casos abaixo erram a senha 3x do MESMO IP.
+  async function failThreeTimes(passwordHash: string) {
+    const row = {
+      id: 4,
+      email: "a@escritorio.com",
+      name: "Ana",
+      passwordHash,
+      role: "AUTHOR",
+      status: "ACTIVE",
+    };
+    user.findUnique.mockResolvedValue(row);
+    let last: Response | undefined;
+    for (let i = 0; i < 3; i++) {
+      last = await POST(
+        makeRequest(
+          { email: "a@escritorio.com", password: "senha-errada" },
+          "198.51.100.20",
+        ),
+      );
+    }
+    return last!;
+  }
 
   it("na 3ª senha errada trava e pede o código do e-mail", async () => {
     unlock.requestPasswordReset.mockResolvedValue({
@@ -168,42 +193,31 @@ describe("POST /api/auth/login", () => {
     });
     unlock.sendTemplatedEmail.mockResolvedValue({ sent: true, messageId: "1" });
     const passwordHash = await hashPassword("senha-certa");
-    user.findUnique.mockResolvedValueOnce({
-      id: 4,
-      email: "a@escritorio.com",
-      passwordHash,
-      role: "AUTHOR",
-      status: "ACTIVE",
-      failedLoginCount: 2,
-    });
 
-    const res = await POST(
-      makeRequest({ email: "a@escritorio.com", password: "senha-errada" }),
-    );
+    const res = await failThreeTimes(passwordHash);
     expect(res.status).toBe(401);
     const body = await res.json();
     expect(body.locked).toBe(true);
     expect(body.error).toMatch(/código/i);
-    expect(unlock.requestPasswordReset).toHaveBeenCalledWith(
-      expect.anything(),
-      "a@escritorio.com",
+    // O envio do código não segura a resposta (SEC-005: tempo uniforme).
+    await vi.waitFor(() =>
+      expect(unlock.requestPasswordReset).toHaveBeenCalledWith(
+        expect.anything(),
+        "a@escritorio.com",
+      ),
     );
     expect(setSessionCookie).not.toHaveBeenCalled();
   });
 
   it("conta travada não entra só com a senha: exige o código", async () => {
     const passwordHash = await hashPassword("senha-certa");
-    user.findUnique.mockResolvedValueOnce({
-      id: 4,
-      email: "a@escritorio.com",
-      passwordHash,
-      role: "AUTHOR",
-      status: "ACTIVE",
-      failedLoginCount: 3,
-    });
+    await failThreeTimes(passwordHash);
 
     const res = await POST(
-      makeRequest({ email: "a@escritorio.com", password: "senha-certa" }),
+      makeRequest(
+        { email: "a@escritorio.com", password: "senha-certa" },
+        "198.51.100.20",
+      ),
     );
     expect(res.status).toBe(401);
     expect((await res.json()).locked).toBe(true);
@@ -214,25 +228,21 @@ describe("POST /api/auth/login", () => {
   it("conta travada entra com a senha e o código, e a sessão de 10 dias só vale com o interruptor", async () => {
     unlock.confirmLoginUnlock.mockResolvedValueOnce(true);
     const passwordHash = await hashPassword("senha-certa");
-    user.findUnique.mockResolvedValueOnce({
-      id: 4,
-      email: "a@escritorio.com",
-      name: "Ana",
-      passwordHash,
-      role: "AUTHOR",
-      status: "ACTIVE",
-      failedLoginCount: 3,
-    });
+    await failThreeTimes(passwordHash);
 
     const res = await POST(
-      makeRequest({
-        email: "a@escritorio.com",
-        password: "senha-certa",
-        unlockCode: "123456",
-        stayLoggedIn: true,
-      }),
+      makeRequest(
+        {
+          email: "a@escritorio.com",
+          password: "senha-certa",
+          unlockCode: "123456",
+          stayLoggedIn: true,
+        },
+        "198.51.100.20",
+      ),
     );
     expect(res.status).toBe(200);
+    expect(unlock.confirmLoginUnlock).toHaveBeenCalled();
     expect(setSessionCookie).toHaveBeenCalledWith(
       { userId: 4, email: "a@escritorio.com", role: "AUTHOR" },
       { maxAgeSeconds: 60 * 60 * 24 * 10 },

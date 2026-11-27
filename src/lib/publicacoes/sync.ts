@@ -38,7 +38,11 @@ import {
   oabsOfSijItem,
   type NormalizedOab,
 } from "@/lib/sij/oab";
-import { normalizeSijItem, SIJ_PROVIDER } from "@/lib/sij/normalize";
+import {
+  normalizeSijItem,
+  SIJ_PROVIDER,
+  type NormalizedPublication,
+} from "@/lib/sij/normalize";
 import { applyRulesForPublication, getAutomationSwitches } from "./rules";
 import { extractValuesForPublication } from "@/lib/processos/value-repository";
 
@@ -469,24 +473,18 @@ async function processPage(
         continue;
       }
 
-      const textChanged = current.textHash !== item.textHash;
-      const linkNow = current.status === "NOVA" && processId !== null;
-      await db.courtPublication.updateMany({
-        where: { id: current.id, tenantId },
-        data: {
-          lastSeenAt: now,
-          remoteViewed: item.remoteViewed,
-          ...(textChanged
-            ? {
-                text: item.text,
-                textHash: item.textHash,
-                payload: item.payload,
-                category: item.category,
-              }
-            : {}),
-          ...(linkNow ? { processId, status: "VINCULADA" } : {}),
+      const { textChanged, linked: linkNow } = await refreshSeenPublication(
+        db,
+        {
+          id: current.id,
+          tenantId,
+          status: current.status,
+          textHash: current.textHash,
         },
-      });
+        item,
+        processId,
+        now,
+      );
       if (textChanged) counters.updated++;
       if (linkNow) {
         counters.linked++;
@@ -519,4 +517,50 @@ async function processPage(
       itemErrors.push(`Falha ao gravar a publicação ${item.externalId}.`);
     }
   }
+}
+
+/**
+ * Publicação já existente vista de novo no SIJ: atualiza "visto em", o texto
+ * (se mudou) e, se ainda estiver NOVA e houver processo, vincula.
+ * Devolve se o texto mudou e se o vínculo aconteceu.
+ */
+export async function refreshSeenPublication(
+  db: DbClient,
+  current: {
+    id: number;
+    tenantId: string;
+    status: string;
+    textHash: string | null;
+  },
+  item: NormalizedPublication,
+  processId: number | null,
+  now: Date,
+): Promise<{ textChanged: boolean; linked: boolean }> {
+  const textChanged = current.textHash !== item.textHash;
+  await db.courtPublication.updateMany({
+    where: { id: current.id, tenantId: current.tenantId },
+    data: {
+      lastSeenAt: now,
+      remoteViewed: item.remoteViewed,
+      ...(textChanged
+        ? {
+            text: item.text,
+            textHash: item.textHash,
+            payload: item.payload,
+            category: item.category,
+          }
+        : {}),
+    },
+  });
+  if (current.status !== "NOVA" || processId === null) {
+    return { textChanged, linked: false };
+  }
+  // BUG-005: o status lido acima pode estar velho (alguém triou durante o
+  // sync). A condição `status: "NOVA"` vai no próprio UPDATE: se a pessoa
+  // já decidiu, nada muda e o vínculo automático não acontece.
+  const linked = await db.courtPublication.updateMany({
+    where: { id: current.id, tenantId: current.tenantId, status: "NOVA" },
+    data: { processId, status: "VINCULADA" },
+  });
+  return { textChanged, linked: linked.count === 1 };
 }

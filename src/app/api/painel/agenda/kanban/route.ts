@@ -122,7 +122,13 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    const result = await moveKanbanItem(kind, id, tenant.tenantId, status);
+    const result = await moveKanbanItem(
+      kind,
+      id,
+      tenant.tenantId,
+      status,
+      user.id,
+    );
     if (!result.ok) {
       return NextResponse.json(
         { error: result.error ?? "Não foi possível mover o card." },

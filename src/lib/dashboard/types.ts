@@ -23,9 +23,12 @@ export interface DashboardDeadlineItem {
   title: string;
   dueDate: string;
   status: DeadlineStatus;
-  processId: number;
+  processId: number | null;
   processNumber: string | null;
   clientName: string | null;
+  /** Preenchido quando o prazo nasceu de uma ação. */
+  actionId: number | null;
+  href: string;
 }
 
 export interface DashboardHearingItem {

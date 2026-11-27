@@ -7,6 +7,7 @@ import {
   startOfSaoPauloDate,
 } from "@/lib/dashboard/date";
 import { recordAudit } from "@/lib/audit";
+import { assertActiveMembers } from "@/lib/tenant/assert-in-tenant";
 import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
 import {
   officeRevenueAmount,
@@ -622,6 +623,18 @@ async function assertRelations(
   }
 }
 
+/** SEC-022 — o responsável do acordo precisa ter vínculo ATIVO com o
+ * escritório; antes, um id de usuário de outro escritório era aceito e o
+ * nome dele aparecia na listagem. `tenantId` nulo é o legado de SEC-012
+ * (nenhuma rota passa nulo hoje). */
+async function assertResponsibleInTenant(
+  tenantId: string | null,
+  responsibleId: number | null | undefined,
+): Promise<void> {
+  if (!tenantId || !responsibleId) return;
+  await assertActiveMembers(prisma, tenantId, [responsibleId]);
+}
+
 function isAgreementNumberCollision(error: unknown): boolean {
   return (
     error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -750,6 +763,7 @@ export async function createAgreement(
   options: CreateAgreementOptions = {},
 ): Promise<AgreementDTO> {
   await assertRelations(input.clientId, tenantId, input.processId);
+  await assertResponsibleInTenant(tenantId, input.responsibleId);
   for (const item of input.installments) {
     assertFeeWithinInstallment(
       item.feeAmount ?? 0,
@@ -982,6 +996,7 @@ export async function updateAgreement(
   });
   if (!existing) throw new AgreementError("Acordo não encontrado", 404);
   await assertRelations(existing.clientId, tenantId, input.processId);
+  await assertResponsibleInTenant(tenantId, input.responsibleId);
 
   const { partners, ...agreementData } = input;
   const processId =

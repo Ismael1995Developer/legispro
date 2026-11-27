@@ -44,6 +44,20 @@ export const signContractSchema = z
       z.coerce.number().int().positive().max(365).optional(),
     ),
     reminderDate: z.preprocess(emptyToUndef, date.optional()),
+    /** BUG-001: chave de idempotência gerada pelo formulário (uma por
+     * tentativa de assinatura). Repetir a mesma chave devolve o mesmo
+     * contrato, nunca cria outro. Opcional: chamadas sem chave seguem como
+     * antes. */
+    requestKey: z.preprocess(
+      emptyToUndef,
+      z
+        .string()
+        .trim()
+        .min(16)
+        .max(100)
+        .regex(/^[A-Za-z0-9_-]+$/)
+        .optional(),
+    ),
   })
   .superRefine((value, ctx) => {
     if (!value.reminderDays && !value.reminderDate) {
