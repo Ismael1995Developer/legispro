@@ -25,6 +25,14 @@ export const DEFAULT_COMFORTABLE_ONLINE = 100;
 export const EVENT_LOOP_ATTENTION_MS = 50;
 export const EVENT_LOOP_CRITICAL_MS = 100;
 
+/** Transação aberta e parada, e espera por lock de linha/tabela no PostgreSQL. */
+export const IDLE_TX_ATTENTION_S = 60;
+export const IDLE_TX_CRITICAL_S = 300;
+export const LOCK_WAIT_ATTENTION_S = 5;
+export const LOCK_WAIT_CRITICAL_S = 30;
+/** `application_name` que `src/lib/prisma.ts` grava nas conexões do app. */
+export const APP_DB_NAME = "legispro";
+
 const ATTENTION = 0.8;
 const LIMIT = 0.95;
 
@@ -36,21 +44,59 @@ export interface Gauge {
   ratio: number;
 }
 
+/**
+ * Conexões vistas no `pg_stat_activity`, sem a própria conexão da coleta.
+ * Conexão aberta não é conexão ocupada: o Prisma mantém o pool aberto ocioso.
+ */
+export interface ConnectionSnapshot {
+  serverOpen: number;
+  max: number;
+  app: {
+    open: number;
+    active: number;
+    idle: number;
+    idleInTransaction: number;
+    waitingLocks: number;
+    longestIdleInTransactionSeconds: number | null;
+    longestLockWaitSeconds: number | null;
+    longestTransactionSeconds: number | null;
+  };
+}
+
+export interface LevelReason {
+  metric: string;
+  level: Exclude<CapacityLevel, "normal">;
+  detail: string;
+}
+
 export interface CapacityReport {
+  contractVersion: 2;
   online: number;
   configuredCeiling: number;
   validatedCeiling: number | null;
   occupancy: number;
   available: number;
   level: CapacityLevel;
+  levelReasons: LevelReason[];
   memory: { usedMb: number; limitMb: number; ratio: number };
   cpu: { ratio: number } | null;
+  /** Contrato antigo: conexões abertas no servidor (não ocupadas). */
   database: Gauge | null;
-  pool: Gauge | null;
+  /** Contrato antigo: sem fonte da ocupação real do pool, sempre nulo. */
+  pool: null;
+  postgres: { open: number; max: number; ratio: number } | null;
+  application: ConnectionSnapshot["app"] | null;
+  prismaPool: {
+    limit: number | null;
+    occupancy: null;
+    status: "indisponivel";
+  };
   redis: null;
   traffic: TrafficSnapshot | null;
+  trafficStatus: "ok" | "sem_amostras";
   eventLoopMs: number;
   jobs: { pending: number; running: number; failed: number } | null;
+  collection: { database: "ok" | "falhou"; jobs: "ok" | "falhou" };
   history: CapacityHistory | null;
   checkedAt: string;
 }
@@ -185,11 +231,27 @@ export function worstLevel(levels: CapacityLevel[]): CapacityLevel {
   return "normal";
 }
 
-function gauge(active: number, max: number): Gauge | null {
-  if (!Number.isFinite(active) || !Number.isFinite(max) || max <= 0)
+function levelFromSeconds(
+  seconds: number | null,
+  attention: number,
+  critical: number,
+): CapacityLevel {
+  if (seconds == null || !Number.isFinite(seconds)) return "normal";
+  if (seconds >= critical) return "critico";
+  if (seconds >= attention) return "atencao";
+  return "normal";
+}
+
+/** `connection_limit` do `DATABASE_URL` efetivo. Só o número sai daqui. */
+export function poolLimitFromUrl(url: string | undefined): number | null {
+  if (!url) return null;
+  try {
+    return optionalInt(
+      new URL(url).searchParams.get("connection_limit") ?? undefined,
+    );
+  } catch {
     return null;
-  const safeActive = Math.max(0, active);
-  return { active: safeActive, max, ratio: safeActive / max };
+  }
 }
 
 export function assessCapacity(input: {
@@ -200,8 +262,8 @@ export function assessCapacity(input: {
   memLimitMb: number;
   cpuRatio: number | null;
   eventLoopMs: number;
-  database: { active: number; max: number } | null;
-  pool: { active: number; limit: number } | null;
+  connections: ConnectionSnapshot | null;
+  poolLimit: number | null;
   traffic: TrafficSnapshot | null;
   jobs: { pending: number; running: number; failed: number } | null;
   now?: Date;
@@ -217,85 +279,209 @@ export function assessCapacity(input: {
   const eventLoopMs = Number.isFinite(input.eventLoopMs)
     ? Math.max(0, input.eventLoopMs)
     : 0;
-  const database = input.database
-    ? gauge(input.database.active, input.database.max)
+  const connections =
+    input.connections &&
+    Number.isFinite(input.connections.serverOpen) &&
+    Number.isFinite(input.connections.max) &&
+    input.connections.max > 0
+      ? input.connections
+      : null;
+  const postgres = connections
+    ? {
+        open: Math.max(0, connections.serverOpen),
+        max: connections.max,
+        ratio: Math.max(0, connections.serverOpen) / connections.max,
+      }
     : null;
-  const pool = input.pool ? gauge(input.pool.active, input.pool.limit) : null;
+  const app = connections?.app ?? null;
   const cpu =
     input.cpuRatio != null && Number.isFinite(input.cpuRatio)
       ? { ratio: Math.max(0, input.cpuRatio) }
       : null;
   const traffic = input.traffic;
   const jobs = input.jobs;
-  const level = worstLevel([
-    levelFromRatio(memoryRatio),
-    levelFromRatio(occupancy),
-    levelFromLatency(
-      eventLoopMs,
-      traffic?.p95Ms ?? null,
-      traffic?.p99Ms ?? null,
-    ),
-    ...(database ? [levelFromRatio(database.ratio)] : []),
-    ...(pool ? [levelFromRatio(pool.ratio)] : []),
-    ...(cpu ? [levelFromRatio(cpu.ratio)] : []),
-    ...(traffic ? [levelFromErrorRatio(traffic.errorRatio)] : []),
-    ...(jobs
-      ? [
-          jobs.failed >= 3
-            ? ("critico" as const)
-            : jobs.failed > 0
-              ? ("atencao" as const)
-              : ("normal" as const),
-        ]
-      : []),
-  ]);
+
+  // Ocupação do pool Prisma não tem fonte confiável: fica fora do nível.
+  const checks: Array<[string, CapacityLevel, string]> = [
+    [
+      "memoria",
+      levelFromRatio(memoryRatio),
+      `${percentText(memoryRatio)} da memória do container`,
+    ],
+    [
+      "online",
+      levelFromRatio(occupancy),
+      `${online} online para teto de ${ceiling}`,
+    ],
+    [
+      "latencia",
+      levelFromLatency(
+        eventLoopMs,
+        traffic?.p95Ms ?? null,
+        traffic?.p99Ms ?? null,
+      ),
+      `event loop ${Math.round(eventLoopMs)} ms` +
+        (traffic
+          ? `, P95 ${Math.round(traffic.p95Ms)} ms, P99 ${Math.round(traffic.p99Ms)} ms`
+          : ""),
+    ],
+  ];
+  if (postgres) {
+    checks.push([
+      "postgres",
+      levelFromRatio(postgres.ratio),
+      `${postgres.open} de ${postgres.max} conexões do servidor abertas`,
+    ]);
+  }
+  if (app) {
+    checks.push([
+      "transacao_ociosa",
+      levelFromSeconds(
+        app.longestIdleInTransactionSeconds,
+        IDLE_TX_ATTENTION_S,
+        IDLE_TX_CRITICAL_S,
+      ),
+      `transação aberta e parada há ${Math.round(app.longestIdleInTransactionSeconds ?? 0)} s`,
+    ]);
+    checks.push([
+      "locks",
+      levelFromSeconds(
+        app.longestLockWaitSeconds,
+        LOCK_WAIT_ATTENTION_S,
+        LOCK_WAIT_CRITICAL_S,
+      ),
+      `${app.waitingLocks} consulta(s) esperando lock no PostgreSQL, a mais antiga há ${Math.round(app.longestLockWaitSeconds ?? 0)} s`,
+    ]);
+  }
+  if (cpu) {
+    checks.push([
+      "cpu",
+      levelFromRatio(cpu.ratio),
+      `${percentText(cpu.ratio)} da CPU do container`,
+    ]);
+  }
+  if (traffic) {
+    checks.push([
+      "erros",
+      levelFromErrorRatio(traffic.errorRatio),
+      `${percentText(traffic.errorRatio)} de erros no dashboard`,
+    ]);
+  }
+  if (jobs) {
+    checks.push([
+      "jobs",
+      jobs.failed >= 3 ? "critico" : jobs.failed > 0 ? "atencao" : "normal",
+      `${jobs.failed} falha(s) de sincronização em 24 h`,
+    ]);
+  }
+  const levelReasons: LevelReason[] = checks.flatMap(
+    ([metric, level, detail]) =>
+      level === "normal" ? [] : [{ metric, level, detail }],
+  );
+
   return {
+    contractVersion: 2,
     online,
     configuredCeiling: ceiling,
     validatedCeiling: input.validatedCeiling,
     occupancy,
     available: Math.max(0, 1 - occupancy),
-    level,
+    level: worstLevel(checks.map(([, level]) => level)),
+    levelReasons,
     memory: { usedMb: Math.round(usedMb), limitMb, ratio: memoryRatio },
     cpu,
-    database,
-    pool,
+    database: postgres
+      ? { active: postgres.open, max: postgres.max, ratio: postgres.ratio }
+      : null,
+    pool: null,
+    postgres,
+    application: app,
+    prismaPool: {
+      limit: input.poolLimit,
+      occupancy: null,
+      status: "indisponivel",
+    },
     redis: null,
     traffic,
+    trafficStatus: traffic ? "ok" : "sem_amostras",
     eventLoopMs: Math.round(eventLoopMs),
     jobs,
+    collection: {
+      database: connections ? "ok" : "falhou",
+      jobs: jobs ? "ok" : "falhou",
+    },
     checkedAt: (input.now ?? new Date()).toISOString(),
   };
 }
 
-async function databaseGauges(): Promise<{
-  database: { active: number; max: number } | null;
-  poolActive: number | null;
-}> {
+function percentText(ratio: number): string {
+  return `${Math.round(ratio * 100)}%`;
+}
+
+function count(value: unknown): number {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function seconds(value: unknown): number | null {
+  if (value == null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+}
+
+/** Uma leitura do `pg_stat_activity`; a conexão desta consulta fica de fora. */
+export async function readConnections(): Promise<ConnectionSnapshot | null> {
   try {
-    const rows = await prisma.$queryRaw<
-      Array<{ active: unknown; max: unknown; pool: unknown }>
-    >`
-      SELECT count(*)::int AS active,
-             current_setting('max_connections')::int AS max,
-             count(*) FILTER (WHERE application_name = 'legispro')::int AS pool
-      FROM pg_stat_activity
-      WHERE datname = current_database()
+    const rows = await prisma.$queryRaw<Array<Record<string, unknown>>>`
+      WITH others AS (
+        SELECT state, wait_event_type, state_change, query_start, xact_start,
+               datname = current_database()
+                 AND application_name = ${APP_DB_NAME} AS mine
+        FROM pg_stat_activity
+        WHERE backend_type = 'client backend'
+          AND pid <> pg_backend_pid()
+      )
+      SELECT current_setting('max_connections')::int AS max,
+             count(*)::int AS server_open,
+             count(*) FILTER (WHERE mine)::int AS open,
+             count(*) FILTER (WHERE mine AND state = 'active')::int AS active,
+             count(*) FILTER (WHERE mine AND state = 'idle')::int AS idle,
+             count(*) FILTER (
+               WHERE mine AND state LIKE 'idle in transaction%'
+             )::int AS idle_tx,
+             count(*) FILTER (
+               WHERE mine AND wait_event_type = 'Lock'
+             )::int AS waiting_locks,
+             max(EXTRACT(EPOCH FROM now() - state_change)) FILTER (
+               WHERE mine AND state LIKE 'idle in transaction%'
+             )::float8 AS longest_idle_tx_s,
+             max(EXTRACT(EPOCH FROM now() - query_start)) FILTER (
+               WHERE mine AND wait_event_type = 'Lock'
+             )::float8 AS longest_lock_wait_s,
+             max(EXTRACT(EPOCH FROM now() - xact_start)) FILTER (
+               WHERE mine AND xact_start IS NOT NULL
+             )::float8 AS longest_tx_s
+      FROM others
     `;
     const row = rows[0];
-    if (!row) return { database: null, poolActive: null };
-    const active = Number(row.active);
-    const max = Number(row.max);
-    const pool = Number(row.pool);
+    const max = Number(row?.max);
+    if (!row || !Number.isFinite(max) || max <= 0) return null;
     return {
-      database:
-        Number.isFinite(active) && Number.isFinite(max)
-          ? { active, max }
-          : null,
-      poolActive: Number.isFinite(pool) ? pool : null,
+      serverOpen: count(row.server_open),
+      max,
+      app: {
+        open: count(row.open),
+        active: count(row.active),
+        idle: count(row.idle),
+        idleInTransaction: count(row.idle_tx),
+        waitingLocks: count(row.waiting_locks),
+        longestIdleInTransactionSeconds: seconds(row.longest_idle_tx_s),
+        longestLockWaitSeconds: seconds(row.longest_lock_wait_s),
+        longestTransactionSeconds: seconds(row.longest_tx_s),
+      },
     };
   } catch {
-    return { database: null, poolActive: null };
+    return null;
   }
 }
 
@@ -345,12 +531,11 @@ export async function readLiveCapacity(
   env: Readonly<Record<string, string | undefined>> = process.env,
   now: Date = new Date(),
 ): Promise<CapacityReport> {
-  const [gauges, jobs, history] = await Promise.all([
-    databaseGauges(),
+  const [connections, jobs, history] = await Promise.all([
+    readConnections(),
     jobCounts(),
     readCapacityHistory(now),
   ]);
-  const poolLimit = positiveInt(env.LEGISPRO_DB_CONNECTION_LIMIT, 10);
   const report = assessCapacity({
     online: countOnline(now.getTime()),
     ceiling: comfortableOnline(env),
@@ -363,11 +548,8 @@ export async function readLiveCapacity(
       loopDelay.reset();
       return Number.isFinite(meanMs) ? meanMs : 0;
     })(),
-    database: gauges.database,
-    pool:
-      gauges.poolActive == null
-        ? null
-        : { active: gauges.poolActive, limit: poolLimit },
+    connections,
+    poolLimit: poolLimitFromUrl(env.DATABASE_URL),
     traffic: trafficSnapshot(now.getTime()),
     jobs,
     now,
