@@ -5,10 +5,12 @@ import {
 } from "@/lib/platform/access-block";
 import { leadforgePlanoUrl } from "@/lib/ia/plano-route";
 import { randomBytes } from "node:crypto";
+import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   STAY_LOGGED_IN_MAX_AGE,
+  SUPPORT_FLAG_COOKIE,
   hashPassword,
   setSessionCookie,
   verifyPassword,
@@ -190,6 +192,10 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Marca de suporte/demonstração não pode sobreviver ao login normal:
+    // senão o middleware continua recusando toda escrita.
+    const cookieStore = await cookies();
+    cookieStore.delete(SUPPORT_FLAG_COOKIE);
     await setSessionCookie(
       {
         userId: user.id,

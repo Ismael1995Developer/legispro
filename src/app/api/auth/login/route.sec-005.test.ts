@@ -25,6 +25,9 @@ vi.mock("@/lib/email/templates/login-unlock-code", () => ({
 
 const user = vi.hoisted(() => ({ findUnique: vi.fn(), update: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user } }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: vi.fn(), set: vi.fn(), delete: vi.fn() }),
+}));
 vi.mock("@/lib/platform/access-block", async (orig) => ({
   ...(await orig<typeof import("@/lib/platform/access-block")>()),
   accessBlockForUser: vi.fn().mockResolvedValue(null),

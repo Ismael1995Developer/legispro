@@ -184,11 +184,66 @@ export async function getSupportContext(): Promise<SupportClaim | null> {
   return readSupportClaim();
 }
 
-export async function getSession(): Promise<JWTPayload | null> {
+/**
+ * Marca `lp_support` sem token de suporte válido: cookie de sessão ausente,
+ * token sem claim `support`, inválido ou expirado. Sessão de suporte ainda
+ * válida (claim presente e não vencido) não é órfã — o modo continua
+ * somente leitura.
+ */
+export function supportFlagIsOrphan(
+  flag: string | undefined,
+  session: JWTPayload | null,
+): boolean {
+  return flag === "1" && session?.support == null;
+}
+
+/** Lê o cookie e confere o token. Não grava nada. */
+async function readSessionCookie(): Promise<{
+  cookieStore: Awaited<ReturnType<typeof cookies>>;
+  session: JWTPayload | null;
+}> {
   const cookieStore = await cookies();
   const token = cookieStore.get(COOKIE_NAME)?.value;
-  if (!token) return null;
-  return verifyToken(token);
+  return {
+    cookieStore,
+    session: token ? verifyToken(token) : null,
+  };
+}
+
+/**
+ * Apaga a marca órfã quando o contexto pode gravar cookie (route handler ou
+ * server action). Em Server Component o `delete` estoura: a tela de login
+ * chama POST /api/auth/logout. `getCurrentUser` passa por aqui.
+ */
+function dropOrphanSupportFlag(
+  cookieStore: Awaited<ReturnType<typeof cookies>>,
+  session: JWTPayload | null,
+): void {
+  if (
+    !supportFlagIsOrphan(cookieStore.get(SUPPORT_FLAG_COOKIE)?.value, session)
+  ) {
+    return;
+  }
+  try {
+    cookieStore.delete(SUPPORT_FLAG_COOKIE);
+  } catch {
+    // Server Component: cookie só de leitura.
+  }
+}
+
+export async function getSession(): Promise<JWTPayload | null> {
+  const { cookieStore, session } = await readSessionCookie();
+  dropOrphanSupportFlag(cookieStore, session);
+  return session;
+}
+
+/** A página de login detecta a marca órfã sem tentar apagá-la no render. */
+export async function hasOrphanSupportFlag(): Promise<boolean> {
+  const { cookieStore, session } = await readSessionCookie();
+  return supportFlagIsOrphan(
+    cookieStore.get(SUPPORT_FLAG_COOKIE)?.value,
+    session,
+  );
 }
 
 /* ---------- Usuário atual + guards (server) ---------- */
