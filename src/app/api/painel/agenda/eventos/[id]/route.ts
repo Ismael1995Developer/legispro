@@ -7,6 +7,7 @@ import {
 } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { activeMemberOf } from "@/lib/tenant/assert-in-tenant";
 import { updateAgendaEventSchema } from "@/lib/agenda/agenda-event-validation";
 import {
   updateAgendaEvent,
@@ -46,11 +47,27 @@ export async function GET(
     if (!id) {
       return NextResponse.json({ error: "Id inválido." }, { status: 400 });
     }
-    const event = await prisma.agendaEvent.findFirst({
+    const found = await prisma.agendaEvent.findFirst({
       where: { id, tenantId: tenant.tenantId },
       include: {
-        responsible: { select: { id: true, name: true, email: true } },
-        participants: { select: { id: true, name: true, email: true } },
+        // SEC-003: nome e e-mail só de membros ativos deste escritório, mesmo
+        // que um vínculo antigo aponte para usuário de outro.
+        responsible: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            tenantMemberships: {
+              where: { tenantId: tenant.tenantId, active: true },
+              select: { userId: true },
+              take: 1,
+            },
+          },
+        },
+        participants: {
+          where: activeMemberOf(tenant.tenantId),
+          select: { id: true, name: true, email: true },
+        },
         client: { select: { id: true, name: true } },
         process: { select: { id: true, processNumber: true } },
         reminders: {
@@ -59,6 +76,17 @@ export async function GET(
         },
       },
     });
+    const event = found && {
+      ...found,
+      responsible:
+        found.responsible && found.responsible.tenantMemberships.length > 0
+          ? {
+              id: found.responsible.id,
+              name: found.responsible.name,
+              email: found.responsible.email,
+            }
+          : null,
+    };
     if (!event) {
       return NextResponse.json(
         { error: "Evento não encontrado." },
@@ -119,7 +147,12 @@ export async function PATCH(
       );
     }
 
-    const updated = await updateAgendaEvent(id, tenant.tenantId, parsed.data);
+    const updated = await updateAgendaEvent(
+      id,
+      tenant.tenantId,
+      parsed.data,
+      user.id,
+    );
     if (!updated) {
       return NextResponse.json(
         { error: "Evento não encontrado." },

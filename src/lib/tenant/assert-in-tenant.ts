@@ -28,6 +28,14 @@ function uniqueIds(ids: ReadonlyArray<number | null | undefined>): number[] {
   return [...new Set(ids.filter((id): id is number => typeof id === "number"))];
 }
 
+/** SEC-003 — filtro Prisma de `User` para "membro ativo deste escritório".
+ * Usado na LEITURA (destinatários de lembrete, detalhe do evento) como
+ * defesa em profundidade: um vínculo antigo com usuário de outro escritório
+ * deixa de ser exibido ou notificado, mesmo antes da limpeza dos dados. */
+export function activeMemberOf(tenantId: string) {
+  return { tenantMemberships: { some: { tenantId, active: true } } };
+}
+
 /** Todos os usuários informados precisam ter membership ATIVA no escritório.
  * `null`/`undefined` são ignorados (campo opcional). */
 export async function assertActiveMembers(

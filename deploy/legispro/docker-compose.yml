@@ -114,6 +114,12 @@ services:
       JWT_SECRET_FILE: "/run/secrets/jwt_secret"
 
       CRON_SECRET: "${CRON_SECRET:-}"
+      # SEC-004 (docs/reliability/SECURITY.md): de onde vem o IP do cliente.
+      # x-real-ip = Nginx Proxy Manager sobrescreve X-Real-IP com o endereço
+      # da conexão (padrão do NPM). Com Cloudflare na frente, usar
+      # "cloudflare" (origem só aceita a Cloudflare) ou "xff:2". Sem contrato
+      # ("none"), nenhum cabeçalho vale e todos dividem um balde de limite.
+      LEGISPRO_TRUSTED_PROXY: "${LEGISPRO_TRUSTED_PROXY:-x-real-ip}"
 
       # Feature-031.6 — o app lê estas, mas o compose não as repassava: sem
       # elas a ponte LeadForge→LegisPro (módulos do plano, entrada de suporte

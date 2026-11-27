@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { mailFrom } from "@/lib/email/mailer";
 import { prisma } from "@/lib/prisma";
+import {
+  getClientIp,
+  isRateLimited as isRateLimitedCentral,
+} from "@/lib/rate-limit";
 import { LAWYER_CONFIG } from "@/config/lawyer";
 import { linkLeadConversion } from "@/lib/crm/lead-repository";
 import {
@@ -58,28 +62,17 @@ const URGENCY_LABEL: Record<string, string> = {
 };
 
 // Rate limit simples por IP (protege o SMTP e o banco contra flood).
-const RATE_LIMIT = new Map<string, number[]>();
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000; // 10 min
 const RATE_LIMIT_MAX = 5;
 
-function getClientIp(request: NextRequest) {
-  const xff = request.headers.get("x-forwarded-for");
-  if (xff) return xff.split(",")[0]?.trim() || "unknown";
-  return (
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
-  );
-}
-
+// SEC-004: IP pelo contrato com o proxy e limitador central (memória com
+// teto). Antes, cópia local que confiava no X-Forwarded-For do cliente.
 function isRateLimited(ip: string) {
-  const now = Date.now();
-  const recent = (RATE_LIMIT.get(ip) || []).filter(
-    (t) => now - t < RATE_LIMIT_WINDOW_MS,
+  return isRateLimitedCentral(
+    `booking:${ip}`,
+    RATE_LIMIT_WINDOW_MS,
+    RATE_LIMIT_MAX,
   );
-  recent.push(now);
-  RATE_LIMIT.set(ip, recent);
-  return recent.length > RATE_LIMIT_MAX;
 }
 
 interface BookingPayload {
