@@ -16,6 +16,8 @@ import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { parseBrazilDate } from "@/lib/acordos/status";
 import { assertActiveMembers } from "@/lib/tenant/assert-in-tenant";
+import { mirrorLegalActionOnAgenda } from "@/lib/agenda/action-sync";
+import { assertActiveProcessSlot, lockTenantQuota } from "@/lib/modules/quotas";
 import type { SignContractInput, UpdateContractInput } from "./validation";
 import type { ContractDTO } from "./types";
 
@@ -100,130 +102,187 @@ export async function signContract(
     );
   }
 
+  // BUG-001: a mesma confirmação (requestKey) devolve o contrato já criado.
+  const requestKey = input.requestKey ?? null;
+  if (requestKey) {
+    const replay = await findByRequestKey(requestKey, tenantId);
+    if (replay) return replay;
+  }
+
   const signedAt = parseBrazilDate(input.signedAt);
   const reminderDueAt = resolveReminderDueDate(input, signedAt);
   const actionTitle = `Protocolar inicial — ${client.name}`;
 
-  const contractId = await prisma.$transaction(async (tx) => {
-    const contract = await tx.contract.create({
-      data: {
-        clientId: input.clientId,
-        area: input.area,
-        description: input.description ?? null,
-        opposingParty: input.opposingParty ?? null,
-        claimValue: input.claimValue ?? null,
-        priority: input.priority,
-        responsibleLawyerId: input.responsibleLawyerId ?? null,
-        signedAt,
-        notes: input.notes ?? null,
-        tenantId,
-        createdById: actorId,
-      },
-    });
-    await recordAudit(
-      {
-        actorId,
-        action: "CONTRACT_SIGNED",
-        entityType: "Contract",
-        entityId: contract.id,
-        changes: { clientId: input.clientId, area: input.area },
-      },
-      tx,
-    );
+  let contractId: number;
+  try {
+    contractId = await prisma.$transaction(async (tx) => {
+      // BUG-002: o pré-processo ocupa a cota de processos ativos. Conferida
+      // aqui, sob a trava da cota, antes de gravar qualquer coisa.
+      if (tenantId) {
+        await lockTenantQuota(tx, tenantId, "activeProcesses");
+        await assertActiveProcessSlot(tx, tenantId);
+      }
+      const contract = await tx.contract.create({
+        data: {
+          clientId: input.clientId,
+          area: input.area,
+          description: input.description ?? null,
+          opposingParty: input.opposingParty ?? null,
+          claimValue: input.claimValue ?? null,
+          priority: input.priority,
+          responsibleLawyerId: input.responsibleLawyerId ?? null,
+          signedAt,
+          notes: input.notes ?? null,
+          tenantId,
+          createdById: actorId,
+          requestKey,
+        },
+      });
+      await recordAudit(
+        {
+          actorId,
+          tenantId,
+          action: "CONTRACT_SIGNED",
+          entityType: "Contract",
+          entityId: contract.id,
+          changes: { clientId: input.clientId, area: input.area },
+        },
+        tx,
+      );
 
-    // Pré-processo: sem CNJ, status pre_protocolo. Herda só o que faz
-    // sentido reaproveitar do contrato (Épico 08) — não duplica tudo.
-    const preProcess = await tx.process.create({
-      data: {
-        processNumber: null,
-        clientId: input.clientId,
-        area: input.area,
-        status: "pre_protocolo",
-        priority: input.priority,
-        claimValue: input.claimValue ?? null,
-        opposingParty: input.opposingParty ?? null,
-        responsibleLawyerId: input.responsibleLawyerId ?? null,
-        description: input.description ?? null,
-        contractId: contract.id,
-        tenantId,
-        createdById: actorId,
-      },
-    });
-    await recordAudit(
-      {
-        actorId,
-        action: "PRE_PROCESS_CREATED",
-        entityType: "Process",
-        entityId: preProcess.id,
-        changes: { contractId: contract.id },
-      },
-      tx,
-    );
+      // Pré-processo: sem CNJ, status pre_protocolo. Herda só o que faz
+      // sentido reaproveitar do contrato (Épico 08) — não duplica tudo.
+      const preProcess = await tx.process.create({
+        data: {
+          processNumber: null,
+          clientId: input.clientId,
+          area: input.area,
+          status: "pre_protocolo",
+          priority: input.priority,
+          claimValue: input.claimValue ?? null,
+          opposingParty: input.opposingParty ?? null,
+          responsibleLawyerId: input.responsibleLawyerId ?? null,
+          description: input.description ?? null,
+          contractId: contract.id,
+          tenantId,
+          createdById: actorId,
+        },
+      });
+      await recordAudit(
+        {
+          actorId,
+          tenantId,
+          action: "PRE_PROCESS_CREATED",
+          entityType: "Process",
+          entityId: preProcess.id,
+          changes: { contractId: contract.id },
+        },
+        tx,
+      );
 
-    const legalAction = await tx.legalAction.create({
-      data: {
-        title: actionTitle,
-        actionType: "Protocolar inicial",
-        contractSignedAt: signedAt,
-        priority: input.priority,
-        dueDate: reminderDueAt,
-        description: input.description ?? null,
-        clientId: input.clientId,
-        processId: preProcess.id,
-        responsibleId: input.responsibleLawyerId ?? null,
-        stageId: stage.id,
-        contractId: contract.id,
-        tenantId,
-        createdById: actorId,
-      },
-    });
-    await tx.legalActionStageHistory.create({
-      data: {
-        actionId: legalAction.id,
-        toStageId: stage.id,
-        changedById: actorId,
-      },
-    });
-    await recordAudit(
-      {
-        actorId,
-        action: "INITIAL_ACTION_CREATED",
-        entityType: "LegalAction",
-        entityId: legalAction.id,
-        changes: { contractId: contract.id, processId: preProcess.id },
-      },
-      tx,
-    );
+      const legalAction = await tx.legalAction.create({
+        data: {
+          title: actionTitle,
+          actionType: "Protocolar inicial",
+          contractSignedAt: signedAt,
+          priority: input.priority,
+          dueDate: reminderDueAt,
+          description: input.description ?? null,
+          clientId: input.clientId,
+          processId: preProcess.id,
+          responsibleId: input.responsibleLawyerId ?? null,
+          stageId: stage.id,
+          contractId: contract.id,
+          tenantId,
+          createdById: actorId,
+        },
+      });
+      // BUG-014: a ação nasce com prazo; o prazo aparece na agenda (mesmo
+      // espelho das outras ações), na MESMA transação do contrato.
+      if (tenantId) {
+        await mirrorLegalActionOnAgenda(legalAction.id, tenantId, tx);
+      }
+      await tx.legalActionStageHistory.create({
+        data: {
+          actionId: legalAction.id,
+          toStageId: stage.id,
+          changedById: actorId,
+        },
+      });
+      await recordAudit(
+        {
+          actorId,
+          tenantId,
+          action: "INITIAL_ACTION_CREATED",
+          entityType: "LegalAction",
+          entityId: legalAction.id,
+          changes: { contractId: contract.id, processId: preProcess.id },
+        },
+        tx,
+      );
 
-    const reminder = await tx.entityReminder.create({
-      data: {
-        targetType: "LEGAL_ACTION",
-        targetId: legalAction.id,
-        title: actionTitle,
-        description: "Prazo para protocolar a petição inicial deste contrato.",
-        assignedUserId: input.responsibleLawyerId ?? actorId,
-        dueAt: reminderDueAt,
-        tenantId,
-        createdById: actorId,
-      },
-    });
-    await recordAudit(
-      {
-        actorId,
-        action: "REMINDER_CREATED",
-        entityType: "EntityReminder",
-        entityId: reminder.id,
-        changes: { targetType: "LEGAL_ACTION", targetId: legalAction.id },
-      },
-      tx,
-    );
+      const reminder = await tx.entityReminder.create({
+        data: {
+          targetType: "LEGAL_ACTION",
+          targetId: legalAction.id,
+          title: actionTitle,
+          description:
+            "Prazo para protocolar a petição inicial deste contrato.",
+          assignedUserId: input.responsibleLawyerId ?? actorId,
+          dueAt: reminderDueAt,
+          tenantId,
+          createdById: actorId,
+        },
+      });
+      await recordAudit(
+        {
+          actorId,
+          tenantId,
+          action: "REMINDER_CREATED",
+          entityType: "EntityReminder",
+          entityId: reminder.id,
+          changes: { targetType: "LEGAL_ACTION", targetId: legalAction.id },
+        },
+        tx,
+      );
 
-    return contract.id;
-  });
+      return contract.id;
+    });
+  } catch (error) {
+    // Corrida: outra requisição com a mesma chave gravou primeiro. O UNIQUE
+    // do banco é a garantia; aqui só devolvemos o vencedor (mesmo escritório).
+    if (requestKey && isRequestKeyConflict(error)) {
+      const replay = await findByRequestKey(requestKey, tenantId);
+      if (replay) return replay;
+      // Chave já usada em OUTRO escritório: não revela nada dele.
+      throw new ContractError("Esta confirmação já foi usada.", 409);
+    }
+    throw error;
+  }
 
   const result = await getContract(contractId, tenantId);
   if (!result) throw new ContractError("Contrato não encontrado", 404);
   return result;
+}
+
+/** BUG-001: contrato já criado com esta chave, SEMPRE no mesmo escritório. */
+async function findByRequestKey(
+  requestKey: string,
+  tenantId: string | null,
+): Promise<ContractDTO | null> {
+  const row = await prisma.contract.findFirst({
+    where: { requestKey, tenantId },
+    select: { id: true },
+  });
+  return row ? getContract(row.id, tenantId) : null;
+}
+
+function isRequestKeyConflict(error: unknown): boolean {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002" &&
+    JSON.stringify(error.meta?.target ?? "").includes("requestKey")
+  );
 }
 
 export async function getContract(

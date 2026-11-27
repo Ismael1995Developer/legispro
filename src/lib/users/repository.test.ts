@@ -19,6 +19,11 @@ const tenantMembership = vi.hoisted(() => ({
 const tenant = vi.hoisted(() => ({
   findUnique: vi.fn().mockResolvedValue({ entitlements: null }),
 }));
+// SEC-013 — departamentos do escritório e vínculos atuais do usuário.
+const department = vi.hoisted(() => ({ count: vi.fn() }));
+const userDepartment = vi.hoisted(() => ({
+  findMany: vi.fn().mockResolvedValue([]),
+}));
 const $transaction = vi.hoisted(() =>
   vi.fn(async (cb: (tx: unknown) => unknown) =>
     cb({ user, role, post, leadNote }),
@@ -32,6 +37,8 @@ vi.mock("@/lib/prisma", () => ({
     leadNote,
     tenant,
     tenantMembership,
+    department,
+    userDepartment,
     $transaction,
   },
 }));
@@ -379,5 +386,121 @@ describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em adm
       ),
     ).rejects.toMatchObject({ status: 403 });
     expect($transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tenantMembership.findFirst.mockResolvedValue({ id: "m1" });
+    userDepartment.findMany.mockResolvedValue([]);
+  });
+
+  const existingUser = {
+    id: 5,
+    email: "colega@a.test",
+    role: "AUTHOR",
+    status: "ACTIVE",
+    roleId: null,
+    managerId: null,
+    primaryDepartmentId: 3,
+  };
+
+  it("createUser recusa gestor sem vínculo com o escritório", async () => {
+    user.findUnique.mockResolvedValueOnce(null); // e-mail livre
+    tenantMembership.findFirst.mockResolvedValueOnce(null); // gestor de fora
+
+    await expect(
+      createUser(
+        {
+          name: "Novo",
+          email: "novo@a.test",
+          status: "ACTIVE",
+          managerId: 99,
+          additionalDepartmentIds: [],
+        } as never,
+        10,
+        "tenant-a",
+        "ADMIN",
+      ),
+    ).rejects.toMatchObject({ status: 400, message: "Gestor não encontrado." });
+    expect(tenantMembership.findFirst).toHaveBeenCalledWith({
+      where: { userId: 99, tenantId: "tenant-a", active: true },
+      select: { id: true },
+    });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("createUser recusa departamento de outro escritório", async () => {
+    user.findUnique.mockResolvedValueOnce(null);
+    department.count.mockResolvedValueOnce(1); // só 1 dos 2 é do escritório
+
+    await expect(
+      createUser(
+        {
+          name: "Novo",
+          email: "novo@a.test",
+          status: "ACTIVE",
+          primaryDepartmentId: 1,
+          additionalDepartmentIds: [2],
+        } as never,
+        10,
+        "tenant-a",
+        "ADMIN",
+      ),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: "Departamento não encontrado.",
+    });
+    expect(department.count).toHaveBeenCalledWith({
+      where: { id: { in: [1, 2] }, tenantId: "tenant-a" },
+    });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("updateUser recusa trocar o gestor por um usuário de outro escritório", async () => {
+    user.findUnique.mockResolvedValueOnce(existingUser);
+    tenantMembership.findFirst
+      .mockResolvedValueOnce({ id: "m1" }) // o usuário editado é do escritório
+      .mockResolvedValueOnce(null); // o gestor novo não é
+
+    await expect(
+      updateUser(
+        5,
+        {
+          email: "colega@a.test",
+          status: "ACTIVE",
+          managerId: 99,
+          primaryDepartmentId: 3,
+          additionalDepartmentIds: [],
+        } as never,
+        10,
+        "ADMIN",
+        "tenant-a",
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("updateUser não revalida o departamento que o usuário já tem (dado legado)", async () => {
+    user.findUnique.mockResolvedValueOnce(existingUser);
+    // A transação não é o foco: interrompe logo depois da validação.
+    $transaction.mockRejectedValueOnce(new Error("parou depois da validação"));
+
+    await expect(
+      updateUser(
+        5,
+        {
+          email: "colega@a.test",
+          status: "ACTIVE",
+          primaryDepartmentId: 3, // o mesmo de antes
+          additionalDepartmentIds: [],
+        } as never,
+        10,
+        "ADMIN",
+        "tenant-a",
+      ),
+    ).rejects.toThrow("parou depois da validação");
+    expect(department.count).not.toHaveBeenCalled();
   });
 });

@@ -15,7 +15,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
-import type { Client, Prisma, PrismaClient } from "@prisma/client";
+import { Prisma, type Client, type PrismaClient } from "@prisma/client";
 import type { ClientDTO, ClientListFilters, ClientListResult } from "./types";
 import type { ClientCreateInput, ClientUpdateInput } from "./validation";
 import { bookingToClientInput, leadToClientInput } from "./mappers";
@@ -153,8 +153,9 @@ export async function updateClient(
 export async function countClientDependents(
   id: number,
   tenantId: string | null,
+  db: Prisma.TransactionClient | typeof prisma = prisma,
 ): Promise<number> {
-  const client = await prisma.client.findFirst({
+  const client = await db.client.findFirst({
     where: tenantId ? { id, tenantId } : { id },
     select: {
       _count: {
@@ -165,6 +166,11 @@ export async function countClientDependents(
           legalActions: true,
           generatedDocuments: true,
           attendances: true,
+          // BUG-006: contrato e caso (Restrict → erro de FK) e recebível
+          // (Cascade → sumia sem aviso).
+          contracts: true,
+          caseReceipts: true,
+          workflowInstances: true,
         },
       },
     },
@@ -186,27 +192,37 @@ export async function deleteClient(
     select: { name: true },
   });
   if (!client) throw new NotFoundError("Cliente não encontrado");
-  const linked = await countClientDependents(id, tenantId);
-  if (linked > 0) {
-    throw new ClientConflictError(
+  const conflict = () =>
+    new ClientConflictError(
       "O cliente possui vínculos jurídicos ou financeiros. Inative o cadastro em vez de excluí-lo.",
     );
-  }
-  await prisma.$transaction(async (tx) => {
-    if (actorId) {
-      await recordAudit(
-        {
-          actorId,
-          action: "DELETE",
-          entityType: "Client",
-          entityId: id,
-          changes: { name: client.name },
-        },
-        tx,
-      );
-    }
-    await tx.client.delete({ where: { id } });
-  });
+  // BUG-006: contagem e exclusão na mesma transação; FK inesperada → 409.
+  await prisma
+    .$transaction(async (tx) => {
+      if ((await countClientDependents(id, tenantId, tx)) > 0) throw conflict();
+      if (actorId) {
+        await recordAudit(
+          {
+            actorId,
+            action: "DELETE",
+            entityType: "Client",
+            entityId: id,
+            changes: { name: client.name },
+          },
+          tx,
+        );
+      }
+      await tx.client.delete({ where: { id } });
+    })
+    .catch((error: unknown) => {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2003"
+      ) {
+        throw conflict();
+      }
+      throw error;
+    });
 }
 
 export class ClientConflictError extends Error {
@@ -249,31 +265,46 @@ export async function createClientFromBooking(
   return { client: toClientDTO(c), created: true };
 }
 
-/** Cria (ou retorna) o Cliente de um Lead do CRM. Idempotente por leadId. */
+/** Namespace do lock de conversão de lead (BUG-007). Fixo: mudar exige
+ * revisar outros `pg_advisory_xact_lock` de dois argumentos. */
+const LEAD_CONVERSION_LOCK = 70070;
+
+/** Cria (ou retorna) o Cliente de um Lead do CRM. Idempotente por leadId.
+ *
+ * BUG-007: antes era busca-e-cria sem serialização — conversões simultâneas
+ * do mesmo lead (duplo clique, duas abas) criavam um cliente cada. Agora a
+ * conversão roda numa transação com `pg_advisory_xact_lock` por lead: a
+ * segunda espera a primeira terminar e encontra o cliente já criado. Sem
+ * migration (o UNIQUE em `convertedFromLeadId` fica para depois de checar
+ * duplicatas antigas em produção — ver docs/reliability/BUGS.md). */
 export async function createClientFromLead(
   leadId: number,
   tenantId: string | null,
   userId?: number,
 ): Promise<ConversionResult> {
-  const existing = await prisma.client.findFirst({
-    where: tenantId
-      ? { convertedFromLeadId: leadId, tenantId }
-      : { convertedFromLeadId: leadId },
-  });
-  if (existing) return { client: toClientDTO(existing), created: false };
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${LEAD_CONVERSION_LOCK}::int, ${leadId}::int)`;
 
-  // Fase 1.2O: mesma checagem cross-tenant que Booking, acima.
-  const lead = await prisma.lead.findFirst({
-    where: tenantId ? { id: leadId, tenantId } : { id: leadId },
-  });
-  if (!lead) throw new NotFoundError("Lead não encontrado");
+    const existing = await tx.client.findFirst({
+      where: tenantId
+        ? { convertedFromLeadId: leadId, tenantId }
+        : { convertedFromLeadId: leadId },
+    });
+    if (existing) return { client: toClientDTO(existing), created: false };
 
-  const c = await prisma.client.create({
-    data: {
-      ...leadToClientInput(lead),
-      tenantId,
-      createdById: userId ?? null,
-    },
+    // Fase 1.2O: mesma checagem cross-tenant que Booking, acima.
+    const lead = await tx.lead.findFirst({
+      where: tenantId ? { id: leadId, tenantId } : { id: leadId },
+    });
+    if (!lead) throw new NotFoundError("Lead não encontrado");
+
+    const c = await tx.client.create({
+      data: {
+        ...leadToClientInput(lead),
+        tenantId,
+        createdById: userId ?? null,
+      },
+    });
+    return { client: toClientDTO(c), created: true };
   });
-  return { client: toClientDTO(c), created: true };
 }

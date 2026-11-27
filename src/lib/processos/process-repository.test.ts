@@ -86,6 +86,8 @@ function fakeDb() {
       create,
       update,
     },
+    // BUG-002: a trava da cota (`pg_advisory_xact_lock`) roda na transação.
+    $executeRaw: vi.fn(async () => 0),
   };
   return { db: db as never, create, update };
 }

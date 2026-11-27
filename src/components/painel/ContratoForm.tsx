@@ -53,6 +53,14 @@ export default function ContratoForm({
   const [users, setUsers] = useState<{ id: number; name: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // BUG-001: uma chave por tentativa de assinatura. Duplo clique, reenvio ou
+  // nova tentativa depois de erro devolvem o MESMO contrato no servidor.
+  // getRandomValues (e não randomUUID) também funciona fora de HTTPS.
+  const [requestKey] = useState(() =>
+    Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+      b.toString(16).padStart(2, "0"),
+    ).join(""),
+  );
 
   useEffect(() => {
     fetch("/api/painel/advogados")
@@ -96,6 +104,7 @@ export default function ContratoForm({
       notes: notes || undefined,
       reminderDays: reminderMode === "preset" ? reminderDays : undefined,
       reminderDate: reminderMode === "date" ? reminderDate : undefined,
+      requestKey,
     };
     const parsed = signContractSchema.safeParse(payload);
     if (!parsed.success) {
