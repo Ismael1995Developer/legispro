@@ -1,0 +1,69 @@
+# Regras próprias do LegisPro (docs/reliability/TESTING.md → "Segurança
+# estática"). Cada regra nasce de um achado real do backlog.
+# Rodar só localmente: scripts/reliability/scan-semgrep.sh (--metrics=off).
+rules:
+  - id: legispro-jwt-verify-sem-algorithms
+    # SEC-002/SEC-011: algoritmo do JWT sempre fixado.
+    languages: [typescript]
+    severity: ERROR
+    message: jwt.verify sem `algorithms` explícito (fixe HS256). Ver SEC-002.
+    patterns:
+      - pattern: jwt.verify($TOKEN, $KEY, ...)
+      - pattern-not: "jwt.verify($TOKEN, $KEY, {..., algorithms: $ALG, ...})"
+
+  - id: legispro-filtro-de-tenant-opcional
+    # SEC-012: `where: tenantId ? {...tenantId} : {...}` some com o filtro
+    # quando tenantId é nulo.
+    languages: [typescript]
+    severity: WARNING
+    message: Filtro de tenant condicional — com tenantId nulo a consulta vê todos os escritórios. Ver SEC-012.
+    pattern-either:
+      - pattern: "{ where: $T ? $A : $B }"
+      - pattern: "where: $T ? { ..., tenantId: $X, ... } : $B"
+      - pattern: "where: $T ? { ..., tenantId, ... } : $B"
+
+  - id: legispro-cabecalho-de-ip-fora-do-contrato
+    # SEC-004: IP do cliente só via src/lib/security/client-ip.ts.
+    languages: [typescript]
+    severity: ERROR
+    message: Leitura direta de cabeçalho de IP. Use getClientIp() (contrato LEGISPRO_TRUSTED_PROXY). Ver SEC-004.
+    paths:
+      exclude:
+        - src/lib/security/client-ip.ts
+        - "*.test.ts"
+    pattern-either:
+      - pattern: $H.get("x-forwarded-for")
+      - pattern: $H.get("x-real-ip")
+      - pattern: $H.get("cf-connecting-ip")
+
+  - id: legispro-sql-cru-inseguro
+    # Toda consulta crua deve ser tagged template (parametrizada).
+    languages: [typescript]
+    severity: ERROR
+    message: SQL cru sem parâmetros ($queryRawUnsafe/$executeRawUnsafe/Prisma.raw).
+    pattern-either:
+      - pattern: $DB.$queryRawUnsafe(...)
+      - pattern: $DB.$executeRawUnsafe(...)
+      - pattern: Prisma.raw(...)
+
+  - id: legispro-stack-na-resposta
+    # Nunca devolver stack trace ao cliente.
+    languages: [typescript]
+    severity: ERROR
+    message: Resposta HTTP com stack trace.
+    pattern-either:
+      - pattern: "NextResponse.json({..., stack: $E.stack, ...}, ...)"
+      - pattern: "NextResponse.json({..., error: $E.stack, ...}, ...)"
+
+  - id: legispro-usuario-de-outro-escritorio
+    # SEC-003/013/022: id de usuário vindo da requisição gravado sem checar o
+    # vínculo com o escritório. Heurística — revisar cada ocorrência.
+    languages: [typescript]
+    severity: INFO
+    message: responsibleId/participantIds/managerId gravado a partir da entrada — confirme assertActiveMembers antes. Ver SEC-003.
+    paths:
+      include:
+        - src/lib/**/repository.ts
+    pattern-either:
+      - pattern: "{..., responsibleId: $INPUT.responsibleId, ...}"
+      - pattern: "{..., managerId: $INPUT.managerId, ...}"

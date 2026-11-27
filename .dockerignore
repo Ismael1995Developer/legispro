@@ -12,6 +12,10 @@
 *.pem
 *.key
 secrets/
+# SEC-001 (docs/reliability/SECURITY.md): credencial OAuth do Google e o
+# registro privado de vulnerabilidades nunca entram no contexto de build.
+client_secret_*.json
+docs/reliability/private/
 
 # Controle de versão — não tem função dentro da imagem, só nunca vazar
 .git
