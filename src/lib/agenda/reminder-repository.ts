@@ -6,6 +6,8 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import type { DbClient } from "@/lib/db-transaction";
+import { activeMemberOf } from "@/lib/tenant/assert-in-tenant";
 import { getMailer, escapeHtml } from "@/lib/email/mailer";
 import { agendaWhenLabel, reminderOffsetLabel } from "./labels";
 import {
@@ -79,12 +81,15 @@ export async function syncReminders(
   }
 }
 
-/** Cancela os lembretes pendentes de um item (exclusão/cancelamento). */
+/** Cancela os lembretes pendentes de um item (exclusão/cancelamento).
+ * BUG-004: dentro de uma transação, passe o `db` dela — senão o
+ * cancelamento é gravado fora e sobrevive a um rollback do chamador. */
 export async function cancelReminders(
   parentType: ReminderParentType,
   parentId: number,
+  db: DbClient = prisma,
 ): Promise<void> {
-  await prisma.reminder.updateMany({
+  await db.reminder.updateMany({
     where: { ...parentWhere(parentType, parentId), status: "PENDING" },
     data: { status: "CANCELED" },
   });
@@ -168,16 +173,35 @@ async function resolveReminder(
     };
   }
   if (r.agendaEventId) {
+    // SEC-003: só membros ativos do escritório do evento recebem lembrete,
+    // mesmo que um vínculo antigo aponte para usuário de outro escritório.
     const e = await prisma.agendaEvent.findFirst({
       where: { id: r.agendaEventId, tenantId },
       include: {
-        responsible: { select: { email: true, name: true } },
-        participants: { select: { email: true, name: true } },
+        responsible: {
+          select: {
+            email: true,
+            name: true,
+            tenantMemberships: {
+              where: { tenantId, active: true },
+              select: { userId: true },
+              take: 1,
+            },
+          },
+        },
+        participants: {
+          where: activeMemberOf(tenantId),
+          select: { email: true, name: true },
+        },
       },
     });
     if (!e) return null;
+    const responsible =
+      e.responsible && e.responsible.tenantMemberships.length > 0
+        ? { email: e.responsible.email, name: e.responsible.name }
+        : null;
     const recipients = [
-      ...(e.responsible ? [e.responsible] : []),
+      ...(responsible ? [responsible] : []),
       ...e.participants,
     ];
     return {

@@ -524,8 +524,12 @@ function Juridico({
             ) : (
               data.proximosPrazos.map((deadline) => (
                 <Link
-                  key={deadline.id}
-                  href={`/painel/processos/${deadline.processId}`}
+                  key={
+                    deadline.actionId
+                      ? `acao-${deadline.actionId}`
+                      : `prazo-${deadline.id}`
+                  }
+                  href={deadline.href}
                   className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded px-2 py-2 hover:bg-gray-50"
                 >
                   <span className="min-w-0">

@@ -84,7 +84,13 @@ export function responsibleIdOf(item: AgendaItem): number | null {
 }
 
 export function clientIdOf(item: AgendaItem): number | null {
-  if (item.kind === "agenda_event") return item.clientId;
+  if (
+    item.kind === "prazo" ||
+    item.kind === "audiencia" ||
+    item.kind === "agenda_event"
+  ) {
+    return item.clientId;
+  }
   return null;
 }
 

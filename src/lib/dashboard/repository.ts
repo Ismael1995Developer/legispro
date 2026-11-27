@@ -231,6 +231,8 @@ export async function getDashboard(
     mesAcoes,
     mesAcordos,
     agendaEvents,
+    prazosDaAcao,
+    prazosDaAcaoVencidos,
   ] = await Promise.all([
     prisma.client.count({ where: { tenantId, isActive: true } }),
     prisma.process.count({ where: { tenantId, status: "em_andamento" } }),
@@ -335,6 +337,43 @@ export async function getDashboard(
       },
       select: { category: true, start: true },
     }),
+    // Prazos gravados na ação (espelho na Agenda), para a lista bater com o calendário.
+    prisma.agendaEvent.findMany({
+      where: {
+        tenantId,
+        legalActionId: { not: null },
+        category: "PRAZO",
+        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+        start: { gte: periods.todayStart },
+      },
+      orderBy: { start: "asc" },
+      take: 6,
+      select: {
+        id: true,
+        title: true,
+        start: true,
+        legalActionId: true,
+        processId: true,
+        client: { select: { name: true } },
+        process: {
+          select: {
+            processNumber: true,
+            client: { select: { name: true } },
+          },
+        },
+      },
+    }),
+    // BUG-013: só o espelho do prazo da ação. Prazo manual e do Google
+    // ficavam somados aqui (e o do Google pode repetir um prazo de processo).
+    prisma.agendaEvent.count({
+      where: {
+        tenantId,
+        legalActionId: { not: null },
+        category: "PRAZO",
+        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+        start: { lt: periods.todayStart },
+      },
+    }),
   ]);
   const agenda = countAgendaEvents(agendaEvents, periods);
 
@@ -354,25 +393,44 @@ export async function getDashboard(
       clientesAtivos,
       processosAtivos,
       prazos7dias: prazos7dias + agenda.prazos7dias,
-      prazosVencidos,
+      prazosVencidos: prazosVencidos + prazosDaAcaoVencidos,
       audienciasProximas: audienciasProximas + agenda.audiencias30dias,
       leadsQuentes,
       agendamentosNovos,
     },
     finance,
-    proximosPrazos: prazos.map((deadline) => ({
-      id: deadline.id,
-      title: deadline.title,
-      dueDate: deadline.dueDate.toISOString(),
-      status: computeDeadlineStatus(
-        deadline.dueDate,
-        deadline.completedAt,
-        now,
-      ),
-      processId: deadline.processId,
-      processNumber: deadline.process.processNumber,
-      clientName: deadline.process.client?.name ?? null,
-    })),
+    proximosPrazos: [
+      ...prazos.map((deadline) => ({
+        id: deadline.id,
+        title: deadline.title,
+        dueDate: deadline.dueDate.toISOString(),
+        status: computeDeadlineStatus(
+          deadline.dueDate,
+          deadline.completedAt,
+          now,
+        ),
+        processId: deadline.processId,
+        processNumber: deadline.process.processNumber,
+        clientName: deadline.process.client?.name ?? null,
+        actionId: null,
+        href: `/painel/processos/${deadline.processId}`,
+      })),
+      ...prazosDaAcao.map((event) => ({
+        id: event.id,
+        title: event.title,
+        dueDate: event.start.toISOString(),
+        status: computeDeadlineStatus(event.start, null, now),
+        processId: event.processId,
+        processNumber: event.process?.processNumber ?? null,
+        clientName: event.client?.name ?? event.process?.client?.name ?? null,
+        actionId: event.legalActionId,
+        href: event.processId
+          ? `/painel/processos/${event.processId}`
+          : `/painel/acoes/${event.legalActionId}`,
+      })),
+    ]
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      .slice(0, 6),
     proximasAudiencias: audiencias.map((hearing) => ({
       id: hearing.id,
       date: hearing.date.toISOString(),

@@ -42,6 +42,9 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/audit", () => ({
   recordAudit: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("@/lib/agenda/action-sync", () => ({
+  mirrorLegalActionOnAgenda: vi.fn().mockResolvedValue(undefined),
+}));
 
 import {
   createLegalAction,

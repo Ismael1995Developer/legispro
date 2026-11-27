@@ -73,6 +73,34 @@ describe("matchesFilters", () => {
     ).toBe(false);
   });
 
+  it("filtra prazo pelo cliente do processo", () => {
+    const prazo = {
+      kind: "prazo" as const,
+      id: 1,
+      date: "2026-08-10",
+      title: "Contestação",
+      status: "no_prazo",
+      processId: 3,
+      processNumber: "0001",
+      clientId: 9,
+      clientName: "Ana",
+      location: null,
+      description: null,
+      allDay: true,
+      endDate: null,
+      court: null,
+      priority: "normal",
+      responsibleId: null,
+      responsibleName: null,
+    };
+    expect(matchesFilters(prazo, { ...EMPTY_FILTERS, clientId: 9 }, null)).toBe(
+      true,
+    );
+    expect(matchesFilters(prazo, { ...EMPTY_FILTERS, clientId: 2 }, null)).toBe(
+      false,
+    );
+  });
+
   it("filtra por categoria", () => {
     const f = { ...EMPTY_FILTERS, category: "PERICIA" };
     expect(matchesFilters(makeAgendaEvent(), f, null)).toBe(false);

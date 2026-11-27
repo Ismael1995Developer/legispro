@@ -31,6 +31,7 @@ import {
   resolvePipelineIdForNewAction,
 } from "./pipelines";
 import { compareByPriority, legalActionOrderBy } from "./sort";
+import { mirrorLegalActionOnAgenda } from "@/lib/agenda/action-sync";
 
 const PAGE_SIZE = 20;
 const KANBAN_LIMIT = 500;
@@ -490,6 +491,9 @@ export async function createLegalAction(
       },
       tx,
     );
+    // BUG-015: espelho na agenda DENTRO da transação da ação: ou as duas
+    // coisas acontecem, ou nenhuma (antes rodava depois do commit).
+    await mirrorLegalActionOnAgenda(action.id, tenantId, tx);
     return action.id;
   });
   const result = await getLegalAction(id, tenantId, db);
@@ -595,6 +599,9 @@ export async function updateLegalAction(
       },
       tx,
     );
+    // BUG-015: espelho na agenda DENTRO da transação da ação: ou as duas
+    // coisas acontecem, ou nenhuma (antes rodava depois do commit).
+    await mirrorLegalActionOnAgenda(id, tenantId, tx);
   });
   const result = await getLegalAction(id, tenantId, db);
   if (!result) throw new LegalActionError("Ação não encontrada", 404);
@@ -692,6 +699,9 @@ export async function moveLegalAction(
         },
         tx,
       );
+      // BUG-015: espelho na agenda DENTRO da transação da ação: ou as duas
+      // coisas acontecem, ou nenhuma (antes rodava depois do commit).
+      await mirrorLegalActionOnAgenda(id, tenantId, tx);
     });
   }
   const result = await getLegalAction(id, tenantId, db);
@@ -816,6 +826,9 @@ export async function changeLegalActionPipeline(
       },
       tx,
     );
+    // BUG-015: espelho na agenda DENTRO da transação da ação: ou as duas
+    // coisas acontecem, ou nenhuma (antes rodava depois do commit).
+    await mirrorLegalActionOnAgenda(id, tenantId, tx);
   });
   const result = await getLegalAction(id, tenantId, db);
   if (!result) throw new LegalActionError("Ação não encontrada", 404);

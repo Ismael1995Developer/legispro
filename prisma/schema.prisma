@@ -1232,6 +1232,11 @@ model AgendaEvent {
   createdById Int?
   createdBy   User? @relation("AgendaEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  /// Espelho do prazo da ação (`LegalAction.dueDate`). No máximo um por ação.
+  /// Concluir aqui conclui a ação; gravar o prazo na ação cria/atualiza este evento.
+  legalActionId Int?         @unique
+  legalAction   LegalAction? @relation(fields: [legalActionId], references: [id], onDelete: Cascade)
+
   participants User[]     @relation("AgendaEventParticipants")
   reminders    Reminder[]
 
@@ -2295,6 +2300,9 @@ model LegalAction {
   documents    GeneratedDocument[]        @relation("LegalActionDocuments")
 
   publicationSuggestions PublicationSuggestion[]
+
+  /// Prazo espelhado na Agenda. Some junto com a ação.
+  agendaEvent AgendaEvent?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
