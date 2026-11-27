@@ -8,6 +8,9 @@ const db = vi.hoisted(() => ({
 }));
 const session = vi.hoisted(() => ({ setSessionCookie: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: db }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: vi.fn(), set: vi.fn(), delete: vi.fn() }),
+}));
 vi.mock("@/lib/auth", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/auth")>();
   return {

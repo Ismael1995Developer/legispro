@@ -24,6 +24,14 @@ const user = vi.hoisted(() => ({
   update: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user } }));
+const cookieJar = vi.hoisted(() => ({
+  get: vi.fn(),
+  set: vi.fn(),
+  delete: vi.fn(),
+}));
+vi.mock("next/headers", () => ({
+  cookies: async () => cookieJar,
+}));
 
 // Mock parcial: mantém verifyPassword real (bcrypt de verdade contra os
 // hashes de teste), só troca setSessionCookie por um no-op — a versão real
@@ -104,6 +112,28 @@ describe("POST /api/auth/login", () => {
         loginLockedAt: null,
       },
     });
+  });
+
+  it("login bem-sucedido remove lp_support antes de gravar a sessão", async () => {
+    const passwordHash = await hashPassword("senha-123456");
+    user.findUnique.mockResolvedValueOnce({
+      id: 5,
+      email: "ana@escritorio.com",
+      passwordHash,
+      role: "ADMIN",
+      status: "ACTIVE",
+      active: true,
+    });
+
+    const res = await POST(
+      makeRequest({ email: "ana@escritorio.com", password: "senha-123456" }),
+    );
+
+    expect(res.status).toBe(200);
+    expect(cookieJar.delete).toHaveBeenCalledWith("lp_support");
+    expect(cookieJar.delete.mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(setSessionCookie).mock.invocationCallOrder[0]!,
+    );
   });
 
   it("continua bloqueando INACTIVE", async () => {

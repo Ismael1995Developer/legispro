@@ -7,19 +7,31 @@ import {
 
 /** Métodos que não alteram nada. */
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-/** Únicas escritas permitidas no modo suporte: sair dele. */
-const SUPPORT_WRITE_ALLOWLIST = new Set(["/api/auth/logout"]);
+/**
+ * Escritas que não afrouxam o modo suporte. O login (e o desbloqueio, que é
+ * o mesmo POST) substitui o cookie de sessão. Recuperar senha é público e
+ * não usa a sessão de suporte. O logout apaga a marca.
+ */
+const SUPPORT_WRITE_ALLOWLIST = new Set([
+  "/api/auth/logout",
+  "/api/auth/login",
+  "/api/auth/password-reset/request",
+  "/api/auth/password-reset/confirm",
+]);
 
 /**
  * Modo suporte do Master da LeadForge (Feature-030): somente leitura. Com o
- * cookie-marca `lp_support`, toda escrita (qualquer caminho) é recusada aqui, antes de
- * qualquer rota — segunda camada além da recusa em `requirePermission`. A marca
- * é obrigatória para a sessão de suporte valer (`getCurrentUser`), então
- * apagá-la encerra a sessão em vez de liberar escrita.
+ * cookie-marca `lp_support` E o cookie de sessão, toda escrita é recusada
+ * aqui, antes de qualquer rota — segunda camada além da recusa em
+ * `requirePermission`. A marca é obrigatória para a sessão de suporte valer
+ * (`getCurrentUser`), então apagá-la encerra a sessão em vez de liberar
+ * escrita. Sem `blog_session` a marca está órfã: o middleware só a ignora
+ * (não apaga cookie). Quem limpa é o logout, chamado pela tela de login.
  */
 export function supportWriteBlocked(request: NextRequest): boolean {
+  if (request.cookies.get("lp_support")?.value !== "1") return false;
+  if (!request.cookies.get("blog_session")?.value) return false;
   return (
-    request.cookies.get("lp_support")?.value === "1" &&
     !SAFE_METHODS.has(request.method) &&
     !SUPPORT_WRITE_ALLOWLIST.has(request.nextUrl.pathname)
   );
