@@ -7,7 +7,31 @@ import {
   levelFromRatio,
   parseCgroupMemory,
   parseCpuMax,
+  poolLimitFromUrl,
+  type ConnectionSnapshot,
 } from "./capacity";
+
+function connections(
+  app: Partial<ConnectionSnapshot["app"]> = {},
+  server: Partial<Omit<ConnectionSnapshot, "app">> = {},
+): ConnectionSnapshot {
+  return {
+    serverOpen: 3,
+    max: 100,
+    ...server,
+    app: {
+      open: 2,
+      active: 0,
+      idle: 2,
+      idleInTransaction: 0,
+      waitingLocks: 0,
+      longestIdleInTransactionSeconds: null,
+      longestLockWaitSeconds: null,
+      longestTransactionSeconds: null,
+      ...app,
+    },
+  };
+}
 
 const base = {
   online: 4,
@@ -17,8 +41,8 @@ const base = {
   memLimitMb: 512,
   cpuRatio: 0.2,
   eventLoopMs: 8,
-  database: { active: 3, max: 100 },
-  pool: { active: 2, limit: 10 },
+  connections: connections(),
+  poolLimit: 10,
   traffic: null,
   jobs: null,
 };
@@ -132,13 +156,142 @@ describe("nível da capacidade", () => {
   it("segue sem o banco e não trata a falta de leitura como estouro", () => {
     const report = assessCapacity({
       ...base,
-      database: null,
-      pool: null,
+      connections: null,
       cpuRatio: null,
     });
     expect(report.database).toBeNull();
+    expect(report.postgres).toBeNull();
+    expect(report.application).toBeNull();
     expect(report.pool).toBeNull();
     expect(report.cpu).toBeNull();
     expect(report.level).toBe("normal");
+  });
+});
+
+describe("conexões e pool (falso crítico do Pool Prisma 10/10)", () => {
+  it("10 conexões abertas e ociosas, com limite 10, não geram alerta", () => {
+    const report = assessCapacity({
+      ...base,
+      connections: connections({ open: 10, idle: 10 }, { serverOpen: 10 }),
+      poolLimit: 10,
+    });
+    expect(report.level).toBe("normal");
+    expect(report.levelReasons).toEqual([]);
+    expect(report.application).toMatchObject({ open: 10, active: 0, idle: 10 });
+    expect(report.postgres).toMatchObject({ open: 10, max: 100 });
+  });
+
+  it("a ocupação do pool fica indisponível e fora do nível, sem limite fictício", () => {
+    const report = assessCapacity({ ...base, poolLimit: null });
+    expect(report.prismaPool).toEqual({
+      limit: null,
+      occupancy: null,
+      status: "indisponivel",
+    });
+    expect(report.pool).toBeNull();
+    expect(report.level).toBe("normal");
+  });
+
+  it("o limite do pool vem do connection_limit do DATABASE_URL, só o número", () => {
+    expect(
+      poolLimitFromUrl(
+        "postgresql://u:segredo@db:5432/x?schema=public&connection_limit=7",
+      ),
+    ).toBe(7);
+    expect(poolLimitFromUrl("postgresql://u:segredo@db:5432/x")).toBeNull();
+    expect(poolLimitFromUrl("não é url")).toBeNull();
+    expect(poolLimitFromUrl(undefined)).toBeNull();
+  });
+
+  it("saturação real do PostgreSQL continua gerando alerta, com a causa", () => {
+    const report = assessCapacity({
+      ...base,
+      connections: connections({}, { serverOpen: 96, max: 100 }),
+    });
+    expect(report.level).toBe("critico");
+    expect(report.levelReasons).toEqual([
+      expect.objectContaining({ metric: "postgres", level: "critico" }),
+    ]);
+    expect(
+      assessCapacity({
+        ...base,
+        connections: connections({}, { serverOpen: 80, max: 100 }),
+      }).level,
+    ).toBe("atencao");
+  });
+
+  it("transação ociosa prolongada alerta; idle comum e idle in transaction curto não", () => {
+    expect(
+      assessCapacity({
+        ...base,
+        connections: connections({
+          idleInTransaction: 1,
+          longestIdleInTransactionSeconds: 3,
+        }),
+      }).level,
+    ).toBe("normal");
+    const attention = assessCapacity({
+      ...base,
+      connections: connections({
+        idleInTransaction: 1,
+        longestIdleInTransactionSeconds: 61,
+      }),
+    });
+    expect(attention.level).toBe("atencao");
+    expect(attention.levelReasons[0]?.metric).toBe("transacao_ociosa");
+    expect(
+      assessCapacity({
+        ...base,
+        connections: connections({
+          idleInTransaction: 1,
+          longestIdleInTransactionSeconds: 301,
+        }),
+      }).level,
+    ).toBe("critico");
+  });
+
+  it("espera por lock no PostgreSQL é medida à parte da espera por conexão no pool", () => {
+    const report = assessCapacity({
+      ...base,
+      connections: connections({ waitingLocks: 2, longestLockWaitSeconds: 31 }),
+    });
+    expect(report.level).toBe("critico");
+    expect(report.levelReasons[0]).toMatchObject({ metric: "locks" });
+    expect(report.prismaPool.occupancy).toBeNull();
+    expect(
+      assessCapacity({
+        ...base,
+        connections: connections({
+          waitingLocks: 1,
+          longestLockWaitSeconds: 1,
+        }),
+      }).level,
+    ).toBe("normal");
+  });
+
+  it("sem amostras de tráfego: traffic nulo, 'sem_amostras' e nenhum alerta", () => {
+    const report = assessCapacity({ ...base, traffic: null });
+    expect(report.traffic).toBeNull();
+    expect(report.trafficStatus).toBe("sem_amostras");
+    expect(report.level).toBe("normal");
+  });
+
+  it("falha de coleta aparece como falha, não como utilização zero", () => {
+    const report = assessCapacity({ ...base, connections: null, jobs: null });
+    expect(report.collection).toEqual({ database: "falhou", jobs: "falhou" });
+    expect(report.postgres).toBeNull();
+    expect(report.application).toBeNull();
+    const ok = assessCapacity({
+      ...base,
+      jobs: { pending: 0, running: 0, failed: 0 },
+    });
+    expect(ok.collection).toEqual({ database: "ok", jobs: "ok" });
+  });
+
+  it("o contrato novo mantém os campos antigos para o LeadForge atual", () => {
+    const report = assessCapacity(base);
+    expect(report.contractVersion).toBe(2);
+    expect(report.database).toEqual({ active: 3, max: 100, ratio: 0.03 });
+    expect(report.redis).toBeNull();
   });
 });
