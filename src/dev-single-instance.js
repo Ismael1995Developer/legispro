@@ -7,15 +7,24 @@ const { spawn } = require("child_process");
 // (Feature-030.1). `PORT` no ambiente troca.
 const PORT = Number(process.env.PORT) || 3200;
 const HOST = "127.0.0.1";
+// SEC-023: o Next escuta só nesta máquina, salvo LEGISPRO_DEV_HOST.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { resolveDevHost } = require("./dev-host");
+const DEV = resolveDevHost(process.env);
 
 function startNextDev() {
+  if (DEV.exposed) {
+    console.warn(
+      `[dev] ATENÇÃO: servidor aberto na rede (${DEV.host}:${PORT}). Qualquer máquina da rede local acessa public/ e a API.`,
+    );
+  }
   // Use npx to start next dev in a cross-platform way via a shell.
   // Using shell:true avoids spawn EINVAL on Windows when resolving npx.exe/.cmd.
   // Prefer to use local project installation without auto-installing different Next versions.
   // `--no-install` makes npx fail if `next` is not installed locally, avoiding accidental installation.
   const child = spawn(
     "npx",
-    ["--no-install", "next", "dev", "-p", String(PORT)],
+    ["--no-install", "next", "dev", "-p", String(PORT), "-H", DEV.host],
     {
       stdio: "inherit",
       shell: true,

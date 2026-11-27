@@ -62,6 +62,9 @@ describe.skipIf(!isParaleloDb)(
     let deadlineB: { id: number };
     let hearingB: { id: number };
     let stageA: { id: number };
+    // Fase 2.1: ator próprio do teste. Antes era o id fixo 1, que só existia
+    // em banco já povoado (dev/paralelo) e quebrava num banco _test limpo.
+    let actor: { id: number };
     let stageB: { id: number };
 
     beforeAll(async () => {
@@ -80,6 +83,14 @@ describe.skipIf(!isParaleloDb)(
         where: { id: TENANT_B_ID },
         update: {},
         create: { id: TENANT_B_ID, slug: TENANT_B_ID, name: "Tenant B (MT-3)" },
+      });
+      actor = await prisma.user.create({
+        data: {
+          name: "Ator MT-3",
+          email: `ator-mt3-${Date.now()}@example.test`,
+          passwordHash: "x",
+        },
+        select: { id: true },
       });
 
       clientA = await prisma.client.create({
@@ -183,6 +194,7 @@ describe.skipIf(!isParaleloDb)(
       await prisma.client.deleteMany({
         where: { tenantId: { in: [TENANT_A_ID, TENANT_B_ID] } },
       });
+      if (actor) await prisma.user.deleteMany({ where: { id: actor.id } });
       await prisma.tenant
         .deleteMany({ where: { id: { in: [TENANT_A_ID, TENANT_B_ID] } } })
         .catch(() => {});
@@ -299,7 +311,7 @@ describe.skipIf(!isParaleloDb)(
               reminderOffsets: [],
             } as never,
             TENANT_A_ID,
-            1,
+            actor.id,
           ),
         ).rejects.toBeInstanceOf(AgendaEventError);
       });
@@ -318,7 +330,7 @@ describe.skipIf(!isParaleloDb)(
               documentIds: [],
             } as never,
             TENANT_A_ID,
-            1,
+            actor.id,
           ),
         ).rejects.toBeInstanceOf(LegalActionError);
       });
@@ -336,7 +348,7 @@ describe.skipIf(!isParaleloDb)(
               documentIds: [],
             } as never,
             TENANT_A_ID,
-            1,
+            actor.id,
           ),
         ).rejects.toBeInstanceOf(LegalActionError);
       });
@@ -353,7 +365,7 @@ describe.skipIf(!isParaleloDb)(
             documentIds: [],
           } as never,
           TENANT_A_ID,
-          1,
+          actor.id,
         );
 
         expect(await getLegalAction(created.id, TENANT_B_ID)).toBeNull();
@@ -369,7 +381,7 @@ describe.skipIf(!isParaleloDb)(
         expect(listB.actions.some((a) => a.id === created.id)).toBe(false);
 
         await expect(
-          moveLegalAction(created.id, stageB.id, TENANT_B_ID, 1),
+          moveLegalAction(created.id, stageB.id, TENANT_B_ID, actor.id),
         ).rejects.toBeInstanceOf(LegalActionError);
       });
     });
@@ -384,7 +396,7 @@ describe.skipIf(!isParaleloDb)(
             dueAt: "2026-12-01T12:00:00-03:00",
           } as never,
           TENANT_A_ID,
-          1,
+          actor.id,
         );
 
         expect(
@@ -393,7 +405,7 @@ describe.skipIf(!isParaleloDb)(
           ),
         ).toBe(false);
         await expect(
-          resolveReminder(reminder.id, TENANT_B_ID, 1),
+          resolveReminder(reminder.id, TENANT_B_ID, actor.id),
         ).rejects.toBeInstanceOf(ReminderError);
       });
     });

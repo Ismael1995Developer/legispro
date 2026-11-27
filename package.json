@@ -24,8 +24,8 @@
   ],
   "scripts": {
     "dev": "node src/dev-single-instance.js",
-    "dev:turbo": "next dev --turbo",
-    "dev:erp": "next dev -p 3001",
+    "dev:turbo": "next dev --turbo -H 127.0.0.1",
+    "dev:erp": "next dev -p 3001 -H 127.0.0.1",
     "build": "next build",
     "build:prod": "npx prisma generate && next build",
     "build:analyze": "cross-env ANALYZE=true next build",

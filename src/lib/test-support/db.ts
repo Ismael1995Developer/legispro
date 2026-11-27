@@ -7,9 +7,12 @@
  * 5434). Sem a variável, as suítes são puladas.
  */
 import { PrismaClient } from "@prisma/client";
+import { isSafeTestDatabase } from "./database-guard";
 
 export const dbUrl = process.env.TEST_DATABASE_URL ?? "";
-export const isLocalDb = /@(localhost|127\.0\.0\.1)[:/]/.test(dbUrl);
+/** Fase 2.1: mesma regra de `database-guard.ts` (local, `_test`/`_ci`,
+ * nunca DATABASE_URL). O nome antigo fica para não mexer nas 19 suítes. */
+export const isLocalDb = isSafeTestDatabase(dbUrl);
 /** Postgres em Docker (Windows) é lento para o timeout padrão de 5 s. */
 export const DB_TEST_OPTIONS = { timeout: 60_000 };
 
