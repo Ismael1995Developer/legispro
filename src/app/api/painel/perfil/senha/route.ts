@@ -3,6 +3,12 @@ import { z } from "zod";
 import { requireAuth, setSessionCookie } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
 import { changeOwnPassword } from "@/lib/users/repository";
+import { isRateLimited } from "@/lib/rate-limit";
+
+// SEC-015: tentativas da senha ATUAL por usuário (sessão aberta não pode
+// virar força bruta da senha). Mesma janela do login.
+const PASSWORD_CHANGE_WINDOW_MS = 10 * 60 * 1000;
+const PASSWORD_CHANGE_MAX = 5;
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,6 +27,18 @@ const changePasswordSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const user = await requireAuth();
+    if (
+      isRateLimited(
+        `pwchange:user:${user.id}`,
+        PASSWORD_CHANGE_WINDOW_MS,
+        PASSWORD_CHANGE_MAX,
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Muitas tentativas. Tente novamente mais tarde." },
+        { status: 429 },
+      );
+    }
     const body = await req.json();
 
     const parsed = changePasswordSchema.safeParse(body);
@@ -31,17 +49,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await changeOwnPassword(
+    const sessionsInvalidatedAt = await changeOwnPassword(
       user.id,
       parsed.data.currentPassword,
       parsed.data.newPassword,
     );
 
-    await setSessionCookie({
-      userId: user.id,
-      email: user.email,
-      role: user.role,
-    });
+    // BUG-012: o cookie novo nasce DEPOIS da revogação (mesmo segundo).
+    await setSessionCookie(
+      { userId: user.id, email: user.email, role: user.role },
+      { issuedAfter: sessionsInvalidatedAt },
+    );
 
     return NextResponse.json({ ok: true });
   } catch (error) {

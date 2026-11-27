@@ -8,7 +8,7 @@
  */
 
 import { env } from "@/config/env";
-import { getJwtSecret } from "@/lib/jwt-secret";
+import { getPurposeKey } from "@/lib/jwt-secret";
 import { getSettings, setSetting } from "./settings";
 import { encryptSecret, decryptSecret } from "./crypto";
 import jwt from "jsonwebtoken";
@@ -127,7 +127,15 @@ async function recordReadSync(
   }
 }
 
-/** URL de consentimento do Google (com acesso offline p/ refresh token). */
+/**
+ * SEC-002: o state é assinado com chave PRÓPRIA (`getPurposeKey`), HS256,
+ * `typ: "oauth_state"` e `aud` fixo. Não verifica como sessão (outra chave)
+ * e uma sessão não verifica como state. Na volta, o callback ainda confere
+ * que o usuário do state é o admin logado e que ele é membro do escritório.
+ */
+const GOOGLE_OAUTH_STATE_TYP = "oauth_state";
+const GOOGLE_OAUTH_STATE_AUD = "legispro:google_calendar_oauth";
+
 export function signGoogleOAuthState(
   user: { id: number; role: string },
   tenantId: string,
@@ -135,12 +143,17 @@ export function signGoogleOAuthState(
   return jwt.sign(
     {
       purpose: "google_calendar_oauth",
+      typ: GOOGLE_OAUTH_STATE_TYP,
       userId: user.id,
       role: user.role,
       tenantId,
-    } satisfies GoogleOAuthState,
-    getJwtSecret(),
-    { expiresIn: GOOGLE_OAUTH_STATE_MAX_AGE },
+    } satisfies GoogleOAuthState & { typ: string },
+    getPurposeKey("google_oauth_state"),
+    {
+      algorithm: "HS256",
+      expiresIn: GOOGLE_OAUTH_STATE_MAX_AGE,
+      audience: GOOGLE_OAUTH_STATE_AUD,
+    },
   );
 }
 
@@ -154,17 +167,22 @@ export function verifyGoogleOAuthState(
   if (!state) return { ok: false };
   // Fora do try, mesmo motivo de verifyToken em auth.ts: JWT_SECRET ausente
   // deve estourar alto, não virar silenciosamente "state inválido".
-  const secret = getJwtSecret();
+  const key = getPurposeKey("google_oauth_state");
   try {
-    // jwt.verify já rejeita (lança) um token expirado — `expiresIn` foi
-    // definido em `signGoogleOAuthState` (10 min); nenhuma checagem extra
-    // de prazo é necessária aqui.
-    const payload = jwt.verify(state, secret) as Partial<GoogleOAuthState>;
+    // jwt.verify rejeita token expirado (10 min), outro algoritmo e outro aud.
+    const payload = jwt.verify(state, key, {
+      algorithms: ["HS256"],
+      audience: GOOGLE_OAUTH_STATE_AUD,
+    }) as Partial<GoogleOAuthState> & { typ?: unknown };
     if (
+      payload.typ !== GOOGLE_OAUTH_STATE_TYP ||
       payload.purpose !== "google_calendar_oauth" ||
       payload.role !== "ADMIN" ||
+      typeof payload.tenantId !== "string" ||
       !payload.tenantId ||
-      !payload.userId
+      typeof payload.userId !== "number" ||
+      !Number.isInteger(payload.userId) ||
+      payload.userId <= 0
     ) {
       return { ok: false };
     }
@@ -174,6 +192,7 @@ export function verifyGoogleOAuthState(
   }
 }
 
+/** URL de consentimento do Google (com acesso offline p/ refresh token). */
 export function buildAuthUrl(state?: string): string | null {
   const app = googleAppCredentials();
   if (!app) return null;

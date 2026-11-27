@@ -82,11 +82,11 @@ describe("POST /api/painel/perfil/senha", () => {
       "senha-temporaria-123",
       "nova-senha-forte-456",
     );
-    expect(authMock.setSessionCookie).toHaveBeenCalledWith({
-      userId: 1,
-      email: "a@b.com",
-      role: "AUTHOR",
-    });
+    // BUG-012: o cookie novo nasce depois da revogação (`issuedAfter`).
+    expect(authMock.setSessionCookie).toHaveBeenCalledWith(
+      { userId: 1, email: "a@b.com", role: "AUTHOR" },
+      { issuedAfter: undefined },
+    );
   });
 
   it("401 quando a senha atual está errada (propagado do repositório)", async () => {

@@ -1,10 +1,9 @@
 import { accessBlockForUser } from "@/lib/platform/access-block";
-import jwt from "jsonwebtoken";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getJwtSecret } from "@/lib/jwt-secret";
+import { signSessionJwt, verifySessionJwt } from "@/lib/auth/session-token";
 import { isPlatformAdmin } from "@/lib/platform/admins";
 import { supportSessionAllows } from "@/lib/platform/support-access";
 import { adultDeclarationPending } from "@/lib/auth/age";
@@ -34,6 +33,10 @@ export interface JWTPayload {
   userId: number;
   email: string;
   role: string;
+  /** SEC-002: finalidade do token. Ausente só em sessões legadas. */
+  typ?: "session";
+  /** SEC-007: id do token (revogação individual). Ausente em legadas. */
+  jti?: string;
   /** Claims padrão do JWT — presentes no token decodificado mesmo sem
    * declarados aqui; nomeados explicitamente só para o check de "revogar
    * sessões" (sessionsInvalidatedAt vs. iat) em getCurrentUser. */
@@ -67,29 +70,33 @@ export async function verifyPassword(
 
 /* ---------- Tokens ---------- */
 
+/** Token de SESSÃO (`typ: "session"`, HS256). Nunca usar para outra
+ * finalidade — ver SEC-002 em `auth/session-token.ts`. */
 export function signToken(
   payload: JWTPayload,
   expiresInSeconds: number = TOKEN_MAX_AGE,
 ): string {
-  return jwt.sign(payload, getJwtSecret(), { expiresIn: expiresInSeconds });
+  return signSessionJwt(payload, expiresInSeconds);
 }
 
+/** Só aceita token de sessão: algoritmo, expiração e finalidade verificados.
+ * JWT_SECRET ausente estoura alto (erro 500 logado), não vira "token
+ * inválido" (401 silencioso) — BUG-002. */
 export function verifyToken(token: string): JWTPayload | null {
-  // Fora do try: JWT_SECRET ausente deve estourar alto (erro 500 logado),
-  // não ser confundido com "token inválido" (401 silencioso) — BUG-002.
-  const secret = getJwtSecret();
-  try {
-    return jwt.verify(token, secret) as JWTPayload;
-  } catch {
-    return null;
-  }
+  return verifySessionJwt(token);
 }
 
 /* ---------- Cookie de sessão (httpOnly) ---------- */
 
 export async function setSessionCookie(
   payload: JWTPayload,
-  options?: { maxAgeSeconds?: number | null },
+  options?: {
+    maxAgeSeconds?: number | null;
+    /** BUG-012: instante em que as sessões foram revogadas. O token novo
+     * nasce com `iat` no segundo SEGUINTE (arredondado para cima), então
+     * vale depois da revogação, e os tokens antigos do mesmo segundo não. */
+    issuedAfter?: Date | null;
+  },
 ): Promise<void> {
   // Sem opção: os outros logins (troca de senha, suporte) seguem em 7 dias.
   // `null` = cookie de sessão. Número = essa duração, no máximo.
@@ -97,7 +104,13 @@ export async function setSessionCookie(
     options?.maxAgeSeconds === undefined
       ? TOKEN_MAX_AGE
       : options.maxAgeSeconds;
-  const token = signToken(payload, persistent ?? BROWSER_SESSION_MAX_AGE);
+  const token = signSessionJwt(
+    payload,
+    persistent ?? BROWSER_SESSION_MAX_AGE,
+    options?.issuedAfter
+      ? Math.ceil(options.issuedAfter.getTime() / 1000)
+      : undefined,
+  );
   const cookieStore = await cookies();
   cookieStore.set(COOKIE_NAME, token, {
     httpOnly: true,
@@ -114,9 +127,7 @@ export async function setSupportSessionCookie(
     support: { tenantId: string; entryId: string; demo?: boolean };
   },
 ): Promise<void> {
-  const token = jwt.sign(payload, getJwtSecret(), {
-    expiresIn: SUPPORT_SESSION_MAX_AGE,
-  });
+  const token = signSessionJwt(payload, SUPPORT_SESSION_MAX_AGE);
   const cookieStore = await cookies();
   const base = {
     secure: process.env.NODE_ENV === "production",
@@ -126,6 +137,40 @@ export async function setSupportSessionCookie(
   };
   cookieStore.set(COOKIE_NAME, token, { ...base, httpOnly: true });
   cookieStore.set(SUPPORT_FLAG_COOKIE, "1", { ...base, httpOnly: true });
+}
+
+/**
+ * SEC-007 — revoga, no servidor, a sessão de um token (logout). Antes o
+ * logout só apagava o cookie: uma cópia do token seguia válida até expirar
+ * (7 a 10 dias). Token com `jti`: só ESTA sessão é revogada (as de outros
+ * dispositivos continuam). Token legado sem `jti`: revoga todas as sessões
+ * do usuário (`sessionsInvalidatedAt`), o único jeito de matar esse token.
+ * A revogação fica no Postgres (sobrevive a restart). Linhas vencidas são
+ * apagadas aqui mesmo, sem job.
+ */
+export async function revokeSession(
+  session: JWTPayload,
+  now: Date = new Date(),
+): Promise<void> {
+  if (session.jti && session.exp) {
+    await prisma.sessionRevocation.upsert({
+      where: { jti: session.jti },
+      create: {
+        jti: session.jti,
+        userId: session.userId,
+        expiresAt: new Date(session.exp * 1000),
+      },
+      update: {},
+    });
+    await prisma.sessionRevocation.deleteMany({
+      where: { expiresAt: { lt: now } },
+    });
+    return;
+  }
+  await prisma.user.update({
+    where: { id: session.userId },
+    data: { sessionsInvalidatedAt: now },
+  });
 }
 
 export async function clearSessionCookie(): Promise<void> {
@@ -209,6 +254,10 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
       primaryDepartmentId: true,
       mustChangePassword: true,
       sessionsInvalidatedAt: true,
+      // SEC-007: revogação desta sessão (logout), na MESMA consulta.
+      sessionRevocations: session.jti
+        ? { where: { jti: session.jti }, select: { jti: true }, take: 1 }
+        : false,
       kind: true,
       adultDeclaredAt: true,
       jobRole: { select: { name: true, isActive: true } },
@@ -217,6 +266,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   });
   if (!user) return null;
   if (user.status === "INACTIVE" || user.status === "SUSPENDED") return null;
+  if ((user.sessionRevocations?.length ?? 0) > 0) return null;
   // Feature-048.6: reembolso ou contratação pendente derrubam a sessão aberta
   // também (o Master em suporte/demonstração entra por outro caminho).
   if (!session.support && (await accessBlockForUser(prisma, user.id))) {
