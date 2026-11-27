@@ -312,7 +312,7 @@ function MonitoringScreen() {
       <div className="grid grid-cols-3 gap-3">
         {[
           ["84", "Processos localizados"],
-          ["12", "Novas movimentações"],
+          ["12", "Novas publicações"],
           ["76", "Dados importados"],
         ].map(([value, label]) => (
           <div key={label} className={`${CARD} p-3`}>
