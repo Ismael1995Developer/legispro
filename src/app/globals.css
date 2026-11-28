@@ -610,12 +610,12 @@ img {
     z-index: 50;
   }
 
-  /* Modal mobile */
+  /* Modal mobile — não forçar 100vh (corta conteúdo / teclado virtual).
+     FQ-006/FQ-010: max relativos; o ConfirmDialog controla o próprio layout. */
   .modal {
-    width: 100vw;
-    height: 100vh;
-    max-width: 100vw;
-    max-height: 100vh;
+    width: 100%;
+    max-width: 100%;
+    max-height: min(100dvh, 100%);
   }
 
   /* Table responsivo */
@@ -631,74 +631,8 @@ img {
     width: 100%;
   }
 
-  /* Espaçamentos mobile */
-  .p-4 {
-    padding: 1rem;
-  }
-  .p-6 {
-    padding: 1.5rem;
-  }
-  .p-8 {
-    padding: 2rem;
-  }
-  .px-4 {
-    padding-left: 1rem;
-    padding-right: 1rem;
-  }
-  .px-6 {
-    padding-left: 1.5rem;
-    padding-right: 1.5rem;
-  }
-  .px-8 {
-    padding-left: 2rem;
-    padding-right: 2rem;
-  }
-  .py-4 {
-    padding-top: 1rem;
-    padding-bottom: 1rem;
-  }
-  .py-6 {
-    padding-top: 1.5rem;
-    padding-bottom: 1.5rem;
-  }
-  .py-8 {
-    padding-top: 2rem;
-    padding-bottom: 2rem;
-  }
-
-  .m-4 {
-    margin: 1rem;
-  }
-  .m-6 {
-    margin: 1.5rem;
-  }
-  .m-8 {
-    margin: 2rem;
-  }
-  .mx-4 {
-    margin-left: 1rem;
-    margin-right: 1rem;
-  }
-  .mx-6 {
-    margin-left: 1.5rem;
-    margin-right: 1.5rem;
-  }
-  .mx-8 {
-    margin-left: 2rem;
-    margin-right: 2rem;
-  }
-  .my-4 {
-    margin-top: 1rem;
-    margin-bottom: 1rem;
-  }
-  .my-6 {
-    margin-top: 1.5rem;
-    margin-bottom: 1.5rem;
-  }
-  .my-8 {
-    margin-top: 2rem;
-    margin-bottom: 2rem;
-  }
+  /* FQ-006: removidos resets .p-*/.m-* que só replicavam Tailwind e
+     aumentavam conflitos de especificidade no painel. */
 }
 
 /* Redução de tamanhos de fonte para melhor legibilidade */

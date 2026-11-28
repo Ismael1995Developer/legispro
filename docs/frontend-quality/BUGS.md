@@ -56,7 +56,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Evidência:** contagem no arquivo
 - **Causa:** camadas legadas de contraste/marketing misturadas ao app
 - **Prioridade:** P1
-- **Status:** Aberto — redução por componente nas fases 3–5
+- **Status:** Em progresso — removidos resets `.p-*`/`.m-*` mobile redundantes; `.modal` sem 100vh forçado
 
 ### FQ-007 — overflow-x hidden global no mobile
 - **Página:** global
@@ -84,6 +84,33 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Causa:** layout não adapta filtros/tabela ao container
 - **Prioridade:** P1
 - **Status:** Corrigido — filtros em grid/wrap; tabela com scroll local + coluna Responsável ocultável &lt;md
+
+### FQ-010 — ConfirmDialog sob o shell / corte no mobile
+- **Página:** qualquer confirmação (recorrências, import, exclusões)
+- **Componente:** `ConfirmDialog.tsx`
+- **Resolução:** todas (crítico ≤768)
+- **Evidência:** `z-50` igual à sidebar; layout `items-end` + painel sem `max-h`
+- **Causa:** modal na mesma camada do drawer; altura sem limite na viewport
+- **Prioridade:** P0
+- **Status:** Corrigido — `z-[60]`, scroll lock, `max-h` + botões empilhados no mobile
+
+### FQ-011 — ClientesList overflow / filtros densos
+- **Página:** `/painel/clientes`
+- **Componente:** `ClientesList.tsx`
+- **Resolução:** &lt;768 / &lt;md
+- **Evidência:** `min-w-[200px]` + flex-wrap; tabela sem min-width local
+- **Causa:** mesmo padrão de Processos (FQ-009)
+- **Prioridade:** P1
+- **Status:** Corrigido — grid de filtros; scroll local; colunas Contato/Cadastro responsivas
+
+### FQ-012 — Login logo/padding excessivos em 320px
+- **Página:** `/painel/login`
+- **Componente:** `LoginForm.tsx`
+- **Resolução:** 320–390
+- **Evidência:** `h-40` + `p-8` no card
+- **Causa:** hero do logo sem escala mobile
+- **Prioridade:** P1
+- **Status:** Corrigido — logo/padding responsivos
 
 ## Fora de escopo (backlog separado)
 

@@ -113,24 +113,24 @@ export default function LoginForm({
   };
 
   return (
-    <div className="flex min-h-[100vh] items-center justify-center bg-gradient-to-br from-legis-navy to-legis-blue px-4 py-16 md:py-24">
-      <div className="w-full max-w-md">
+    <div className="flex min-h-[100dvh] min-h-[100vh] items-center justify-center bg-gradient-to-br from-legis-navy to-legis-blue px-4 py-10 sm:py-16 md:py-24">
+      <div className="w-full max-w-md min-w-0">
         {/* bg-neutral-white (#fff), não bg-white: o globals.css força cinza em
             todo texto de `.bg-white.rounded-2xl`, apagando título e link. */}
-        <div className="rounded-2xl border-t-4 border-secondary bg-neutral-white p-8 shadow-2xl">
-          <div className="text-center mb-8">
+        <div className="rounded-2xl border-t-4 border-secondary bg-neutral-white p-5 shadow-2xl sm:p-8">
+          <div className="mb-6 text-center sm:mb-8">
             <Image
               src={BRAND.logo}
               alt="LegisPro — Sistema Jurídico"
               width={BRAND.logoWidth}
               height={BRAND.logoHeight}
               priority
-              className="mx-auto mb-2 h-40 w-auto"
+              className="mx-auto mb-2 h-24 w-auto sm:h-32 md:h-40"
             />
-            <h1 className="text-2xl font-bold text-primary">
+            <h1 className="text-xl font-bold text-primary sm:text-2xl">
               Entrar no LegisPro
             </h1>
-            <p className="text-legis-muted text-sm mt-1">
+            <p className="mt-1 text-sm text-legis-muted">
               Acesso restrito à equipe do escritório
             </p>
           </div>

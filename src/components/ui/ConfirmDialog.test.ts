@@ -73,6 +73,13 @@ describe("ConfirmDialog — contrato compartilhado (ImportWizard + recorrências
 
   it("overlay e ícone são decorativos para leitores de tela", () => {
     const html = render();
-    expect(html).toMatch(/<div aria-hidden="true" class="fixed inset-0/);
+    expect(html).toMatch(/aria-hidden="true"[^>]*class="[^"]*fixed inset-0/);
+  });
+
+  it("FQ-010: modal acima do shell (z-60) e cabe na viewport", () => {
+    const html = render();
+    expect(html).toContain("z-[60]");
+    expect(html).toContain("data-overlay=\"modal\"");
+    expect(html).toContain("max-h-[min(80dvh,36rem)]");
   });
 });

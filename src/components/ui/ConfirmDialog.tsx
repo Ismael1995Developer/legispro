@@ -43,17 +43,22 @@ export function ConfirmDialog({
   });
 
   // Acessibilidade: ao abrir, foco em "Cancelar" (a opção segura); Esc fecha
-  // (exceto durante o processamento).
+  // (exceto durante o processamento). FQ-010: trava scroll do body.
   React.useEffect(() => {
     if (!isOpen) return;
     cancelRef.current?.focus();
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !latest.current.loading) {
         latest.current.onClose();
       }
     };
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, [isOpen]);
 
   if (!isOpen) return null;
@@ -79,76 +84,71 @@ export function ConfirmDialog({
   const styles = variantStyles[variant];
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      <div className="flex items-end justify-center min-h-screen pt-4 px-4 pb-20 text-center sm:block sm:p-0">
-        {/* Background overlay */}
-        <div
-          aria-hidden
-          className="fixed inset-0 bg-gray-500 bg-opacity-75 transition-opacity"
-          onClick={onClose}
-        />
+    <div
+      className="fixed inset-0 z-[60] flex items-end justify-center overflow-y-auto p-4 sm:items-center"
+      data-overlay="modal"
+    >
+      <div
+        aria-hidden
+        className="fixed inset-0 bg-gray-900/60 transition-opacity"
+        onClick={() => {
+          if (!loading) onClose();
+        }}
+      />
 
-        {/* Center the modal */}
-        <span className="hidden sm:inline-block sm:align-middle sm:h-screen">
-          &#8203;
-        </span>
-
-        {/* Modal panel */}
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby={titleId}
-          aria-describedby={messageId}
-          className="inline-block align-bottom bg-white rounded-lg text-left overflow-hidden shadow-xl transform transition-all sm:my-8 sm:align-middle sm:max-w-lg sm:w-full"
-        >
-          <div className="bg-white px-4 pt-5 pb-4 sm:p-6 sm:pb-4">
-            <div className="sm:flex sm:items-start">
-              <div
-                aria-hidden
-                className={`mx-auto flex-shrink-0 flex items-center justify-center h-12 w-12 rounded-full ${styles.iconBg} sm:mx-0 sm:h-10 sm:w-10`}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={messageId}
+        className="relative z-[1] my-auto w-full max-w-lg overflow-hidden rounded-lg bg-white text-left shadow-xl"
+      >
+        <div className="max-h-[min(80dvh,36rem)] overflow-y-auto overscroll-contain bg-white px-4 pb-4 pt-5 sm:p-6 sm:pb-4">
+          <div className="sm:flex sm:items-start">
+            <div
+              aria-hidden
+              className={`mx-auto flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full ${styles.iconBg} sm:mx-0 sm:h-10 sm:w-10`}
+            >
+              <ExclamationTriangleIcon className={`h-6 w-6 ${styles.icon}`} />
+            </div>
+            <div className="mt-3 min-w-0 text-center sm:ml-4 sm:mt-0 sm:text-left">
+              <h3
+                id={titleId}
+                className="text-lg font-medium leading-6 text-gray-900"
               >
-                <ExclamationTriangleIcon className={`h-6 w-6 ${styles.icon}`} />
-              </div>
-              <div className="mt-3 text-center sm:mt-0 sm:ml-4 sm:text-left">
-                <h3
-                  id={titleId}
-                  className="text-lg leading-6 font-medium text-gray-900"
+                {title}
+              </h3>
+              <div className="mt-2">
+                <p
+                  id={messageId}
+                  className="whitespace-pre-line text-sm text-gray-600"
                 >
-                  {title}
-                </h3>
-                <div className="mt-2">
-                  {/* Quebras de linha da mensagem viram linhas na tela. */}
-                  <p
-                    id={messageId}
-                    className="text-sm text-gray-600 whitespace-pre-line"
-                  >
-                    {message}
-                  </p>
-                  {children}
-                </div>
+                  {message}
+                </p>
+                {children}
               </div>
             </div>
           </div>
-          <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
-            <Button
-              variant={styles.button}
-              onClick={onConfirm}
-              loading={loading}
-              disabled={loading || confirmDisabled}
-              className="w-full sm:ml-3 sm:w-auto"
-            >
-              {confirmText}
-            </Button>
-            <Button
-              ref={cancelRef}
-              variant="secondary"
-              onClick={onClose}
-              disabled={loading}
-              className="mt-3 w-full sm:mt-0 sm:w-auto"
-            >
-              {cancelText}
-            </Button>
-          </div>
+        </div>
+        <div className="flex flex-col-reverse gap-2 bg-gray-50 px-4 py-3 sm:flex-row sm:flex-row-reverse sm:gap-0 sm:px-6">
+          <Button
+            variant={styles.button}
+            onClick={onConfirm}
+            loading={loading}
+            disabled={loading || confirmDisabled}
+            className="w-full sm:ml-3 sm:w-auto"
+          >
+            {confirmText}
+          </Button>
+          <Button
+            ref={cancelRef}
+            variant="secondary"
+            onClick={onClose}
+            disabled={loading}
+            className="w-full sm:mt-0 sm:w-auto"
+          >
+            {cancelText}
+          </Button>
         </div>
       </div>
     </div>

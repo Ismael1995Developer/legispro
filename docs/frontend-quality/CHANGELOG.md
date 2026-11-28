@@ -1,5 +1,16 @@
 # Changelog — Frontend Quality & UX
 
+## 2026-11-27 — Entrega 3 (Fase 3: UI compartilhada + Clientes/Login)
+
+### Correções
+- **FQ-010:** `ConfirmDialog` em `z-[60]`, scroll lock, cabe na viewport mobile
+- **FQ-011:** `ClientesList` — filtros/tabela no padrão FQ-009
+- **FQ-012:** `LoginForm` — logo e padding responsivos (320px+)
+- **FQ-006:** removidos resets mobile `.p-*`/`.m-*`; `.modal` sem `100vh` forçado
+
+### Testes
+- Vitest: ConfirmDialog (z-60), `ClientesList.layout.test.ts`
+
 ## 2026-11-27 — Entrega 2 (Fase 4 parcial: Kanban + Processos)
 
 ### Correções

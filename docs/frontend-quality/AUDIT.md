@@ -28,7 +28,10 @@ Não declara o frontend “100% corrigido”. Páginas de domínio (Kanban, tabe
 | FQ-007 | globals.css | `overflow-x: hidden` em html/body no mobile mascara overflow real | P1 | Mitigado (`clip`) |
 | FQ-008 | AcoesBoard | Altura `100dvh` com min-heights — risco de página “esticar” + dupla rolagem | P1 | Corrigido |
 | FQ-009 | ProcessosList | Tabelas / filtros min-width — overflow horizontal | P1 | Corrigido |
-| FQ-010 | Playwright | Não há `@playwright/test` no projeto | P2 | Scaffold + justificativa em TESTING.md |
+| FQ-010 | ConfirmDialog | `z-50` sob/igual sidebar; corte no mobile | P0 | Corrigido |
+| FQ-011 | ClientesList | Filtros/tabela overflow (padrão Processos) | P1 | Corrigido |
+| FQ-012 | LoginForm | Logo `h-40` + `p-8` em 320px | P1 | Corrigido |
+| FQ-013 | Playwright | Não há `@playwright/test` no projeto | P2 | Scaffold + justificativa em TESTING.md |
 
 ## Identidade preservada
 
