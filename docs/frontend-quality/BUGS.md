@@ -5,6 +5,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 ## Ativos / corrigidos nesta entrega
 
 ### FQ-001 — Scroll do body preso após menu mobile
+
 - **Página:** qualquer rota `/painel/*`
 - **Componente:** `PanelShell.tsx`
 - **Resolução:** ≥1024px (lg)
@@ -14,6 +15,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Corrigido — fecha menu + restaura overflow em resize ≥lg, unmount e Escape
 
 ### FQ-002 — Foco do drawer mobile
+
 - **Página:** `/painel/*` (viewport &lt; lg)
 - **Componente:** `PanelShell.tsx`
 - **Resolução:** mobile
@@ -23,6 +25,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Corrigido — foco no primeiro link do nav ao abrir; retorno ao botão toggle ao fechar
 
 ### FQ-003 — text-shadow forçado em `.text-white`
+
 - **Página:** header/sidebar navy, CTAs
 - **Componente:** `globals.css` (~L859)
 - **Resolução:** todas
@@ -32,6 +35,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Mitigado — exclusão `[data-surface="dark"] .text-white` e superfícies do painel
 
 ### FQ-004 — Alvos de toque 44×44 em todos os botões/links (mobile)
+
 - **Página:** header do painel
 - **Componente:** `globals.css` media ≤768px
 - **Resolução:** ≤768px
@@ -41,6 +45,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Mitigado — exclusão header/sidebar/`[data-compact-touch]`/botões com tamanho explícito
 
 ### FQ-005 — `.flex.flex-col` zera min-height no painel
+
 - **Página:** shell + kanban (impacto)
 - **Componente:** `globals.css` (~L1229)
 - **Resolução:** todas
@@ -50,6 +55,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Mitigado — exclusão `[data-panel-shell]` e `[data-preserve-flex-height]`
 
 ### FQ-006 — Densidade de `!important` / seletores globais
+
 - **Página:** global
 - **Componente:** `globals.css` (~1511 linhas, 108 `!important`)
 - **Resolução:** N/A
@@ -59,6 +65,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Em progresso — removidos resets `.p-*`/`.m-*` mobile redundantes; `.modal` sem 100vh forçado
 
 ### FQ-007 — overflow-x hidden global no mobile
+
 - **Página:** global
 - **Componente:** `globals.css`
 - **Resolução:** ≤768px
@@ -68,6 +75,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Mitigado — `overflow-x: clip` + `max-width: 100%`; scroll local em tabelas/kanban
 
 ### FQ-008 — AcoesBoard altura 100dvh
+
 - **Página:** `/painel/acoes`
 - **Componente:** `AcoesBoard.tsx` + `PanelShell` main
 - **Resolução:** desktop/mobile
@@ -77,6 +85,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Corrigido — `main` flex-col; quadro `flex-1 min-h-0` (sem calc 100dvh)
 
 ### FQ-009 — ProcessosList overflow horizontal
+
 - **Página:** `/painel/processos`
 - **Componente:** `ProcessosList.tsx`
 - **Resolução:** &lt;1280
@@ -86,6 +95,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Corrigido — filtros em grid/wrap; tabela com scroll local + coluna Responsável ocultável &lt;md
 
 ### FQ-010 — ConfirmDialog sob o shell / corte no mobile
+
 - **Página:** qualquer confirmação (recorrências, import, exclusões)
 - **Componente:** `ConfirmDialog.tsx`
 - **Resolução:** todas (crítico ≤768)
@@ -95,6 +105,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Corrigido — `z-[60]`, scroll lock, `max-h` + botões empilhados no mobile
 
 ### FQ-011 — ClientesList overflow / filtros densos
+
 - **Página:** `/painel/clientes`
 - **Componente:** `ClientesList.tsx`
 - **Resolução:** &lt;768 / &lt;md
@@ -104,6 +115,7 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Status:** Corrigido — grid de filtros; scroll local; colunas Contato/Cadastro responsivas
 
 ### FQ-012 — Login logo/padding excessivos em 320px
+
 - **Página:** `/painel/login`
 - **Componente:** `LoginForm.tsx`
 - **Resolução:** 320–390

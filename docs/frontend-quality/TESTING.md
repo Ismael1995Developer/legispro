@@ -2,10 +2,10 @@
 
 ## Infraestrutura atual
 
-| Camada | Status |
-|--------|--------|
-| Vitest (unit/component) | Em uso — preservar |
-| Playwright | **Não instalado** no package.json |
+| Camada                  | Status                            |
+| ----------------------- | --------------------------------- |
+| Vitest (unit/component) | Em uso — preservar                |
+| Playwright              | **Não instalado** no package.json |
 
 ## Justificativa Playwright
 

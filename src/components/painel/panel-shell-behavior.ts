@@ -2,7 +2,9 @@
 export const PANEL_LG_MIN_PX = 1024;
 
 export function isPanelDesktopViewport(
-  width: number = typeof window !== "undefined" ? window.innerWidth : PANEL_LG_MIN_PX,
+  width: number = typeof window !== "undefined"
+    ? window.innerWidth
+    : PANEL_LG_MIN_PX,
 ): boolean {
   return width >= PANEL_LG_MIN_PX;
 }

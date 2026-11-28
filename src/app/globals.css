@@ -493,7 +493,8 @@ img {
 
   /* Touch targets - mínimo 44x44px para acessibilidade.
      FQ-004: exclui header/sidebar densos, switches e controles com tamanho
-     explícito (h-*/w-*/size=icon) para não inflar o painel. */
+     explícito (h-*/
+  w-*/size=icon) para não inflar o painel. */
   button:not([data-compact-touch] button):not([data-panel-header] button):not(
       [data-surface="dark"] button
     ):not(.legis-switch):not([class*="h-"]):not([class*="w-"]),
@@ -631,8 +632,8 @@ img {
     width: 100%;
   }
 
-  /* FQ-006: removidos resets .p-*/.m-* que só replicavam Tailwind e
-     aumentavam conflitos de especificidade no painel. */
+  /* FQ-006: removidos resets de padding/margin Tailwind (.p-4, .m-4, etc.)
+     que só replicavam utilitários e aumentavam conflitos de especificidade. */
 }
 
 /* Redução de tamanhos de fonte para melhor legibilidade */

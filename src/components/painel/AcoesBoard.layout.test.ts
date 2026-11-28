@@ -40,8 +40,6 @@ describe("FQ-009 — ProcessosList overflow local", () => {
 describe("FQ-007 — overflow-x no mobile", () => {
   it("usa clip em vez de hidden no html/body", () => {
     expect(css).toMatch(/overflow-x:\s*clip/);
-    expect(css).not.toMatch(
-      /html,\s*body\s*\{\s*overflow-x:\s*hidden/,
-    );
+    expect(css).not.toMatch(/html,\s*body\s*\{\s*overflow-x:\s*hidden/);
   });
 });

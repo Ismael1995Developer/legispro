@@ -9,7 +9,7 @@ const source = readFileSync(
 
 describe("PanelShell — contrato estrutural (FQ-001/002)", () => {
   it("marca superfícies do design system", () => {
-    expect(source).toContain('data-panel-shell');
+    expect(source).toContain("data-panel-shell");
     expect(source).toContain('data-surface="dark"');
     expect(source).toContain("data-panel-header");
     expect(source).toContain("data-compact-touch");

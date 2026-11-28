@@ -121,13 +121,15 @@ export default function PanelShell({
   useEffect(() => {
     if (mobileOpen) {
       const firstFocusable = sidebarRef.current?.querySelector<HTMLElement>(
-        'a[href], button:not([disabled])',
+        "a[href], button:not([disabled])",
       );
       firstFocusable?.focus();
       return;
     }
     if (document.activeElement instanceof HTMLElement) {
-      const insideSidebar = sidebarRef.current?.contains(document.activeElement);
+      const insideSidebar = sidebarRef.current?.contains(
+        document.activeElement,
+      );
       if (insideSidebar) menuToggleRef.current?.focus();
     }
   }, [mobileOpen]);
@@ -248,7 +250,10 @@ export default function PanelShell({
               <Brand collapsed={false} />
             </div>
             <AnnouncementStrip variant="header" />
-            <div className="ml-auto flex items-center gap-1.5" data-compact-touch>
+            <div
+              className="ml-auto flex items-center gap-1.5"
+              data-compact-touch
+            >
               <NovidadesBell />
               <NotificacoesBell />
               <ReminderBell />
