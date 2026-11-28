@@ -15,6 +15,7 @@ const leadNote = vi.hoisted(() => ({ count: vi.fn(), updateMany: vi.fn() }));
 const tenantMembership = vi.hoisted(() => ({
   findFirst: vi.fn().mockResolvedValue({ id: "m1" }),
   count: vi.fn().mockResolvedValue(0),
+  delete: vi.fn(),
 }));
 const tenant = vi.hoisted(() => ({
   findUnique: vi.fn().mockResolvedValue({ entitlements: null }),
@@ -24,9 +25,10 @@ const department = vi.hoisted(() => ({ count: vi.fn() }));
 const userDepartment = vi.hoisted(() => ({
   findMany: vi.fn().mockResolvedValue([]),
 }));
+const $executeRaw = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const $transaction = vi.hoisted(() =>
   vi.fn(async (cb: (tx: unknown) => unknown) =>
-    cb({ user, role, post, leadNote }),
+    cb({ user, role, post, leadNote, tenantMembership, $executeRaw }),
   ),
 );
 vi.mock("@/lib/prisma", () => ({
@@ -39,6 +41,7 @@ vi.mock("@/lib/prisma", () => ({
     tenantMembership,
     department,
     userDepartment,
+    $executeRaw,
     $transaction,
   },
 }));
@@ -50,9 +53,11 @@ import {
   changeOwnPassword,
   createUser,
   deleteUser,
+  removeUserFromTenant,
   resetUserPassword,
   revokeUserSessions,
   updateUser,
+  UserHasOtherMembershipsError,
   UserRepositoryError,
 } from "./repository";
 
@@ -75,7 +80,7 @@ describe("changeOwnPassword — BUG-009 (troca obrigatória de senha) / BUG-022 
     expect(data.passwordHash).not.toBe(currentHash); // foi re-hasheada
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "PASSWORD_CHANGED_SELF" }),
-      { user, role, post, leadNote },
+      expect.objectContaining({ user, role, post, leadNote }),
     );
   });
 
@@ -123,7 +128,7 @@ describe("resetUserPassword / revokeUserSessions — BUG-022 (update + audit at�
     );
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "PASSWORD_RESET", entityId: 5 }),
-      { user, role, post, leadNote },
+      expect.objectContaining({ user, role, post, leadNote }),
     );
   });
 
@@ -134,7 +139,7 @@ describe("resetUserPassword / revokeUserSessions — BUG-022 (update + audit at�
     expect($transaction).toHaveBeenCalledTimes(1);
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "SESSIONS_REVOKED", entityId: 5 }),
-      { user, role, post, leadNote },
+      expect.objectContaining({ user, role, post, leadNote }),
     );
   });
 });
@@ -212,7 +217,7 @@ describe("deleteUser — BUG-022 (sem mais audit fantasma antes do delete)", () 
           email: "fulano@x.com",
         }),
       }),
-      { user, role, post, leadNote },
+      expect.objectContaining({ user, role, post, leadNote }),
     );
   });
 
@@ -502,5 +507,157 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
       ),
     ).rejects.toThrow("parou depois da validação");
     expect(department.count).not.toHaveBeenCalled();
+  });
+});
+
+describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    tenantMembership.findFirst.mockResolvedValue({ id: "m1", role: "member" });
+    tenantMembership.count.mockResolvedValue(0);
+    role.findFirst.mockResolvedValue(null);
+    post.count.mockResolvedValue(0);
+    leadNote.count.mockResolvedValue(0);
+  });
+
+  it("deleteUser recusa exclusão física quando ainda há membership ativo em outro escritório", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 3,
+      name: "Compartilhado",
+      email: "c@x.com",
+      status: "INACTIVE",
+      roleId: null,
+      role: "AUTHOR",
+    });
+    tenantMembership.count.mockResolvedValueOnce(1);
+
+    await expect(deleteUser(3, 10, "t1", "ADMIN")).rejects.toBeInstanceOf(
+      UserHasOtherMembershipsError,
+    );
+    expect(user.delete).not.toHaveBeenCalled();
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("deleteUser revalida outros vínculos DENTRO da transação (corrida)", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 3,
+      name: "Compartilhado",
+      email: "c@x.com",
+      status: "INACTIVE",
+      roleId: null,
+      role: "AUTHOR",
+    });
+    // Fora da tx: nenhum outro. Dentro da tx: apareceu outro escritório.
+    tenantMembership.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+
+    await expect(deleteUser(3, 10, "t1", "ADMIN")).rejects.toBeInstanceOf(
+      UserHasOtherMembershipsError,
+    );
+    expect(user.delete).not.toHaveBeenCalled();
+  });
+
+  it("deleteUser transfere LeadNote só do escritório atual e Post na exclusão global", async () => {
+    user.findUnique
+      .mockResolvedValueOnce({
+        id: 3,
+        name: "Fulano",
+        email: "fulano@x.com",
+        status: "INACTIVE",
+        roleId: null,
+        role: "AUTHOR",
+      })
+      .mockResolvedValueOnce({ id: 7, status: "ACTIVE" });
+    post.count.mockResolvedValueOnce(2);
+    leadNote.count.mockResolvedValueOnce(1);
+    user.delete.mockResolvedValueOnce({});
+
+    await deleteUser(3, 10, "t1", "ADMIN", 7);
+
+    expect(post.updateMany).toHaveBeenCalledWith({
+      where: { authorId: 3 },
+      data: { authorId: 7 },
+    });
+    expect(leadNote.updateMany).toHaveBeenCalledWith({
+      where: { authorId: 3, lead: { tenantId: "t1" } },
+      data: { authorId: 7 },
+    });
+  });
+
+  it("removeUserFromTenant apaga só o membership deste escritório", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 3,
+      name: "Compartilhado",
+      email: "c@x.com",
+      status: "ACTIVE",
+      roleId: null,
+      role: "AUTHOR",
+    });
+    tenantMembership.findFirst
+      .mockResolvedValueOnce({ id: "m-assert" }) // assertUserInTenant
+      .mockResolvedValueOnce({ id: "m-t1", role: "member" }) // membership
+      .mockResolvedValueOnce({ id: "m-t1" }); // stillHere na tx
+    tenantMembership.delete.mockResolvedValueOnce({});
+
+    await removeUserFromTenant(3, 10, "t1", "ADMIN");
+
+    expect(tenantMembership.delete).toHaveBeenCalledWith({
+      where: { id: "m-t1" },
+    });
+    expect(user.delete).not.toHaveBeenCalled();
+    expect(recordAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "USER_MEMBERSHIP_REMOVED" }),
+      expect.anything(),
+    );
+  });
+
+  it("removeUserFromTenant recusa remover o único owner do escritório", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 3,
+      name: "Titular",
+      email: "t@x.com",
+      status: "ACTIVE",
+      roleId: null,
+      role: "ADMIN",
+    });
+    tenantMembership.findFirst
+      .mockResolvedValueOnce({ id: "m-assert" })
+      .mockResolvedValueOnce({ id: "m-owner", role: "owner" });
+    tenantMembership.count.mockResolvedValueOnce(0); // outros owners
+
+    await expect(
+      removeUserFromTenant(3, 10, "t1", "ADMIN"),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(tenantMembership.delete).not.toHaveBeenCalled();
+  });
+
+  it("updateUser não altera status global quando há membership em outro escritório", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 5,
+      email: "colega@a.test",
+      status: "ACTIVE",
+      role: "AUTHOR",
+      roleId: null,
+      managerId: null,
+      primaryDepartmentId: null,
+      bookable: false,
+    });
+    tenantMembership.count.mockResolvedValueOnce(1);
+
+    await expect(
+      updateUser(
+        5,
+        {
+          email: "colega@a.test",
+          status: "INACTIVE",
+          additionalDepartmentIds: [],
+          password: "",
+          permissions: [],
+        } as never,
+        10,
+        "ADMIN",
+        "t1",
+      ),
+    ).rejects.toBeInstanceOf(UserHasOtherMembershipsError);
+    expect($transaction).not.toHaveBeenCalled();
   });
 });
