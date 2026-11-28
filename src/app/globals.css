@@ -490,9 +490,15 @@ img {
     -ms-text-size-adjust: 100%;
   }
 
-  /* Touch targets - mínimo 44x44px para acessibilidade */
-  button,
-  a,
+  /* Touch targets - mínimo 44x44px para acessibilidade.
+     FQ-004: exclui header/sidebar densos, switches e controles com tamanho
+     explícito (h-*/w-*/size=icon) para não inflar o painel. */
+  button:not([data-compact-touch] button):not([data-panel-header] button):not(
+      [data-surface="dark"] button
+    ):not(.legis-switch):not([class*="h-"]):not([class*="w-"]),
+  a:not([data-compact-touch] a):not([data-panel-header] a):not(
+      [data-surface="dark"] a
+    ):not(.legis-switch),
   input[type="button"],
   input[type="submit"] {
     min-height: 44px;
@@ -855,11 +861,18 @@ img {
   }
 
   /* Melhorar contraste em textos sobre fundos escuros */
-  /* Text-shadow com contraste adequado (3:1 ou superior) */
+  /* Text-shadow com contraste adequado (3:1 ou superior).
+     FQ-003: em superfícies já escuras (painel navy) a sombra preta vira
+     borrão — não aplicar dentro de data-surface="dark" / panel shell. */
   .text-white {
     color: #ffffff !important;
-    /* Usar shadow mais escuro para garantir contraste 3:1+ */
     text-shadow: 0 2px 4px rgba(0, 0, 0, 1) !important;
+  }
+
+  [data-surface="dark"] .text-white,
+  [data-panel-shell] .text-white,
+  [data-panel-header] .text-white {
+    text-shadow: none !important;
   }
 
   /* Garantir contraste mínimo em overlays */
@@ -1225,10 +1238,24 @@ html {
   height: auto !important;
 }
 
-/* Remover espaços extras do container principal */
+/* Remover espaços extras do container principal.
+   FQ-005: a regra legada mata min-h-[100dvh] do shell — isentar
+   data-panel-shell / data-preserve-flex-height e filhos diretos de scroll. */
 .flex.flex-col {
   min-height: auto !important;
   height: auto !important;
+}
+
+[data-panel-shell].flex.flex-col,
+[data-preserve-flex-height].flex.flex-col {
+  min-height: 100dvh !important;
+  min-height: 100vh !important;
+  height: auto !important;
+}
+
+[data-panel-shell] .min-h-0,
+[data-preserve-flex-height] .min-h-0 {
+  min-height: 0 !important;
 }
 
 /* Garantir que as fontes locais sejam aplicadas */

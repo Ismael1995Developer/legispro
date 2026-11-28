@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Menu, X } from "lucide-react";
@@ -19,6 +19,11 @@ import {
   AnnouncementOverlays,
   AnnouncementStrip,
 } from "./comunicacao/PanelAnnouncements";
+import {
+  isPanelDesktopViewport,
+  lockBodyScroll,
+  restoreBodyOverflow,
+} from "./panel-shell-behavior";
 
 const SIDEBAR_STORAGE_KEY = "legispro-panel-sidebar-collapsed";
 
@@ -37,7 +42,7 @@ interface PanelShellProps {
  * Marca sobre a sidebar/topbar azul-marinho: o logo (fundo branco) vai num
  * bloco branco; o nome repete o logo — "Legis" claro, "Pro" dourado.
  * `text-neutral-white` em vez de `text-white`: o globals.css força sombra
- * preta em `.text-white`.
+ * preta em `.text-white` (exceto superfícies `data-surface="dark"`).
  */
 function Brand({ collapsed }: { collapsed: boolean }) {
   return (
@@ -76,6 +81,9 @@ export default function PanelShell({
 }: PanelShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(initialSidebarCollapsed);
+  const menuToggleRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const previousOverflowRef = useRef<string>("");
 
   useEffect(() => {
     const stored = window.localStorage.getItem(SIDEBAR_STORAGE_KEY);
@@ -84,18 +92,44 @@ export default function PanelShell({
     }
   }, []);
 
+  // FQ-001: trava scroll só enquanto o drawer mobile está aberto; restaura
+  // em Escape, unmount e ao cruzar o breakpoint lg (desktop).
   useEffect(() => {
     if (!mobileOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+
+    previousOverflowRef.current = lockBodyScroll();
+
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") setMobileOpen(false);
     };
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", closeOnEscape);
+
+    const closeOnDesktop = () => {
+      if (isPanelDesktopViewport()) setMobileOpen(false);
     };
+
+    document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("resize", closeOnDesktop);
+
+    return () => {
+      restoreBodyOverflow(previousOverflowRef.current);
+      document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("resize", closeOnDesktop);
+    };
+  }, [mobileOpen]);
+
+  // FQ-002: foco no primeiro link do nav ao abrir; retorno ao botão ao fechar.
+  useEffect(() => {
+    if (mobileOpen) {
+      const firstFocusable = sidebarRef.current?.querySelector<HTMLElement>(
+        'a[href], button:not([disabled])',
+      );
+      firstFocusable?.focus();
+      return;
+    }
+    if (document.activeElement instanceof HTMLElement) {
+      const insideSidebar = sidebarRef.current?.contains(document.activeElement);
+      if (insideSidebar) menuToggleRef.current?.focus();
+    }
   }, [mobileOpen]);
 
   const toggleCollapsed = () => {
@@ -109,11 +143,17 @@ export default function PanelShell({
 
   return (
     <ComunicacaoProvider>
-      <div className="min-h-[100vh] overflow-x-hidden bg-legis-canvas">
+      <div
+        data-panel-shell
+        data-preserve-flex-height
+        className="flex min-h-[100dvh] min-h-[100vh] flex-col overflow-x-clip bg-legis-canvas"
+      >
         <aside
+          ref={sidebarRef}
           id="panel-sidebar"
           aria-label="Menu principal"
           data-surface="dark"
+          data-compact-touch
           className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col border-r border-white/10 bg-legis-navy transition-[width,transform] duration-200 ease-out lg:translate-x-0 ${
             collapsed ? "lg:w-20" : "lg:w-64"
           } ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
@@ -160,7 +200,7 @@ export default function PanelShell({
               )}
             </Button>
           </div>
-          <div className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
+          <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 py-5">
             <PanelNav
               role={user.role}
               permissions={permissions}
@@ -181,16 +221,18 @@ export default function PanelShell({
         )}
 
         <div
-          className={`min-w-0 transition-[padding] duration-200 ease-out ${
+          className={`flex min-h-0 min-w-0 flex-1 flex-col transition-[padding] duration-200 ease-out ${
             collapsed ? "lg:pl-20" : "lg:pl-64"
           }`}
         >
           <header
             data-panel-header
             data-surface="dark"
-            className="sticky top-0 z-30 flex h-16 items-center border-b-2 border-secondary bg-legis-navy px-4 sm:px-6 lg:px-8"
+            data-compact-touch
+            className="sticky top-0 z-30 flex h-16 shrink-0 items-center border-b-2 border-secondary bg-legis-navy px-4 sm:px-6 lg:px-8"
           >
             <Button
+              ref={menuToggleRef}
               type="button"
               variant="ghostInverse"
               size="icon"
@@ -206,7 +248,7 @@ export default function PanelShell({
               <Brand collapsed={false} />
             </div>
             <AnnouncementStrip variant="header" />
-            <div className="ml-auto flex items-center gap-1.5">
+            <div className="ml-auto flex items-center gap-1.5" data-compact-touch>
               <NovidadesBell />
               <NotificacoesBell />
               <ReminderBell />
@@ -220,7 +262,10 @@ export default function PanelShell({
           </header>
 
           {/* id: alvo do link "Pular para o conteúdo" do layout raiz */}
-          <main id="main-content" className="min-w-0 p-4 sm:p-6 lg:p-8">
+          <main
+            id="main-content"
+            className="min-h-0 min-w-0 flex-1 p-4 sm:p-6 lg:p-8"
+          >
             <AnnouncementStrip variant="inline" />
             {children}
           </main>
