@@ -6,8 +6,10 @@ import { updateUserSchema } from "@/lib/users/validation";
 import {
   deleteUser,
   getUserDetail,
+  removeUserFromTenant,
   updateUser,
   UserHasContentError,
+  UserHasOtherMembershipsError,
 } from "@/lib/users/repository";
 
 export const runtime = "nodejs";
@@ -67,24 +69,25 @@ export async function PUT(req: NextRequest, { params }: Params) {
 /**
  * Exclusão física (irreversível) — ver as guardas em `deleteUser()`.
  *
+ * `?unlink=1` remove só o vínculo com este escritório (`removeUserFromTenant`).
  * `?transferContentTo=<id>` reatribui artigos do blog e anotações de CRM
  * (as duas relações `Cascade`) antes de excluir, na mesma transação. Sem o
  * parâmetro, e havendo conteúdo, responde 409 com `needsContentTransfer` e as
  * contagens — a UI usa isso para perguntar o novo autor em vez de só barrar.
+ * Conta ainda vinculada a outro escritório → 409 com `needsUnlink`.
  */
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
     const { user, tenant } = await requireTenantPermission("users", "MANAGE");
     const { id } = await params;
+    const numId = parsePositiveId(id);
+    if (req.nextUrl.searchParams.get("unlink") === "1") {
+      await removeUserFromTenant(numId, user.id, tenant.tenantId, user.role);
+      return NextResponse.json({ ok: true, unlinked: true });
+    }
     const raw = req.nextUrl.searchParams.get("transferContentTo");
     const transferTo = raw ? parsePositiveId(raw) : undefined;
-    await deleteUser(
-      parsePositiveId(id),
-      user.id,
-      tenant.tenantId,
-      user.role,
-      transferTo,
-    );
+    await deleteUser(numId, user.id, tenant.tenantId, user.role, transferTo);
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof UserHasContentError) {
@@ -93,6 +96,16 @@ export async function DELETE(req: NextRequest, { params }: Params) {
           error: error.message,
           needsContentTransfer: true,
           content: error.content,
+        },
+        { status: 409 },
+      );
+    }
+    if (error instanceof UserHasOtherMembershipsError) {
+      return NextResponse.json(
+        {
+          error: error.message,
+          needsUnlink: true,
+          otherTenantCount: error.otherTenantCount,
         },
         { status: 409 },
       );

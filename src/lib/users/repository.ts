@@ -604,12 +604,26 @@ export async function updateUser(
 
   const statusChanged = existing.status !== input.status;
 
+  // Status do User é global. Em conta compartilhada, desativar aqui derruba
+  // o acesso nos outros escritórios — aí o caminho é remover o vínculo.
+  if (statusChanged) {
+    const otherOffices = await countOtherActiveMemberships(id, tenantId);
+    if (otherOffices > 0) {
+      throw new UserHasOtherMembershipsError(otherOffices);
+    }
+  }
+
   // BUG-002: quem estava desativado (sem vaga) volta a ocupar vaga.
   const reoccupiesSeat =
     SEAT_FREE_USER_STATUSES.includes(existing.status) &&
     !SEAT_FREE_USER_STATUSES.includes(input.status);
 
   await prisma.$transaction(async (tx) => {
+    if (statusChanged) {
+      await lockUserMemberships(tx, id);
+      const others = await countOtherActiveMemberships(id, tenantId, tx);
+      if (others > 0) throw new UserHasOtherMembershipsError(others);
+    }
     if (reoccupiesSeat) {
       await lockTenantQuota(tx, tenantId, "users");
       await assertUserSeat(tenantId, tx);
@@ -804,15 +818,167 @@ export class UserHasContentError extends UserRepositoryError {
   }
 }
 
-/** Artigos + anotações de CRM de um usuário (o que morre em cascata). */
+/**
+ * Usuário ainda tem vínculo ativo em outro escritório. A exclusão física
+ * global apagaria o membership alheio (Cascade em `TenantMembership.userId`);
+ * o caminho certo é `removeUserFromTenant` neste escritório.
+ */
+export class UserHasOtherMembershipsError extends UserRepositoryError {
+  constructor(public otherTenantCount: number) {
+    super(
+      "Este usuário ainda pertence a outro escritório. Remova o vínculo neste escritório em vez de excluir a conta.",
+      409,
+    );
+  }
+}
+
+/** Artigos + anotações de CRM de um usuário (o que morre em cascata).
+ * `Post` não tem `tenantId` — a contagem de artigos é sempre global.
+ * Anotações respeitam o escritório do lead quando `tenantId` é informado. */
 export async function getCascadeContentSummary(
   userId: number,
+  tenantId?: string,
 ): Promise<CascadeContentSummary> {
   const [posts, leadNotes] = await Promise.all([
     prisma.post.count({ where: { authorId: userId } }),
-    prisma.leadNote.count({ where: { authorId: userId } }),
+    prisma.leadNote.count({
+      where: {
+        authorId: userId,
+        ...(tenantId ? { lead: { tenantId } } : {}),
+      },
+    }),
   ]);
   return { posts, leadNotes };
+}
+
+async function countOtherActiveMemberships(
+  userId: number,
+  tenantId: string,
+  db: { tenantMembership: typeof prisma.tenantMembership } = prisma,
+): Promise<number> {
+  return db.tenantMembership.count({
+    where: { userId, active: true, NOT: { tenantId } },
+  });
+}
+
+/** Trava por usuário na transação: exclusão e remoção de vínculo não competem. */
+async function lockUserMemberships(
+  tx: Prisma.TransactionClient,
+  userId: number,
+): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"legispro:user-membership"}), ${userId}::int)`;
+}
+
+/**
+ * Remove só o vínculo deste escritório. A conta e os outros memberships
+ * permanecem. Use quando o usuário é compartilhado; a exclusão física fica
+ * para `deleteUser` quando não houver mais vínculos ativos.
+ */
+export async function removeUserFromTenant(
+  id: number,
+  actorId: number,
+  tenantId: string,
+  actorRole: string,
+): Promise<void> {
+  await assertUserInTenant(id, tenantId);
+  const user = await prisma.user.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      status: true,
+      roleId: true,
+      role: true,
+    },
+  });
+  if (!user) throw new UserRepositoryError("Usuário não encontrado.", 404);
+  assertActorCanManageRole(actorRole, user.role);
+
+  if (id === actorId) {
+    throw new UserRepositoryError(
+      "Você não pode remover o próprio vínculo com este escritório.",
+      400,
+    );
+  }
+
+  const membership = await prisma.tenantMembership.findFirst({
+    where: { userId: id, tenantId, active: true },
+    select: { id: true, role: true },
+  });
+  if (!membership) {
+    throw new UserRepositoryError("Usuário não encontrado.", 404);
+  }
+
+  // Último gestor ativo neste escritório: a proteção vale na remoção de
+  // vínculo (status global pode continuar ACTIVE por causa de outro office).
+  if (user.status === "ACTIVE") {
+    const managesUsers =
+      (await prisma.role.findFirst({
+        where: {
+          id: user.roleId ?? -1,
+          tenantId,
+          permissions: {
+            some: { permission: { resource: "users", action: "MANAGE" } },
+          },
+        },
+      })) !== null;
+    if (managesUsers) {
+      const { countActiveUsersManagers } = await import(
+        "@/lib/permissions/repository"
+      );
+      if ((await countActiveUsersManagers(tenantId, id)) < 1) {
+        throw new UserRepositoryError(
+          "Não é possível remover o último usuário com permissão de gerenciar usuários neste escritório.",
+          400,
+        );
+      }
+    }
+  }
+
+  if (membership.role === "owner") {
+    const otherOwners = await prisma.tenantMembership.count({
+      where: {
+        tenantId,
+        role: "owner",
+        active: true,
+        NOT: { userId: id },
+      },
+    });
+    if (otherOwners < 1) {
+      throw new UserRepositoryError(
+        "Não é possível remover o único titular (owner) deste escritório.",
+        400,
+      );
+    }
+  }
+
+  await prisma.$transaction(async (tx) => {
+    await lockUserMemberships(tx, id);
+    const stillHere = await tx.tenantMembership.findFirst({
+      where: { userId: id, tenantId, active: true },
+      select: { id: true },
+    });
+    if (!stillHere) {
+      throw new UserRepositoryError("Usuário não encontrado.", 404);
+    }
+    await tx.tenantMembership.delete({ where: { id: membership.id } });
+    await recordAudit(
+      {
+        actorId,
+        action: "USER_MEMBERSHIP_REMOVED",
+        entityType: "User",
+        entityId: id,
+        changes: {
+          tenantId,
+          name: user.name,
+          email: user.email,
+          membershipRole: membership.role,
+        },
+      },
+      tx,
+    );
+  });
 }
 
 /**
@@ -822,22 +988,20 @@ export async function getCascadeContentSummary(
  * Guardas obrigatórias, na ordem em que barram:
  *  0. Feature-049.5B (pedido do dono): só exclui quem já foi DESATIVADO
  *     (`INACTIVE`/`SUSPENDED`). Ativo ou convidado → desativar primeiro.
+ *     A trava do último gestor ativo acontece na desativação (`updateUser`),
+ *     porque neste ponto o status já não é ACTIVE.
  *  1. Não pode excluir a si mesmo (mesmo motivo de não poder se desativar).
- *  2. Não pode excluir o último com `users:manage` ativo — deixaria o sistema
- *     sem ninguém capaz de administrar usuários/cargos.
+ *  2. Não pode excluir quem ainda tem membership ativo em OUTRO escritório —
+ *     isso apagaria o vínculo alheio. Use `removeUserFromTenant`.
  *  3. Artigos do blog e anotações de CRM são `onDelete: Cascade` no schema,
  *     ou seja, sumiriam junto silenciosamente. Quando existem, é obrigatório
  *     informar `transferContentToUserId` — a transferência e o delete rodam
- *     na MESMA transação, então ou os dois acontecem ou nenhum (nunca sobra
- *     conteúdo órfão nem some artigo por engano). Sem o destino informado,
- *     lança `UserHasContentError` com as contagens, para a UI perguntar.
+ *     na MESMA transação. Anotações só do escritório atual; artigos não têm
+ *     `tenantId` e só se transferem na exclusão global (sem outros vínculos).
  *
  * O resto das relações do usuário é `onDelete: SetNull` (processos, ações,
  * acordos, prazos, audiências, auditoria...): os registros SOBREVIVEM e só
- * ficam sem responsável. Por isso as pendências não bloqueiam a exclusão —
- * mas a UI mostra a contagem no aviso de confirmação, e a tela de
- * "Transferir responsabilidades" continua sendo o caminho recomendado antes
- * de excluir.
+ * ficam sem responsável.
  */
 export async function deleteUser(
   id: number,
@@ -869,29 +1033,12 @@ export async function deleteUser(
     throw new UserRepositoryError(DEACTIVATE_FIRST_MESSAGE, 409);
   }
 
-  const wasActiveManager =
-    user.status === "ACTIVE" &&
-    (await prisma.role.findFirst({
-      where: {
-        id: user.roleId ?? -1,
-        permissions: {
-          some: { permission: { resource: "users", action: "MANAGE" } },
-        },
-      },
-    })) !== null;
-  if (wasActiveManager) {
-    const { countActiveUsersManagers } = await import(
-      "@/lib/permissions/repository"
-    );
-    if ((await countActiveUsersManagers(tenantId, id)) < 1) {
-      throw new UserRepositoryError(
-        "Não é possível excluir o último usuário com permissão de gerenciar usuários.",
-        400,
-      );
-    }
+  const otherOffices = await countOtherActiveMemberships(id, tenantId);
+  if (otherOffices > 0) {
+    throw new UserHasOtherMembershipsError(otherOffices);
   }
 
-  const content = await getCascadeContentSummary(id);
+  const content = await getCascadeContentSummary(id, tenantId);
   const hasContent = content.posts + content.leadNotes > 0;
 
   if (hasContent && !transferContentToUserId) {
@@ -920,21 +1067,21 @@ export async function deleteUser(
     }
   }
 
-  // BUG-022: auditoria estava sendo gravada ANTES da transação de exclusão —
-  // se a transação falhasse depois, sobrava um log dizendo "usuário
-  // excluído" para um usuário que continuava existindo (audit fantasma).
-  // `user.name`/`user.email` já foram lidos em memória acima, então mover a
-  // auditoria para DENTRO da transação (depois do delete) não perde nenhum
-  // dado — só passa a exigir que o delete tenha realmente acontecido antes
-  // de registrar que aconteceu.
+  // BUG-022: auditoria DENTRO da transação, depois do delete.
   await prisma.$transaction(async (tx) => {
+    await lockUserMemberships(tx, id);
+    const others = await countOtherActiveMemberships(id, tenantId, tx);
+    if (others > 0) throw new UserHasOtherMembershipsError(others);
+
     if (transferContentToUserId && hasContent) {
+      // Post não tem tenantId: só transferimos na exclusão global (já
+      // confirmada sem outros vínculos). LeadNote: só leads deste escritório.
       await tx.post.updateMany({
         where: { authorId: id },
         data: { authorId: transferContentToUserId },
       });
       await tx.leadNote.updateMany({
-        where: { authorId: id },
+        where: { authorId: id, lead: { tenantId } },
         data: { authorId: transferContentToUserId },
       });
     }
@@ -949,6 +1096,7 @@ export async function deleteUser(
           name: user.name,
           email: user.email,
           status: user.status,
+          tenantId,
           transferredContentTo: transferContentToUserId ?? null,
           transferredPosts: content.posts,
           transferredLeadNotes: content.leadNotes,
