@@ -1,5 +1,15 @@
 # Changelog — Frontend Quality & UX
 
+## 2026-11-27 — Entrega 2 (Fase 4 parcial: Kanban + Processos)
+
+### Correções
+- **FQ-008:** `AcoesBoard` deixa de usar `calc(100dvh)`; preenche a área útil via `PanelShell` `main` flex-col + `flex-1 min-h-0`
+- **FQ-009:** `ProcessosList` — filtros responsivos, tabela com scroll local, coluna Responsável ocultável &lt;md
+- **FQ-007:** mobile `overflow-x: clip` (não `hidden`) no html/body
+
+### Testes
+- Vitest: `AcoesBoard.layout.test.ts` (contratos FQ-007/008/009)
+
 ## 2026-11-27 — Entrega 1 (Fase 1–2)
 
 ### Documentação

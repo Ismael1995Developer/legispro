@@ -25,9 +25,9 @@ Não declara o frontend “100% corrigido”. Páginas de domínio (Kanban, tabe
 | FQ-004 | globals.css | Em ≤768px, `button`/`a` ganham min 44×44 e incham ícones do header | P0 | Mitigado (exclui header/sidebar/icon) |
 | FQ-005 | globals.css | `.flex.flex-col { min-height/height: auto !important }` quebra layouts flex do painel | P1 | Mitigado (exclui `data-panel-shell`) |
 | FQ-006 | globals.css | 108× `!important`, seletores `*`, `a`, `button`, `font-weight` globais | P1 | Registrado; redução progressiva |
-| FQ-007 | globals.css | `overflow-x: hidden` em html/body no mobile mascara overflow real | P1 | Registrado; não removido em massa nesta fase |
-| FQ-008 | AcoesBoard | Altura `100dvh` com min-heights — risco de página “esticar” + dupla rolagem | P1 | Pendente Fase 4 |
-| FQ-009 | ProcessosList | Tabelas / filtros min-width — overflow horizontal | P1 | Pendente Fase 4 |
+| FQ-007 | globals.css | `overflow-x: hidden` em html/body no mobile mascara overflow real | P1 | Mitigado (`clip`) |
+| FQ-008 | AcoesBoard | Altura `100dvh` com min-heights — risco de página “esticar” + dupla rolagem | P1 | Corrigido |
+| FQ-009 | ProcessosList | Tabelas / filtros min-width — overflow horizontal | P1 | Corrigido |
 | FQ-010 | Playwright | Não há `@playwright/test` no projeto | P2 | Scaffold + justificativa em TESTING.md |
 
 ## Identidade preservada

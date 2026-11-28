@@ -481,11 +481,12 @@ img {
 
 /* Correções de responsividade mobile */
 @media (max-width: 768px) {
-  /* Prevenir scroll horizontal */
+  /* FQ-007: não usar overflow-x:hidden no body (mascara overflow real).
+     clip no documento + shell do painel; tabelas/kanban rolam localmente. */
   html,
   body {
-    overflow-x: hidden;
-    max-width: 100vw;
+    overflow-x: clip;
+    max-width: 100%;
     -webkit-text-size-adjust: 100%;
     -ms-text-size-adjust: 100%;
   }

@@ -103,9 +103,9 @@ export default function ProcessosList() {
     : 1;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-end flex-wrap gap-3">
-        <div className="flex items-center gap-2">
+    <div className="min-w-0 space-y-6">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="secondary"
             onClick={handleExport}
@@ -122,7 +122,7 @@ export default function ProcessosList() {
       </div>
 
       {data && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <StatCard label="Total" value={data.stats.total} />
           <StatCard label="Em andamento" value={data.stats.emAndamento} />
           <StatCard label="Arquivados" value={data.stats.arquivado} muted />
@@ -130,38 +130,43 @@ export default function ProcessosList() {
         </div>
       )}
 
-      <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-center gap-3">
-        <FilterSelect
-          aria-label="Área do processo"
-          placeholder="Todas as áreas"
-          value={area}
-          onChange={(e) => {
-            setArea(e.target.value);
-            setPage(1);
-          }}
-        >
-          {PROCESS_AREAS.map((a) => (
-            <option key={a} value={a}>
-              {AREA_LABELS[a]}
-            </option>
-          ))}
-        </FilterSelect>
+      {/* FQ-009: grid no mobile evita min-width empurrando a página; wrap no sm+ */}
+      <div className="grid min-w-0 grid-cols-1 gap-3 rounded-xl border border-gray-200 bg-white p-4 sm:flex sm:flex-wrap sm:items-center">
+        <div className="min-w-0 w-full sm:w-44 [&>div]:w-full">
+          <FilterSelect
+            aria-label="Área do processo"
+            placeholder="Todas as áreas"
+            value={area}
+            onChange={(e) => {
+              setArea(e.target.value);
+              setPage(1);
+            }}
+          >
+            {PROCESS_AREAS.map((a) => (
+              <option key={a} value={a}>
+                {AREA_LABELS[a]}
+              </option>
+            ))}
+          </FilterSelect>
+        </div>
 
-        <FilterSelect
-          aria-label="Status do processo"
-          placeholder="Todos os status"
-          value={status}
-          onChange={(e) => {
-            setStatus(e.target.value);
-            setPage(1);
-          }}
-        >
-          {PROCESS_STATUSES.map((s) => (
-            <option key={s} value={s}>
-              {PROCESS_STATUS_LABELS[s]}
-            </option>
-          ))}
-        </FilterSelect>
+        <div className="min-w-0 w-full sm:w-44 [&>div]:w-full">
+          <FilterSelect
+            aria-label="Status do processo"
+            placeholder="Todos os status"
+            value={status}
+            onChange={(e) => {
+              setStatus(e.target.value);
+              setPage(1);
+            }}
+          >
+            {PROCESS_STATUSES.map((s) => (
+              <option key={s} value={s}>
+                {PROCESS_STATUS_LABELS[s]}
+              </option>
+            ))}
+          </FilterSelect>
+        </div>
 
         <BrDateInput
           aria-label="Cadastro a partir de"
@@ -170,7 +175,7 @@ export default function ProcessosList() {
             setCreatedFrom(value);
             setPage(1);
           }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 sm:w-auto"
         />
         <BrDateInput
           aria-label="Cadastro até"
@@ -179,11 +184,11 @@ export default function ProcessosList() {
             setCreatedTo(value);
             setPage(1);
           }}
-          className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25"
+          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 sm:w-auto"
         />
 
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="relative min-w-0 w-full sm:min-w-[12rem] sm:flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
             value={q}
             onChange={(e) => {
@@ -191,20 +196,22 @@ export default function ProcessosList() {
               setPage(1);
             }}
             placeholder="Buscar por número, cliente ou parte contrária…"
-            className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-200 text-sm"
+            className="w-full rounded-lg border border-gray-200 py-2 pl-9 pr-3 text-sm"
           />
         </div>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 text-gray-500 text-left">
+      <div className="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <div className="overflow-x-auto overscroll-x-contain">
+          <table className="w-full min-w-[40rem] text-sm">
+            <thead className="bg-gray-50 text-left text-gray-500">
               <tr>
                 <th className="px-4 py-3 font-medium">Processo</th>
                 <th className="px-4 py-3 font-medium">Cliente</th>
                 <th className="px-4 py-3 font-medium">Área</th>
-                <th className="px-4 py-3 font-medium">Responsável</th>
+                <th className="hidden px-4 py-3 font-medium md:table-cell">
+                  Responsável
+                </th>
                 <th className="px-4 py-3 font-medium">Prioridade</th>
                 <th className="px-4 py-3 font-medium">Status</th>
               </tr>
@@ -244,7 +251,7 @@ export default function ProcessosList() {
                     <td className="px-4 py-3 text-gray-600">
                       {AREA_LABELS[p.area] || p.area}
                     </td>
-                    <td className="px-4 py-3 text-gray-600">
+                    <td className="hidden px-4 py-3 text-gray-600 md:table-cell">
                       {p.responsibleLawyerName || "—"}
                     </td>
                     <td className="px-4 py-3">
@@ -268,7 +275,7 @@ export default function ProcessosList() {
         </div>
 
         {data && data.total > data.pageSize && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-sm text-gray-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 px-4 py-3 text-sm text-gray-500">
             <span>
               {data.total} processos · página {data.page} de {totalPages}
             </span>

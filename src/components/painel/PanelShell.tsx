@@ -261,10 +261,12 @@ export default function PanelShell({
             </div>
           </header>
 
-          {/* id: alvo do link "Pular para o conteúdo" do layout raiz */}
+          {/* id: alvo do link "Pular para o conteúdo" do layout raiz.
+              flex-col + min-h-0: páginas full-height (Kanban) preenchem a
+              área útil sem calcular 100dvh por fora do shell (FQ-008). */}
           <main
             id="main-content"
-            className="min-h-0 min-w-0 flex-1 p-4 sm:p-6 lg:p-8"
+            className="flex min-h-0 min-w-0 flex-1 flex-col p-4 sm:p-6 lg:p-8"
           >
             <AnnouncementStrip variant="inline" />
             {children}

@@ -308,18 +308,17 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
     </label>
   );
 
-  // `[flex-direction:column]` em vez de `flex-col` de propósito: o
-  // globals.css força `height:auto !important` em `.flex.flex-col`, o que
-  // anularia a altura do quadro (e a página voltaria a crescer com os cards).
+  // `[flex-direction:column]` em vez de `flex-col`: globals ainda força
+  // `height:auto !important` em `.flex.flex-col` nos filhos do shell.
+  // FQ-008: altura via `h-full` da área útil do PanelShell (não 100dvh).
   return (
     <div
+      data-preserve-flex-height={kanban && !clientId ? "" : undefined}
       className={
         kanban
           ? clientId
-            ? "flex gap-4 [flex-direction:column]"
-            : // Página: o quadro ocupa o resto da janela (header de 4rem +
-              // padding do <main>) e a página não rola por causa dos cards.
-              "flex h-[calc(100dvh-6rem)] min-h-[480px] gap-4 [flex-direction:column] sm:h-[calc(100dvh-7rem)] lg:h-[calc(100dvh-8rem)] lg:min-h-[560px]"
+            ? "flex max-h-[70dvh] min-h-[320px] gap-4 [flex-direction:column]"
+            : "flex min-h-0 flex-1 gap-4 [flex-direction:column]"
           : "space-y-5"
       }
     >
@@ -555,10 +554,9 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
         <div
           className={
             clientId
-              ? "h-[70dvh] min-h-[420px]"
-              : // Ocupa o que sobra abaixo da toolbar/filtros. Com os
-                // filtros abertos no celular, não encolhe abaixo de 320px
-                // (aí a página rola um pouco, o quadro continua usável).
+              ? "min-h-0 flex-1"
+              : // Resto abaixo da toolbar/filtros; no mobile, se filtros
+                // abertos, a página pode rolar um pouco (≥320px no quadro).
                 "min-h-[320px] flex-1 lg:min-h-0"
           }
         >

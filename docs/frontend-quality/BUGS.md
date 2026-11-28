@@ -65,25 +65,25 @@ Formato: ID | página | componente | resolução | evidência | causa | priorida
 - **Evidência:** `html, body { overflow-x: hidden }`
 - **Causa:** mascara overflow em vez de corrigir causa
 - **Prioridade:** P1
-- **Status:** Aberto — não removido em massa nesta fase
+- **Status:** Mitigado — `overflow-x: clip` + `max-width: 100%`; scroll local em tabelas/kanban
 
 ### FQ-008 — AcoesBoard altura 100dvh
 - **Página:** `/painel/acoes`
-- **Componente:** `AcoesBoard.tsx`
+- **Componente:** `AcoesBoard.tsx` + `PanelShell` main
 - **Resolução:** desktop/mobile
 - **Evidência:** `h-[calc(100dvh-…)]` + min-heights
 - **Causa:** altura baseada na viewport, não na área útil do shell
 - **Prioridade:** P1
-- **Status:** Pendente Fase 4
+- **Status:** Corrigido — `main` flex-col; quadro `flex-1 min-h-0` (sem calc 100dvh)
 
 ### FQ-009 — ProcessosList overflow horizontal
 - **Página:** `/painel/processos`
-- **Componente:** lista/tabela de processos
+- **Componente:** `ProcessosList.tsx`
 - **Resolução:** &lt;1280
 - **Evidência:** filtros com min-width + tabela larga
 - **Causa:** layout não adapta filtros/tabela ao container
 - **Prioridade:** P1
-- **Status:** Pendente Fase 4
+- **Status:** Corrigido — filtros em grid/wrap; tabela com scroll local + coluna Responsável ocultável &lt;md
 
 ## Fora de escopo (backlog separado)
 
