@@ -222,6 +222,9 @@ docs/*
 # referência de produto, não nota de trabalho — versionada
 !docs/legispro/
 !docs/legispro/*
+# Auditoria e plano Frontend Quality & UX — versionados
+!docs/frontend-quality/
+!docs/frontend-quality/*
 # Projeto Reliability & Security — versionado, EXCETO docs/reliability/private/
 # (registro de vulnerabilidades com reprodução), reignorado no fim do arquivo.
 !docs/reliability/
