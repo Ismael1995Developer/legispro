@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { formatDateBR, formatDateTimeBR } from "@/lib/datas";
 import SijForaDoPlano from "@/components/painel/publicacoes/SijForaDoPlano";
+import { TERMOS } from "@/lib/ui/termos-juridicos";
 import type { PublicationDTO } from "@/lib/publicacoes/repository";
 import {
   PUBLICATION_CATEGORIES,
@@ -160,15 +161,22 @@ export default function CaixaPublicacoes({
         }
       | undefined;
     if (!ok || !result) {
-      setSyncMessage(String(body.error ?? "Falha ao sincronizar."));
+      setSyncMessage(
+        String(body.error ?? "Não foi possível atualizar o monitoramento."),
+      );
     } else if (result.status === "SKIPPED") {
-      setSyncMessage(result.errorMessage ?? "Sincronização já em andamento.");
+      setSyncMessage(
+        result.errorMessage ??
+          "Uma atualização do monitoramento já está em andamento.",
+      );
     } else if (result.status === "FAILED") {
-      setSyncMessage(result.errorMessage ?? "A sincronização falhou.");
+      setSyncMessage(
+        result.errorMessage ?? "A atualização do monitoramento falhou.",
+      );
     } else {
       const c = result.counters;
       setSyncMessage(
-        `${c.created} nova(s), ${c.linked} vinculada(s) automaticamente, ${c.suggested} sugestão(ões) de etapa, ${c.applied ?? 0} movida(s) automaticamente.` +
+        `Monitoramento atualizado: ${c.created} nova(s) comunicação(ões), ${c.linked} vinculada(s) a processos, ${c.suggested} sugestão(ões) de etapa, ${c.applied ?? 0} movida(s) automaticamente.` +
           (result.status === "PARTIAL"
             ? " Algumas publicações falharam — veja o histórico em Configurações."
             : ""),
@@ -198,16 +206,17 @@ export default function CaixaPublicacoes({
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-gray-900">
-            Caixa de publicações (SIJ)
+            {TERMOS.monitoramento}: comunicações recebidas
           </h2>
           <p className="mt-0.5 text-xs text-gray-500">
-            Publicações e intimações importadas do SIJ. Vincule ao processo,
-            trate ou descarte — sugestões de etapa só valem depois de
-            confirmadas.
+            Publicações e intimações recebidas pelo monitoramento contratado.
+            Vincule ao processo, trate ou descarte — sugestões de etapa só valem
+            depois de confirmadas.
           </p>
           {data?.lastRun && (
             <p className="mt-1 text-xs text-gray-400">
-              Última sincronização: {formatDateTimeBR(data.lastRun.startedAt)} ·{" "}
+              {TERMOS.ultimaAtualizacao}:{" "}
+              {formatDateTimeBR(data.lastRun.startedAt)} ·{" "}
               {data.lastRun.status === "OK"
                 ? "concluída"
                 : data.lastRun.status === "RUNNING"
@@ -226,7 +235,7 @@ export default function CaixaPublicacoes({
             disabled={syncing || data?.configured === false}
             title={
               data?.configured === false
-                ? "Token do SIJ não configurado no servidor"
+                ? "O monitoramento ainda não foi configurado pela equipe LegisPro"
                 : undefined
             }
             className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
@@ -236,7 +245,7 @@ export default function CaixaPublicacoes({
             ) : (
               <RefreshCw className="h-4 w-4" />
             )}
-            Sincronizar agora
+            Atualizar agora
           </button>
         )}
       </div>
@@ -251,8 +260,8 @@ export default function CaixaPublicacoes({
       )}
       {data?.sijEnabled !== false && data?.configured === false && (
         <p className="border-b border-amber-100 bg-amber-50 px-4 py-2 text-xs text-amber-800">
-          A integração com o SIJ não está configurada no servidor (variável
-          SIJ_API_TOKEN). As publicações já importadas continuam disponíveis.
+          O monitoramento jurídico ainda não foi configurado pela equipe
+          LegisPro. As comunicações já recebidas continuam disponíveis.
         </p>
       )}
 

@@ -51,9 +51,24 @@ export default function OnboardingCard() {
       <h2 id="onb-titulo" className="text-base font-semibold">
         Primeiros passos
       </h2>
-      <p className="mb-3 text-sm text-slate-600">
+      <p className="text-sm text-slate-600">
         {data.done} de {data.total} concluídos
       </p>
+      <div
+        className="mb-3 mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100"
+        role="progressbar"
+        aria-label="Progresso dos primeiros passos"
+        aria-valuemin={0}
+        aria-valuemax={data.total ?? 0}
+        aria-valuenow={data.done ?? 0}
+      >
+        <div
+          className="h-full rounded-full bg-secondary"
+          style={{
+            width: `${data.total ? Math.round(((data.done ?? 0) / data.total) * 100) : 0}%`,
+          }}
+        />
+      </div>
       <ul className="space-y-2">
         {data.steps.map((s) => {
           const href = safePanelHref(s.href);
