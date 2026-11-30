@@ -100,6 +100,13 @@ services:
       PORT: "3000"
       HOSTNAME: "0.0.0.0"
       NEXT_TELEMETRY_DISABLED: "1"
+      # Heap abaixo do mem_limit de 2 GB, para o processo nativo ainda caber.
+      NODE_OPTIONS: "--max-old-space-size=1536"
+      # O cartão de capacidade lê estes tetos. Têm de bater com mem_limit e
+      # com o pool do entrypoint.
+      LEGISPRO_APP_MEM_MB: "2048"
+      LEGISPRO_COMFORTABLE_ONLINE: "100"
+      LEGISPRO_DB_CONNECTION_LIMIT: "25"
 
       # Lidos pelo entrypoint (docker-entrypoint-legispro.sh) para montar
       # DATABASE_URL em memória, sem nunca aparecer como valor literal em
@@ -114,6 +121,7 @@ services:
       JWT_SECRET_FILE: "/run/secrets/jwt_secret"
 
       CRON_SECRET: "${CRON_SECRET:-}"
+
       # SEC-004 (docs/reliability/SECURITY.md): de onde vem o IP do cliente.
       # x-real-ip = Nginx Proxy Manager sobrescreve X-Real-IP com o endereço
       # da conexão (padrão do NPM). Com Cloudflare na frente, usar
@@ -182,8 +190,10 @@ services:
       - legispro_internal
       - legispro_proxy
 
-    mem_limit: 512m
-    cpus: 0.75
+    # 2 GB e 2 núcleos: o teto anterior (512 MB / 0,75 CPU) segurava cerca
+    # de 25 pessoas no painel. Este cabe cerca de 100 ao mesmo tempo.
+    mem_limit: 2g
+    cpus: 2
 
     # Endpoint dedicado (src/app/api/health) — nunca expõe DATABASE_URL,
     # versão de dependência, segredo ou stack trace (ver DEPLOY-7).
@@ -315,6 +325,9 @@ services:
     image: postgres:16-alpine
     container_name: legispro_postgres
     restart: unless-stopped
+    # shared_buffers usa /dev/shm. O padrão do Docker (64 MB) derruba o banco
+    # quando o buffer passa disso.
+    shm_size: 512mb
     environment:
       POSTGRES_USER: "${LEGISPRO_DB_USER:-legispro}"
       # Suporte nativo da imagem oficial do Postgres — lê a senha de um
@@ -329,7 +342,23 @@ services:
     # por outros containers deste compose via o nome do serviço.
     networks:
       - legispro_internal
-    mem_limit: 512m
+    # 1 GB e 80 conexões. O app usa 25; sobra para migration e para o próprio
+    # Postgres. idle_in_transaction solta conexão esquecida em 30 s.
+    command:
+      - postgres
+      - -c
+      - max_connections=80
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=512MB
+      - -c
+      - work_mem=2MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - idle_in_transaction_session_timeout=30000
+    mem_limit: 1g
     healthcheck:
       test:
         - "CMD-SHELL"
