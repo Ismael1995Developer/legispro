@@ -74,7 +74,12 @@ const sleep = (ms: number) =>
 export async function fetchSijCases(
   query: SijCasesQuery,
   config: SijConfig,
-  options: { retryBaseMs?: number } = {},
+  options: {
+    retryBaseMs?: number;
+    /** Chamado antes de CADA requisição HTTP (retentativas incluídas): é a
+     * medição real de consumo do fornecedor (MJ-001/A6). */
+    onAttempt?: () => void;
+  } = {},
 ): Promise<SijCasesResponse> {
   const retryBase = options.retryBaseMs ?? RETRY_BASE_MS;
   const url = new URL(`${config.baseUrl}/api/public/cases`);
@@ -93,6 +98,7 @@ export async function fetchSijCases(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     let res: Response;
+    options.onAttempt?.();
     try {
       res = await fetch(url.toString(), {
         headers: { "X-API-Token": config.token, Accept: "application/json" },

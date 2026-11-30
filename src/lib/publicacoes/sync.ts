@@ -17,10 +17,16 @@
  *   apaga o que já foi gravado; a execução termina PARTIAL.
  * - Nunca loga nem grava o token: mensagens de erro são as do SijApiError.
  *
- * Feature-025.4 — POR ESCRITÓRIO: token do escritório (`Setting` cifrada), toda
- * consulta/gravação com `tenantId`, uma execução RUNNING por escritório, e a OAB:
- * só roda com ao menos uma OAB cadastrada e só grava publicação que cita a OAB de
- * um advogado do escritório (ver `sij/oab.ts`).
+ * Feature-025.4 — POR ESCRITÓRIO: o token é da PLATAFORMA (`SIJ_API_TOKEN`,
+ * ver `sij/config.ts`; MJ-003), toda consulta/gravação com `tenantId`, uma
+ * execução RUNNING por escritório, e a OAB: só roda com ao menos uma OAB
+ * cadastrada e só grava publicação que cita a OAB de um advogado do escritório
+ * (ver `sij/oab.ts`).
+ *
+ * Bloco A1 (MJ-001): com `SIJ_CENTRAL_SYNC=1` o cron deixa de chamar esta
+ * função por escritório; a ingestão central (`sij/central-sync.ts`) busca a
+ * janela UMA vez por conta e reaproveita `processPage` para gravar em cada
+ * escritório. Este caminho fica como alternativa (flag desligada = hoje).
  */
 
 import { notifyResponsibleOfPublication } from "./notify-responsible";
@@ -78,7 +84,7 @@ export interface SyncResult {
   errorMessage: string | null;
 }
 
-const emptyCounters = (): SyncCounters => ({
+export const emptyCounters = (): SyncCounters => ({
   fetched: 0,
   created: 0,
   updated: 0,
@@ -356,13 +362,21 @@ export async function syncSijPublications(
   };
 }
 
-async function processPage(
+/** Grava um lote de itens crus do SIJ em UM escritório (filtro de OAB, upsert
+ * idempotente, vínculo por CNJ, regras e valores). Exportada para a ingestão
+ * central (A1). `failedIds` recebe o `externalId` de cada item que falhou ao
+ * gravar, para a ingestão manter só esses pendentes. */
+export async function processPage(
   rawItems: unknown[],
   counters: SyncCounters,
   itemErrors: string[],
   db: DbClient,
   tenantId: string,
   tenantOabs: ReadonlySet<NormalizedOab>,
+  failedIds?: Set<string>,
+  /** Retroativo: grava o histórico sem avisar responsável nem mover etapa por
+   * regra (nada de notificação em massa por evento antigo). */
+  options: { historical?: boolean } = {},
 ): Promise<void> {
   counters.fetched += rawItems.length;
   const items = [];
@@ -448,7 +462,13 @@ async function processPage(
           },
         });
         counters.created++;
-        if (processId) {
+        if (processId && options.historical) {
+          counters.linked++;
+          await extractValuesForPublication(
+            { ...created, text: item.text },
+            db,
+          );
+        } else if (processId) {
           counters.linked++;
           // Feature-058.8: o advogado responsável pelo processo é avisado
           // (lembrete; nunca lança e não derruba o sync).
@@ -486,7 +506,9 @@ async function processPage(
         now,
       );
       if (textChanged) counters.updated++;
-      if (linkNow) {
+      if (linkNow && options.historical) {
+        counters.linked++;
+      } else if (linkNow) {
         counters.linked++;
         const outcome = await applyRulesForPublication(
           {
@@ -515,6 +537,7 @@ async function processPage(
       // Item isolado: registra e segue (execução termina PARTIAL).
       console.error("[sij-sync] falha no item", item.externalId, error);
       itemErrors.push(`Falha ao gravar a publicação ${item.externalId}.`);
+      failedIds?.add(item.externalId);
     }
   }
 }

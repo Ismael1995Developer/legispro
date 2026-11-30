@@ -8,12 +8,64 @@ import { NextRequest } from "next/server";
 
 const settings = vi.hoisted(() => new Map<string, string>());
 const tenantRow = vi.hoisted(() => ({ entitlements: null as unknown }));
-const prismaMock = vi.hoisted(() => ({
-  tenant: {
-    findUnique: vi.fn(async () => tenantRow),
-    updateMany: vi.fn(async () => ({ count: 1 })),
-  },
-}));
+// Bloco A2: a lista do DJEN passou a ser gravada na OAB unificada
+// (`MonitoredOab`) com espelho em `Setting.djen_oabs`. Mock mínimo em memória
+// das duas tabelas; as asserções abaixo continuam as originais.
+const oabRows = vi.hoisted(
+  () => [] as Array<{ uf: string; number: string; djenEnabled: boolean }>,
+);
+const prismaMock = vi.hoisted(() => {
+  type Key = { uf: string; number: string };
+  const mock: Record<string, unknown> = {
+    tenant: {
+      findUnique: vi.fn(async () => tenantRow),
+      updateMany: vi.fn(async () => ({ count: 1 })),
+    },
+    monitoredOab: {
+      findMany: vi.fn(async (args?: { where?: { djenEnabled?: boolean } }) =>
+        oabRows.filter(
+          (r) =>
+            args?.where?.djenEnabled === undefined ||
+            r.djenEnabled === args.where.djenEnabled,
+        ),
+      ),
+      upsert: vi.fn(async (args: { where: { tenantId_uf_number: Key } }) => {
+        const k = args.where.tenantId_uf_number;
+        const row = oabRows.find((r) => r.uf === k.uf && r.number === k.number);
+        if (row) row.djenEnabled = true;
+        else oabRows.push({ uf: k.uf, number: k.number, djenEnabled: true });
+      }),
+      updateMany: vi.fn(async (args: { where: { NOT?: { OR: Key[] } } }) => {
+        const keep = args.where.NOT?.OR ?? [];
+        for (const r of oabRows)
+          if (!keep.some((k) => k.uf === r.uf && k.number === r.number))
+            r.djenEnabled = false;
+      }),
+    },
+    setting: {
+      upsert: vi.fn(
+        async (args: { create: { key: string }; update: { value: string } }) =>
+          settings.set(args.create.key, args.update.value),
+      ),
+      deleteMany: vi.fn(
+        async (args: { where: { key: string | { in: string[] } } }) => {
+          const key = args.where.key;
+          for (const k of typeof key === "string" ? [key] : key.in)
+            settings.delete(k);
+        },
+      ),
+    },
+    auditLog: { create: vi.fn(async () => ({})) },
+    $executeRaw: vi.fn(async () => 0),
+  };
+  mock.$transaction = vi.fn(async (fn: (tx: unknown) => unknown) => fn(mock));
+  return mock as {
+    tenant: {
+      findUnique: ReturnType<typeof vi.fn>;
+      updateMany: ReturnType<typeof vi.fn>;
+    };
+  } & Record<string, unknown>;
+});
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/integracoes/settings", () => ({
   getSettings: vi.fn(async (keys: string[]) =>
@@ -66,6 +118,7 @@ function patch(oabs: { numero: string; uf: string }[]) {
 
 beforeEach(() => {
   settings.clear();
+  oabRows.length = 0;
   tenantRow.entitlements = plano(1);
   vi.unstubAllGlobals();
 });

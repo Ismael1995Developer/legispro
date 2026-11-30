@@ -16,6 +16,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { syncSijPublications } from "@/lib/publicacoes/sync";
 import { isSijConfigured } from "@/lib/sij/config";
+import { isCentralSijSyncEnabled } from "@/lib/sij/flags";
 import {
   isResourceEnabled,
   parseEntitlements,
@@ -52,6 +53,38 @@ export async function POST(request: NextRequest) {
       { ok: false, error: "SIJ_NOT_CONFIGURED" },
       { status: 503 },
     );
+  }
+
+  // Bloco A1 (MJ-001): uma leitura por conta do fornecedor, distribuída às OABs
+  // ACTIVE. A resposta tem só números (nada de escritório, OAB ou conteúdo).
+  if (isCentralSijSyncEnabled()) {
+    try {
+      const { getSijAccounts, runCentralSijSync } = await import(
+        "@/lib/sij/central-sync"
+      );
+      const accounts = [];
+      for (const account of getSijAccounts()) {
+        const result = await runCentralSijSync({ trigger: "CRON", account });
+        accounts.push({
+          accountKey: result.accountKey,
+          status: result.status,
+          skippedReason: result.skippedReason ?? null,
+          checkpointAdvanced: result.checkpointAdvanced,
+          ...result.metrics,
+        });
+      }
+      const ok = accounts.every((a) => a.status !== "FAILED");
+      return NextResponse.json(
+        { ok, mode: "central", accounts },
+        { status: ok ? 200 : 500 },
+      );
+    } catch (error) {
+      console.error("[cron/sij-publications] erro na ingestão central:", error);
+      return NextResponse.json(
+        { ok: false, error: "INTERNAL" },
+        { status: 500 },
+      );
+    }
   }
 
   try {

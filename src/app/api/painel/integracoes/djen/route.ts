@@ -3,18 +3,13 @@ import { z } from "zod";
 import { requireAdmin } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
-import {
-  DJEN_KEYS,
-  getDjenOabs,
-  normalizeDjenOab,
-  type DjenOab,
-} from "@/lib/djen/client";
-import { setSetting, deleteSetting } from "@/lib/integracoes/settings";
+import { getDjenOabs, normalizeDjenOab, type DjenOab } from "@/lib/djen/client";
+import { replaceDjenSelection } from "@/lib/sij/monitored-oab";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** GET — OABs da busca DJEN (lista própria ou padrão do escritório) e o limite do plano. */
+/** GET — OABs da busca DJEN (OAB unificada com DJEN ligado) e o limite do plano. */
 export async function GET() {
   try {
     const user = await requireAdmin();
@@ -41,8 +36,8 @@ const schema = z
   .strict();
 
 /**
- * PATCH — grava a lista de OABs da busca DJEN (admin). Lista vazia volta à OAB
- * do escritório. Feature-042: acima do limite do plano (1 inclusa + extras,
+ * PATCH — grava a lista de OABs da busca DJEN (admin). Lista vazia desliga o
+ * DJEN (MJ-004: sem OAB padrão do ambiente). Feature-042: acima do limite do plano (1 inclusa + extras,
  * teto 5) responde 409 e nada é gravado; o limite vem do servidor, nunca do
  * corpo.
  */
@@ -70,26 +65,14 @@ export async function PATCH(req: NextRequest) {
         oabs.push(oab);
       }
     }
-    const { limit } = await getDjenOabs(tenant.tenantId);
-    if (oabs.length > limit) {
-      return NextResponse.json(
-        {
-          error: `Seu plano permite ${limit} OAB${limit > 1 ? "s" : ""} no DJEN. Contrate OAB adicional para cadastrar mais.`,
-          code: "OAB_LIMIT",
-          limit,
-        },
-        { status: 409 },
-      );
-    }
-    if (oabs.length === 0) {
-      // Vazio = volta a usar a OAB do escritório.
-      await deleteSetting(DJEN_KEYS.lista, tenant.tenantId);
-    } else {
-      await setSetting(DJEN_KEYS.lista, JSON.stringify(oabs), tenant.tenantId);
-    }
-    // A OAB única antiga deixa de valer: a lista é a fonte (Feature-042).
-    await deleteSetting(DJEN_KEYS.numero, tenant.tenantId);
-    await deleteSetting(DJEN_KEYS.uf, tenant.tenantId);
+    // Bloco A2: a seleção vai para a OAB unificada (`MonitoredOab`), com o
+    // limite conferido na trava e espelho em `Setting.djen_oabs`. Lista vazia
+    // desliga o DJEN: não há mais OAB padrão do ambiente (MJ-004).
+    await replaceDjenSelection({
+      tenantId: tenant.tenantId,
+      oabs,
+      actorId: user.id,
+    });
     return NextResponse.json(await getDjenOabs(tenant.tenantId));
   } catch (error) {
     return handleApiError(error);
