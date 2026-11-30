@@ -1,6 +1,44 @@
 # Runbook — virada para a ingestão central do SIJ (A1/A2)
 
-**Estado:** implementado e testado em dev (banco `_test`, SIJ simulado). **Não publicado.** Nada aqui deve ser executado em produção sem a aprovação do Bloco A.
+**Estado (30/11/2026):** Bloco A mesclado na `main` (PR #67, merge `f25448c`), gate aprovado. **Não publicado.** A publicação e a validação operacional ficam com a FORGE, pela seção abaixo.
+
+## Publicação do Bloco A (FORGE)
+
+**O que publicar:** imagem de um commit da `main` igual ou posterior a `f25448c`. A branch `feat/capacidade-infra-100` (memória, CPU e pool do Postgres) **não** faz parte desta publicação e não está na `main`.
+
+**Ordem entre os sistemas** (a mesma do [LEADFORGE-CONTRACT.md](./LEADFORGE-CONTRACT.md#lado-leadforge-feature-063)):
+
+1. LegisPro com o Bloco A, **flag `SIJ_CENTRAL_SYNC` desligada** (comportamento idêntico ao atual).
+2. LeadForge com a Feature-063 (PR #632, já na `main` da LeadForge).
+3. `LEGISPRO_SEND_SIJ_LIMITS=1` na LeadForge. Antes do passo 1 o LegisPro recusaria as chaves `sijOabs` e `sijRetroMonths`.
+4. Custo (R$ 29,90 por OAB ativa) e preços cadastrados no catálogo da LeadForge pela equipe.
+5. Virada do A1, pelos "Passos" deste runbook (backfill, conferência, ativação OAB a OAB, só então a flag).
+
+**Banco:** duas migrations aditivas, aplicadas pelo entrypoint no deploy. Backup confirmado antes.
+
+- `20261127120000_sij_central_ingest`
+- `20261127180000_sij_activation_flow`
+
+**Configuração do `legispro_app`:**
+
+| Variável                         | No deploy                   | Observação                                                     |
+| -------------------------------- | --------------------------- | -------------------------------------------------------------- |
+| `SIJ_CENTRAL_SYNC`               | ausente (desligada)         | Só no passo 5 deste runbook                                    |
+| `LEGISPRO_PLATFORM_SECRET`       | o mesmo já usado pela ponte | Sem ele as rotas `/api/platform/sij/*` respondem 503           |
+| `LEADFORGE_BRIDGE_URL`           | base HTTPS da LeadForge     | Sem ela o pedido de ativação fica PENDING e é reenviado depois |
+| `LEADFORGE_SIJ_SUPPORT_FALLBACK` | ausente (reserva ligada)    | `0` desliga a reserva pelo suporte                             |
+
+O cron `sij-activation` (a cada 30 min) já está no `deploy/legispro/docker-compose.yml` da `main`.
+
+**Validação operacional (FORGE):**
+
+- `/api/health` saudável e as duas migrations em `_prisma_migrations`;
+- com a flag desligada, o cron do SIJ responde como antes (sem `mode: "central"`);
+- `GET /api/platform/sij/oabs` com `x-platform-secret` responde 200;
+- o cartão "OABs monitoradas" abre em Configurações → Publicações;
+- um pedido de ativação de teste aparece na fila "Monitoramento LegisPro" da Gestão SaaS da LeadForge.
+
+**Rollback:** imagem anterior. As migrations são aditivas e a imagem anterior ignora as tabelas novas; o nível 2 da tabela "Rollback" abaixo só se for preciso remover o esquema.
 
 ## O que muda
 
