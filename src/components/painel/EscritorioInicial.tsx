@@ -1,8 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Check, X } from "lucide-react";
 import type { SetupChoice } from "@/lib/config/office-setup";
+import {
+  ONBOARDING_ADIADO_EVENT,
+  ONBOARDING_ADIADO_KEY,
+  REABRIR_ONBOARDING_EVENT,
+  estaAdiado,
+  limparAdiado,
+  marcarAdiado,
+} from "@/lib/onboarding/adiamento";
+import { FONTE_PUBLICACOES_JUDICIAIS, TERMOS } from "@/lib/ui/termos-juridicos";
 
 type Step = "areas" | "payments" | "monitoring" | "done";
 
@@ -39,14 +49,31 @@ export function retroLabel(months: number): string {
   return `Buscar minhas informações jurídicas ${MONTHS_PT[months] ?? `dos últimos ${months} meses`}`;
 }
 
+/** Etapas visíveis no indicador de progresso. */
+export const ONBOARDING_STEPS: ReadonlyArray<{
+  id: Step;
+  label: string;
+  /** Rótulo para telas estreitas (até 640 px). */
+  short: string;
+}> = [
+  { id: "areas", label: "Áreas de atuação", short: "Áreas" },
+  { id: "payments", label: "Formas de pagamento", short: "Pagamentos" },
+  { id: "monitoring", label: "OAB e monitoramento", short: "OAB" },
+];
+
+const CONFIG_OABS = "Configurações → OABs e publicações judiciais";
+
 /**
- * Perguntas da primeira entrada: áreas de atuação, formas de pagamento e
- * (passo 3) o monitoramento jurídico: nome profissional, OAB, OABs
- * adicionais quando o plano permite, busca retroativa (desmarcada) e
- * preferências de aviso. A OAB pode ficar para depois.
+ * Configuração inicial do escritório (só o Admin, enquanto houver pendência):
+ * áreas de atuação, formas de pagamento e, no passo 3, OAB, monitoramento,
+ * busca retroativa e avisos. Etapa 2: indicador de progresso, textos
+ * objetivos e "Continuar depois" — o pop-up não bloqueia o painel e, adiado,
+ * não volta a abrir sozinho; o aviso do painel inicial reabre quando a
+ * pessoa quiser. Limites, entitlements e cobrança continuam no servidor.
  */
 export default function EscritorioInicial() {
   const [open, setOpen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [step, setStep] = useState<Step>("areas");
   const [areas, setAreas] = useState<SetupChoice[]>([]);
   const [payments, setPayments] = useState<SetupChoice[]>([]);
@@ -65,8 +92,10 @@ export default function EscritorioInicial() {
   const [requested, setRequested] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLElement>(null);
 
-  useEffect(() => {
+  /** Busca o que está pendente; `force` reabre mesmo se adiado. */
+  const load = useCallback((force: boolean) => {
     let active = true;
     fetch("/api/painel/config/escritorio")
       .then((response) => (response.ok ? response.json() : null))
@@ -74,6 +103,8 @@ export default function EscritorioInicial() {
         if (!active || !data?.pending) return;
         setAreas(data.areas ?? []);
         setPayments(data.payments ?? []);
+        setLoaded(true);
+        if (!force && estaAdiado(ONBOARDING_ADIADO_KEY)) return;
         setOpen(true);
         return fetch("/api/painel/monitoramento/onboarding")
           .then((response) => (response.ok ? response.json() : null))
@@ -86,6 +117,49 @@ export default function EscritorioInicial() {
       active = false;
     };
   }, []);
+
+  useEffect(() => load(false), [load]);
+
+  // O aviso "Continuar configuração" do painel inicial reabre o pop-up.
+  useEffect(() => {
+    const reopen = () => {
+      limparAdiado(ONBOARDING_ADIADO_KEY);
+      if (loaded) {
+        setOpen(true);
+        if (!commercial) {
+          fetch("/api/painel/monitoramento/onboarding")
+            .then((response) => (response.ok ? response.json() : null))
+            .then((view) => view?.commercial && setCommercial(view.commercial))
+            .catch(() => {});
+        }
+      } else load(true);
+    };
+    window.addEventListener(REABRIR_ONBOARDING_EVENT, reopen);
+    return () => window.removeEventListener(REABRIR_ONBOARDING_EVENT, reopen);
+  }, [commercial, load, loaded]);
+
+  const postpone = useCallback(() => {
+    if (busy) return;
+    marcarAdiado(ONBOARDING_ADIADO_KEY);
+    setOpen(false);
+    window.dispatchEvent(new Event(ONBOARDING_ADIADO_EVENT));
+  }, [busy]);
+
+  // Foco no diálogo ao abrir; Esc = continuar depois; sem rolar o fundo.
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    dialogRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && step !== "done") postpone();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open, postpone, step]);
 
   if (!open) return null;
 
@@ -121,6 +195,7 @@ export default function EscritorioInicial() {
         setError(data?.error || "Não foi possível salvar agora.");
         return;
       }
+      limparAdiado(ONBOARDING_ADIADO_KEY);
       window.dispatchEvent(new Event("legispro-office-setup"));
       const monitoring = await fetch("/api/painel/monitoramento/onboarding", {
         method: "POST",
@@ -141,7 +216,7 @@ export default function EscritorioInicial() {
       if (!monitoring.ok) {
         setError(
           (result?.error as string) ||
-            "As respostas foram salvas, mas a OAB não. Cadastre em Configurações → OABs e publicações judiciais.",
+            `As respostas foram salvas, mas a OAB não. Cadastre em ${CONFIG_OABS}.`,
         );
         return;
       }
@@ -155,260 +230,387 @@ export default function EscritorioInicial() {
     }
   }
 
-  const stepLabel =
-    step === "areas"
-      ? "Passo 1 de 3"
-      : step === "payments"
-        ? "Passo 2 de 3"
-        : step === "monitoring"
-          ? "Passo 3 de 3"
-          : "Pronto";
+  const stepIndex = ONBOARDING_STEPS.findIndex((s) => s.id === step);
+  const current = step === "done" ? ONBOARDING_STEPS.length : stepIndex;
+  const progress = Math.round((current / ONBOARDING_STEPS.length) * 100);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-gray-900/40 p-3 sm:p-4">
       <section
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="escritorio-inicial-titulo"
-        className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white p-5 shadow-xl"
+        aria-describedby="escritorio-inicial-descricao"
+        tabIndex={-1}
+        className="relative flex max-h-[92vh] w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-xl [flex-direction:column] focus:outline-none"
       >
-        <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
-          {stepLabel}
-        </p>
-
-        {step === "areas" || step === "payments" ? (
-          <>
-            <h2
-              id="escritorio-inicial-titulo"
-              className="mt-1 text-xl font-semibold text-gray-900"
-            >
-              {step === "areas"
-                ? "Quais áreas você trabalha?"
-                : "Quais formas de pagamento você aceita?"}
-            </h2>
-            <p className="mt-1 text-sm text-gray-600">
-              {step === "areas"
-                ? "Isso vira a lista de Áreas de atuação. Dá para ajustar depois em Configurações."
-                : "As marcadas ficam disponíveis nos recebimentos. As outras ficam ocultas."}
+        <div className="border-b border-gray-100 px-5 pb-4 pt-5">
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-gray-600">
+              Configuração inicial do escritório
             </p>
-            <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-              {(step === "areas" ? areas : payments).map((choice) => {
-                const chosen = step === "areas" ? chosenAreas : chosenPayments;
-                const checked = chosen.includes(choice.value);
-                return (
-                  <li key={choice.value}>
+            {step !== "done" ? (
+              <button
+                type="button"
+                onClick={postpone}
+                disabled={busy}
+                className="-mr-2 -mt-1 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-medium text-gray-700 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-dark disabled:opacity-50"
+              >
+                Continuar depois
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
+
+          <ol
+            className="mt-3 grid grid-cols-3 gap-2"
+            aria-label="Etapas da configuração"
+          >
+            {ONBOARDING_STEPS.map((s, index) => {
+              const done = index < current;
+              const isCurrent = index === current;
+              return (
+                <li
+                  key={s.id}
+                  aria-current={isCurrent ? "step" : undefined}
+                  className="flex min-w-0 items-center gap-1.5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                      done
+                        ? "bg-primary text-white"
+                        : isCurrent
+                          ? "bg-secondary text-primary"
+                          : "bg-gray-100 text-gray-600"
+                    }`}
+                  >
+                    {done ? <Check className="h-3.5 w-3.5" /> : index + 1}
+                  </span>
+                  <span
+                    className={`min-w-0 text-[11px] leading-tight sm:text-xs ${
+                      isCurrent
+                        ? "font-semibold text-gray-900"
+                        : "text-gray-600"
+                    }`}
+                  >
+                    <span className="sm:hidden" aria-hidden="true">
+                      {s.short}
+                    </span>
+                    <span className="hidden sm:inline">{s.label}</span>
+                    <span className="sr-only sm:hidden">{s.label}</span>
+                    <span className="sr-only">
+                      {done ? " (concluída)" : isCurrent ? " (atual)" : ""}
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          <div
+            className="mt-3 h-1.5 overflow-hidden rounded-full bg-gray-100"
+            role="progressbar"
+            aria-label="Progresso da configuração"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={progress}
+          >
+            <div
+              className="h-full rounded-full bg-secondary transition-all"
+              style={{ width: `${progress}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+          {step === "areas" || step === "payments" ? (
+            <>
+              <h2
+                id="escritorio-inicial-titulo"
+                className="text-xl font-semibold text-gray-900"
+              >
+                {step === "areas"
+                  ? "Em quais áreas o escritório atua?"
+                  : "Quais formas de pagamento o escritório aceita?"}
+              </h2>
+              <p
+                id="escritorio-inicial-descricao"
+                className="mt-1 text-sm text-gray-700"
+              >
+                {step === "areas"
+                  ? "Elas formam a lista de áreas jurídicas usada em processos e atendimentos. Dá para ajustar depois em Configurações."
+                  : "Aparecem ao registrar recebimentos. As desmarcadas só ficam ocultas e podem ser ativadas depois."}
+              </p>
+              <ul className="mt-4 grid gap-2 sm:grid-cols-2">
+                {(step === "areas" ? areas : payments).map((choice) => {
+                  const chosen =
+                    step === "areas" ? chosenAreas : chosenPayments;
+                  const checked = chosen.includes(choice.value);
+                  return (
+                    <li key={choice.value}>
+                      <label
+                        className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+                          checked
+                            ? "border-primary bg-sky-50 text-primary"
+                            : "border-gray-200 text-gray-800"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 shrink-0"
+                          checked={checked}
+                          onChange={() =>
+                            step === "areas"
+                              ? toggle(
+                                  chosenAreas,
+                                  choice.value,
+                                  setChosenAreas,
+                                )
+                              : toggle(
+                                  chosenPayments,
+                                  choice.value,
+                                  setChosenPayments,
+                                )
+                          }
+                        />
+                        <span className="min-w-0">{choice.label}</span>
+                      </label>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          ) : null}
+
+          {step === "monitoring" ? (
+            <>
+              <h2
+                id="escritorio-inicial-titulo"
+                className="text-xl font-semibold text-gray-900"
+              >
+                OAB e monitoramento
+              </h2>
+              <p
+                id="escritorio-inicial-descricao"
+                className="mt-1 text-sm text-gray-700"
+              >
+                Com a OAB, o LegisPro identifica as publicações, intimações e
+                comunicações judiciais do escritório. A OAB não dá acesso a
+                processos sigilosos nem de terceiros.
+              </p>
+
+              <dl className="mt-3 space-y-1.5 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2.5 text-xs">
+                <div>
+                  <dt className="inline font-semibold text-gray-900">
+                    {TERMOS.publicacoes}:
+                  </dt>{" "}
+                  <dd className="inline text-gray-700">
+                    consulta por OAB incluída no seu plano. Fonte:{" "}
+                    {FONTE_PUBLICACOES_JUDICIAIS}.
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-semibold text-gray-900">
+                    {TERMOS.monitoramento}:
+                  </dt>{" "}
+                  <dd className="inline text-gray-700">
+                    {commercial === null
+                      ? "verificando o seu plano…"
+                      : commercial.entitled
+                        ? "contratado. A ativação é feita em até 24 horas depois de concluir."
+                        : "módulo adicional, não incluído no seu plano."}
+                  </dd>
+                </div>
+              </dl>
+
+              <div className="mt-4 space-y-3">
+                <div>
+                  <label
+                    htmlFor="onb-nome"
+                    className="mb-1 block text-xs font-medium text-gray-700"
+                  >
+                    Nome profissional{" "}
+                    <span className="font-normal text-gray-600">
+                      (opcional)
+                    </span>
+                  </label>
+                  <input
+                    id="onb-nome"
+                    value={professionalName}
+                    onChange={(e) => setProfessionalName(e.target.value)}
+                    maxLength={120}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                  />
+                </div>
+                {oabs.map((oab, index) => (
+                  <div key={index} className="flex gap-2">
+                    <div className="min-w-0 flex-1">
+                      <label
+                        htmlFor={`onb-oab-${index}`}
+                        className="mb-1 block text-xs font-medium text-gray-700"
+                      >
+                        {index === 0
+                          ? "Número da OAB"
+                          : `OAB adicional ${index}`}
+                      </label>
+                      <input
+                        id={`onb-oab-${index}`}
+                        value={oab.number}
+                        inputMode="numeric"
+                        onChange={(e) =>
+                          setOabs(
+                            oabs.map((o, i) =>
+                              i === index
+                                ? { ...o, number: e.target.value }
+                                : o,
+                            ),
+                          )
+                        }
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor={`onb-uf-${index}`}
+                        className="mb-1 block text-xs font-medium text-gray-700"
+                      >
+                        UF da inscrição
+                      </label>
+                      <input
+                        id={`onb-uf-${index}`}
+                        value={oab.uf}
+                        maxLength={2}
+                        placeholder="RS"
+                        onChange={(e) =>
+                          setOabs(
+                            oabs.map((o, i) =>
+                              i === index
+                                ? { ...o, uf: e.target.value.toUpperCase() }
+                                : o,
+                            ),
+                          )
+                        }
+                        className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm"
+                      />
+                    </div>
+                  </div>
+                ))}
+                {oabs.length < maxOabs ? (
+                  <button
+                    type="button"
+                    className="text-xs font-semibold text-primary underline underline-offset-2"
+                    onClick={() => setOabs([...oabs, { uf: "", number: "" }])}
+                  >
+                    + Adicionar outra OAB
+                  </button>
+                ) : null}
+                {commercial?.entitled ? (
+                  <label className="flex items-start gap-2 rounded-xl border border-gray-200 px-3 py-2.5 text-sm text-gray-800">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      checked={retro}
+                      onChange={(e) => setRetro(e.target.checked)}
+                    />
+                    <span>
+                      {retroLabel(commercial.retroMonths)}
+                      <span className="block text-xs text-gray-600">
+                        Busca retroativa: traz comunicações anteriores e começa
+                        depois da ativação.{" "}
+                        {commercial.freeRetroAvailable
+                          ? "Gratuita para a primeira OAB do escritório."
+                          : "Opcional e cobrada à parte, só depois da sua confirmação."}
+                      </span>
+                    </span>
+                  </label>
+                ) : null}
+                <fieldset>
+                  <legend className="mb-1 text-xs font-medium text-gray-700">
+                    Como quer ser avisado de novas comunicações judiciais?
+                  </legend>
+                  {(
+                    [
+                      ["email", "E-mail a cada nova intimação"],
+                      ["painel", "Aviso no painel"],
+                      ["resumoDiario", "Resumo diário por e-mail"],
+                    ] as const
+                  ).map(([key, label]) => (
                     <label
-                      className={`flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-3 text-sm ${
-                        checked
-                          ? "border-primary bg-sky-50 text-primary"
-                          : "border-gray-200 text-gray-800"
-                      }`}
+                      key={key}
+                      className="flex min-h-8 items-center gap-2 text-sm text-gray-800"
                     >
                       <input
                         type="checkbox"
                         className="h-4 w-4"
-                        checked={checked}
-                        onChange={() =>
-                          step === "areas"
-                            ? toggle(chosenAreas, choice.value, setChosenAreas)
-                            : toggle(
-                                chosenPayments,
-                                choice.value,
-                                setChosenPayments,
-                              )
+                        checked={notify[key]}
+                        onChange={(e) =>
+                          setNotify({ ...notify, [key]: e.target.checked })
                         }
                       />
-                      {choice.label}
+                      {label}
                     </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </>
-        ) : null}
-
-        {step === "monitoring" ? (
-          <>
-            <h2
-              id="escritorio-inicial-titulo"
-              className="mt-1 text-xl font-semibold text-gray-900"
-            >
-              Monitoramento jurídico
-            </h2>
-            <p className="mt-1 text-sm text-gray-600">
-              Com a OAB, o LegisPro acompanha publicações, intimações e
-              comunicações judiciais.{" "}
-              {commercial?.entitled
-                ? "Depois de concluir, a ativação do monitoramento jurídico é feita em até 24 horas."
-                : "As publicações judiciais por OAB já estão incluídas no seu plano; o monitoramento jurídico é um módulo adicional."}
-            </p>
-            <div className="mt-4 space-y-3">
-              <div>
-                <label
-                  htmlFor="onb-nome"
-                  className="block text-xs text-gray-600 mb-1"
-                >
-                  Nome profissional
-                </label>
-                <input
-                  id="onb-nome"
-                  value={professionalName}
-                  onChange={(e) => setProfessionalName(e.target.value)}
-                  maxLength={120}
-                  className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-                />
+                  ))}
+                  <p className="mt-1 text-xs text-gray-600">
+                    Dá para mudar essas preferências depois.
+                  </p>
+                </fieldset>
               </div>
-              {oabs.map((oab, index) => (
-                <div key={index} className="flex gap-2">
-                  <div className="flex-1">
-                    <label
-                      htmlFor={`onb-oab-${index}`}
-                      className="block text-xs text-gray-600 mb-1"
-                    >
-                      {index === 0 ? "Número da OAB" : `OAB adicional ${index}`}
-                    </label>
-                    <input
-                      id={`onb-oab-${index}`}
-                      value={oab.number}
-                      inputMode="numeric"
-                      onChange={(e) =>
-                        setOabs(
-                          oabs.map((o, i) =>
-                            i === index ? { ...o, number: e.target.value } : o,
-                          ),
-                        )
-                      }
-                      className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={`onb-uf-${index}`}
-                      className="block text-xs text-gray-600 mb-1"
-                    >
-                      UF da inscrição
-                    </label>
-                    <input
-                      id={`onb-uf-${index}`}
-                      value={oab.uf}
-                      maxLength={2}
-                      onChange={(e) =>
-                        setOabs(
-                          oabs.map((o, i) =>
-                            i === index
-                              ? { ...o, uf: e.target.value.toUpperCase() }
-                              : o,
-                          ),
-                        )
-                      }
-                      className="w-20 rounded-lg border border-gray-200 px-3 py-2 text-sm"
-                    />
-                  </div>
+            </>
+          ) : null}
+
+          {step === "done" ? (
+            <>
+              <h2
+                id="escritorio-inicial-titulo"
+                className="text-xl font-semibold text-gray-900"
+              >
+                Tudo pronto
+              </h2>
+              <p
+                id="escritorio-inicial-descricao"
+                className="mt-2 text-sm text-gray-700"
+              >
+                {requested > 0
+                  ? `Recebemos o pedido de ativação do monitoramento jurídico. Ele fica ativo em até 24 horas; acompanhe em ${CONFIG_OABS}.`
+                  : `Você pode cadastrar ou ativar a OAB quando quiser em ${CONFIG_OABS}.`}
+              </p>
+              {offers.map((offer) => (
+                <div
+                  key={`${offer.code}-${offer.message}`}
+                  className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900"
+                >
+                  {offer.message}{" "}
+                  <Link href={offer.href} className="font-semibold underline">
+                    Ver opções
+                  </Link>
                 </div>
               ))}
-              {oabs.length < maxOabs ? (
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary"
-                  onClick={() => setOabs([...oabs, { uf: "", number: "" }])}
-                >
-                  + Adicionar outra OAB
-                </button>
-              ) : null}
-              {commercial?.entitled ? (
-                <label className="flex items-start gap-2 text-sm text-gray-800">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 h-4 w-4"
-                    checked={retro}
-                    onChange={(e) => setRetro(e.target.checked)}
-                  />
-                  <span>
-                    {retroLabel(commercial.retroMonths)}
-                    <span className="block text-xs text-gray-500">
-                      {commercial.freeRetroAvailable
-                        ? "Gratuito para a primeira OAB do escritório. Roda depois da ativação."
-                        : "Opcional e cobrado à parte, só depois da sua confirmação."}
-                    </span>
-                  </span>
-                </label>
-              ) : null}
-              <fieldset>
-                <legend className="text-xs text-gray-600 mb-1">
-                  Como quer ser avisado?
-                </legend>
-                {(
-                  [
-                    ["email", "E-mail a cada nova intimação"],
-                    ["painel", "Aviso no painel"],
-                    ["resumoDiario", "Resumo diário por e-mail"],
-                  ] as const
-                ).map(([key, label]) => (
-                  <label
-                    key={key}
-                    className="flex items-center gap-2 text-sm text-gray-800"
-                  >
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4"
-                      checked={notify[key]}
-                      onChange={(e) =>
-                        setNotify({ ...notify, [key]: e.target.checked })
-                      }
-                    />
-                    {label}
-                  </label>
-                ))}
-              </fieldset>
-            </div>
-          </>
-        ) : null}
+            </>
+          ) : null}
 
-        {step === "done" ? (
-          <>
-            <h2
-              id="escritorio-inicial-titulo"
-              className="mt-1 text-xl font-semibold text-gray-900"
-            >
-              Tudo pronto
-            </h2>
-            {requested > 0 ? (
-              <p className="mt-2 text-sm text-gray-700">
-                Recebemos o pedido de ativação do monitoramento jurídico. Ele
-                fica ativo em até 24 horas; acompanhe em Configurações → OABs e
-                publicações judiciais.
-              </p>
-            ) : (
-              <p className="mt-2 text-sm text-gray-700">
-                Você pode cadastrar ou ativar a OAB quando quiser em
-                Configurações → OABs e publicações judiciais.
-              </p>
-            )}
-            {offers.map((offer) => (
-              <div
-                key={`${offer.code}-${offer.message}`}
-                className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900"
-              >
-                {offer.message}{" "}
-                <Link href={offer.href} className="font-semibold underline">
-                  Ver opções
-                </Link>
-              </div>
-            ))}
-          </>
-        ) : null}
+          {error ? (
+            <p role="alert" className="mt-3 text-sm text-amber-900">
+              {error}
+            </p>
+          ) : null}
+        </div>
 
-        {error ? (
-          <p role="alert" className="mt-3 text-sm text-amber-800">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 px-5 py-3">
+          {step === "areas" && chosenAreas.length === 0 ? (
+            <p className="mr-auto text-xs text-gray-600">
+              Marque ao menos uma área.
+            </p>
+          ) : null}
+          {step === "payments" && chosenPayments.length === 0 ? (
+            <p className="mr-auto text-xs text-gray-600">
+              Marque ao menos uma forma.
+            </p>
+          ) : null}
           {step === "payments" || step === "monitoring" ? (
             <button
               type="button"
-              className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700"
+              className="min-h-10 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
               onClick={() =>
                 setStep(step === "payments" ? "areas" : "payments")
               }
@@ -420,7 +622,7 @@ export default function EscritorioInicial() {
           {step === "areas" ? (
             <button
               type="button"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="min-h-10 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
               disabled={chosenAreas.length === 0}
               onClick={() => setStep("payments")}
             >
@@ -430,7 +632,7 @@ export default function EscritorioInicial() {
           {step === "payments" ? (
             <button
               type="button"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+              className="min-h-10 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
               disabled={chosenPayments.length === 0}
               onClick={() => setStep("monitoring")}
             >
@@ -441,7 +643,7 @@ export default function EscritorioInicial() {
             <>
               <button
                 type="button"
-                className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-700"
+                className="min-h-10 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-800 hover:bg-gray-50"
                 disabled={busy}
                 onClick={() => void finish(true)}
               >
@@ -449,7 +651,7 @@ export default function EscritorioInicial() {
               </button>
               <button
                 type="button"
-                className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
+                className="min-h-10 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white disabled:opacity-50"
                 disabled={busy || filledOabs.length === 0}
                 onClick={() => void finish(false)}
               >
@@ -460,7 +662,7 @@ export default function EscritorioInicial() {
           {step === "done" ? (
             <button
               type="button"
-              className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white"
+              className="min-h-10 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white"
               onClick={() => setOpen(false)}
             >
               Ir para o painel

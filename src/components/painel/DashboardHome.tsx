@@ -15,6 +15,7 @@ import {
 import DashboardBody from "./dashboard/DashboardBody";
 import type { DashboardPeriodValue } from "./dashboard/DashboardPeriodFilter";
 import OnboardingCard from "./onboarding/OnboardingCard";
+import MonitoramentoPendenteAviso from "./onboarding/MonitoramentoPendenteAviso";
 import PesquisaCard from "./pesquisa/PesquisaCard";
 
 function initialPeriod(): DashboardPeriodValue {
@@ -194,6 +195,7 @@ export default function DashboardHome({ userName }: { userName: string }) {
 
   return (
     <div className="space-y-6">
+      <MonitoramentoPendenteAviso />
       <OnboardingCard />
       <PesquisaCard />
       {updated && (

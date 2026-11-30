@@ -39,6 +39,7 @@ const CLIENT_FILES = [
   "src/components/painel/publicacoes/ProcessoPublicacoes.tsx",
   "src/components/painel/publicacoes/SijForaDoPlano.tsx",
   "src/components/painel/publicacoes/SijSettingsCard.tsx",
+  "src/components/painel/onboarding/MonitoramentoPendenteAviso.tsx",
   "src/app/painel/(protected)/atualizacoes/page.tsx",
 ];
 
