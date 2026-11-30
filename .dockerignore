@@ -58,3 +58,12 @@ docs
 # Compose/deploy — usados FORA da imagem (na VPS), nunca dentro dela
 docker-compose*.yml
 deploy
+
+# Backups e chaves — nunca entram no contexto de build
+*.dump
+*.sql.gz
+*.bak
+*.p12
+*.pfx
+id_rsa
+id_ed25519
