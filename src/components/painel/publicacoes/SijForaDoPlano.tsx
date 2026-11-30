@@ -19,9 +19,10 @@ export default function SijForaDoPlano({
     >
       <Lock aria-hidden="true" className="h-4 w-4 shrink-0" />
       <p className="min-w-0 flex-1">
-        A importação automática de publicações e intimações não está no seu
-        plano. Ela vem nos planos Plus e Premium e pode ser contratada à parte
-        no Basic. As publicações já importadas continuam disponíveis.
+        O monitoramento jurídico (recebimento automático de publicações e
+        intimações) não está no seu plano. Ele vem nos planos Plus e Premium e
+        pode ser contratado à parte no Basic. As comunicações já recebidas
+        continuam disponíveis.
       </p>
       {podeContratar ? (
         <Link

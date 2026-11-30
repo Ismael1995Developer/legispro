@@ -26,8 +26,8 @@ export default async function AtualizacoesPage({
           Atualizações processuais
         </h1>
         <p className="text-sm text-gray-500">
-          Publicações importadas do SIJ para triagem e, abaixo, a consulta ao
-          vivo do DJEN pela OAB.
+          Primeiro, as comunicações recebidas pelo monitoramento jurídico, para
+          triagem; abaixo, as publicações judiciais consultadas pela OAB.
         </p>
       </div>
       <CaixaPublicacoes isAdmin={isAdmin} initialProcessId={processId} />
