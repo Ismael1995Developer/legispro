@@ -44,8 +44,14 @@ async function main() {
   const config = getPlatformSijConfig();
   const dateFrom = process.env.SIJ_PROBE_DATE_FROM ?? "";
   const dateTo = process.env.SIJ_PROBE_DATE_TO ?? "";
-  if (!config || !/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) || !/^\d{4}-\d{2}-\d{2}$/.test(dateTo)) {
-    console.error("Faltam SIJ_API_TOKEN e/ou SIJ_PROBE_DATE_FROM/TO (YYYY-MM-DD).");
+  if (
+    !config ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(dateFrom) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(dateTo)
+  ) {
+    console.error(
+      "Faltam SIJ_API_TOKEN e/ou SIJ_PROBE_DATE_FROM/TO (YYYY-MM-DD).",
+    );
     process.exit(2);
   }
   let calls = 0;
@@ -70,7 +76,9 @@ async function main() {
   }
   console.log(`chamadas HTTP: ${calls}`);
   for (const path of [...paths.keys()].sort()) {
-    console.log(`${path}\t${[...paths.get(path)!].join("|")}\t${counts.get(path)}`);
+    console.log(
+      `${path}\t${[...paths.get(path)!].join("|")}\t${counts.get(path)}`,
+    );
   }
 }
 
