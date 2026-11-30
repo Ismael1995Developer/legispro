@@ -222,6 +222,8 @@ services:
           call agenda-reminders
           [ $$((i % 4)) -eq 0 ] && call financial-recurrences
           [ $$((i % 48)) -eq 0 ] && call sij-publications
+          # Chamado de ativação do SIJ pendente (ponte fora do ar) e retroativo.
+          [ $$((i % 2)) -eq 0 ] && call sij-activation
           [ $$((i % 96)) -eq 0 ] && call crm-retention
           i=$$((i + 1))
           sleep 900

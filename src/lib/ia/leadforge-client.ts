@@ -208,6 +208,39 @@ export function fetchExtrasView(
   );
 }
 
+/* -------- Monitoramento SIJ: pedido estruturado (Feature-063 LeadForge) -------- */
+
+/** Corpo v1 de `POST /api/platform/legispro/sij/v1/ativacoes`. Sem conteúdo
+ * jurídico: escritório (slug na query), OAB, operação, prazo e retroativo. */
+export interface SijActivationPayload {
+  version: 1;
+  requestId: number;
+  idempotencyKey: string;
+  operation: "ACTIVATE" | "DEACTIVATE";
+  reason: string | null;
+  oab: { uf: string; number: string; sijStatus: string };
+  professionalName: string | null;
+  retro: { kind: string; months: number; status: string } | null;
+  slaDueAt: string;
+  /** Só quando há usuário autenticado com e-mail válido; nunca vazio. */
+  requester?: BridgeRequester;
+}
+
+export function postSijActivation(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  input: SijActivationPayload,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<{ created: boolean; ticketId?: string | null }>> {
+  return call(
+    config,
+    `/api/platform/legispro/sij/v1/ativacoes?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "POST", body: JSON.stringify(input) },
+    10_000,
+    fetchImpl,
+  );
+}
+
 /* -------- Suporte, sugestões e indicações (Feature-044) -------- */
 
 export const SUPPORT_CATEGORIES = [

@@ -87,7 +87,51 @@ export function djenOabLimit(raw: unknown): number {
   return Math.min(DJEN_OABS_MAX, Math.max(DJEN_OABS_INCLUDED, value));
 }
 
+/**
+ * Monitoramento SIJ (docs/monitoramento-juridico/LEADFORGE-CONTRACT.md).
+ * Quantidades vêm da LeadForge (`limits.sijOabs`, `limits.sijRetroMonths`);
+ * sem valor enviado vale o mínimo combinado: 1 OAB incluída no plano com SIJ
+ * e retroativo de 3 meses. Nada aqui cobra: só decide se cabe ou se precisa
+ * de contratação adicional.
+ */
+export const SIJ_OABS_DEFAULT = 1;
+export const SIJ_OABS_MAX = 50;
+export const SIJ_RETRO_MONTHS_DEFAULT = 3;
+export const SIJ_RETRO_MONTHS_MAX = 12;
+
+export function sijPlanLimits(raw: unknown): {
+  oabs: number;
+  retroMonths: number;
+} {
+  const limits =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? ((raw as { limits?: unknown }).limits as
+          | Record<string, unknown>
+          | undefined)
+      : undefined;
+  const pick = (key: string, min: number, max: number, fallback: number) => {
+    const value = limits?.[key];
+    return typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= min &&
+      value <= max
+      ? value
+      : fallback;
+  };
+  return {
+    oabs: pick("sijOabs", 0, SIJ_OABS_MAX, SIJ_OABS_DEFAULT),
+    retroMonths: pick(
+      "sijRetroMonths",
+      1,
+      SIJ_RETRO_MONTHS_MAX,
+      SIJ_RETRO_MONTHS_DEFAULT,
+    ),
+  };
+}
+
 export interface PlanLimits {
+  sijOabs?: number;
+  sijRetroMonths?: number;
   djenOabs?: number;
   users?: number;
   storageGb?: number;
@@ -160,6 +204,20 @@ export function normalizeLimits(input: unknown): PlanLimits | null {
         return null;
       }
       out.djenOabs = value;
+      continue;
+    }
+    if (key === "sijOabs" || key === "sijRetroMonths") {
+      const max = key === "sijOabs" ? SIJ_OABS_MAX : SIJ_RETRO_MONTHS_MAX;
+      const min = key === "sijOabs" ? 0 : 1;
+      if (
+        typeof value !== "number" ||
+        !Number.isInteger(value) ||
+        value < min ||
+        value > max
+      ) {
+        return null;
+      }
+      out[key] = value;
       continue;
     }
     if ((QUOTA_KEYS as readonly string[]).includes(key) && isQuota(value)) {

@@ -8,6 +8,8 @@ const prismaMock = vi.hoisted(() => ({
   client: { count: vi.fn() },
   process: { count: vi.fn() },
   dataImportBatch: { count: vi.fn() },
+  // Feature-063 (LeadForge): OABs do SIJ ativas e na fila.
+  monitoredOab: { count: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 const djenMock = vi.hoisted(() => ({ getDjenOabs: vi.fn() }));
@@ -45,6 +47,9 @@ describe("GET /api/platform/tenants/:slug/facts", () => {
     prismaMock.client.count.mockResolvedValue(3);
     prismaMock.process.count.mockResolvedValue(5);
     prismaMock.dataImportBatch.count.mockResolvedValue(1);
+    prismaMock.monitoredOab.count
+      .mockResolvedValueOnce(2) // ativas
+      .mockResolvedValueOnce(1); // pedidas ou cadastradas
     djenMock.getDjenOabs.mockResolvedValue({ oabs: [{}], limit: 1 });
   });
 
@@ -74,8 +79,13 @@ describe("GET /api/platform/tenants/:slug/facts", () => {
       processes: 5,
       importsCompleted: 1,
       oabConfigured: true,
+      sijOabsActive: 2,
+      sijOabsPending: 1,
       officeContactFilled: false,
       ageDays: 10,
+    });
+    expect(prismaMock.monitoredOab.count).toHaveBeenCalledWith({
+      where: { tenantId: "t1", sijStatus: "ACTIVE" },
     });
     expect(prismaMock.client.count).toHaveBeenCalledWith({
       where: { tenantId: "t1" },
