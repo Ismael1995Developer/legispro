@@ -1,6 +1,6 @@
 # Contrato LegisPro ↔ LeadForge: monitoramento SIJ (v1)
 
-**Estado:** os dois lados estão implementados em dev, sem publicação. Lado LeadForge: Feature-063 (repositório `leadforge_digital`, branch `feat/feature-063-monitoramento-legispro`). Os testes de integração dos dois lados aguardam o Docker.
+**Estado (30/11/2026):** os dois lados estão mesclados na `main` e **não publicados**. LegisPro: Bloco A, PR #67 (30/11/2026). LeadForge: Feature-063 (repositório `leadforge_digital`), PR #632 (28/11/2026). A publicação segue a ordem do fim deste documento e fica com a FORGE.
 
 **Versão:** vai no caminho (`/v1/`) e no corpo e nas respostas (`"version": 1`).
 

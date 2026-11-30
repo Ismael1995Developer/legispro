@@ -1,5 +1,19 @@
 # Changelog — Reliability & Security
 
+## Status dos hotfixes (30/11/2026) — fora do Bloco A
+
+Registro separado do monitoramento jurídico. Todos estão mesclados na `main`; a publicação fica com a FORGE e **não foi verificada** nesta entrega.
+
+| Hotfix                | PR / repositório                                                       | Mesclado   | Situação                                                                                                                        |
+| --------------------- | ---------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Autenticação          | #63 `fix/lp-support-login` (LegisPro)                                  | 27/11/2026 | Na `main`. A marca `lp_support` órfã deixa de trancar o login                                                                   |
+| Pagamento             | #630 `fix/bug-044-isencao-plano-credencial-legispro` (LeadForge)       | 27/11/2026 | Na `main` da LeadForge. Isento não recebe cobrança; Basic não vira gratuito (Bug-044)                                           |
+| Telemetria/capacidade | #64 (LegisPro) e #631 (LeadForge), `hotfix/capacidade-pool-telemetria` | 27/11/2026 | Nas duas `main`. Conexões abertas não contam como pool cheio; parser aceita telemetria v2                                       |
+| Exclusão de usuários  | #65 `fix/delete-user-multi-tenant` (LegisPro)                          | 28/11/2026 | Na `main`. Exclusão física só sem vínculo ativo em outro escritório                                                             |
+| Frontend              | #66 `fix/frontend-quality-ux` (LegisPro)                               | 28/11/2026 | Na `main`. Entrega 1 (PanelShell, modal, Kanban, Processos, Clientes e Login). Detalhes em `docs/frontend-quality/CHANGELOG.md` |
+
+Os quatro hotfixes do LegisPro entram na mesma imagem que o Bloco A, porque a publicação parte da `main`. A FORGE valida cada um como item próprio.
+
 ## Fase 3 (bloco 2), Fases 4/5 iniciais e preparo da Fase 6 (27/11/2026)
 
 Sem commit, push, PR ou deploy. **Uma migration nova, aditiva** (`20261126200000_session_revocation`), aplicada só no banco `_test`. Nenhuma ferramenta foi instalada no projeto: Semgrep, Trivy, Cosign e Valkey rodam via Docker.

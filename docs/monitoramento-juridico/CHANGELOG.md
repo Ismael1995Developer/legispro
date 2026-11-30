@@ -1,5 +1,15 @@
 # Changelog — monitoramento jurídico
 
+## 30/11/2026 — Bloco A mesclado na `main` (não publicado)
+
+- **PR #67** (`feat/monitoramento-bloco-a`) mesclado em 30/11/2026, merge `f25448c`. Gate aprovado. Os quatro commits do PR estão na `main`: `7488d97`, `305e349`, `d1989bb`, `6ae9b1a`.
+- **Conteúdo:** A1 (ingestão central, MJ-001), A2 (OAB unificada, DJEN pela `MonitoredOab`), A7 (MJ-003, MJ-004), fluxo comercial do SIJ e a documentação deste diretório.
+- **Migrations novas** (aditivas, ainda não aplicadas em produção): `20261127120000_sij_central_ingest` e `20261127180000_sij_activation_flow`.
+- **Publicação:** fica com a FORGE. Roteiro em [RUNBOOK-A1.md → "Publicação do Bloco A"](./RUNBOOK-A1.md#publicação-do-bloco-a-forge).
+- **LeadForge:** Feature-063 mesclada na `main` da LeadForge (PR #632, 28/11/2026). Contrato conferido nos dois lados: rotas, chave `lf063:<pedido>:<ação>:<seq>`, flag `LEGISPRO_SEND_SIJ_LIMITS` e ordem de publicação.
+- **Fora deste bloco:** os hotfixes de autenticação, pagamento, telemetria, exclusão de usuários e frontend estão em `docs/reliability/CHANGELOG.md`. O ajuste de infraestrutura para 100 pessoas está na branch `feat/capacidade-infra-100` e não entra nesta publicação.
+- **Próximas entregas:** A3, A4, A5 e A6 (ver [ROADMAP.md](./ROADMAP.md)). Nenhuma iniciada.
+
 ## 27/11/2026 — Integração com a Feature-063 da LeadForge (dev, não publicado)
 
 - **Chamado estruturado:** `POST /api/platform/legispro/sij/v1/ativacoes` (`postSijActivation`).

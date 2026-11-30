@@ -4,13 +4,19 @@
 
 ## Bloco A — sem dependência do fornecedor (maior valor, começa já)
 
-**Andamento (27/11/2026):**
+**Andamento (30/11/2026): entrega do Bloco A encerrada.**
 
-- **A1 feito em dev**, atrás da flag `SIJ_CENTRAL_SYNC`. Virada e rollback: [RUNBOOK-A1.md](./RUNBOOK-A1.md).
-- **A2 feito em dev:** modelo, estados, ativação manual pela plataforma, backfill, APIs, DJEN pela OAB unificada (com espelho para rollback) e tela "OABs monitoradas".
+- **Mesclado na `main`** pelo PR #67 (merge `f25448c`, 30/11/2026), com o gate aprovado. Entraram A1, A2, A7 e o fluxo comercial do SIJ.
+- **Publicação e validação operacional: FORGE.** Roteiro e dependências em [RUNBOOK-A1.md → "Publicação do Bloco A"](./RUNBOOK-A1.md#publicação-do-bloco-a-forge). Nenhum deploy foi feito por esta entrega.
+- **Próximas entregas:** A3 → A4 → A5 → A6 (tabela abaixo). Nenhuma começou; cada uma precisa de aprovação própria.
+
+Histórico (27/11/2026):
+
+- **A1 feito**, atrás da flag `SIJ_CENTRAL_SYNC`. Virada e rollback: [RUNBOOK-A1.md](./RUNBOOK-A1.md).
+- **A2 feito:** modelo, estados, ativação manual pela plataforma, backfill, APIs, DJEN pela OAB unificada (com espelho para rollback) e tela "OABs monitoradas".
 - **A7 feito:** MJ-003 e MJ-004 corrigidos.
 - **Provedores:** a matriz está em [PROVIDERS.md](./PROVIDERS.md) e a arquitetura mínima proposta em [PROVIDER-HUB.md](./PROVIDER-HUB.md). O A3 e o A6 seguem essa proposta depois de aprovada.
-- **Fluxo comercial do SIJ (prioridade de 27/11/2026) feito em dev:**
+- **Fluxo comercial do SIJ (prioridade de 27/11/2026) feito:**
   - onboarding com OAB, retroativo e avisos;
   - pedido de ativação com chamado na LeadForge, recuperação e prazo de 24 h;
   - confirmação, suspensão, cancelamento e falha pela ponte v1 idempotente;
@@ -20,8 +26,15 @@
   Ver [LEADFORGE-CONTRACT.md](./LEADFORGE-CONTRACT.md).
 
 - **Campos novos do SIJ** (capa, partes, movimentações): aguardam a documentação do fornecedor e um teste controlado ([SIJ-FIELD-VALIDATION.md](./SIJ-FIELD-VALIDATION.md)).
-- **Próximos:** A3 (CNJ) → A4 (processos encontrados) → A5 (notificações) → A6 (consumo na Gestão SaaS).
-- Nada publicado.
+
+**Próximas entregas (registradas em 30/11/2026, não iniciadas):**
+
+| Ordem | Entrega                         | Depende de                                                                                                       |
+| ----- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| 1     | A3 — cadastro de processo (CNJ) | Bloco A publicado (usa as comunicações já recebidas); aprovação da proposta do [PROVIDER-HUB](./PROVIDER-HUB.md) |
+| 2     | A4 — "novo processo encontrado" | A3 (cadastro assistido) e A1 ligado em produção                                                                  |
+| 3     | A5 — notificações sem repetição | A4 (evento novo)                                                                                                 |
+| 4     | A6 — consumo na Gestão SaaS     | A1 ligado (dados de `SijIngestRun`); lado LeadForge para exibir os agregados; proposta do PROVIDER-HUB           |
 
 | #   | Entrega                                                                                                                                                                                                                                                                                                                       | Critério de aceitação                                                                                                                                                   |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
