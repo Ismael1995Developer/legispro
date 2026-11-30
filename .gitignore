@@ -261,6 +261,8 @@ scripts/*
 # evidência e detecção para rodar na VPS; sem segredo nem dado.
 !scripts/reliability/
 !scripts/reliability/*
+# Checagem local de nomes privados antes do commit. Não imprime segredo.
+!scripts/verificar-segredos.ps1
 
 #modules
 modules/*
@@ -290,3 +292,14 @@ modules/*
 /secrets/
 client_secret_*.json
 docs/reliability/private/
+
+# Repositório público — dumps, chaves e backups nunca entram no Git
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.sql.gz
+*.bak
+id_rsa
+id_ed25519
