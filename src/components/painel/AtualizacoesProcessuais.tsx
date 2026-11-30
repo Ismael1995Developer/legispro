@@ -10,6 +10,7 @@ import {
   Loader2,
 } from "lucide-react";
 import type { Publicacao } from "@/lib/djen/client";
+import { FONTE_PUBLICACOES_JUDICIAIS, TERMOS } from "@/lib/ui/termos-juridicos";
 
 const KIND_LABELS: Record<Publicacao["contentKind"], string> = {
   PUBLICACAO: "Publicação",
@@ -58,11 +59,14 @@ export default function AtualizacoesProcessuais({
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold text-gray-900">
-            Atualizações processuais
+            {TERMOS.publicacoes}
           </h2>
           <p className="mt-0.5 text-xs text-gray-500">
-            Publicações encontradas pela integração processual configurada com a
-            OAB.
+            Comunicações encontradas pela consulta por OAB, incluída no seu
+            plano.
+          </p>
+          <p className="mt-0.5 text-[11px] text-gray-500">
+            Fonte: {FONTE_PUBLICACOES_JUDICIAIS}.
           </p>
         </div>
         {compact && (
@@ -77,7 +81,8 @@ export default function AtualizacoesProcessuais({
 
       {publications === null ? (
         <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-400">
-          <Loader2 className="h-4 w-4 animate-spin" /> Consultando o DJEN…
+          <Loader2 className="h-4 w-4 animate-spin" />{" "}
+          {TERMOS.consultandoPublicacoes}
         </div>
       ) : publications.length === 0 ? (
         <div className="py-10 text-center">

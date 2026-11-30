@@ -354,7 +354,7 @@ async function automaticGuard(args: {
   db: DbClient;
 }): Promise<string | null> {
   if (!args.automationEnabled) {
-    return "Automação desligada (Configurações → SIJ): ficou como sugestão.";
+    return "Automação desligada (Configurações → Monitoramento jurídico): ficou como sugestão.";
   }
   if (args.action.workflowInstanceId !== null) {
     return "Tarefa de caso (workflow): só o caso move.";

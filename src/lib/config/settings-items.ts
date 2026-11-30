@@ -145,14 +145,14 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
   },
   {
     slug: "publicacoes",
-    titulo: "Monitoramento de OAB",
+    titulo: "OABs e publicações judiciais",
     icone: Scale,
     tom: "emerald",
     kind: "secao",
   },
   {
     slug: "sij",
-    titulo: "Publicações e intimações",
+    titulo: "Monitoramento jurídico",
     icone: Inbox,
     tom: "indigo",
     kind: "secao",
@@ -208,7 +208,7 @@ export const MARKETPLACE_MODULES: readonly SettingsItem[] = [
   },
   {
     slug: "mod-sij",
-    titulo: "Publicações SIJ",
+    titulo: "Monitoramento jurídico",
     icone: Inbox,
     tom: "indigo",
     kind: "breve",

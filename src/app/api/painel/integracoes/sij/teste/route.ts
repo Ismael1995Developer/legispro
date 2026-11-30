@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { assertResourceEnabled } from "@/lib/modules/entitlements";
 import { SIJ_RESOURCE } from "@/lib/modules/catalog";
+import { mensagemFalhaMonitoramento } from "@/lib/ui/termos-juridicos";
 import { handleApiError } from "@/lib/api";
 import { addDaysToDateKey, saoPauloDateKey } from "@/lib/datas";
 import { getSijConfig } from "@/lib/sij/config";
@@ -24,7 +25,8 @@ export async function POST() {
     if (!config) {
       return NextResponse.json({
         ok: false,
-        message: "Token do SIJ não configurado para este escritório.",
+        message:
+          "O monitoramento jurídico ainda não foi configurado para este escritório.",
       });
     }
     const dateTo = saoPauloDateKey();
@@ -41,7 +43,10 @@ export async function POST() {
       });
     } catch (error) {
       if (error instanceof SijApiError) {
-        return NextResponse.json({ ok: false, message: error.message });
+        return NextResponse.json({
+          ok: false,
+          message: mensagemFalhaMonitoramento(error.code),
+        });
       }
       throw error;
     }
