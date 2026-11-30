@@ -154,7 +154,7 @@ export async function requestSijActivation(
     const state = await commercialState(tx, input.tenantId);
     if (!state.entitled) {
       throw new ActivationError(
-        "O monitoramento pelo SIJ não está no seu plano. Contrate o módulo adicional para ativar.",
+        "O monitoramento jurídico não está no seu plano. Contrate o módulo adicional para ativar.",
         403,
         "SIJ_NOT_IN_PLAN",
         { offer: UPGRADE_HREF },
@@ -172,7 +172,7 @@ export async function requestSijActivation(
     }
     if (oab.sijStatus === "ACTIVE") {
       throw new ActivationError(
-        "Esta OAB já está monitorada no SIJ.",
+        "Esta OAB já está no monitoramento jurídico.",
         409,
         "ALREADY_ACTIVE",
       );
@@ -186,7 +186,7 @@ export async function requestSijActivation(
     });
     if (used >= state.oabs) {
       throw new ActivationError(
-        `Seu plano inclui ${state.oabs} OAB${state.oabs === 1 ? "" : "s"} no monitoramento SIJ. Contrate uma OAB adicional para incluir esta.`,
+        `Seu plano inclui ${state.oabs} OAB${state.oabs === 1 ? "" : "s"} no monitoramento jurídico. Contrate uma OAB adicional para incluir esta.`,
         409,
         "SIJ_OAB_LIMIT",
         { limit: state.oabs, offer: UPGRADE_HREF },

@@ -207,7 +207,7 @@ export async function requestSijMonitoring(
     throw new MonitoredOabError("OAB não encontrada.", 404, "NOT_FOUND");
   if (!(await tenantHasSij(db, input.tenantId))) {
     throw new MonitoredOabError(
-      "O monitoramento pelo SIJ não está incluído no plano deste escritório.",
+      "O monitoramento jurídico não está incluído no plano deste escritório.",
       403,
       "SIJ_NOT_IN_PLAN",
     );
@@ -291,7 +291,7 @@ async function djenLimitOf(tx: Tx, tenantId: string): Promise<number> {
 
 function djenLimitError(limit: number): MonitoredOabError {
   const error = new MonitoredOabError(
-    `Seu plano permite ${limit} OAB${limit > 1 ? "s" : ""} no DJEN. Contrate OAB adicional para cadastrar mais.`,
+    `Seu plano permite ${limit} OAB${limit > 1 ? "s" : ""} nas publicações judiciais. Contrate OAB adicional para cadastrar mais.`,
     409,
     "OAB_LIMIT",
   );
@@ -369,7 +369,7 @@ export async function removeMonitoredOab(
     }
     if (["REQUESTED", "REGISTERED", "ACTIVE"].includes(row.sijStatus)) {
       throw new MonitoredOabError(
-        "Esta OAB tem monitoramento no SIJ pedido ou ativo. Peça a suspensão ao suporte antes de removê-la.",
+        "Esta OAB tem monitoramento jurídico pedido ou ativo. Peça a suspensão ao suporte antes de removê-la.",
         409,
         "SIJ_IN_USE",
       );

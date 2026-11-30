@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Bloco A2 — OABs monitoradas do escritório (Configurações → Publicações).
+ * Bloco A2 — OABs monitoradas do escritório (Configurações → OABs e publicações judiciais).
  *
  * Uma lista só para o DJEN e o SIJ (`MonitoredOab`):
  * - DJEN: liga/desliga por OAB, dentro do limite do plano (o servidor decide);
@@ -14,6 +14,11 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Scale, Trash2 } from "lucide-react";
+import {
+  FONTE_PUBLICACOES_JUDICIAIS,
+  SITUACAO_MONITORAMENTO,
+  TERMOS,
+} from "@/lib/ui/termos-juridicos";
 
 type SijStatus = "NONE" | "REQUESTED" | "REGISTERED" | "ACTIVE" | "SUSPENDED";
 
@@ -67,7 +72,7 @@ export function activationLine(
   const parts: string[] = [];
   if (a.operation === "DEACTIVATE") {
     return a.status === "OPEN"
-      ? "Encerramento do monitoramento no fornecedor em andamento"
+      ? "Encerramento do monitoramento em andamento"
       : null;
   }
   if (a.status === "OPEN" && sijStatus === "REGISTERED") {
@@ -75,7 +80,7 @@ export function activationLine(
       dateStyle: "short",
       timeStyle: "short",
     });
-    parts.push(`Cadastrada no fornecedor: ativação em andamento (até ${due})`);
+    parts.push(`OAB cadastrada: ativação em andamento (até ${due})`);
   } else if (a.status === "OPEN") {
     const due = new Date(a.slaDueAt).toLocaleString("pt-BR", {
       dateStyle: "short",
@@ -88,7 +93,7 @@ export function activationLine(
     );
   } else if (a.status === "FAILED") {
     parts.push(
-      "O fornecedor não confirmou esta OAB: peça de novo ou fale com o suporte",
+      "A ativação desta OAB não foi confirmada: peça de novo ou fale com o suporte",
     );
   }
   if (a.retro) {
@@ -102,13 +107,8 @@ export function activationLine(
   return parts.length ? parts.join(" · ") : null;
 }
 
-export const SIJ_LABEL: Record<SijStatus, string> = {
-  NONE: "SIJ não solicitado",
-  REQUESTED: "SIJ: pedido enviado, aguardando cadastro",
-  REGISTERED: "SIJ: cadastrada, aguardando ativação do fornecedor",
-  ACTIVE: "SIJ: monitorada",
-  SUSPENDED: "SIJ: suspensa",
-};
+/** Rótulo visível da situação do monitoramento (`sijStatus`, nome técnico). */
+export const SIJ_LABEL: Record<SijStatus, string> = SITUACAO_MONITORAMENTO;
 
 const SIJ_TONE: Record<SijStatus, string> = {
   NONE: "bg-gray-100 text-gray-600",
@@ -213,7 +213,7 @@ export default function OabsMonitoradasCard() {
         });
         // A OAB fica cadastrada mesmo se o DJEN passar do limite.
         if (!djen.ok) {
-          text = `OAB cadastrada, mas sem DJEN: ${String(djen.data.error ?? "limite do plano")}`;
+          text = `OAB cadastrada, mas sem consulta de publicações judiciais: ${String(djen.data.error ?? "limite do plano")}`;
         }
       }
       setMsg({ ok: true, text });
@@ -230,8 +230,8 @@ export default function OabsMonitoradasCard() {
           djenEnabled: !row.djenEnabled,
         }),
       row.djenEnabled
-        ? "DJEN desligado para esta OAB."
-        : "DJEN ligado para esta OAB.",
+        ? "Publicações judiciais desligadas para esta OAB."
+        : "Publicações judiciais ligadas para esta OAB.",
     );
 
   const requestSij = (row: OabRow) =>
@@ -262,14 +262,27 @@ export default function OabsMonitoradasCard() {
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium text-gray-900">OABs monitoradas</p>
           <p className="text-xs text-gray-500">
-            Uma lista para o DJEN (Diário de Justiça Eletrônico Nacional,
-            gratuito) e para o SIJ. Sem OAB cadastrada, nada é consultado.
+            A mesma lista serve para as {TERMOS.publicacoes.toLowerCase()}{" "}
+            (incluídas no plano) e para o {TERMOS.monitoramento.toLowerCase()}{" "}
+            (contratado). Sem OAB cadastrada, nada é consultado.
           </p>
           {panel ? (
-            <p className="text-xs text-gray-700 mt-1">
-              DJEN: {panel.djen.enabled} de {panel.djen.limit} do seu plano
-              {panel.sijEntitled ? "" : " · SIJ não incluído no plano"}
-            </p>
+            <ul className="mt-2 flex flex-wrap gap-2 text-xs">
+              <li className="rounded-full bg-gray-50 px-2.5 py-1 text-gray-700 ring-1 ring-gray-200">
+                {TERMOS.publicacoes}: {panel.djen.enabled} de {panel.djen.limit}{" "}
+                OAB{panel.djen.limit === 1 ? "" : "s"} do plano
+              </li>
+              <li
+                className={`rounded-full px-2.5 py-1 ring-1 ${
+                  panel.sijEntitled
+                    ? "bg-emerald-50 text-emerald-800 ring-emerald-200"
+                    : "bg-gray-50 text-gray-600 ring-gray-200"
+                }`}
+              >
+                {TERMOS.monitoramento}:{" "}
+                {panel.sijEntitled ? "contratado" : "não incluído no plano"}
+              </li>
+            </ul>
           ) : null}
         </div>
       </div>
@@ -301,7 +314,7 @@ export default function OabsMonitoradasCard() {
                   aria-pressed={row.djenEnabled}
                   title={
                     !row.djenEnabled && djenFull
-                      ? "Limite de OABs do DJEN atingido"
+                      ? "Limite de OABs das publicações judiciais atingido"
                       : undefined
                   }
                   className={`rounded-full px-2.5 py-1 text-xs font-medium disabled:opacity-50 ${
@@ -310,7 +323,7 @@ export default function OabsMonitoradasCard() {
                       : "bg-gray-100 text-gray-600"
                   }`}
                 >
-                  DJEN {row.djenEnabled ? "ligado" : "desligado"}
+                  Publicações {row.djenEnabled ? "ligadas" : "desligadas"}
                 </button>
                 <span
                   className={`rounded-full px-2.5 py-1 text-xs ${SIJ_TONE[row.sijStatus]}`}
@@ -335,7 +348,7 @@ export default function OabsMonitoradasCard() {
                     disabled={busy}
                     className="rounded-lg border border-gray-200 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                   >
-                    Pedir monitoramento SIJ
+                    Pedir monitoramento
                   </button>
                 ) : null}
                 <button
@@ -345,7 +358,7 @@ export default function OabsMonitoradasCard() {
                   aria-label={`Remover OAB ${row.number}/${row.uf}`}
                   title={
                     sijBusy
-                      ? "Com SIJ pedido ou ativo, peça a suspensão ao suporte antes de remover"
+                      ? "Com monitoramento pedido ou ativo, peça a suspensão ao suporte antes de remover"
                       : undefined
                   }
                   className="rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 disabled:opacity-40"
@@ -363,8 +376,8 @@ export default function OabsMonitoradasCard() {
       {djenFull ? (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
           <span className="flex-1">
-            Você chegou ao limite de OABs do DJEN do plano. Cada OAB adicional
-            soma +1 (até 5 por escritório).
+            Você chegou ao limite de OABs das publicações judiciais do plano.
+            Cada OAB adicional soma +1 (até 5 por escritório).
           </span>
           <Link
             href="/painel/configuracoes/upgrade-extras"
@@ -426,7 +439,7 @@ export default function OabsMonitoradasCard() {
             checked={comDjen}
             onChange={(e) => setComDjen(e.target.checked)}
           />
-          Consultar no DJEN
+          Consultar publicações judiciais
         </label>
         <button
           type="button"
@@ -437,9 +450,10 @@ export default function OabsMonitoradasCard() {
           <Plus className="h-4 w-4" aria-hidden="true" /> Adicionar OAB
         </button>
       </div>
-      <p className="mt-2 text-xs text-gray-400">
+      <p className="mt-2 text-xs text-gray-500">
         A OAB identifica as comunicações do escritório; ela não dá acesso a
-        processos sigilosos nem a processos de terceiros.
+        processos sigilosos nem a processos de terceiros. Fonte das publicações
+        judiciais: {FONTE_PUBLICACOES_JUDICIAIS}.
       </p>
       {panel?.sijEntitled ? (
         <label className="mt-3 flex items-center gap-2 text-xs text-gray-700">
@@ -448,8 +462,8 @@ export default function OabsMonitoradasCard() {
             checked={retroOnRequest}
             onChange={(e) => setRetroOnRequest(e.target.checked)}
           />
-          Ao pedir o SIJ, incluir a busca retroativa (período definido no seu
-          plano; a primeira OAB do escritório é gratuita)
+          Ao pedir o monitoramento, incluir a busca retroativa (período definido
+          no seu plano; a primeira OAB do escritório é gratuita)
         </label>
       ) : null}
       {offer ? (

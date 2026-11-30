@@ -23,8 +23,8 @@ describe("itens de Configurações", () => {
       "Categorias financeiras",
       "Formas de pagamento",
       "Painel inicial",
-      "Monitoramento de OAB",
-      "Publicações e intimações",
+      "OABs e publicações judiciais",
+      "Monitoramento jurídico",
       "Integrações",
       "Marketplace",
     ]);
@@ -44,7 +44,7 @@ describe("itens de Configurações", () => {
       "Processos",
       "Documentos",
       "Honorários",
-      "Publicações SIJ",
+      "Monitoramento jurídico",
     ]);
     expect(sectionSlugs()).not.toContain("marketplace");
   });
