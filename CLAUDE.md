@@ -62,3 +62,15 @@ bastante código; abaixo de ~5k tokens, ler direto é mais rápido _e_ mais conf
 Índice em `~/.claude/local-agent/index/`, um par `.meta.json` + `.vec.bin` por
 projeto. Reconstrução total ~30 min; incremental, segundos. `package-lock.json`,
 minificados e `src/generated/` ficam de fora de propósito.
+
+## Repositório público
+
+O GitHub deste projeto é público. Antes de qualquer commit ou push:
+
+- Revise `git diff` e os arquivos novos. Não use `git add .` nem `git add -A`.
+- Com as mudanças já no stage, rode `powershell -File scripts/verificar-segredos.ps1`. A saída não mostra o valor de segredo.
+- Não versione `.env` real, token, chave privada, certificado, dump, backup, dado de cliente, peça jurídica, preço, margem, roadmap interno ou relatório da FORGE.
+- Documentação necessária ao desenvolvimento usa exemplo fictício. O original sensível fica fora do Git, em disco privado.
+- Não publique relatório de auditoria de segurança.
+- Não reescreva histórico e não faça force push. Não rotacione credencial de produção sem a FORGE.
+- A `main` exige pull request e o check `ci`. Publicar imagem é manual (`workflow_dispatch`) e não troca o container em produção.
