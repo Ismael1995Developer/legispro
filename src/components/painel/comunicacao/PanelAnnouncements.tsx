@@ -17,6 +17,7 @@ import { usePathname } from "next/navigation";
 import { Megaphone, X } from "lucide-react";
 import { useComunicacao, type PanelAnnouncement } from "./ComunicacaoProvider";
 import { FRAME_HEIGHT, SandboxedHtmlFrame } from "./SandboxedHtmlFrame";
+import { MaintenanceNotice } from "./MaintenanceNotice";
 
 export function AnnouncementLink({
   item,
@@ -327,6 +328,9 @@ export function AnnouncementOverlays() {
       {modal && HOME_PATHS.has(pathname) ? (
         <AnnouncementModal item={modal} onClose={() => dismiss(modal.id)} />
       ) : null}
+
+      {/* Feature-064: aviso de manutenção, em qualquer tela e sem bloquear. */}
+      <MaintenanceNotice />
     </>
   );
 }

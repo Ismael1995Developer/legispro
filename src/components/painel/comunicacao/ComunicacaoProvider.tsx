@@ -39,12 +39,35 @@ export interface PanelNewsItem {
   read: boolean;
 }
 
+/** Aviso de manutenção programada (Feature-064). Datas em ISO (UTC). */
+export interface PanelMaintenance {
+  id: string;
+  title: string;
+  body: string;
+  startsAt: string;
+  endsAt: string | null;
+  showPopup: boolean;
+  publishedAt: string;
+  /** false = desativado ou expirado (só histórico). */
+  live: boolean;
+}
+
+export interface PanelMaintenanceHistory extends PanelMaintenance {
+  seen: boolean;
+  acknowledged: boolean;
+}
+
 interface ComunicacaoValue {
   announcements: PanelAnnouncement[];
   news: PanelNewsItem[];
   unread: number;
   dismiss: (id: string) => void;
   markNewsRead: () => void;
+  /** Feature-064: histórico de manutenções e o pop-up desta carga. */
+  maintenance: PanelMaintenanceHistory[];
+  maintenancePopup: PanelMaintenance | null;
+  markMaintenanceSeen: (id: string) => void;
+  acknowledgeMaintenance: (id: string) => void;
 }
 
 const EMPTY: ComunicacaoValue = {
@@ -53,18 +76,36 @@ const EMPTY: ComunicacaoValue = {
   unread: 0,
   dismiss: () => {},
   markNewsRead: () => {},
+  maintenance: [],
+  maintenancePopup: null,
+  markMaintenanceSeen: () => {},
+  acknowledgeMaintenance: () => {},
 };
 
 const Ctx = createContext<ComunicacaoValue>(EMPTY);
 
 export const useComunicacao = () => useContext(Ctx);
 
-function post(body: unknown) {
+const RETRY_MS = [2_000, 8_000];
+
+/**
+ * Grava em segundo plano. Falha de rede ou 5xx tenta de novo (2 s e 8 s);
+ * 4xx não insiste. A tela nunca espera nem mostra erro: se tudo falhar, a
+ * marca fica para a próxima carga do painel.
+ */
+function post(body: unknown, attempt = 0) {
   void fetch("/api/painel/comunicacao", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
-  }).catch(() => {});
+  })
+    .then((res) => {
+      if (res.status >= 500) throw new Error(String(res.status));
+    })
+    .catch(() => {
+      const wait = RETRY_MS[attempt];
+      if (wait !== undefined) setTimeout(() => post(body, attempt + 1), wait);
+    });
 }
 
 export function ComunicacaoProvider({
@@ -74,6 +115,9 @@ export function ComunicacaoProvider({
 }) {
   const [announcements, setAnnouncements] = useState<PanelAnnouncement[]>([]);
   const [news, setNews] = useState<PanelNewsItem[]>([]);
+  const [maintenance, setMaintenance] = useState<PanelMaintenanceHistory[]>([]);
+  const [maintenancePopup, setMaintenancePopup] =
+    useState<PanelMaintenance | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -87,6 +131,13 @@ export function ComunicacaoProvider({
           setAnnouncements(body.announcements);
         }
         if (Array.isArray(body?.news)) setNews(body.news);
+        if (Array.isArray(body?.maintenance)) setMaintenance(body.maintenance);
+        if (
+          body?.maintenancePopup &&
+          typeof body.maintenancePopup === "object"
+        ) {
+          setMaintenancePopup(body.maintenancePopup);
+        }
       } catch {
         // Silencioso: sem avisos nesta visita.
       }
@@ -113,6 +164,26 @@ export function ComunicacaoProvider({
     post({ action: "read_news" });
   }, [seen, pending]);
 
+  // Feature-064: exibido = "visto" (o pop-up não volta sozinho em outra carga,
+  // outra tela ou outro login), mas continua na tela até o usuário agir.
+  const markMaintenanceSeen = useCallback((id: string) => {
+    setMaintenance((current) =>
+      current.map((item) => (item.id === id ? { ...item, seen: true } : item)),
+    );
+    post({ action: "maintenance_seen", id });
+  }, []);
+
+  // "Entendi", X ou Esc: some na hora e grava a ciência.
+  const acknowledgeMaintenance = useCallback((id: string) => {
+    setMaintenancePopup((current) => (current?.id === id ? null : current));
+    setMaintenance((current) =>
+      current.map((item) =>
+        item.id === id ? { ...item, seen: true, acknowledged: true } : item,
+      ),
+    );
+    post({ action: "maintenance_ack", id });
+  }, []);
+
   const value = useMemo<ComunicacaoValue>(
     () => ({
       announcements,
@@ -120,8 +191,23 @@ export function ComunicacaoProvider({
       unread: seen ? 0 : pending,
       dismiss,
       markNewsRead,
+      maintenance,
+      maintenancePopup,
+      markMaintenanceSeen,
+      acknowledgeMaintenance,
     }),
-    [announcements, news, seen, pending, dismiss, markNewsRead],
+    [
+      announcements,
+      news,
+      seen,
+      pending,
+      dismiss,
+      markNewsRead,
+      maintenance,
+      maintenancePopup,
+      markMaintenanceSeen,
+      acknowledgeMaintenance,
+    ],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

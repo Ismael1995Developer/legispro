@@ -62,17 +62,61 @@ const newsSchema = z.object({
   publishedAt: z.string().max(40),
 });
 
+const isoInstant = z.string().datetime({ offset: true });
+
+/**
+ * Aviso de manutenção programada (Feature-064): só texto e datas. A ciência de
+ * cada usuário fica aqui (`AnnouncementReceipt`), nunca na LeadForge.
+ */
+export const maintenanceSchema = z.object({
+  id,
+  title: z.string().min(1).max(200),
+  body: z.string().max(2000),
+  startsAt: isoInstant,
+  endsAt: isoInstant.nullable(),
+  showPopup: z.boolean(),
+  publishedAt: isoInstant,
+  /**
+   * true = vigente (pode abrir o pop-up); false = desativado ou expirado,
+   * enviado só para o histórico. Sem o campo, vale como vigente.
+   */
+  live: z.boolean().default(true),
+});
+
+/**
+ * Lista de avisos de manutenção. LeadForge sem a Feature-064 não manda a
+ * chave (vira lista vazia); um item fora do formato é descartado sozinho, sem
+ * levar junto os anúncios e as novidades.
+ */
+const maintenanceList = z
+  .array(z.unknown())
+  .max(20)
+  .optional()
+  .catch(undefined)
+  .transform((items) =>
+    (items ?? []).flatMap((item) => {
+      const parsed = maintenanceSchema.safeParse(item);
+      return parsed.success ? [parsed.data] : [];
+    }),
+  );
+
 /** Forma devolvida pela LeadForge. Campo desconhecido é ignorado. */
 export const communicationsSchema = z.object({
   announcements: z.array(announcementSchema).max(50),
   news: z.array(newsSchema).max(50),
+  maintenance: maintenanceList,
 });
 
 export type Communications = z.infer<typeof communicationsSchema>;
 export type Announcement = Communications["announcements"][number];
 export type NewsItem = Communications["news"][number];
+export type MaintenanceNotice = Communications["maintenance"][number];
 
-export const EMPTY: Communications = { announcements: [], news: [] };
+export const EMPTY: Communications = {
+  announcements: [],
+  news: [],
+  maintenance: [],
+};
 
 const SUCCESS_TTL_MS = 5 * 60_000;
 const FAILURE_TTL_MS = 60_000;
