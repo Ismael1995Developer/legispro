@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Loader2,
   Plus,
@@ -16,15 +16,29 @@ import {
   Check,
   AlertTriangle,
   Search,
+  UserRound,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import PermissionMatrix, {
-  type GrantMap,
-  effectivePermissionsToMap,
-  grantMapToDesiredUserGrants,
   roleGrantsToMap,
+  summarizeGrants,
 } from "@/components/painel/usuarios/PermissionMatrix";
+import UserTabs from "@/components/painel/usuarios/UserTabs";
+import {
+  EMPTY_USER_FORM,
+  VISIBLE_USER_TABS,
+  buildUserPayload,
+  dirtyTabs,
+  formFromDetail,
+  initialsOf,
+  isFormDirty,
+  validateUserForm,
+  type UserFormError,
+  type UserFormState,
+  type UserTabId,
+} from "@/components/painel/usuarios/user-form";
 import {
   DELETABLE_STATUSES,
   type PendingItemsSummary,
@@ -226,6 +240,8 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
         <div className="relative w-full max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
+            type="search"
+            aria-label="Buscar usuários"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar por nome, e-mail, cargo…"
@@ -246,21 +262,25 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
             <tr>
               <th className="px-4 py-3 font-medium">Nome</th>
               <th className="px-4 py-3 font-medium">Cargo</th>
-              <th className="px-4 py-3 font-medium">Departamento</th>
-              <th className="px-4 py-3 font-medium">Superior</th>
+              <th className="hidden px-4 py-3 font-medium md:table-cell">
+                Departamento
+              </th>
+              <th className="hidden px-4 py-3 font-medium lg:table-cell">
+                Superior
+              </th>
               <th className="px-4 py-3 text-right font-medium">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {users === null ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={5} className="px-4 py-8 text-center text-gray-500">
                   <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                 </td>
               </tr>
             ) : filtered.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={5} className="px-4 py-8 text-center text-gray-600">
                   Nenhum usuário encontrado.
                 </td>
               </tr>
@@ -291,7 +311,12 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-gray-400">{u.email}</p>
+                    <p className="break-all text-xs text-gray-600">{u.email}</p>
+                    {u.primaryDepartmentName ? (
+                      <p className="text-xs text-gray-600 md:hidden">
+                        {u.primaryDepartmentName}
+                      </p>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-gray-600">
                     {u.jobRoleName ? (
@@ -303,10 +328,10 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                       "—"
                     )}
                   </td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="hidden px-4 py-3 text-gray-600 md:table-cell">
                     {u.primaryDepartmentName ?? "—"}
                   </td>
-                  <td className="px-4 py-3 text-gray-600">
+                  <td className="hidden px-4 py-3 text-gray-600 lg:table-cell">
                     {u.managerName ?? "—"}
                   </td>
                   <td className="px-4 py-3">
@@ -314,6 +339,7 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                       <button
                         onClick={() => setEditingId(u.id)}
                         title="Editar"
+                        aria-label={`Editar ${u.name}`}
                         className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-primary"
                       >
                         <Pencil className="h-4 w-4" />
@@ -326,6 +352,7 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                             title={
                               u.status === "ACTIVE" ? "Desativar" : "Reativar"
                             }
+                            aria-label={`${u.status === "ACTIVE" ? "Desativar" : "Reativar"} ${u.name}`}
                             className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {togglingId === u.id ? (
@@ -532,7 +559,23 @@ function TempPasswordPanel({ password }: { password: string }) {
   );
 }
 
-function UserDrawer({
+const STATUS_HEADER_PILL: Record<string, string> = {
+  ACTIVE: "bg-emerald-50 text-emerald-800 ring-emerald-200",
+  INVITED: "bg-blue-50 text-blue-800 ring-blue-200",
+  SUSPENDED: "bg-red-50 text-red-800 ring-red-200",
+  INACTIVE: "bg-gray-100 text-gray-700 ring-gray-200",
+};
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+/**
+ * Cadastro/edição de usuário em gaveta lateral (Etapa 2): abas Dados gerais,
+ * Organização, Permissões e Segurança; Salvar/Cancelar sempre visíveis no
+ * rodapé; aviso de alterações não salvas ao fechar. O payload enviado é o
+ * mesmo de antes (`buildUserPayload`) e nada é concedido sem clique.
+ */
+export function UserDrawer({
   userId,
   currentUserId,
   roles,
@@ -551,23 +594,17 @@ function UserDrawer({
 }) {
   const isNew = userId === null;
   const isSelf = userId === currentUserId;
-  const [loading, setLoading] = useState(!isNew);
-  const [detail, setDetail] = useState<UserDetailDTO | null>(null);
+  const idPrefix = useId();
+  const titleId = `${idPrefix}-titulo`;
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [jobRoleId, setJobRoleId] = useState("");
-  const [primaryDepartmentId, setPrimaryDepartmentId] = useState("");
-  const [additionalDepartmentIds, setAdditionalDepartmentIds] = useState<
-    number[]
-  >([]);
-  const [managerId, setManagerId] = useState("");
-  const [status, setStatus] = useState("INVITED");
-  const [bookable, setBookable] = useState(false);
-  const [adminNotes, setAdminNotes] = useState("");
-  const [password, setPassword] = useState("");
-  const [grants, setGrants] = useState<GrantMap>({});
+  const [loading, setLoading] = useState(!isNew);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [detail, setDetail] = useState<UserDetailDTO | null>(null);
+  const [initial, setInitial] = useState<UserFormState>(EMPTY_USER_FORM);
+  const [form, setForm] = useState<UserFormState>(EMPTY_USER_FORM);
+  const [tab, setTab] = useState<UserTabId>("geral");
+  const [formError, setFormError] = useState<UserFormError | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -581,84 +618,169 @@ function UserDrawer({
     null,
   );
   const [showTransfer, setShowTransfer] = useState(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  const set = <K extends keyof UserFormState>(
+    key: K,
+    value: UserFormState[K],
+  ) => {
+    setForm((current) => ({ ...current, [key]: value }));
+    if (formError && key === formError.field) setFormError(null);
+  };
+
+  const dirty = !createdTempPassword && isFormDirty(initial, form);
+  const changedTabs = dirtyTabs(initial, form);
+  const summary = summarizeGrants(form.grants);
 
   useEffect(() => {
     if (isNew) return;
     setLoading(true);
+    setLoadFailed(false);
     fetch(`/api/painel/usuarios/${userId}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { user: UserDetailDTO } | null) => {
-        if (!d) return;
-        const u = d.user;
-        setDetail(u);
-        setName(u.name);
-        setEmail(u.email);
-        setPhone(u.phone ?? "");
-        setJobRoleId(u.jobRoleId?.toString() ?? "");
-        setPrimaryDepartmentId(u.primaryDepartmentId?.toString() ?? "");
-        setAdditionalDepartmentIds(u.additionalDepartmentIds);
-        setManagerId(u.managerId?.toString() ?? "");
-        setStatus(u.status);
-        setBookable(u.bookable);
-        setAdminNotes(u.adminNotes ?? "");
-        setGrants(effectivePermissionsToMap(u.permissions));
+        if (!d) {
+          setLoadFailed(true);
+          return;
+        }
+        const next = formFromDetail(d.user);
+        setDetail(d.user);
+        setInitial(next);
+        setForm(next);
       })
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, [userId, isNew]);
 
+  // Onde o foco estava ao pedir para fechar: volta para lá em "Continuar
+  // editando" (sem isso o foco cairia no <body>, fora da gaveta).
+  const focusBeforeConfirm = useRef<HTMLElement | null>(null);
+  const requestClose = useCallback(() => {
+    if (saving) return;
+    if (dirty) {
+      focusBeforeConfirm.current = document.activeElement as HTMLElement;
+      setConfirmDiscard(true);
+    } else onClose();
+  }, [dirty, onClose, saving]);
+  const keepEditing = () => {
+    setConfirmDiscard(false);
+    const target = focusBeforeConfirm.current;
+    requestAnimationFrame(() => {
+      if (target && panelRef.current?.contains(target)) target.focus();
+      else panelRef.current?.focus();
+    });
+  };
+
+  // Esc fecha (pedindo confirmação se houver alteração); o aviso do navegador
+  // cobre recarregar/fechar a aba com alteração pendente.
+  const latest = useRef({ requestClose, blocked: false });
+  useEffect(() => {
+    latest.current = {
+      requestClose,
+      blocked: confirmDiscard || showTransfer,
+    };
+  });
+  useEffect(() => {
+    const previous = document.activeElement as HTMLElement | null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    panelRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !latest.current.blocked) {
+        event.preventDefault();
+        latest.current.requestClose();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+      previous?.focus?.();
+    };
+  }, []);
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
+  /** Mantém o Tab dentro da gaveta enquanto ela está aberta. */
+  function trapFocus(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab" || !panelRef.current) return;
+    const nodes = Array.from(
+      panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE),
+    ).filter((el) => el.offsetParent !== null);
+    if (nodes.length === 0) return;
+    const first = nodes[0];
+    const last = nodes[nodes.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === panelRef.current)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
   async function loadRoleTemplate(id: string) {
     if (!id) {
-      setGrants({});
+      set("grants", {});
       return;
     }
     const res = await fetch(`/api/painel/cargos/${id}`);
     if (!res.ok) return;
     const d: { role: RoleDTO } = await res.json();
-    setGrants(roleGrantsToMap(d.role.permissions));
+    set("grants", roleGrantsToMap(d.role.permissions));
   }
 
   function handleJobRoleChange(value: string) {
-    setJobRoleId(value);
+    set("jobRoleId", value);
     if (isNew) {
       const role = roles.find((r) => r.id.toString() === value);
-      setBookable(role?.name === "Advogado");
+      set("bookable", role?.name === "Advogado");
       loadRoleTemplate(value);
     }
   }
 
   function toggleAdditionalDept(id: number) {
-    setAdditionalDepartmentIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+    set(
+      "additionalDepartmentIds",
+      form.additionalDepartmentIds.includes(id)
+        ? form.additionalDepartmentIds.filter((x) => x !== id)
+        : [...form.additionalDepartmentIds, id],
+    );
+  }
+
+  function focusField(field: UserFormError["field"]) {
+    requestAnimationFrame(() =>
+      document.getElementById(`${idPrefix}-${field}`)?.focus(),
     );
   }
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    const invalid = validateUserForm(form);
+    if (invalid) {
+      setFormError(invalid);
+      setTab(invalid.tab);
+      focusField(invalid.field);
+      return;
+    }
+    setFormError(null);
     setSaving(true);
-    const payload = {
-      name,
-      email,
-      phone: phone || undefined,
-      jobRoleId: jobRoleId ? Number(jobRoleId) : undefined,
-      primaryDepartmentId: primaryDepartmentId
-        ? Number(primaryDepartmentId)
-        : undefined,
-      additionalDepartmentIds,
-      managerId: managerId ? Number(managerId) : undefined,
-      bookable,
-      adminNotes: adminNotes || undefined,
-      status,
-      password: password || undefined,
-      permissions: grantMapToDesiredUserGrants(grants),
-    };
     try {
       const res = await fetch(
         isNew ? "/api/painel/usuarios" : `/api/painel/usuarios/${userId}`,
         {
           method: isNew ? "POST" : "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
+          body: JSON.stringify(buildUserPayload(form)),
         },
       );
       const data = await res.json().catch(() => ({}));
@@ -684,7 +806,7 @@ function UserDrawer({
     if (!userId) return;
     if (
       !confirm(
-        `Gerar uma nova senha temporária para ${name}? A senha atual deixará de funcionar.`,
+        `Gerar uma nova senha temporária para ${form.name}? A senha atual deixará de funcionar.`,
       )
     )
       return;
@@ -702,7 +824,7 @@ function UserDrawer({
     if (!userId) return;
     if (
       !confirm(
-        `Revogar todas as sessões ativas de ${name}? A pessoa precisará entrar novamente.`,
+        `Revogar todas as sessões ativas de ${form.name}? A pessoa precisará entrar novamente.`,
       )
     )
       return;
@@ -722,23 +844,104 @@ function UserDrawer({
   const pendingTotal = detail
     ? TRANSFER_ITEMS.reduce((sum, i) => sum + detail.pendingItems[i.key], 0)
     : 0;
+  const roleName = roles.find((r) => r.id.toString() === form.jobRoleId)?.name;
+  const departmentName = departments.find(
+    (d) => d.id.toString() === form.primaryDepartmentId,
+  )?.name;
+  const displayName = form.name.trim() || (isNew ? "Novo usuário" : "");
+  const fieldId = (name: string) => `${idPrefix}-${name}`;
+  const invalidProps = (field: UserFormError["field"]) =>
+    formError?.field === field
+      ? {
+          "aria-invalid": true as const,
+          "aria-describedby": `${fieldId(field)}-erro`,
+        }
+      : {};
+  const fieldError = (field: UserFormError["field"]) =>
+    formError?.field === field ? (
+      <p
+        id={`${fieldId(field)}-erro`}
+        className="mt-1 text-xs font-medium text-red-700"
+      >
+        {formError.message}
+      </p>
+    ) : null;
+
+  const panelProps = (id: UserTabId) => ({
+    role: "tabpanel" as const,
+    id: `${idPrefix}-panel-${id}`,
+    "aria-labelledby": `${idPrefix}-tab-${id}`,
+    hidden: tab !== id,
+    className: "space-y-4",
+  });
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/40"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex justify-end" data-overlay="modal">
       <div
-        className="flex h-full w-full max-w-2xl flex-col bg-white shadow-xl"
-        onClick={(e) => e.stopPropagation()}
+        aria-hidden="true"
+        className="absolute inset-0 bg-black/40"
+        onClick={requestClose}
+      />
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={trapFocus}
+        className="relative flex h-full w-full max-w-2xl overflow-hidden bg-white [flex-direction:column] shadow-xl focus:outline-none"
       >
-        <div className="flex items-center justify-between border-b border-gray-100 px-6 py-4">
-          <div>
-            <h2 className="text-lg font-bold text-gray-900">
+        <div
+          data-drawer-header
+          className="flex items-start gap-3 border-b border-gray-100 px-4 py-4 sm:px-6"
+        >
+          <span
+            aria-hidden="true"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white ring-2 ring-secondary/60"
+          >
+            {form.name.trim() ? (
+              initialsOf(form.name)
+            ) : (
+              <UserRound className="h-5 w-5" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-medium uppercase tracking-wide text-gray-600">
               {isNew ? "Novo usuário" : "Editar usuário"}
+            </p>
+            <h2
+              id={titleId}
+              className="truncate text-lg font-bold text-gray-900"
+              title={displayName}
+            >
+              {displayName || "Usuário"}
             </h2>
+            {!isNew && form.email ? (
+              <p className="truncate text-sm text-gray-600" title={form.email}>
+                {form.email}
+              </p>
+            ) : null}
+            <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs">
+              <span
+                className={`rounded-full px-2 py-0.5 ring-1 ${STATUS_HEADER_PILL[form.status] ?? STATUS_HEADER_PILL.INACTIVE}`}
+              >
+                {STATUS_LABEL[form.status] ?? form.status}
+              </span>
+              {isSelf && (
+                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-800 ring-1 ring-blue-200">
+                  você
+                </span>
+              )}
+              <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-gray-800 ring-1 ring-gray-200">
+                <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span className="truncate">{roleName ?? "Sem cargo"}</span>
+              </span>
+              <span className="max-w-full truncate rounded-full bg-gray-100 px-2 py-0.5 text-gray-800 ring-1 ring-gray-200">
+                {departmentName ?? "Sem departamento"}
+              </span>
+            </div>
             {detail && (
-              <p className="text-xs text-gray-400">
+              <p className="mt-1 text-xs text-gray-600">
                 {detail.lastLoginAt
                   ? `Último acesso: ${new Date(detail.lastLoginAt).toLocaleString("pt-BR")}`
                   : "Nunca acessou"}
@@ -751,7 +954,7 @@ function UserDrawer({
             type="button"
             variant="ghost"
             size="icon"
-            onClick={onClose}
+            onClick={requestClose}
             aria-label="Fechar"
           >
             <X className="h-5 w-5" />
@@ -759,13 +962,27 @@ function UserDrawer({
         </div>
 
         {loading ? (
-          <div className="flex flex-1 items-center justify-center text-gray-400">
-            <Loader2 className="h-6 w-6 animate-spin" />
+          <div
+            className="flex flex-1 items-center justify-center text-gray-500"
+            role="status"
+          >
+            <Loader2 className="h-6 w-6 animate-spin" aria-hidden="true" />
+            <span className="sr-only">Carregando usuário…</span>
+          </div>
+        ) : loadFailed ? (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+            <p role="alert" className="text-sm text-gray-700">
+              Não foi possível carregar este usuário. Verifique sua conexão e
+              tente de novo.
+            </p>
+            <Button type="button" variant="secondary" onClick={onClose}>
+              Fechar
+            </Button>
           </div>
         ) : createdTempPassword ? (
-          <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
-            <p className="text-sm text-gray-700">
-              Usuário <strong>{name}</strong> criado com sucesso.
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6">
+            <p className="text-sm text-gray-700" role="status">
+              Usuário <strong>{form.name}</strong> criado com sucesso.
             </p>
             <TempPasswordPanel password={createdTempPassword} />
             <Button fullWidth onClick={onSaved}>
@@ -775,289 +992,435 @@ function UserDrawer({
         ) : (
           <form
             onSubmit={handleSave}
-            className="flex flex-1 flex-col overflow-hidden"
+            noValidate
+            className="flex min-h-0 flex-1 overflow-hidden [flex-direction:column]"
           >
-            <div className="flex-1 space-y-4 overflow-y-auto px-6 py-4">
+            <UserTabs
+              tabs={VISIBLE_USER_TABS}
+              active={tab}
+              onChange={setTab}
+              idPrefix={idPrefix}
+              dirty={changedTabs}
+              errorTab={formError?.tab ?? null}
+              counts={{ permissoes: String(summary.granted) }}
+            />
+
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
               {error && (
-                <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+                <div
+                  role="alert"
+                  className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
+                >
                   {error}
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Nome
-                  </label>
-                  <input
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    required
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    E-mail
-                  </label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Telefone{" "}
-                    <span className="font-normal text-gray-400">
-                      (opcional)
-                    </span>
-                  </label>
-                  <input
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className={inputCls}
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Cargo
-                  </label>
-                  <Select
-                    value={jobRoleId}
-                    onChange={(e) => handleJobRoleChange(e.target.value)}
-                    disabled={isSelf}
-                    placeholder="Nenhum (sem permissões)"
-                  >
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                        {!r.isActive ? " (inativo)" : ""}
-                      </option>
-                    ))}
-                  </Select>
-                  {isSelf && (
-                    <p className="mt-1 text-xs text-gray-400">
-                      Você não pode alterar o próprio cargo.
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Departamento principal
-                  </label>
-                  <Select
-                    value={primaryDepartmentId}
-                    onChange={(e) => setPrimaryDepartmentId(e.target.value)}
-                    placeholder="Nenhum"
-                  >
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                        {!d.isActive ? " (inativo)" : ""}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Superior
-                  </label>
-                  <Select
-                    value={managerId}
-                    onChange={(e) => setManagerId(e.target.value)}
-                    placeholder="Nenhum"
-                  >
-                    {basicUsers
-                      .filter((u) => u.id !== userId)
-                      .map((u) => (
-                        <option key={u.id} value={u.id}>
-                          {u.name}
+              <div {...panelProps("geral")}>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor={fieldId("name")}
+                      className="mb-1 block text-sm font-medium text-gray-800"
+                    >
+                      Nome <span className="text-red-700">*</span>
+                    </label>
+                    <input
+                      id={fieldId("name")}
+                      value={form.name}
+                      onChange={(e) => set("name", e.target.value)}
+                      required
+                      autoComplete="off"
+                      className={inputCls}
+                      {...invalidProps("name")}
+                    />
+                    {fieldError("name")}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={fieldId("email")}
+                      className="mb-1 block text-sm font-medium text-gray-800"
+                    >
+                      E-mail <span className="text-red-700">*</span>
+                    </label>
+                    <input
+                      id={fieldId("email")}
+                      type="email"
+                      value={form.email}
+                      onChange={(e) => set("email", e.target.value)}
+                      required
+                      autoComplete="off"
+                      className={inputCls}
+                      {...invalidProps("email")}
+                    />
+                    {fieldError("email")}
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={fieldId("phone")}
+                      className="mb-1 block text-sm font-medium text-gray-800"
+                    >
+                      Telefone{" "}
+                      <span className="font-normal text-gray-600">
+                        (opcional)
+                      </span>
+                    </label>
+                    <input
+                      id={fieldId("phone")}
+                      type="tel"
+                      value={form.phone}
+                      onChange={(e) => set("phone", e.target.value)}
+                      className={inputCls}
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={fieldId("status")}
+                      className="mb-1 block text-sm font-medium text-gray-800"
+                    >
+                      Status
+                    </label>
+                    <Select
+                      id={fieldId("status")}
+                      value={form.status}
+                      onChange={(e) => set("status", e.target.value)}
+                      disabled={isSelf}
+                      placeholder=""
+                    >
+                      {STATUS_OPTIONS.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
                         </option>
                       ))}
-                  </Select>
-                </div>
-              </div>
-
-              {departments.length > 0 && (
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Departamentos adicionais{" "}
-                    <span className="font-normal text-gray-400">
-                      (opcional)
-                    </span>
-                  </label>
-                  <div className="max-h-32 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
-                    {departments
-                      .filter((d) => d.id.toString() !== primaryDepartmentId)
-                      .map((d) => (
-                        <label
-                          key={d.id}
-                          className="flex items-center gap-2 text-sm text-gray-700"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={additionalDepartmentIds.includes(d.id)}
-                            onChange={() => toggleAdditionalDept(d.id)}
-                            className="rounded"
-                          />
-                          {d.name}
-                        </label>
-                      ))}
+                    </Select>
+                    {isSelf && (
+                      <p className="mt-1 text-xs text-gray-600">
+                        Você não pode desativar/suspender a si mesmo.
+                      </p>
+                    )}
                   </div>
                 </div>
-              )}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    Status
-                  </label>
-                  <Select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
-                    disabled={isSelf}
-                    placeholder=""
-                  >
-                    {STATUS_OPTIONS.map((o) => (
-                      <option key={o.value} value={o.value}>
-                        {o.label}
-                      </option>
-                    ))}
-                  </Select>
-                  {isSelf && (
-                    <p className="mt-1 text-xs text-gray-400">
-                      Você não pode desativar/suspender a si mesmo.
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-end pb-2">
-                  <label className="flex items-start gap-2 text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      checked={bookable}
-                      onChange={(e) => setBookable(e.target.checked)}
-                      className="mt-0.5 rounded"
+                {pendingTotal > 0 && form.status !== "ACTIVE" && (
+                  <p className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                    <AlertTriangle
+                      className="h-3.5 w-3.5 shrink-0"
+                      aria-hidden="true"
                     />
-                    Disponível para agendamento (seleção de advogados)
+                    Este usuário ainda tem {pendingTotal} item(ns) sob
+                    responsabilidade. Considere transferir antes de salvar a
+                    desativação.
+                    <button
+                      type="button"
+                      onClick={() => setTab("seguranca")}
+                      className="font-semibold underline"
+                    >
+                      Ver em Segurança
+                    </button>
+                  </p>
+                )}
+
+                <label className="flex items-start gap-2 text-sm text-gray-800">
+                  <input
+                    type="checkbox"
+                    checked={form.bookable}
+                    onChange={(e) => set("bookable", e.target.checked)}
+                    className="mt-0.5 rounded"
+                  />
+                  Disponível para agendamento (seleção de advogados)
+                </label>
+
+                <div>
+                  <label
+                    htmlFor={fieldId("notes")}
+                    className="mb-1 block text-sm font-medium text-gray-800"
+                  >
+                    Observações administrativas{" "}
+                    <span className="font-normal text-gray-600">
+                      (opcional, não visível ao usuário)
+                    </span>
                   </label>
+                  <textarea
+                    id={fieldId("notes")}
+                    value={form.adminNotes}
+                    onChange={(e) => set("adminNotes", e.target.value)}
+                    rows={3}
+                    className={inputCls}
+                  />
                 </div>
               </div>
 
-              <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">
-                  {isNew ? "Senha" : "Nova senha"}{" "}
-                  <span className="font-normal text-gray-400">(opcional)</span>
-                </label>
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={8}
-                  placeholder={
-                    isNew
-                      ? "Deixe em branco para gerar uma temporária"
-                      : "Deixe em branco para manter a atual"
-                  }
-                  className={inputCls}
-                />
+              <div {...panelProps("organizacao")}>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div className="sm:col-span-2">
+                    <label
+                      htmlFor={fieldId("cargo")}
+                      className="mb-1 block text-sm font-medium text-gray-800"
+                    >
+                      Cargo
+                    </label>
+                    <Select
+                      id={fieldId("cargo")}
+                      value={form.jobRoleId}
+                      onChange={(e) => handleJobRoleChange(e.target.value)}
+                      disabled={isSelf}
+                      placeholder="Nenhum (sem permissões)"
+                    >
+                      {roles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                          {!r.isActive ? " (inativo)" : ""}
+                        </option>
+                      ))}
+                    </Select>
+                    <p className="mt-1 text-xs text-gray-600">
+                      {isSelf
+                        ? "Você não pode alterar o próprio cargo."
+                        : isNew
+                          ? "O cargo traz as permissões padrão; elas aparecem na aba Permissões para você revisar antes de salvar."
+                          : "Trocar o cargo não muda as permissões já definidas. Para aplicar o padrão do cargo, use a aba Permissões."}
+                    </p>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={fieldId("departamento")}
+                      className="mb-1 block text-sm font-medium text-gray-800"
+                    >
+                      Departamento principal
+                    </label>
+                    <Select
+                      id={fieldId("departamento")}
+                      value={form.primaryDepartmentId}
+                      onChange={(e) =>
+                        set("primaryDepartmentId", e.target.value)
+                      }
+                      placeholder="Nenhum"
+                    >
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                          {!d.isActive ? " (inativo)" : ""}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={fieldId("superior")}
+                      className="mb-1 block text-sm font-medium text-gray-800"
+                    >
+                      Superior
+                    </label>
+                    <Select
+                      id={fieldId("superior")}
+                      value={form.managerId}
+                      onChange={(e) => set("managerId", e.target.value)}
+                      placeholder="Nenhum"
+                    >
+                      {basicUsers
+                        .filter((u) => u.id !== userId)
+                        .map((u) => (
+                          <option key={u.id} value={u.id}>
+                            {u.name}
+                          </option>
+                        ))}
+                    </Select>
+                  </div>
+                </div>
+
+                {departments.length > 0 && (
+                  <fieldset>
+                    <legend className="mb-1 text-sm font-medium text-gray-800">
+                      Departamentos adicionais{" "}
+                      <span className="font-normal text-gray-600">
+                        (opcional)
+                      </span>
+                    </legend>
+                    <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
+                      {departments
+                        .filter(
+                          (d) => d.id.toString() !== form.primaryDepartmentId,
+                        )
+                        .map((d) => (
+                          <label
+                            key={d.id}
+                            className="flex min-h-8 items-center gap-2 text-sm text-gray-800"
+                          >
+                            <input
+                              type="checkbox"
+                              checked={form.additionalDepartmentIds.includes(
+                                d.id,
+                              )}
+                              onChange={() => toggleAdditionalDept(d.id)}
+                              className="rounded"
+                            />
+                            {d.name}
+                          </label>
+                        ))}
+                    </div>
+                  </fieldset>
+                )}
               </div>
 
-              <div>
-                <label className="mb-1 block text-sm font-medium text-gray-700">
-                  Observações administrativas{" "}
-                  <span className="font-normal text-gray-400">
-                    (opcional, não visível ao usuário)
-                  </span>
-                </label>
-                <textarea
-                  value={adminNotes}
-                  onChange={(e) => setAdminNotes(e.target.value)}
-                  rows={2}
-                  className={inputCls}
-                />
-              </div>
-
-              <div>
-                <div className="mb-2 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-gray-900">
-                    Permissões
-                  </h3>
+              <div {...panelProps("permissoes")}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="max-w-md text-xs text-gray-600">
+                    O que estiver marcado aqui é o acesso desta pessoa. Nada é
+                    aplicado até você salvar.
+                  </p>
                   {!isNew && (
                     <button
                       type="button"
-                      disabled={!jobRoleId}
-                      onClick={() => loadRoleTemplate(jobRoleId)}
-                      className="text-xs text-primary hover:underline disabled:cursor-not-allowed disabled:text-gray-300 disabled:no-underline"
+                      disabled={!form.jobRoleId}
+                      onClick={() => loadRoleTemplate(form.jobRoleId)}
+                      className="rounded text-xs font-semibold text-primary underline underline-offset-2 hover:text-primary-dark disabled:cursor-not-allowed disabled:text-gray-500 disabled:no-underline"
                     >
                       Carregar padrão do cargo selecionado
                     </button>
                   )}
                 </div>
-                <PermissionMatrix grants={grants} onChange={setGrants} />
+                <PermissionMatrix
+                  grants={form.grants}
+                  onChange={(next) => set("grants", next)}
+                />
               </div>
 
-              {!isNew && detail && (
-                <div className="space-y-3 border-t border-gray-100 pt-4">
-                  <h3 className="text-sm font-semibold text-gray-900">
-                    Segurança e pendências
-                  </h3>
-                  {resetPasswordReveal && (
-                    <TempPasswordPanel password={resetPasswordReveal} />
+              <div {...panelProps("seguranca")}>
+                <div>
+                  <label
+                    htmlFor={fieldId("password")}
+                    className="mb-1 block text-sm font-medium text-gray-800"
+                  >
+                    {isNew ? "Senha inicial" : "Nova senha"}{" "}
+                    <span className="font-normal text-gray-600">
+                      (opcional)
+                    </span>
+                  </label>
+                  <input
+                    id={fieldId("password")}
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => set("password", e.target.value)}
+                    minLength={8}
+                    autoComplete="new-password"
+                    placeholder={
+                      isNew
+                        ? "Deixe em branco para gerar uma temporária"
+                        : "Deixe em branco para manter a atual"
+                    }
+                    className={inputCls}
+                    {...invalidProps("password")}
+                  />
+                  {fieldError("password") ?? (
+                    <p className="mt-1 text-xs text-gray-600">
+                      Mínimo de 8 caracteres.
+                      {isNew
+                        ? " Sem senha, o LegisPro gera uma temporária e a mostra uma única vez."
+                        : ""}
+                    </p>
                   )}
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      leftIcon={<KeyRound className="h-4 w-4" />}
-                      loading={resetting}
-                      onClick={handleResetPassword}
-                    >
-                      Redefinir senha
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      leftIcon={<ShieldOff className="h-4 w-4" />}
-                      loading={revoking}
-                      onClick={handleRevokeSessions}
-                    >
-                      Revogar sessões
-                    </Button>
-                    {pendingTotal > 0 && (
+                </div>
+
+                {!isNew && detail && (
+                  <div className="space-y-3 border-t border-gray-100 pt-4">
+                    <h3 className="text-sm font-semibold text-gray-900">
+                      Acesso e pendências
+                    </h3>
+                    {resetPasswordReveal && (
+                      <TempPasswordPanel password={resetPasswordReveal} />
+                    )}
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         type="button"
                         variant="secondary"
                         size="sm"
-                        leftIcon={<ArrowRightLeft className="h-4 w-4" />}
-                        onClick={() => setShowTransfer(true)}
+                        leftIcon={<KeyRound className="h-4 w-4" />}
+                        loading={resetting}
+                        onClick={handleResetPassword}
                       >
-                        Transferir responsabilidades ({pendingTotal})
+                        Redefinir senha
                       </Button>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        leftIcon={<ShieldOff className="h-4 w-4" />}
+                        loading={revoking}
+                        onClick={handleRevokeSessions}
+                      >
+                        Revogar sessões
+                      </Button>
+                      {pendingTotal > 0 && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<ArrowRightLeft className="h-4 w-4" />}
+                          onClick={() => setShowTransfer(true)}
+                        >
+                          Transferir responsabilidades ({pendingTotal})
+                        </Button>
+                      )}
+                    </div>
+                    {pendingTotal > 0 && form.status !== "ACTIVE" && (
+                      <p className="flex items-center gap-1.5 text-xs text-amber-800">
+                        <AlertTriangle
+                          className="h-3.5 w-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        Este usuário ainda tem {pendingTotal} item(ns) sob
+                        responsabilidade. Considere transferir antes de salvar a
+                        desativação.
+                      </p>
                     )}
                   </div>
-                  {pendingTotal > 0 && status !== "ACTIVE" && (
-                    <p className="flex items-center gap-1.5 text-xs text-amber-700">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                      Este usuário ainda tem {pendingTotal} item(ns) sob
-                      responsabilidade. Considere transferir antes de salvar a
-                      desativação.
-                    </p>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-3 border-t border-gray-100 px-6 py-4">
-              <div className="ml-auto flex gap-3">
-                <Button type="button" variant="secondary" onClick={onClose}>
+            <div
+              data-drawer-footer
+              className="flex flex-wrap items-center gap-3 border-t border-gray-200 bg-white px-4 py-3 sm:px-6"
+            >
+              <p
+                className="mr-auto min-w-0 text-xs"
+                role="status"
+                aria-live="polite"
+              >
+                {dirty ? (
+                  <span className="inline-flex items-center gap-1.5 font-medium text-amber-900">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 rounded-full bg-secondary-dark"
+                    />
+                    Alterações não salvas
+                  </span>
+                ) : (
+                  <span className="text-gray-600">
+                    Nenhuma alteração pendente
+                  </span>
+                )}
+              </p>
+              <div className="flex w-full gap-3 sm:w-auto">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={requestClose}
+                  disabled={saving}
+                  className="flex-1 sm:flex-none"
+                >
                   Cancelar
                 </Button>
-                <Button type="submit" loading={saving}>
+                <Button
+                  type="submit"
+                  loading={saving}
+                  disabled={!isNew && !dirty}
+                  title={
+                    !isNew && !dirty
+                      ? "Nenhuma alteração para salvar"
+                      : undefined
+                  }
+                  className="flex-1 sm:flex-none"
+                >
                   Salvar
                 </Button>
               </div>
@@ -1065,6 +1428,20 @@ function UserDrawer({
           </form>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={confirmDiscard}
+        onClose={keepEditing}
+        onConfirm={() => {
+          setConfirmDiscard(false);
+          onClose();
+        }}
+        title="Descartar alterações?"
+        message="Há alterações não salvas neste usuário. Se sair agora, elas serão perdidas."
+        confirmText="Descartar e sair"
+        cancelText="Continuar editando"
+        variant="warning"
+      />
 
       {showTransfer && detail && userId && (
         <TransferModal
