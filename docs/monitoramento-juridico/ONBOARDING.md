@@ -35,7 +35,7 @@ O fluxo em 8 passos (boas-vindas → dashboard) fica numa máquina de estados **
    - OABs adicionais até `limits.sijOabs`;
    - "Buscar minhas informações jurídicas dos últimos três meses", **desmarcado**. O período vem da LeadForge, e o gratuito vale para a primeira OAB;
    - como quer ser avisado (e-mail, painel, resumo diário).
-4. "**Cadastrar OAB depois**" conclui sem OAB. O cartão "OABs monitoradas", em Configurações → Publicações, faz o mesmo depois.
+4. "**Cadastrar OAB depois**" conclui sem OAB. O cartão "OABs monitoradas", em Configurações → OABs e publicações judiciais, faz o mesmo depois.
 
 **O que acontece ao concluir** (`POST /api/painel/monitoramento/onboarding`):
 

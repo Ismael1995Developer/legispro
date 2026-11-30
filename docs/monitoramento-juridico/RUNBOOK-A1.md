@@ -35,7 +35,7 @@ O cron `sij-activation` (a cada 30 min) já está no `deploy/legispro/docker-com
 - `/api/health` saudável e as duas migrations em `_prisma_migrations`;
 - com a flag desligada, o cron do SIJ responde como antes (sem `mode: "central"`);
 - `GET /api/platform/sij/oabs` com `x-platform-secret` responde 200;
-- o cartão "OABs monitoradas" abre em Configurações → Publicações;
+- o cartão "OABs monitoradas" abre em Configurações → OABs e publicações judiciais;
 - um pedido de ativação de teste aparece na fila "Monitoramento LegisPro" da Gestão SaaS da LeadForge.
 
 **Rollback:** imagem anterior. As migrations são aditivas e a imagem anterior ignora as tabelas novas; o nível 2 da tabela "Rollback" abaixo só se for preciso remover o esquema.
@@ -87,7 +87,7 @@ O cron `sij-activation` (a cada 30 min) já está no `deploy/legispro/docker-com
 
 - A resposta do cron traz `mode: "central"`, `status`, `apiCalls`, `pages`, `itemsDelivered`, `itemsUnassigned`, `itemsConflict`, `itemsPending`.
 - `SijIngestRun`: uma linha por ciclo; `apiCalls` igual ao número de páginas, mais as retentativas.
-- O histórico do escritório (Configurações → SIJ) continua mostrando as execuções (`IntegrationSyncRun`, uma por escritório que recebeu).
+- O histórico do escritório (Configurações → Monitoramento jurídico) continua mostrando as execuções (`IntegrationSyncRun`, uma por escritório que recebeu).
 - Sinais de atenção:
   - `itemsConflict > 0` (OAB em dois escritórios sem aprovação);
   - item `FAILED` (5 tentativas de gravação);
