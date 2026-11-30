@@ -248,6 +248,9 @@ scripts/*
 # imagem por `npm run build:demo-tenant`; sem esta linha o build do Docker
 # falha ("Could not resolve scripts/provision-demo-tenant.ts").
 !scripts/provision-demo-tenant.ts
+# Sonda de campos do SIJ (docs/monitoramento-juridico/SIJ-FIELD-VALIDATION.md):
+# só estrutura, com trava de autorização; nunca roda sozinha.
+!scripts/sij/
 # Scripts de migração LegisPro (Fase 1.1) — mesmo artefato que rodará contra
 # produção quando o cutover for autorizado (ver docs/legispro/MIGRACAO_KARINE.md);
 # não geram dado sensível no repo, só código, e têm trava de segurança própria

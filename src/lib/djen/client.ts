@@ -4,7 +4,6 @@
  * Doc: https://comunicaapi.pje.jus.br
  */
 
-import { OFFICE } from "@/lib/documentos/office";
 import { getSettings } from "@/lib/integracoes/settings";
 import { prisma } from "@/lib/prisma";
 import { djenOabLimit } from "@/lib/modules/entitlements";
@@ -83,34 +82,6 @@ export interface Publicacao {
   contentKind: "PUBLICACAO" | "INTIMACAO" | "MOVIMENTACAO";
 }
 
-/** Extrai número e UF da OAB do escritório (ex.: "OAB/RS 137.760"). */
-export function parseOab(oab = OFFICE.oab): { numero: string; uf: string } {
-  const uf = oab.match(/\/([A-Z]{2})/)?.[1] ?? "RS";
-  const numero = oab.replace(/\D/g, "");
-  return { numero, uf };
-}
-
-export interface OabConfig {
-  numero: string;
-  uf: string;
-  /** "config" = definida nas Configurações; "escritorio" = padrão (OFFICE). */
-  fonte: "config" | "escritorio";
-}
-
-/** OAB usada na busca: a configurada nas Configurações ou, na falta, a do escritório. */
-export async function getConfiguredOab(tenantId: string): Promise<OabConfig> {
-  const s = await getSettings([DJEN_KEYS.numero, DJEN_KEYS.uf], tenantId);
-  const numero = (s[DJEN_KEYS.numero] ?? "").replace(/\D/g, "");
-  if (numero) {
-    return {
-      numero,
-      uf: (s[DJEN_KEYS.uf] || "RS").toUpperCase(),
-      fonte: "config",
-    };
-  }
-  return { ...parseOab(), fonte: "escritorio" };
-}
-
 function stripHtml(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, " ")
@@ -148,23 +119,43 @@ export interface DjenOabsState {
   oabs: DjenOab[];
   /** Quantas o plano permite consultar (Feature-042). */
   limit: number;
-  /** "config" = lista própria; "escritorio" = sem lista, OAB padrão. */
-  fonte: "config" | "escritorio";
+  /** "config" = OABs do escritório; "nenhuma" = nada cadastrado (MJ-004:
+   * não há mais OAB padrão do ambiente). */
+  fonte: "config" | "nenhuma";
 }
 
 /**
- * OABs do DJEN do escritório (Feature-042). Sem lista própria usa a OAB
- * única antiga (`djen_oab_*`) e, sem ela, a OAB padrão do escritório.
+ * OABs do DJEN do escritório.
+ *
+ * Bloco A2: a fonte é a OAB unificada (`MonitoredOab` com `djenEnabled`), na
+ * ordem de cadastro. Escritório ainda sem nenhuma linha (antes do backfill)
+ * lê a configuração antiga (`djen_oabs` e, sem ela, `djen_oab_*`).
+ * MJ-004: sem OAB do escritório, NENHUMA OAB é consultada (a OAB fixa do
+ * ambiente, legado single-tenant, não vale mais).
  */
 export async function getDjenOabs(tenantId: string): Promise<DjenOabsState> {
-  const [s, tenant] = await Promise.all([
-    getSettings([DJEN_KEYS.lista, DJEN_KEYS.numero, DJEN_KEYS.uf], tenantId),
+  const [rows, tenant] = await Promise.all([
+    prisma.monitoredOab.findMany({
+      where: { tenantId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { uf: true, number: true, djenEnabled: true },
+    }),
     prisma.tenant.findUnique({
       where: { id: tenantId },
       select: { entitlements: true },
     }),
   ]);
   const limit = djenOabLimit(tenant?.entitlements ?? null);
+  if (rows.length > 0) {
+    const oabs = rows
+      .filter((row) => row.djenEnabled)
+      .map((row) => ({ numero: row.number, uf: row.uf }));
+    return { oabs, limit, fonte: oabs.length ? "config" : "nenhuma" };
+  }
+  const s = await getSettings(
+    [DJEN_KEYS.lista, DJEN_KEYS.numero, DJEN_KEYS.uf],
+    tenantId,
+  );
   const lista = parseDjenOabList(s[DJEN_KEYS.lista]);
   if (lista.length > 0) return { oabs: lista, limit, fonte: "config" };
   const legado = normalizeDjenOab({
@@ -172,8 +163,7 @@ export async function getDjenOabs(tenantId: string): Promise<DjenOabsState> {
     uf: s[DJEN_KEYS.uf] || "RS",
   });
   if (legado) return { oabs: [legado], limit, fonte: "config" };
-  const padrao = normalizeDjenOab(parseOab());
-  return { oabs: padrao ? [padrao] : [], limit, fonte: "escritorio" };
+  return { oabs: [], limit, fonte: "nenhuma" };
 }
 
 /**

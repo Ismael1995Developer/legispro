@@ -1,0 +1,43 @@
+# Mapeamento SIJ → banco
+
+**Origem:** item de `GET /api/public/cases` (campos da validação real, ver SIJ-API-MATRIX).
+**Destino:** `CourtPublication` (`prisma/schema.prisma`), via `src/lib/sij/normalize.ts`.
+
+| Campo SIJ                       | Coluna                              | Transformação                                | Uso                                                                                     |
+| ------------------------------- | ----------------------------------- | -------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `id`                            | `externalId` (+ `provider = "SIJ"`) | —                                            | Idempotência: único por escritório, provedor e id                                       |
+| `numeroProcesso`                | `processNumber`                     | Só dígitos; aceito só com 20 dígitos         | Vínculo automático com o `Process` do escritório (só se houver exatamente um)           |
+| `numeroProcessoComMascara`      | — (fica no `payload`)               | Ignorado (não confiável); a máscara é gerada | —                                                                                       |
+| `dataDisponibilizacao`          | `availableAt`                       | Data só-dia (`toDateOnlyInstant`)            | Ordenação e janela; **não** é data de publicação nem início de prazo                    |
+| `siglaTribunal`                 | `tribunal`                          | Maiúsculas                                   | Filtros e exibição                                                                      |
+| `nomeOrgao`                     | `orgao`                             | —                                            | Exibição                                                                                |
+| `nomeClasse`                    | `classe`                            | Caixa normalizada                            | Exibição e regras                                                                       |
+| `tipoComunicacao`               | `tipoComunicacao`                   | —                                            | Classificação                                                                           |
+| `tipoDocumento`                 | `tipoDocumento`                     | —                                            | Classificação                                                                           |
+| `texto`                         | `text`, `textHash`                  | Texto limpo + SHA-256                        | Leitura, regras, valores, audiência; o hash detecta mudança                             |
+| `link`                          | `link`                              | —                                            | Abrir no tribunal (nulo em sigiloso)                                                    |
+| `visualizado`                   | `remoteViewed`                      | —                                            | Informativo; a triagem tem status próprio                                               |
+| `advogados`, `envolvidos` (OAB) | —                                   | `oabsOfSijItem`                              | Decide **a qual escritório** a comunicação pertence (fail closed)                       |
+| item inteiro                    | `payload` (JSON)                    | —                                            | Auditoria e reprocessamento                                                             |
+| —                               | `category`                          | `classifyPublication`                        | `SIGILOSO`, `DISTRIBUICAO`, `DESPACHO_DECISAO`, `ATO_ORDINATORIO`, `INTIMACAO`, `OUTRA` |
+
+## Dado oficial × dado manual
+
+- A publicação inteira é dado **oficial importado**. A triagem (status, processo vinculado manualmente) é do usuário, e o sync **nunca** a sobrescreve (BUG-005).
+- O `Process` cadastrado a partir da publicação recebe só sugestões (área e UF derivadas do CNJ), conferidas pela pessoa antes de gravar.
+- **Lacuna (Etapa 2):** o `Process` não marca a origem de cada campo ("importado do SIJ em …" × "digitado"). Isso é necessário para "não sobrescrever informação manual sem confirmação".
+
+## Campos que a Etapa 2 pede e a API **não** fornece
+
+Instância, comarca (só há o órgão), assuntos, data de distribuição, situação processual, valor da causa (só no texto, cerca de 10%), partes (vazias), advogados da parte contrária, movimentações, audiências estruturadas, documentos e indicador estruturado de sigilo (só pelo texto). Esses campos **ficam como "não informado"** até haver uma fonte oficial.
+
+## Ingestão central e OAB monitorada (Bloco A1/A2)
+
+| Tabela                | Dono                             | Conteúdo                                                                                                                                                                                                        | Quem lê                                                             |
+| --------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `SijInboxItem`        | Plataforma (sem `tenantId`)      | Item cru do SIJ (`payload`), `externalId`, CNJ, `oabKeys` normalizadas, `textHash`, status (PENDING, DELIVERED, UNASSIGNED, CONFLICT, INVALID, FAILED) e motivo                                                 | Só a ingestão. Retenção de 120 dias                                 |
+| `SijIngestRun`        | Plataforma                       | Uma linha por execução e conta: janela, `apiCalls`, páginas, contagem de itens por resultado (recebidos, novos, alterados, inválidos, entregues, sem dono, em conflito, pendentes), escritórios, duração e erro | Ingestão; base da medição de consumo (A6)                           |
+| `SijIngestCheckpoint` | Plataforma                       | Fim da última janela lida por inteiro, por conta                                                                                                                                                                | Ingestão                                                            |
+| `MonitoredOab`        | Escritório (`tenantId`, cascata) | UF e número normalizados, titular opcional (`userId`), origem, `djenEnabled`, `sijStatus`, conta SIJ, datas e autor da ativação, aprovação de compartilhamento                                                  | Escritório (a própria lista); plataforma (fila sem nomes); ingestão |
+
+O destino continua sendo `CourtPublication` por escritório, gravado pelo mesmo `processPage`: o mapeamento campo a campo acima não muda. Cada escritório que recebe ganha um resumo em `IntegrationSyncRun`.

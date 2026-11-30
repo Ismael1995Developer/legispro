@@ -2,10 +2,10 @@
 
 import VoltarConfiguracoes from "@/components/painel/VoltarConfiguracoes";
 import SijSettingsCard from "@/components/painel/publicacoes/SijSettingsCard";
+import OabsMonitoradasCard from "@/components/painel/OabsMonitoradasCard";
 import PipelineSettings from "@/components/painel/acoes/PipelineSettings";
 import StageSettings from "@/components/painel/acoes/StageSettings";
 import {
-  DjenCard,
   GoogleCard,
   MetaAdsCard,
   OptionList,
@@ -25,7 +25,7 @@ function Editor({ slug }: { slug: string }) {
     case "fluxos-por-area":
       return <PipelineSettings />;
     case "publicacoes":
-      return <DjenCard />;
+      return <OabsMonitoradasCard />;
     case "sij":
       return <SijSettingsCard />;
     case "google-agenda":

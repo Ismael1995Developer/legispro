@@ -125,6 +125,10 @@ model Tenant {
 
   units       TenantUnit[]
   memberships TenantMembership[]
+  /// Bloco A2: OABs monitoradas do escritório (DJEN e SIJ).
+  monitoredOabs MonitoredOab[]
+  /// Fluxo comercial do SIJ: pedidos de ativação.
+  sijActivationRequests SijActivationRequest[]
 
   // Back-relations dos 25 models TENANT DIRETO (ver
   // docs/legispro/MODELO_DE_DADOS_ATUAL.md) — todas nullable/opcionais até
@@ -306,6 +310,8 @@ model User {
   sessionsInvalidatedAt DateTime?
   /// SEC-007: sessões revogadas uma a uma (logout). Ver SessionRevocation.
   sessionRevocations    SessionRevocation[]
+  /// Bloco A2 (docs/monitoramento-juridico): OAB monitorada ligada ao usuário.
+  monitoredOabs         MonitoredOab[]
   passwordResetCodes    PasswordResetCode[]
   lastLoginAt           DateTime?
   /// Tentativas seguidas com senha errada. Em 3, o login só volta com o
@@ -3007,4 +3013,210 @@ model SessionRevocation {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+/// Bloco A2 (docs/monitoramento-juridico/BUSINESS-RULES.md): OAB monitorada,
+/// uma linha por escritório × inscrição. Fonte única do filtro do SIJ e (A2.2)
+/// da lista do DJEN. Os campos antigos (`User.oab*`, `Lawyer.oab`,
+/// `Setting.djen_oabs`) são COPIADOS para cá pelo backfill, nunca movidos.
+///
+/// `sijStatus`: NONE → REQUESTED (escritório pediu) → REGISTERED (a plataforma
+/// cadastrou na conta SIJ; aguarda o fornecedor) → ACTIVE (confirmado; só aqui
+/// a publicação é distribuída) → SUSPENDED. ACTIVE só por ação explícita da
+/// plataforma: nunca automático.
+model MonitoredOab {
+  id                Int       @id @default(autoincrement())
+  tenantId          String
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId            Int?
+  user              User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  /// UF (2 letras) e número só com dígitos, sem zeros à esquerda (`normalizeOab`).
+  uf                String
+  number            String
+  label             String?
+  /// USER | LAWYER | DJEN | MANUAL
+  source            String
+  djenEnabled       Boolean   @default(false)
+  /// NONE | REQUESTED | REGISTERED | ACTIVE | SUSPENDED
+  sijStatus         String    @default("NONE")
+  /// Conta do SIJ onde a OAB foi cadastrada ("platform" hoje; "tenant:<id>"
+  /// quando houver conta por escritório). Só a ingestão dessa conta distribui
+  /// para esta linha.
+  sijAccountKey     String?
+  sijRequestedAt    DateTime?
+  sijRequestedById  Int?
+  sijRegisteredAt   DateTime?
+  sijActivatedAt    DateTime?
+  /// Quem confirmou na plataforma (texto da LeadForge; não é User do LegisPro).
+  sijActivatedBy    String?
+  sijSuspendedAt    DateTime?
+  /// A mesma OAB ACTIVE em mais de um escritório só é distribuída se TODAS as
+  /// linhas tiverem esta aprovação (regra comercial validada pela plataforma).
+  sijSharedApproved Boolean   @default(false)
+  activationRequests SijActivationRequest[]
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([tenantId, uf, number])
+  @@index([uf, number])
+  @@index([sijStatus])
+}
+
+/// Bloco A1 / MJ-001: uma execução da ingestão central do SIJ, por CONTA do
+/// fornecedor e ciclo (não por escritório). Sem `tenantId`: é da plataforma.
+/// Uma execução RUNNING por conta (índice único parcial na migration).
+model SijIngestRun {
+  id               Int       @id @default(autoincrement())
+  accountKey       String
+  /// CRON | MANUAL | REDISTRIBUTE
+  trigger          String
+  /// RUNNING | OK | PARTIAL | FAILED | SKIPPED
+  status           String
+  startedAt        DateTime  @default(now())
+  finishedAt       DateTime?
+  windowFrom       String?
+  windowTo         String?
+  /// Requisições HTTP de fato feitas ao fornecedor, com retentativas.
+  apiCalls         Int       @default(0)
+  pages            Int       @default(0)
+  itemsReceived    Int       @default(0)
+  itemsNew         Int       @default(0)
+  itemsChanged     Int       @default(0)
+  itemsInvalid     Int       @default(0)
+  itemsDelivered   Int       @default(0)
+  itemsUnassigned  Int       @default(0)
+  itemsConflict    Int       @default(0)
+  itemsPending     Int       @default(0)
+  tenantsDelivered Int       @default(0)
+  durationMs       Int?
+  errorCode        String?
+  errorMessage     String?
+  triggeredById    Int?
+
+  @@index([accountKey, startedAt])
+}
+
+/// Checkpoint persistente da ingestão: fim da última janela lida POR INTEIRO
+/// (todas as páginas gravadas na área de preparação). Só avança com leitura
+/// completa; falha de distribuição não o segura (o item fica PENDING e é
+/// redistribuído sem nova chamada).
+model SijIngestCheckpoint {
+  accountKey String   @id
+  windowTo   String
+  runId      Int
+  updatedAt  DateTime @updatedAt
+}
+
+/// Área de preparação da ingestão central (plataforma). NUNCA lida por rota de
+/// escritório. Guarda o item cru para redistribuir sem chamar o fornecedor de
+/// novo; apagado após a retenção (`SIJ_INBOX_RETENTION_DAYS`).
+model SijInboxItem {
+  id                Int       @id @default(autoincrement())
+  accountKey        String
+  externalId        String
+  processNumber     String?
+  /// OABs citadas no item, normalizadas ("UF:NUMERO").
+  oabKeys           String[]
+  payload           Json
+  textHash          String
+  /// PENDING | DELIVERED | UNASSIGNED | CONFLICT | INVALID | FAILED
+  status            String    @default("PENDING")
+  /// Motivo técnico (NO_OAB, NO_ACTIVE_OAB, OAB_CONFLICT, ...). Sem conteúdo.
+  statusReason      String?
+  deliveryAttempts  Int       @default(0)
+  deliveredTenants  Int       @default(0)
+  firstSeenAt       DateTime  @default(now())
+  lastSeenAt        DateTime  @default(now())
+  distributedAt     DateTime?
+
+  @@unique([accountKey, externalId])
+  @@index([status, lastSeenAt])
+  @@index([oabKeys], type: Gin)
+}
+
+/// Fluxo comercial do SIJ (docs/monitoramento-juridico/ONBOARDING.md): pedido
+/// de ativação de UMA OAB, com o chamado aberto na LeadForge. Um pedido OPEN
+/// por OAB (índice parcial na migration). ACTIVE na OAB só vem da confirmação
+/// administrativa (`MonitoredOab`, A2); este pedido apenas acompanha.
+model SijActivationRequest {
+  id             Int           @id @default(autoincrement())
+  tenantId       String
+  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  monitoredOabId Int
+  monitoredOab   MonitoredOab  @relation(fields: [monitoredOabId], references: [id], onDelete: Cascade)
+  /// ACTIVATE (ativar no fornecedor) | DEACTIVATE (remover do fornecedor: assinatura
+  /// cancelada, reembolso ou SIJ retirado do plano; evita custo recorrente)
+  operation      String        @default("ACTIVATE")
+  /// Código do motivo (DEACTIVATE): SUBSCRIPTION_CANCELED | REFUND | SIJ_REMOVED.
+  reason         String?
+  /// OPEN | ACTIVATED (ativação confirmada) | DONE (desativação confirmada) |
+  /// CANCELLED | FAILED
+  status         String        @default("OPEN")
+  /// PENDING (ainda não chegou na LeadForge) | OPEN (chamado aberto)
+  ticketStatus   String        @default("PENDING")
+  ticketId       String?
+  /// Canal que abriu o chamado: STRUCTURED (sij/v1/ativacoes) | SUPPORT
+  /// (reserva). Gravado uma vez; nunca troca (um pedido = um chamado).
+  ticketChannel  String?
+  ticketAttempts Int           @default(0)
+  ticketNextAt   DateTime      @default(now())
+  /// Código técnico da última falha da ponte (sem conteúdo).
+  ticketError    String?
+  /// Chave enviada à LeadForge: repetir não abre outro chamado.
+  idempotencyKey String        @unique
+  /// Prazo informado ao escritório (24 h a partir do pedido).
+  slaDueAt       DateTime
+  retroRequested Boolean       @default(false)
+  failureCode    String?
+  requestedById  Int?
+  activatedAt    DateTime?
+  closedAt       DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  retro          SijRetroUsage?
+
+  @@index([tenantId])
+  @@index([ticketStatus, ticketNextAt])
+}
+
+/// Busca retroativa (últimos N meses) de uma OAB ativada. A primeira OAB do
+/// escritório é gratuita (FREE, uma por escritório: índice parcial); as demais
+/// são PAID e só rodam depois da confirmação de pagamento pela LeadForge.
+model SijRetroUsage {
+  id                  Int                  @id @default(autoincrement())
+  tenantId            String
+  activationRequestId Int                  @unique
+  activationRequest   SijActivationRequest @relation(fields: [activationRequestId], references: [id], onDelete: Cascade)
+  /// FREE | PAID
+  kind                String
+  months              Int
+  /// AWAITING_PAYMENT | WAITING_ACTIVATION | QUEUED | RUNNING | DONE | FAILED | CANCELLED
+  status              String
+  windowFrom          String?
+  windowTo            String?
+  /// Fim (YYYY-MM-DD) da última fatia da janela já gravada: retomada.
+  checkpoint          String?
+  /// Resumo da importação (só números).
+  summary             Json?
+  /// Referência do pagamento na LeadForge (sem valor).
+  paymentRef          String?
+  startedAt           DateTime?
+  finishedAt          DateTime?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  @@index([status])
+  @@index([tenantId])
+}
+
+/// Comandos da ponte LeadForge → LegisPro já executados, pela chave de
+/// idempotência: repetir a mesma chave devolve a mesma resposta, sem efeito.
+model PlatformCommand {
+  key       String   @id
+  scope     String
+  status    Int
+  response  Json
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

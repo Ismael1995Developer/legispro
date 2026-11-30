@@ -60,25 +60,38 @@ export async function GET(
       );
     }
     const tenantId = tenant.id;
-    const [members, lastLogin, clients, processes, imports, djen] =
-      await Promise.all([
-        prisma.tenantMembership.count({ where: { tenantId, active: true } }),
-        prisma.user.aggregate({
-          _max: { lastLoginAt: true },
-          where: {
-            tenantMemberships: { some: { tenantId, active: true } },
-          },
-        }),
-        prisma.client.count({ where: { tenantId } }),
-        prisma.process.count({ where: { tenantId } }),
-        prisma.dataImportBatch.count({
-          where: {
-            tenantId,
-            status: { in: ["COMPLETED", "COMPLETED_WITH_ERRORS"] },
-          },
-        }),
-        getDjenOabs(tenantId),
-      ]);
+    const [
+      members,
+      lastLogin,
+      clients,
+      processes,
+      imports,
+      djen,
+      sijOabsActive,
+      sijOabsPending,
+    ] = await Promise.all([
+      prisma.tenantMembership.count({ where: { tenantId, active: true } }),
+      prisma.user.aggregate({
+        _max: { lastLoginAt: true },
+        where: {
+          tenantMemberships: { some: { tenantId, active: true } },
+        },
+      }),
+      prisma.client.count({ where: { tenantId } }),
+      prisma.process.count({ where: { tenantId } }),
+      prisma.dataImportBatch.count({
+        where: {
+          tenantId,
+          status: { in: ["COMPLETED", "COMPLETED_WITH_ERRORS"] },
+        },
+      }),
+      getDjenOabs(tenantId),
+      // Feature-063 (LeadForge): custo do fornecedor por OAB ativa e fila.
+      prisma.monitoredOab.count({ where: { tenantId, sijStatus: "ACTIVE" } }),
+      prisma.monitoredOab.count({
+        where: { tenantId, sijStatus: { in: ["REQUESTED", "REGISTERED"] } },
+      }),
+    ]);
 
     return NextResponse.json({
       ok: true,
@@ -90,6 +103,8 @@ export async function GET(
         processes,
         importsCompleted: imports,
         oabConfigured: djen.oabs.length > 0,
+        sijOabsActive,
+        sijOabsPending,
         officeContactFilled: tenant.contact != null,
         ageDays: Math.floor(
           (Date.now() - tenant.createdAt.getTime()) / 86_400_000,
