@@ -1,0 +1,381 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/public/cases": {
+      "get": {
+        "description": "\n## Consulta de Processos Judiciais do Escritório\n\nEste endpoint retorna uma lista paginada de processos judiciais vinculados ao escritório autenticado.\n\n###  Autenticação Obrigatória\n\nUse preferencialmente o header HTTP:\n\n- **Header HTTP**: `X-API-Token: SEU_TOKEN`\n\nCompatibilidade temporária para integrações legadas: o query parameter `?token=SEU_TOKEN` continua aceito somente até **2026-08-01 12:00 GMT-3**. Migre para o header antes desse prazo.\n###  Funcionalidades\n\n-  Paginação configurável (até 1000 itens por página)\n-  Filtros por data (específica ou intervalo)\n-  Busca global em todos os campos\n-  Filtro por tribunal (TJSP, TJRJ, etc.)\n-  Filtro por status de visualização\n-  Retorna nome do escritório e metadados de paginação\n-  Retorna vínculos estruturados já disponíveis no SIJ: advogados, advogados destinatários, destinatários, partes e envolvidos\n\n###  Comportamento Padrão\n\nSe nenhum parâmetro de data for informado, a API retorna os processos da **data atual**.\n\n###  Exemplos de Uso\n\n#### 1. Buscar processos de hoje (comportamento padrão)\n```\nGET /api/public/cases\nX-API-Token: abc123\n```\n\n#### 2. Buscar processos de uma data específica\n```\nGET /api/public/cases?date=2025-01-15\nX-API-Token: abc123\n```\n\n#### 3. Buscar processos em um intervalo de datas\n```\nGET /api/public/cases?dateFrom=2025-01-01&dateTo=2025-01-31\nX-API-Token: abc123\n```\n\n#### 4. Buscar processos com termo de pesquisa\n```\nGET /api/public/cases?q=apelação\nX-API-Token: abc123\n```\n\n#### 5. Buscar processos não visualizados do TJSP\n```\nGET /api/public/cases?tribunal=TJSP&viewed=false\nX-API-Token: abc123\n```\n\n#### 6. Paginação customizada\n```\nGET /api/public/cases?page=2&pageSize=100\nX-API-Token: abc123\n```\n\n###  Estrutura da Resposta\n\nA resposta contém:\n- **officeName**: Nome do escritório autenticado\n- **pagination**: Metadados de paginação (página atual, total, hasMore)\n- **cases**: Array de processos encontrados\n\n###  Dicas de Uso\n\n- Use `pageSize` maior para reduzir o número de requisições\n- O campo `hasMore` indica se há mais páginas disponíveis\n- A busca global (`q`) pesquisa em: número do processo, texto, classe, órgão, tribunal, tipo de comunicação, tipo de documento, meio, destinatários e advogados\n- O filtro `tribunal` exige sigla exata do tribunal (por exemplo, `TJPR`, `TRT4`, `TRF4`, `TST`) e não é tratado como busca textual\n- Combine múltiplos filtros para busca refinada\n    ",
+        "operationId": "PublicCasesController_searchCases",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Número da página para paginação. Inicia em 1.",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "pageSize",
+            "required": false,
+            "in": "query",
+            "description": "Quantidade de itens por página. Máximo de 1000 itens. Use valores maiores para reduzir o número de requisições.",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000,
+              "default": 50,
+              "example": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "date",
+            "required": false,
+            "in": "query",
+            "description": "Filtra processos de uma data específica. Formato: YYYY-MM-DD. Não pode ser usado em conjunto com dateFrom/dateTo. Se nenhum filtro de data for informado, retorna processos da data atual.",
+            "examples": {
+              "hoje": {
+                "summary": "Processos de hoje",
+                "value": "2026-11-21"
+              },
+              "especifica": {
+                "summary": "Data específica",
+                "value": "2025-01-15"
+              }
+            },
+            "schema": {
+              "example": "2025-01-15",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateFrom",
+            "required": false,
+            "in": "query",
+            "description": "Data inicial para filtro por intervalo. Formato: YYYY-MM-DD. Deve ser usado em conjunto com dateTo. Não pode ser usado com o parâmetro date.",
+            "examples": {
+              "mesAtual": {
+                "summary": "Primeiro dia do mês",
+                "value": "2025-01-01"
+              },
+              "ultimosSete": {
+                "summary": "Últimos 7 dias (início)",
+                "value": "2026-11-14"
+              }
+            },
+            "schema": {
+              "example": "2025-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "dateTo",
+            "required": false,
+            "in": "query",
+            "description": "Data final para filtro por intervalo. Formato: YYYY-MM-DD. Deve ser usado em conjunto com dateFrom. Não pode ser usado com o parâmetro date.",
+            "examples": {
+              "mesAtual": {
+                "summary": "Último dia do mês",
+                "value": "2025-01-31"
+              },
+              "hoje": {
+                "summary": "Até hoje",
+                "value": "2026-11-21"
+              }
+            },
+            "schema": {
+              "example": "2025-01-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "viewed",
+            "required": false,
+            "in": "query",
+            "description": "Filtra processos por status de visualização. true = já visualizados, false = não visualizados. Se omitido, retorna todos os processos independente do status.",
+            "examples": {
+              "naoVisualizados": {
+                "summary": "Apenas não visualizados",
+                "value": false
+              },
+              "visualizados": {
+                "summary": "Apenas visualizados",
+                "value": true
+              }
+            },
+            "schema": {
+              "example": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "q",
+            "required": false,
+            "in": "query",
+            "description": "Busca global em todos os campos: número do processo (com ou sem máscara), texto completo da intimação/citação, nome da classe, nome do órgão julgador, sigla do tribunal, tipo de comunicação, tipo de documento, meio (eletrônico/físico), nomes dos destinatários (partes) e nomes dos advogados. Busca case-insensitive e com correspondência parcial.",
+            "examples": {
+              "numeroProcesso": {
+                "summary": "Buscar por número",
+                "value": "0001234-56.2023.8.26.0100"
+              },
+              "classeProcessual": {
+                "summary": "Buscar por classe",
+                "value": "apelação"
+              },
+              "nomeAdvogado": {
+                "summary": "Buscar por advogado",
+                "value": "João Silva"
+              },
+              "palavraChave": {
+                "summary": "Buscar no texto",
+                "value": "intimação acórdão"
+              }
+            },
+            "schema": {
+              "example": "apelação",
+              "type": "string"
+            }
+          },
+          {
+            "name": "tribunal",
+            "required": false,
+            "in": "query",
+            "description": "Sigla exata do tribunal para filtro. O valor é normalizado para maiúsculas e deve ser uma sigla como TJPR, TRT4, TRF4 ou TST.",
+            "schema": {
+              "example": "TJSP",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Processos encontrados com sucesso",
+            "schema": {
+              "example": {
+                "officeName": "Silva & Associados",
+                "pagination": {
+                  "page": 1,
+                  "pageSize": 50,
+                  "total": 125,
+                  "hasMore": true
+                },
+                "cases": [
+                  {
+                    "id": "123e4567-e89b-12d3-a456-426614174000",
+                    "numeroProcesso": "00012345620238260100",
+                    "numeroProcessoComMascara": "0001234-56.2023.8.26.0100",
+                    "dataDisponibilizacao": "2025-01-15",
+                    "meio": "E",
+                    "meioCompleto": "Eletrônico",
+                    "nomeClasse": "Apelação",
+                    "nomeOrgao": "1ª Câmara de Direito Privado",
+                    "siglaTribunal": "TJSP",
+                    "texto": "Intimação do acórdão proferido nos autos do processo...",
+                    "tipoComunicacao": "Intimação",
+                    "tipoDocumento": "Acórdão",
+                    "link": "https://esaj.tjsp.jus.br/...",
+                    "visualizado": false,
+                    "advogados": [
+                      {
+                        "nome": "ALINE SOUTO SILVEIRA",
+                        "inscricoesOab": {
+                          "principal": {
+                            "numeroOab": "12345",
+                            "ufOab": "SP"
+                          },
+                          "suplementares": []
+                        }
+                      }
+                    ],
+                    "advogadosDestinatarios": [],
+                    "destinatarios": [
+                      {
+                        "id": "323e4567-e89b-12d3-a456-426614174002",
+                        "nome": "Silva & Associados"
+                      }
+                    ],
+                    "partes": [
+                      {
+                        "id": "423e4567-e89b-12d3-a456-426614174003",
+                        "nome": "Empresa Exemplo Ltda."
+                      }
+                    ],
+                    "envolvidos": [
+                      {
+                        "id": "523e4567-e89b-12d3-a456-426614174004",
+                        "nome": "ALINE SOUTO SILVEIRA",
+                        "tipo": "advogado",
+                        "inscricoesOab": {
+                          "principal": {
+                            "numeroOab": "12345",
+                            "ufOab": "SP"
+                          },
+                          "suplementares": []
+                        }
+                      },
+                      {
+                        "id": "423e4567-e89b-12d3-a456-426614174003",
+                        "nome": "Empresa Exemplo Ltda.",
+                        "tipo": "parte",
+                        "inscricoesOab": null
+                      }
+                    ]
+                  },
+                  {
+                    "id": "223e4567-e89b-12d3-a456-426614174001",
+                    "numeroProcesso": "00056789020248260001",
+                    "numeroProcessoComMascara": "0005678-90.2024.8.26.0001",
+                    "dataDisponibilizacao": "2025-01-15",
+                    "meio": "P",
+                    "meioCompleto": "Físico",
+                    "nomeClasse": "Execução de Título Extrajudicial",
+                    "nomeOrgao": "1ª Vara Cível",
+                    "siglaTribunal": "TJSP",
+                    "texto": "Citação da parte executada para pagamento...",
+                    "tipoComunicacao": "Citação",
+                    "tipoDocumento": "Mandado",
+                    "link": null,
+                    "visualizado": true,
+                    "advogados": [],
+                    "advogadosDestinatarios": [],
+                    "destinatarios": [],
+                    "partes": [],
+                    "envolvidos": []
+                  }
+                ]
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicCasesResponseDTO"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Parâmetros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 400,
+                    "message": [
+                      "page must be a number",
+                      "pageSize must not exceed 1000"
+                    ],
+                    "error": "Bad Request"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Token inválido, ausente ou expirado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "example": {
+                    "statusCode": 401,
+                    "message": "Token não informado. Envie o token no header X-API-Token. Compatibilidade temporária para ?token= até 2026-08-01 12:00 GMT-3",
+                    "error": "Unauthorized"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "X-API-Token": []
+          }
+        ],
+        "summary": "Consultar Processos Judiciais",
+        "tags": ["Public API"]
+      }
+    }
+  },
+  "info": {
+    "title": "SIJ - API Pública para Clientes",
+    "description": "\n# API Pública do Sistema de Informações Jurídicas (SIJ)\n\n## Visão Geral\n\nEsta é a API pública do SIJ para consulta de processos judiciais. Permite que clientes (escritórios de advocacia) consultem seus processos de forma programática.\n\n## Autenticação\n\nA API utiliza autenticação por **token de acesso** (API Token) enviado preferencialmente no header HTTP.\n\n### Header HTTP\n```\nGET /api/public/cases\nX-API-Token: SEU_TOKEN_AQUI\n```\n\n**Compatibilidade temporária para integrações legadas:**\n- O query parameter `?token=SEU_TOKEN` continua aceito somente até **2026-08-01 12:00 GMT-3**\n- Migre para o header `X-API-Token` antes desse prazo\n- Nunca envie novos tokens na URL da requisição\n\n**Como obter seu token:**\n- Entre em contato com o administrador do sistema\n- O token será gerado especificamente para seu escritório\n- Mantenha o token seguro e não compartilhe publicamente\n\n## Exemplo de Uso\n\n### cURL\n```bash\ncurl \"https://sij.rudu.dev/api/public/cases?page=1&pageSize=50&date=2025-01-15\" \\\n  -H \"X-API-Token: abc123\"\n```\n\n### JavaScript/Fetch\n```javascript\nconst response = await fetch('https://sij.rudu.dev/api/public/cases?page=1&pageSize=50', {\n  headers: {\n    'X-API-Token': 'abc123'\n  }\n});\nconst data = await response.json();\nconsole.log(data);\n```\n\n### Python\n```python\nimport requests\n\nresponse = requests.get(\n    'https://sij.rudu.dev/api/public/cases',\n    params={'page': 1, 'pageSize': 50, 'date': '2025-01-15'},\n    headers={'X-API-Token': 'abc123'}\n)\ndata = response.json()\nprint(data)\n```\n\n## Filtros Disponíveis\n\n- **page**: Número da página (padrão: 1)\n- **pageSize**: Itens por página, máximo 1000 (padrão: 50)\n- **date**: Filtra processos de uma data específica (formato: YYYY-MM-DD)\n- **dateFrom** e **dateTo**: Filtra processos em um intervalo de datas\n- **viewed**: Filtra por status de visualização (true/false)\n- **q**: Busca global em todos os campos (número do processo, texto, classe, órgão, tribunal, etc.)\n- **tribunal**: Filtra por tribunal específico (TJSP, TJRJ, etc.)\n\n**Nota:** Se nenhum filtro de data for informado, a API retorna processos da data atual por padrão.\n\n## Limites e Paginação\n\n- Máximo de **1000 itens por página**\n- Use a paginação para grandes volumes de dados\n- O campo `hasMore` indica se há mais páginas disponíveis\n\n## Códigos de Resposta\n\n- **200**: Sucesso\n- **401**: Token inválido ou ausente\n- **400**: Parâmetros inválidos\n\n## Suporte\n\nEm caso de dúvidas ou problemas, entre em contato com o suporte técnico do SIJ.\n    ",
+    "version": "2.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [
+    {
+      "url": "https://sij.rudu.dev",
+      "description": "Current environment"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "X-API-Token": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-API-Token",
+        "description": "Token de acesso da API no header HTTP"
+      }
+    },
+    "schemas": {
+      "PublicCasesPaginationDTO": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "description": "Número da página atual retornada. Inicia em 1.",
+            "example": 1
+          },
+          "pageSize": {
+            "type": "number",
+            "description": "Quantidade de itens retornados nesta página.",
+            "example": 50
+          },
+          "total": {
+            "type": "number",
+            "description": "Número total de processos que atendem aos critérios de busca. Use este valor para calcular o número total de páginas disponíveis.",
+            "example": 125
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Indica se existem mais páginas de resultados disponíveis. true = há mais páginas, false = esta é a última página. Use este campo para implementar paginação dinâmica.",
+            "example": true
+          }
+        },
+        "required": ["page", "pageSize", "total", "hasMore"]
+      },
+      "PublicCasesResponseDTO": {
+        "type": "object",
+        "properties": {
+          "officeName": {
+            "type": "string",
+            "description": "Nome do escritório de advocacia autenticado que está consultando os processos.",
+            "example": "Silva & Associados"
+          },
+          "pagination": {
+            "description": "Objeto contendo metadados sobre a paginação dos resultados: página atual, total de itens, tamanho da página e se há mais páginas disponíveis.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PublicCasesPaginationDTO"
+              }
+            ]
+          },
+          "cases": {
+            "description": "Array contendo os processos judiciais encontrados. Cada item representa uma intimação, citação ou comunicação processual com todos os detalhes disponíveis.",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "publicCaseItemDTO"
+              }
+            },
+            "type": "array"
+          }
+        },
+        "required": ["officeName", "pagination", "cases"]
+      }
+    }
+  }
+}

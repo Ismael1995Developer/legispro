@@ -1,0 +1,93 @@
+# Changelog — monitoramento jurídico
+
+## 27/11/2026 — Integração com a Feature-063 da LeadForge (dev, não publicado)
+
+- **Chamado estruturado:** `POST /api/platform/legispro/sij/v1/ativacoes` (`postSijActivation`).
+  - O suporte fica só como reserva, se a rota responder 404 ou 501.
+  - O canal fica gravado no pedido (`ticketChannel`) e nunca troca: um pedido, um chamado.
+  - Erro de rede ou 5xx não cai na reserva; o mesmo canal é repetido com a mesma chave.
+- **Solicitante:** só de usuário autenticado e ativo, com e-mail válido (zod), lido do banco. Nunca vazio nem inventado. Sem ele, a reserva não é usada (`NO_REQUESTER_EMAIL`).
+- **Ponte v1:**
+  - `register`: OAB → REGISTERED; o cliente vê "cadastrada no fornecedor".
+  - Lista com `operation` e `updatedSince`, para reconciliação.
+  - `confirm` passa a tratar desativação.
+- **Desativação por cancelamento:** o cron reconcilia e gera um pedido `DEACTIVATE` por OAB (cancelamento, reembolso ou SIJ fora do plano; não por pendência de pagamento). A equipe confirma; nada é desligado sozinho.
+- **Fatos:** `sijOabsActive` e `sijOabsPending` (custo e fila na Gestão SaaS).
+- **Migration** `20261127180000_sij_activation_flow` ajustada (nunca foi aplicada):
+  - colunas `operation`, `reason` e `ticketChannel`;
+  - status `DONE`;
+  - índice parcial por OAB + operação.
+- **Teste existente** `facts/route.test.ts`: o objeto esperado ganhou os dois campos novos e o mock ganhou a tabela; nenhuma asserção foi removida.
+- **LeadForge:** o plano da Feature-063 foi alinhado ao contrato (commit local `11fb39f9` na branch `feat/feature-063-monitoramento-legispro`).
+
+## 27/11/2026 — Contratação, onboarding e ativação do SIJ (dev, não publicado)
+
+- **Onboarding:**
+  - passo 3 "Monitoramento jurídico" no popup de primeira entrada; os passos 1 e 2 continuam iguais;
+  - rotas `GET` e `POST /api/painel/monitoramento/onboarding`;
+  - preferências de aviso em `Setting.sij_notify_prefs`.
+- **Pedido de ativação:**
+  - `SijActivationRequest`: um OPEN por OAB, prazo de 24 h;
+  - chamado pela ponte de suporte da LeadForge, com chave de idempotência;
+  - reenvio automático: cron `/api/cron/sij-activation` a cada 30 min e ao abrir o painel.
+- **Ponte v1:** `/api/platform/sij/v1/activation-requests` (listar, consultar, confirm, retro, suspend, cancel, failure). Exige `Idempotency-Key`; as respostas executadas ficam gravadas em `PlatformCommand`.
+- **Retroativo** (`SijRetroUsage`, `src/lib/sij/retro.ts`):
+  - gratuito na primeira OAB do escritório; os demais pagos, só após a confirmação de pagamento;
+  - fatias de 30 dias com checkpoint e deduplicação;
+  - modo histórico: sem aviso ao responsável e sem regra automática;
+  - entrega só ao escritório que pediu;
+  - roda só com `SIJ_CENTRAL_SYNC=1`.
+- **Plano:** `limits.sijOabs` (padrão 1) e `limits.sijRetroMonths` (padrão 3) aceitos pela ponte de entitlements.
+- **Tela:** o cartão "OABs monitoradas" mostra o pedido, o prazo, o chamado e o retroativo, e oferece a contratação quando falta plano ou vaga.
+- **Migration** `20261127180000_sij_activation_flow`, aditiva. **Não aplicada em nenhum banco** (Docker Desktop parado).
+- **Ferramenta de validação:** `scripts/sij/inspect-fields.ts`, que mostra só a estrutura, com trava de autorização. Não foi executada.
+
+## 27/11/2026 — A2 completo; matriz de provedores; proposta do Provider Hub
+
+- **A2.2 — DJEN pela OAB unificada:** `getDjenOabs` lê `MonitoredOab.djenEnabled`, na ordem de cadastro. Escritório ainda sem nenhuma linha lê a configuração antiga até o backfill. Toda escrita grava espelho em `Setting.djen_oabs`, o que permite voltar a imagem.
+- **Limite do DJEN:** ligar o DJEN numa OAB respeita `limits.djenOabs` dentro de uma trava transacional. Teste com cliques simultâneos: 2 aceitos, 1 recusado (409).
+- **MJ-004 corrigido:** sem OAB do escritório, nenhuma OAB é consultada. Removidos `parseOab` e `getConfiguredOab`, que usavam a `OFFICE_OAB` do ambiente.
+- **Rota antiga `PATCH /api/painel/integracoes/djen`:** passa a gravar na OAB unificada.
+- **Rotas novas:**
+  - `PATCH /api/painel/integracoes/oabs/:id` (liga ou desliga o DJEN);
+  - `DELETE /api/painel/integracoes/oabs/:id` (recusa com SIJ pedido ou ativo).
+
+  O `GET` agora devolve também o uso do DJEN e se o plano permite o SIJ.
+
+- **Tela:** cartão "OABs monitoradas" em Configurações → Publicações, no lugar do antigo cartão do DJEN. Mostra o DJEN por OAB e o status do SIJ; nunca diz "monitorada" antes da confirmação da plataforma.
+- **Teste existente `src/lib/djen/oab-adicional.test.ts`:** ganhou um mock em memória de `MonitoredOab` e `Setting`. Nenhuma asserção foi alterada.
+- **Documentação nova:** [PROVIDERS.md](./PROVIDERS.md) (matriz; DataJud `RESTRICTED` pela Portaria CNJ 374/2026) e [PROVIDER-HUB.md](./PROVIDER-HUB.md) (arquitetura mínima proposta).
+- **Release estável:** a landing deixou de prometer "movimentações" (teste `landing-claims.test.ts`). O congelamento v2 tem gate próprio (ver `docs/reliability/RUNBOOK.md`).
+
+## 27/11/2026 — Bloco A1 e A2 (núcleo), em dev, não publicados
+
+- **A1 / MJ-001 — ingestão central** (`src/lib/sij/central-sync.ts`), ligada só com `SIJ_CENTRAL_SYNC=1` (padrão desligado = comportamento atual):
+  - uma leitura por conta do fornecedor e por ciclo;
+  - área de preparação da plataforma (`SijInboxItem`) e checkpoint persistente (`SijIngestCheckpoint`);
+  - medição real de chamadas (`SijIngestRun.apiCalls`, retentativas incluídas);
+  - distribuição só para OAB ACTIVE; conflito entre escritórios não entrega a ninguém;
+  - item com falha de gravação é reprocessado sem nova chamada;
+  - redistribuição após ativação, também sem chamada.
+- **A2 — OAB monitorada** (`src/lib/sij/monitored-oab.ts`):
+  - modelo `MonitoredOab` com os estados NONE → REQUESTED → REGISTERED → ACTIVE → SUSPENDED;
+  - ACTIVE só por confirmação explícita da plataforma, com CHECK no banco;
+  - compartilhamento só com aprovação;
+  - backfill idempotente a partir de `User`, `Lawyer` e `Setting.djen_oabs`.
+- Rotas novas:
+  - escritório: `GET/POST /api/painel/integracoes/oabs`, `POST /api/painel/integracoes/oabs/:id/sij`;
+  - plataforma: `GET /api/platform/sij/oabs`, `POST /api/platform/sij/oabs/:id`, `POST /api/platform/sij/backfill`.
+- Cron e botão "Sincronizar" passam à ingestão central quando a flag está ligada.
+- **MJ-003** corrigido (comentário de `sync.ts`).
+- `sij/client.ts`: gancho `onAttempt` (medição). `publicacoes/sync.ts`: `processPage` exportado, com a lista de itens que falharam.
+- Migration `20261127120000_sij_central_ingest`, só aditiva. Aplicada **apenas** em `legispro_test`.
+- Testes: 13 de integração (`_test`, SIJ simulado no `fetch`), 9 de rota e 2 estáticos/unitários. Uma mutação proposital da regra de conflito foi detectada.
+- Nenhuma chamada real ao SIJ. Nenhum dado real.
+
+## 27/11/2026 — Projeto criado; auditoria da API SIJ
+
+- Auditoria do OpenAPI público do SIJ (v2.0), extraído do Swagger UI. Snapshot versionado.
+- Recuperado o contrato real observado em 10/11/2026, que só existia no repositório de origem.
+- Matriz necessidade × API, mapeamento de dados, regras de negócio, onboarding e plano priorizado.
+- Achados MJ-001 a MJ-006 registrados (SIJ-API-MATRIX, §5).
+- **Sem alteração de código** nesta entrega. Nenhuma chamada ao SIJ.
+- `.gitignore`: `docs/monitoramento-juridico/` liberado para versionamento.
