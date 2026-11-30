@@ -91,13 +91,13 @@ describe("docker-publish.yml (SHA imutável + :latest da mesma imagem)", () => {
     expect(pushLatest).toBeGreaterThan(pushSha);
   });
 
-  it("4. publicar :latest depende da opção publicar_latest E só vale a partir da main (Feature-031.6)", () => {
+  it("4. publicar :latest fica desligado por padrão (não é deploy) e, mesmo ligado, só vale na main (Feature-031.6)", () => {
     const input = dockerPublish.match(/publicar_latest:\n([\s\S]*?)(?=\n\S)/);
     expect(input).not.toBeNull();
     expect(input![0]).toMatch(/type:\s*boolean/);
-    expect(input![0]).toMatch(/default:\s*true/);
-    // Branch de feature nunca vira produção: o Watchtower recria o app a cada
-    // `:latest` novo, então publicar de outro branch seria deploy.
+    expect(input![0]).toMatch(/default:\s*false/);
+    // Padrão desligado: `:latest` não é deploy. O Watchtower do LegisPro está
+    // parado desde 30/11/2026. Mesmo com publicar_latest ligado, só vale na main.
     expect(dockerPublish).toMatch(
       /if:\s*\$\{\{\s*inputs\.publicar_latest\s*&&\s*github\.ref\s*==\s*'refs\/heads\/main'\s*\}\}/,
     );
