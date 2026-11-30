@@ -37,6 +37,7 @@ const PAYLOAD: Communications = {
       publishedAt: "2026-11-16T12:00:00.000Z",
     },
   ],
+  maintenance: [],
 };
 
 function okFetch(body: unknown, status = 200) {
@@ -68,7 +69,7 @@ describe("getCommunications (ponte LeadForge, Bug-033)", () => {
   it("sem ponte configurada não chama nada e devolve vazio", async () => {
     const fetchImpl = okFetch(PAYLOAD);
     const out = await getCommunications("org-abc12345", { env: {}, fetchImpl });
-    expect(out).toEqual({ announcements: [], news: [] });
+    expect(out).toEqual({ announcements: [], news: [], maintenance: [] });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -95,7 +96,7 @@ describe("getCommunications (ponte LeadForge, Bug-033)", () => {
         env: ENV,
         fetchImpl: okFetch(ruim),
       }),
-    ).toEqual({ announcements: [], news: [] });
+    ).toEqual({ announcements: [], news: [], maintenance: [] });
   });
 
   it("Feature-039: mantém o documento HTML com CSP e descarta o que vem sem ela", async () => {
