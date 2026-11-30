@@ -141,7 +141,7 @@ export default function EscritorioInicial() {
       if (!monitoring.ok) {
         setError(
           (result?.error as string) ||
-            "As respostas foram salvas, mas a OAB não. Cadastre em Configurações → Publicações.",
+            "As respostas foram salvas, mas a OAB não. Cadastre em Configurações → OABs e publicações judiciais.",
         );
         return;
       }
@@ -239,8 +239,8 @@ export default function EscritorioInicial() {
               Com a OAB, o LegisPro acompanha publicações, intimações e
               comunicações judiciais.{" "}
               {commercial?.entitled
-                ? "Depois de concluir, a ativação do SIJ é feita em até 24 horas."
-                : "O DJEN (gratuito) já funciona; o SIJ é um módulo adicional do plano."}
+                ? "Depois de concluir, a ativação do monitoramento jurídico é feita em até 24 horas."
+                : "As publicações judiciais por OAB já estão incluídas no seu plano; o monitoramento jurídico é um módulo adicional."}
             </p>
             <div className="mt-4 space-y-3">
               <div>
@@ -374,13 +374,14 @@ export default function EscritorioInicial() {
             </h2>
             {requested > 0 ? (
               <p className="mt-2 text-sm text-gray-700">
-                Recebemos o pedido de ativação do monitoramento SIJ. Ele fica
-                ativo em até 24 horas; acompanhe em Configurações → Publicações.
+                Recebemos o pedido de ativação do monitoramento jurídico. Ele
+                fica ativo em até 24 horas; acompanhe em Configurações → OABs e
+                publicações judiciais.
               </p>
             ) : (
               <p className="mt-2 text-sm text-gray-700">
                 Você pode cadastrar ou ativar a OAB quando quiser em
-                Configurações → Publicações.
+                Configurações → OABs e publicações judiciais.
               </p>
             )}
             {offers.map((offer) => (

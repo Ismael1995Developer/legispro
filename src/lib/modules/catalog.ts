@@ -23,7 +23,8 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   processos: "Processos",
   documentos: "Documentos",
   honorarios: "Honorários e financeiro",
-  sij: "Publicações SIJ",
+  // Nome visível ao cliente; a chave técnica continua `sij` (Etapa 2).
+  sij: "Monitoramento jurídico",
 };
 
 /**

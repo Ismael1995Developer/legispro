@@ -101,7 +101,7 @@ describe("cotas do plano pago", () => {
   it("módulo sij ausente responde 403", () => {
     const modules = parseEntitlements({ modules: ["processos"] });
     expect(() => assertResourceEnabled(modules, "sij")).toThrowError(
-      /Publicações SIJ/,
+      /Monitoramento jurídico/,
     );
     try {
       assertResourceEnabled(modules, "sij");

@@ -176,7 +176,8 @@ export async function syncSijPublications(
       windowTo: null,
       counters,
       errorCode: "NOT_CONFIGURED",
-      errorMessage: "Token do SIJ não configurado para este escritório.",
+      errorMessage:
+        "O monitoramento jurídico ainda não foi configurado para este escritório.",
     };
   }
 
@@ -190,7 +191,8 @@ export async function syncSijPublications(
       windowTo: null,
       counters,
       errorCode: "PAUSED",
-      errorMessage: "Sincronização com o SIJ pausada em Configurações.",
+      errorMessage:
+        "A atualização do monitoramento está pausada em Configurações.",
     };
   }
 
@@ -208,7 +210,7 @@ export async function syncSijPublications(
       counters,
       errorCode: "NO_OAB",
       errorMessage:
-        "Cadastre a OAB de ao menos um advogado (usuário ou parceiro) para usar o SIJ.",
+        "Cadastre a OAB de ao menos um advogado (usuário ou parceiro) para usar o monitoramento jurídico.",
     };
   }
 

@@ -221,11 +221,13 @@ export default function SijSettingsCard() {
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm text-gray-900">
-            <strong className="font-semibold">Publicações e intimações</strong>
+            <strong className="font-semibold">
+              Monitoramento jurídico: publicações e intimações
+            </strong>
           </p>
           <p className="mt-0.5 text-xs text-gray-500">
-            Importação automática 2x/dia (08h e 14h) para a caixa de publicações
-            em Atualizações processuais. Integração:{" "}
+            Atualização automática 2x/dia (08h e 14h), com as comunicações
+            entregues em Atualizações processuais. Situação:{" "}
             {state.configured ? (
               <span className="text-emerald-700">
                 ativa (gerenciada pela plataforma)
@@ -242,7 +244,7 @@ export default function SijSettingsCard() {
               role="alert"
               className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"
             >
-              A integração <strong>só funciona com a OAB cadastrada</strong>.
+              O monitoramento <strong>só funciona com a OAB cadastrada</strong>.
               Informe a OAB (número e UF) de ao menos um advogado em Usuários,
               ou no cadastro de advogados parceiros.
             </p>
@@ -298,10 +300,11 @@ export default function SijSettingsCard() {
             className="mt-0.5"
           />
           <span>
-            Pausar a sincronização das publicações
+            Pausar a atualização do monitoramento
             <span className="block text-xs text-gray-500">
-              Cron e &quot;Sincronizar agora&quot; não buscam nada enquanto
-              estiver pausado. O que já foi importado continua na caixa.
+              A atualização automática e o botão &quot;Atualizar agora&quot; não
+              buscam nada enquanto estiver pausado. O que já foi recebido
+              continua disponível.
             </span>
           </span>
         </label>
@@ -441,7 +444,7 @@ export default function SijSettingsCard() {
 
       <div>
         <p className="text-sm text-gray-900">
-          <strong className="font-semibold">Últimas sincronizações</strong>
+          <strong className="font-semibold">Últimas atualizações</strong>
         </p>
         {state.runs.length === 0 ? (
           <p className="mt-1 text-xs text-gray-400">Nenhuma execução ainda.</p>

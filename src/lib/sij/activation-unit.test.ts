@@ -386,7 +386,7 @@ describe("textos da tela", () => {
     expect(retroLabel(4)).toContain("últimos 4 meses");
   });
 
-  it("cadastrada no fornecedor e encerramento aparecem para o cliente", () => {
+  it("OAB cadastrada e encerramento aparecem para o cliente", () => {
     const base = {
       id: 1,
       monitoredOabId: 1,
@@ -397,7 +397,7 @@ describe("textos da tela", () => {
     };
     expect(
       activationLine({ ...base, operation: "ACTIVATE" }, "REGISTERED"),
-    ).toContain("Cadastrada no fornecedor");
+    ).toContain("OAB cadastrada: ativação em andamento");
     expect(
       activationLine({ ...base, operation: "DEACTIVATE" }, "ACTIVE"),
     ).toContain("Encerramento");

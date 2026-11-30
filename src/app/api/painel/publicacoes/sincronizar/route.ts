@@ -51,7 +51,7 @@ export async function POST() {
         return NextResponse.json(
           {
             error:
-              "Nenhuma OAB deste escritório está ativa no SIJ. Peça a ativação em Configurações → OABs monitoradas.",
+              "Nenhuma OAB deste escritório está ativa no monitoramento jurídico. Peça a ativação em Configurações → OABs e publicações judiciais.",
             result,
           },
           { status: 503 },

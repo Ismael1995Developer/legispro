@@ -8,6 +8,7 @@ import Link from "next/link";
 import { ChevronDown, ChevronUp, ExternalLink, FileText } from "lucide-react";
 import { formatDateBR } from "@/lib/datas";
 import type { PublicationDTO } from "@/lib/publicacoes/repository";
+import { TERMOS } from "@/lib/ui/termos-juridicos";
 
 const STATUS_LABEL: Record<string, string> = {
   VINCULADA: "Aguardando triagem",
@@ -40,7 +41,8 @@ export default function ProcessoPublicacoes({
     <section className="rounded-xl border border-gray-200 bg-white">
       <div className="flex items-center justify-between gap-3 border-b border-gray-100 px-4 py-3">
         <h2 className="text-sm font-semibold text-gray-900">
-          Publicações (SIJ) <span className="text-gray-400">{total}</span>
+          Comunicações do {TERMOS.monitoramento.toLowerCase()}{" "}
+          <span className="text-gray-500">{total}</span>
         </h2>
         <Link
           href={`/painel/atualizacoes?processo=${processId}`}
