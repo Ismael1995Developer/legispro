@@ -171,8 +171,10 @@ export function effectivePermissionsToMap(
 export const SCOPE_DESCRIPTIONS: Record<PermissionScope, string> = {
   SELF: "Só os registros em que a pessoa é a responsável.",
   ASSIGNED: "Só os registros atribuídos à pessoa.",
+  SUBORDINATES:
+    "Os registros da pessoa e de quem está abaixo dela na hierarquia (gestor imediato).",
   DEPARTMENT:
-    "Os registros sob responsabilidade de colegas do mesmo departamento.",
+    "Os registros de colegas do mesmo departamento. Clientes e processos também entram pelo departamento responsável.",
   ALL: "Todos os registros do escritório.",
 };
 

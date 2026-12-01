@@ -13,11 +13,24 @@
  * Attendance.responsibleLawyerId, adicionados na Fase 1.1 do LegisPro,
  * conectados ao RBAC nesta Fase 1.2 — fecha a pendência registrada acima).
  *
+ * A5.1A:
+ * - SUBORDINATES ("minha equipe"): o próprio usuário e quem está abaixo dele
+ *   na hierarquia (`User.managerId`, só pessoas ativas do escritório). Vale
+ *   para todo recurso escopado, pelo mesmo campo de dono.
+ * - Clientes e processos têm departamento responsável. No escopo
+ *   DEPARTMENT eles entram pelo dono (regra de sempre) OU pelo departamento
+ *   — exceto quando o departamento veio do backfill sem vínculo
+ *   (`departmentSource = PRINCIPAL`), para a migração não ampliar a
+ *   visibilidade de ninguém.
+ * - Sem a lista no contexto (rota antiga que monta o contexto à mão), o
+ *   escopo cai para "só o próprio": nunca amplia.
+ *
  * IMPORTANTE (Fase 1.2): filtro de escopo NUNCA substitui filtro de tenant —
  * sempre aplicado DEPOIS/JUNTO do `tenantId` da query
  * (docs/legispro/MULTITENANCY_SECURITY.md). Este arquivo continua sem saber
  * nada de tenant de propósito — é o chamador (rota/repository) que combina
- * `{ tenantId, ...scopeWhere }`.
+ * `{ tenantId, ...scopeWhere }`. Os filtros que combinam condições usam a
+ * chave `AND`, para um `where.OR` de busca do chamador não apagar o escopo.
  */
 
 import type { Prisma } from "@prisma/client";
@@ -25,25 +38,65 @@ import type { PermissionScope } from "./catalog";
 
 export interface ScopeContext {
   userId: number;
+  /** Pessoas que dividem algum departamento com o usuário (inclui ele). */
   departmentPeerIds: number[];
+  /** A5.1A: departamentos do usuário (principal e adicionais). */
+  departmentIds?: number[];
+  /** A5.1A: o usuário e seus subordinados ativos no escritório. */
+  subordinateIds?: number[];
 }
+
+type OwnerMatch = undefined | number | { in: number[] };
+
+/** Valor do campo de dono para o escopo; `undefined` = sem filtro (ALL). */
+function ownerMatch(scope: PermissionScope, ctx: ScopeContext): OwnerMatch {
+  switch (scope) {
+    case "ALL":
+      return undefined;
+    case "DEPARTMENT":
+      return { in: ctx.departmentPeerIds };
+    case "SUBORDINATES":
+      return {
+        in: ctx.subordinateIds?.length ? ctx.subordinateIds : [ctx.userId],
+      };
+    case "ASSIGNED":
+    case "SELF":
+      return ctx.userId;
+    default:
+      return ctx.userId;
+  }
+}
+
+function byOwner<W>(field: string, scope: PermissionScope, ctx: ScopeContext) {
+  const match = ownerMatch(scope, ctx);
+  return match === undefined ? undefined : ({ [field]: match } as W);
+}
+
+/** Departamento que abre o escopo DEPARTMENT (definido por pessoa ou herdado
+ * do responsável — nunca o de backfill sem vínculo). */
+const DEPARTMENT_GRANTS = { not: "PRINCIPAL" } as const;
 
 /** `undefined` = sem filtro adicional (ALL). */
 export function processScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.ProcessWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleLawyerId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleLawyerId: ctx.userId };
-    default:
-      return { responsibleLawyerId: ctx.userId };
+  if (scope === "DEPARTMENT") {
+    return {
+      AND: [
+        {
+          OR: [
+            { responsibleLawyerId: { in: ctx.departmentPeerIds } },
+            {
+              departmentId: { in: ctx.departmentIds ?? [] },
+              departmentSource: DEPARTMENT_GRANTS,
+            },
+          ],
+        },
+      ],
+    };
   }
+  return byOwner("responsibleLawyerId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -51,17 +104,7 @@ export function deadlineScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.DeadlineWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleId: ctx.userId };
-    default:
-      return { responsibleId: ctx.userId };
-  }
+  return byOwner("responsibleId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -69,17 +112,7 @@ export function hearingScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.HearingWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleId: ctx.userId };
-    default:
-      return { responsibleId: ctx.userId };
-  }
+  return byOwner("responsibleId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -87,17 +120,22 @@ export function clientScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.ClientWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleLawyerId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleLawyerId: ctx.userId };
-    default:
-      return { responsibleLawyerId: ctx.userId };
+  if (scope === "DEPARTMENT") {
+    return {
+      AND: [
+        {
+          OR: [
+            { responsibleLawyerId: { in: ctx.departmentPeerIds } },
+            {
+              departmentId: { in: ctx.departmentIds ?? [] },
+              departmentSource: DEPARTMENT_GRANTS,
+            },
+          ],
+        },
+      ],
+    };
   }
+  return byOwner("responsibleLawyerId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -105,17 +143,7 @@ export function attendanceScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.AttendanceWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleLawyerId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleLawyerId: ctx.userId };
-    default:
-      return { responsibleLawyerId: ctx.userId };
-  }
+  return byOwner("responsibleLawyerId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -123,17 +151,7 @@ export function leadScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.LeadWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { assignedToId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { assignedToId: ctx.userId };
-    default:
-      return { assignedToId: ctx.userId };
-  }
+  return byOwner("assignedToId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -141,17 +159,7 @@ export function entityReminderScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.EntityReminderWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { assignedUserId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { assignedUserId: ctx.userId };
-    default:
-      return { assignedUserId: ctx.userId };
-  }
+  return byOwner("assignedUserId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). `Agreement.responsibleId` já
@@ -161,17 +169,7 @@ export function agreementScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.AgreementWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleId: ctx.userId };
-    default:
-      return { responsibleId: ctx.userId };
-  }
+  return byOwner("responsibleId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -179,17 +177,7 @@ export function contractScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.ContractWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleLawyerId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleLawyerId: ctx.userId };
-    default:
-      return { responsibleLawyerId: ctx.userId };
-  }
+  return byOwner("responsibleLawyerId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -197,17 +185,7 @@ export function legalActionScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.LegalActionWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleId: ctx.userId };
-    default:
-      return { responsibleId: ctx.userId };
-  }
+  return byOwner("responsibleId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). */
@@ -215,17 +193,7 @@ export function agendaEventScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.AgendaEventWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { responsibleId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { responsibleId: ctx.userId };
-    default:
-      return { responsibleId: ctx.userId };
-  }
+  return byOwner("responsibleId", scope, ctx);
 }
 
 /** `undefined` = sem filtro adicional (ALL). Booking não tem `@relation`
@@ -235,17 +203,7 @@ export function bookingScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.BookingWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return { lawyerId: { in: ctx.departmentPeerIds } };
-    case "ASSIGNED":
-    case "SELF":
-      return { lawyerId: ctx.userId };
-    default:
-      return { lawyerId: ctx.userId };
-  }
+  return byOwner("lawyerId", scope, ctx);
 }
 
 /**
@@ -261,19 +219,8 @@ export function documentScopeWhere(
   scope: PermissionScope,
   ctx: ScopeContext,
 ): Prisma.GeneratedDocumentWhereInput | undefined {
-  switch (scope) {
-    case "ALL":
-      return undefined;
-    case "DEPARTMENT":
-      return {
-        process: { responsibleLawyerId: { in: ctx.departmentPeerIds } },
-      };
-    case "ASSIGNED":
-    case "SELF":
-      return { process: { responsibleLawyerId: ctx.userId } };
-    default:
-      return { process: { responsibleLawyerId: ctx.userId } };
-  }
+  const process = processScopeWhere(scope, ctx);
+  return process === undefined ? undefined : { process };
 }
 
 /**
@@ -288,15 +235,33 @@ export function isOwnerInScope(
   ownerId: number | null,
   ctx: ScopeContext,
 ): boolean {
-  switch (scope) {
-    case "ALL":
-      return true;
-    case "DEPARTMENT":
-      return ownerId !== null && ctx.departmentPeerIds.includes(ownerId);
-    case "ASSIGNED":
-    case "SELF":
-      return ownerId === ctx.userId;
-    default:
-      return ownerId === ctx.userId;
-  }
+  const match = ownerMatch(scope, ctx);
+  if (match === undefined) return true;
+  if (ownerId === null) return false;
+  return typeof match === "number"
+    ? ownerId === match
+    : match.in.includes(ownerId);
+}
+
+/** Cliente ou processo: dono + departamento responsável (A5.1A). */
+export interface ResponsibilityRecord {
+  responsibleLawyerId: number | null;
+  departmentId?: number | null;
+  departmentSource?: string | null;
+}
+
+/** Ponto único de `processScopeWhere`/`clientScopeWhere`. */
+export function isRecordInScope(
+  scope: PermissionScope,
+  record: ResponsibilityRecord,
+  ctx: ScopeContext,
+): boolean {
+  if (isOwnerInScope(scope, record.responsibleLawyerId, ctx)) return true;
+  return (
+    scope === "DEPARTMENT" &&
+    record.departmentId != null &&
+    record.departmentSource != null &&
+    record.departmentSource !== "PRINCIPAL" &&
+    (ctx.departmentIds ?? []).includes(record.departmentId)
+  );
 }

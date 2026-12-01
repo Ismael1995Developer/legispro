@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { scopeContextFor } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { getLegalAction, moveLegalAction } from "@/lib/acoes/repository";
@@ -26,14 +26,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const departmentPeerIds =
-      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
-    if (
-      !isOwnerInScope(scope, existing.responsibleId, {
-        userId: user.id,
-        departmentPeerIds,
-      })
-    ) {
+    const scopeContext = await scopeContextFor(user.id, scope);
+    if (!isOwnerInScope(scope, existing.responsibleId, scopeContext)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre esta ação." },
         { status: 403 },

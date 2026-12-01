@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { scopeContextFor } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { resolveReminder, snoozeReminder } from "@/lib/reminders/repository";
@@ -31,14 +31,8 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const departmentPeerIds =
-      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
-    if (
-      !isOwnerInScope(scope, existing.assignedUserId, {
-        userId: user.id,
-        departmentPeerIds,
-      })
-    ) {
+    const scopeContext = await scopeContextFor(user.id, scope);
+    if (!isOwnerInScope(scope, existing.assignedUserId, scopeContext)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este lembrete." },
         { status: 403 },

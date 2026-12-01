@@ -6,6 +6,8 @@ import { listClients, createClient } from "@/lib/clientes/client-repository";
 import { createClientSchema } from "@/lib/clientes/validation";
 import type { ClientType } from "@/lib/clientes/types";
 import { isDateKey } from "@/lib/dashboard/date";
+import { prisma } from "@/lib/prisma";
+import { assertEligibleResponsible } from "@/lib/organizacao/departamentos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,8 +44,23 @@ export async function GET(req: NextRequest) {
       : undefined;
     const createdTo = isDateKey(createdToParam) ? createdToParam : undefined;
 
+    // A5.1A: filtros de departamento e responsável (o escopo continua valendo).
+    const departmentId =
+      Number(searchParams.get("departamentoId")) || undefined;
+    const responsibleLawyerId =
+      Number(searchParams.get("responsavelId")) || undefined;
+
     const result = await listClients(
-      { q, type, isActive, createdFrom, createdTo, page },
+      {
+        q,
+        type,
+        isActive,
+        createdFrom,
+        createdTo,
+        page,
+        departmentId,
+        responsibleLawyerId,
+      },
       tenant.tenantId,
       clientScopeWhere(scope, scopeCtx),
     );
@@ -67,6 +84,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // A5.1A: responsável elegível; o departamento é validado no repositório.
+    await assertEligibleResponsible(
+      prisma,
+      tenant.tenantId,
+      "clients",
+      parsed.data.responsibleLawyerId,
+    );
     const client = await createClient(parsed.data, tenant.tenantId, user.id);
     return NextResponse.json({ client }, { status: 201 });
   } catch (error) {

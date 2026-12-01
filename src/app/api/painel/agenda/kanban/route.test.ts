@@ -25,7 +25,24 @@ class FakeAuthError extends Error {
   }
 }
 
-const permRepoMock = vi.hoisted(() => ({ getDepartmentPeerIds: vi.fn() }));
+// A5.1A: `scopeContextFor` monta o contexto com o mesmo `getDepartmentPeerIds`.
+const permRepoMock = vi.hoisted(() => {
+  const getDepartmentPeerIds = vi.fn();
+  return {
+    getDepartmentPeerIds,
+    getUserDepartmentIds: vi.fn(async () => [] as number[]),
+    getSubordinateIds: vi.fn(async (id: number) => [id]),
+    scopeContextFor: vi.fn(async (userId: number, scope: string) =>
+      scope === "DEPARTMENT"
+        ? {
+            userId,
+            departmentPeerIds: (await getDepartmentPeerIds(userId)) as number[],
+            departmentIds: [] as number[],
+          }
+        : { userId, departmentPeerIds: [] as number[] },
+    ),
+  };
+});
 vi.mock("@/lib/permissions/repository", () => permRepoMock);
 
 const prismaMock = vi.hoisted(() => ({

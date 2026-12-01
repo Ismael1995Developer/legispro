@@ -37,6 +37,9 @@ export interface ClientDTO
   updatedAt: string;
   lgpdConsentAt: string | null;
   marketingConsentAt: string | null;
+  /** A5.1A: nomes para a tela (quando a consulta os traz). */
+  departmentName?: string | null;
+  responsibleLawyerName?: string | null;
 }
 
 /** Filtros aceitos pela listagem paginada. */
@@ -47,6 +50,9 @@ export interface ClientListFilters {
   createdFrom?: string;
   createdTo?: string;
   page?: number;
+  /** A5.1A: departamento responsável e usuário responsável. */
+  departmentId?: number;
+  responsibleLawyerId?: number;
 }
 
 export interface ClientListStats {

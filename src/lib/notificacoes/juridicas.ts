@@ -31,12 +31,12 @@ import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
 import { formatCnj } from "@/lib/processos/cnj";
 import {
-  getDepartmentPeerIds,
+  scopeContextFor,
   getEffectivePermissions,
 } from "@/lib/permissions/repository";
 import { can } from "@/lib/permissions/engine";
 import type { PermissionScope } from "@/lib/permissions/catalog";
-import { isOwnerInScope } from "@/lib/permissions/scope-filters";
+import { isRecordInScope } from "@/lib/permissions/scope-filters";
 import {
   isResourceEnabled,
   parseEntitlements,
@@ -426,11 +426,7 @@ async function visibleRows(
     processesOn && needsProcessAccess
       ? await processViewScope(viewer.userId, viewer.role)
       : null;
-  const ctx = {
-    userId: viewer.userId,
-    departmentPeerIds:
-      scope === "DEPARTMENT" ? await getDepartmentPeerIds(viewer.userId) : [],
-  };
+  const ctx = await scopeContextFor(viewer.userId, scope ?? "SELF");
   const ids = (pick: (r: Row) => number | null) => [
     ...new Set(rows.map(pick).filter((v): v is number => v !== null)),
   ];
@@ -441,7 +437,12 @@ async function visibleRows(
             tenantId: viewer.tenantId,
             id: { in: ids((r) => r.processId) },
           },
-          select: { id: true, responsibleLawyerId: true },
+          select: {
+            id: true,
+            responsibleLawyerId: true,
+            departmentId: true,
+            departmentSource: true,
+          },
         }),
         db.processDiscovery.findMany({
           where: {
@@ -459,7 +460,7 @@ async function visibleRows(
         }),
       ])
     : [[], [], []];
-  const owner = new Map(processes.map((p) => [p.id, p.responsibleLawyerId]));
+  const owner = new Map(processes.map((p) => [p.id, p]));
   const discoveryIds = new Set(discoveries.map((d) => d.id));
   const publicationIds = new Set(publications.map((p) => p.id));
 
@@ -478,7 +479,8 @@ async function visibleRows(
     if (r.publicationId === null || !publicationIds.has(r.publicationId)) {
       return false;
     }
-    return isOwnerInScope(scope, owner.get(r.processId) ?? null, ctx);
+    // A5.1A: escopo do processo (responsável ou departamento).
+    return isRecordInScope(scope, owner.get(r.processId)!, ctx);
   });
 }
 

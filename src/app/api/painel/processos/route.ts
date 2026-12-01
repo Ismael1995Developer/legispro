@@ -16,6 +16,8 @@ import {
 } from "@/lib/processos/cnj-lookup";
 import { hasPermission } from "@/lib/auth";
 import { isDateKey } from "@/lib/dashboard/date";
+import { prisma } from "@/lib/prisma";
+import { assertEligibleResponsible } from "@/lib/organizacao/departamentos";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -48,6 +50,11 @@ export async function GET(req: NextRequest) {
       ? createdFromParam
       : undefined;
     const createdTo = isDateKey(createdToParam) ? createdToParam : undefined;
+    // A5.1A: filtros de departamento e responsável (o escopo continua valendo).
+    const departmentId =
+      Number(searchParams.get("departamentoId")) || undefined;
+    const responsibleLawyerId =
+      Number(searchParams.get("responsavelId")) || undefined;
 
     const result = await listProcesses(
       {
@@ -60,6 +67,8 @@ export async function GET(req: NextRequest) {
         createdFrom,
         createdTo,
         page,
+        departmentId,
+        responsibleLawyerId,
       },
       tenant.tenantId,
       processScopeWhere(scope, scopeCtx),
@@ -99,6 +108,15 @@ export async function POST(req: NextRequest) {
           lookupFields,
         )
       : null;
+
+    // A5.1A: responsável precisa ser elegível (ativo no escritório e com
+    // acesso a processos). O departamento é validado no repositório.
+    await assertEligibleResponsible(
+      prisma,
+      tenant.tenantId,
+      "processes",
+      parsed.data.responsibleLawyerId,
+    );
 
     const process = await createProcess(
       fieldSources ? { ...parsed.data, fieldSources } : parsed.data,

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { prisma } from "@/lib/prisma";
-import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { scopeContextFor } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { getKanbanItems, moveKanbanItem } from "@/lib/agenda/kanban-repository";
@@ -108,14 +108,8 @@ export async function PATCH(req: NextRequest) {
         { status: 404 },
       );
     }
-    const departmentPeerIds =
-      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [];
-    if (
-      !isOwnerInScope(scope, responsibleId, {
-        userId: user.id,
-        departmentPeerIds,
-      })
-    ) {
+    const scopeContext = await scopeContextFor(user.id, scope);
+    if (!isOwnerInScope(scope, responsibleId, scopeContext)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este item." },
         { status: 403 },

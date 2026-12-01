@@ -35,6 +35,7 @@ import {
   withQuotaLock,
 } from "@/lib/modules/quotas";
 import { computeDeadlineStatus } from "./deadline-status";
+import { departmentDataForCreate } from "@/lib/organizacao/departamentos";
 import type {
   DeadlineDTO,
   HearingDTO,
@@ -173,6 +174,7 @@ export interface AdversePartyRef {
 type ProcessWithRels = Process & {
   client?: { name: string } | null;
   responsibleLawyer?: { name: string } | null;
+  department?: { name: string } | null;
   adverseParties?: AdversePartyRef[];
   tags?: { id: number; name: string; color: string; archived: boolean }[];
 };
@@ -187,6 +189,7 @@ function toProcessDTO(p: ProcessWithRels): ProcessDTO {
   const {
     client,
     responsibleLawyer,
+    department,
     adverseParties,
     tags,
     createdAt,
@@ -201,6 +204,7 @@ function toProcessDTO(p: ProcessWithRels): ProcessDTO {
     updatedAt: updatedAt.toISOString(),
     clientName: client?.name ?? null,
     responsibleLawyerName: responsibleLawyer?.name ?? null,
+    departmentName: department?.name ?? null,
     adverseParties: adverseParties ?? [],
     tags: tags ?? [],
   };
@@ -251,10 +255,18 @@ async function ensureProcess(
 export async function getProcessOwner(
   processId: number,
   tenantId: string,
-): Promise<{ responsibleLawyerId: number | null } | null> {
+): Promise<{
+  responsibleLawyerId: number | null;
+  departmentId: number | null;
+  departmentSource: string | null;
+} | null> {
   return prisma.process.findFirst({
     where: { id: processId, tenantId },
-    select: { responsibleLawyerId: true },
+    select: {
+      responsibleLawyerId: true,
+      departmentId: true,
+      departmentSource: true,
+    },
   });
 }
 
@@ -288,6 +300,11 @@ export async function listProcesses(
   if (filters.tagIds && filters.tagIds.length > 0) {
     where.tags = { some: { id: { in: filters.tagIds } } };
   }
+  // A5.1A: filtros de departamento e responsável (sempre junto do escopo).
+  if (filters.departmentId) where.departmentId = filters.departmentId;
+  if (filters.responsibleLawyerId) {
+    where.responsibleLawyerId = filters.responsibleLawyerId;
+  }
   // Escopo (RBAC) combinado por AND — nunca deixar o OR da busca por texto
   // "engolir" o filtro de escopo (Épico 41: sempre filtrar na query).
   const scopedWhere: Prisma.ProcessWhereInput = scopeWhere
@@ -318,6 +335,9 @@ export async function listProcesses(
           createdAt: true,
           client: { select: { name: true } },
           responsibleLawyer: { select: { name: true } },
+          responsibleLawyerId: true,
+          departmentId: true,
+          department: { select: { name: true } },
           tags: {
             select: { id: true, name: true, color: true, archived: true },
           },
@@ -349,6 +369,9 @@ export async function listProcesses(
       status: r.status,
       priority: r.priority,
       responsibleLawyerName: r.responsibleLawyer?.name ?? null,
+      responsibleLawyerId: r.responsibleLawyerId,
+      departmentId: r.departmentId,
+      departmentName: r.department?.name ?? null,
       tags: r.tags,
       createdAt: r.createdAt.toISOString(),
     })),
@@ -364,6 +387,7 @@ export async function getProcessDetail(
     include: {
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
+      department: { select: { name: true } },
       adverseParties: adversePartySelect,
       tags: { select: { id: true, name: true, color: true, archived: true } },
       deadlines: {
@@ -444,10 +468,19 @@ async function createProcessUnlocked(
       responsibleLawyerId: input.responsibleLawyerId,
     });
   }
-  const { adversePartyIds, tagIds, fieldSources, ...data } = input;
+  const { adversePartyIds, tagIds, fieldSources, departmentId, ...data } =
+    input;
+  // A5.1A: todo processo novo nasce com departamento responsável.
+  const department = await departmentDataForCreate(
+    db,
+    tenantId,
+    userId,
+    departmentId,
+  );
   const p = await db.process.create({
     data: {
       ...data,
+      ...department,
       ...(fieldSources && Object.keys(fieldSources).length
         ? { fieldSources: fieldSources as Prisma.InputJsonValue }
         : {}),
@@ -463,6 +496,7 @@ async function createProcessUnlocked(
     include: {
       client: { select: { name: true } },
       responsibleLawyer: { select: { name: true } },
+      department: { select: { name: true } },
       adverseParties: adversePartySelect,
       tags: { select: { id: true, name: true, color: true, archived: true } },
     },

@@ -68,6 +68,10 @@ describe.skipIf(!isLocalDb)(
       // O provisionamento passou a criar opções do sistema; sem isto a
       // limpeza esbarra na FK (achado ao rodar num banco _test isolado).
       await prisma.systemOption.deleteMany({ where: t });
+      // A5.1A: cadastros garantem o departamento principal do escritório
+      // (com auditoria da criação).
+      await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+      await prisma.department.deleteMany({ where: { tenantId: tenant.id } });
       await prisma.tenant.delete({ where: { id: tenant.id } });
     }
 

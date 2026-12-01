@@ -9,6 +9,7 @@ import {
   computeEffectivePermissions,
   type EffectivePermissionSet,
 } from "./engine";
+import type { ScopeContext } from "./scope-filters";
 
 /** Permissões efetivas de um usuário (template do cargo + overrides). */
 export async function getEffectivePermissions(
@@ -52,6 +53,71 @@ export async function getEffectivePermissions(
       scope: o.scope,
     })),
   );
+}
+
+/** A5.1A: departamentos do usuário (principal e adicionais). */
+export async function getUserDepartmentIds(userId: number): Promise<number[]> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      primaryDepartmentId: true,
+      additionalDepartments: { select: { departmentId: true } },
+    },
+  });
+  return [
+    ...new Set([
+      ...(user?.primaryDepartmentId ? [user.primaryDepartmentId] : []),
+      ...(user?.additionalDepartments.map((d) => d.departmentId) ?? []),
+    ]),
+  ];
+}
+
+/** Profundidade máxima da hierarquia percorrida (protege contra ciclo). */
+const MAX_HIERARCHY_DEPTH = 10;
+
+/**
+ * A5.1A — escopo SUBORDINATES: o usuário e todos abaixo dele pela cadeia
+ * `User.managerId` (diretos e indiretos), só contas não desativadas. Ciclo
+ * ou cadeia longa param em `MAX_HIERARCHY_DEPTH`. Os registros continuam
+ * filtrados por escritório na consulta de quem chama.
+ */
+export async function getSubordinateIds(userId: number): Promise<number[]> {
+  const rows = await prisma.$queryRaw<{ id: number }[]>`
+    WITH RECURSIVE team AS (
+      SELECT u."id", 0 AS depth FROM "User" u WHERE u."managerId" = ${userId}
+      UNION
+      SELECT u."id", t.depth + 1 FROM "User" u
+        JOIN team t ON u."managerId" = t."id"
+      WHERE t.depth < ${MAX_HIERARCHY_DEPTH}
+    )
+    SELECT DISTINCT t."id" FROM team t JOIN "User" u ON u."id" = t."id"
+    WHERE u."status" NOT IN ('INACTIVE', 'SUSPENDED')`;
+  return [...new Set([userId, ...rows.map((r) => r.id)])];
+}
+
+/**
+ * Contexto de escopo completo para `scope` — um só lugar para montar o que
+ * os filtros de `scope-filters.ts` precisam. Só busca o que o escopo usa.
+ */
+export async function scopeContextFor(
+  userId: number,
+  scope: string,
+): Promise<ScopeContext> {
+  if (scope === "DEPARTMENT") {
+    const [departmentPeerIds, departmentIds] = await Promise.all([
+      getDepartmentPeerIds(userId),
+      getUserDepartmentIds(userId),
+    ]);
+    return { userId, departmentPeerIds, departmentIds };
+  }
+  if (scope === "SUBORDINATES") {
+    return {
+      userId,
+      departmentPeerIds: [],
+      subordinateIds: await getSubordinateIds(userId),
+    };
+  }
+  return { userId, departmentPeerIds: [] };
 }
 
 /** IDs de todos os usuários do mesmo departamento (principal OU adicional) —

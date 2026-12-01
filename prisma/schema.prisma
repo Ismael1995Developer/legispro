@@ -550,6 +550,10 @@ model Department {
   managerId   Int?
   manager     User?    @relation("DepartmentManager", fields: [managerId], references: [id], onDelete: SetNull)
   isActive    Boolean  @default(true)
+  /// A5.1A: departamento principal do escritório. No máximo um por
+  /// escritório (índice único parcial na migration); a aplicação garante
+  /// que sempre exista um (`ensurePrimaryDepartment`).
+  isPrimary   Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   createdById Int?
@@ -557,6 +561,9 @@ model Department {
 
   primaryUsers User[]           @relation("UserPrimaryDepartment")
   memberships  UserDepartment[]
+  /// A5.1A: clientes e processos sob responsabilidade deste departamento.
+  clients      Client[]         @relation("ClientDepartment")
+  processes    Process[]        @relation("ProcessDepartment")
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -795,6 +802,16 @@ model Client {
   responsibleLawyerId Int?
   responsibleLawyer   User? @relation("ClientResponsibleLawyer", fields: [responsibleLawyerId], references: [id], onDelete: SetNull)
 
+  /// A5.1A: departamento responsável. Nulo só em registro antigo ainda não
+  /// migrado (o backfill preenche; a aplicação exige em todo cadastro novo).
+  departmentId     Int?
+  department       Department? @relation("ClientDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  /// Como o departamento foi definido: MANUAL (pessoa), RESPONSAVEL (backfill
+  /// pelo departamento principal do responsável) ou PRINCIPAL (backfill sem
+  /// vínculo identificável). PRINCIPAL não abre o escopo DEPARTMENT, para o
+  /// backfill não ampliar a visibilidade.
+  departmentSource String?
+
   type String @default("PF") // PF | PJ
 
   // Identificador de importação/exportação em massa (Configurações). Nunca
@@ -918,6 +935,7 @@ model Client {
   @@index([email])
   @@index([tenantId])
   @@index([responsibleLawyerId])
+  @@index([tenantId, departmentId])
   // Dashboard executivo: novos clientes / contratos fechados por período
   // (createdAt em faixa, repetido por mês na série temporal).
   @@index([createdAt])
@@ -979,6 +997,16 @@ model Process {
   responsibleLawyerId Int?
   responsibleLawyer   User? @relation("ProcessResponsibleLawyer", fields: [responsibleLawyerId], references: [id], onDelete: SetNull)
 
+  /// A5.1A: departamento responsável. Nulo só em registro antigo ainda não
+  /// migrado (o backfill preenche; a aplicação exige em todo cadastro novo).
+  departmentId     Int?
+  department       Department? @relation("ProcessDepartment", fields: [departmentId], references: [id], onDelete: Restrict)
+  /// Como o departamento foi definido: MANUAL (pessoa), RESPONSAVEL (backfill
+  /// pelo departamento principal do responsável) ou PRINCIPAL (backfill sem
+  /// vínculo identificável). PRINCIPAL não abre o escopo DEPARTMENT, para o
+  /// backfill não ampliar a visibilidade.
+  departmentSource String?
+
   description String?
   notes       String?
 
@@ -1032,6 +1060,7 @@ model Process {
   @@index([processNumber])
   @@index([tenantId])
   @@index([tenantId, responsibleLawyerId])
+  @@index([tenantId, departmentId])
   // Dashboard executivo: processos cadastrados por período.
   @@index([createdAt])
 }

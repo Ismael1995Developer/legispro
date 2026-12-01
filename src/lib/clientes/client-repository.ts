@@ -21,6 +21,7 @@ import type { ClientCreateInput, ClientUpdateInput } from "./validation";
 import { bookingToClientInput, leadToClientInput } from "./mappers";
 import { recordAudit } from "@/lib/audit";
 import { saoPauloDateRange } from "@/lib/dashboard/date";
+import { departmentDataForCreate } from "@/lib/organizacao/departamentos";
 
 const PAGE_SIZE = 20;
 
@@ -53,7 +54,15 @@ export async function listClients(
 ): Promise<ClientListResult> {
   const page = Math.max(1, filters.page ?? 1);
 
-  const where: Prisma.ClientWhereInput = { tenantId, ...scopeWhere };
+  // A5.1A: escopo sempre por AND (o OR da busca abaixo não o apaga).
+  const where: Prisma.ClientWhereInput = {
+    tenantId,
+    ...(scopeWhere ? { AND: [scopeWhere] } : {}),
+  };
+  if (filters.departmentId) where.departmentId = filters.departmentId;
+  if (filters.responsibleLawyerId) {
+    where.responsibleLawyerId = filters.responsibleLawyerId;
+  }
   if (filters.type) where.type = filters.type;
   if (typeof filters.isActive === "boolean") where.isActive = filters.isActive;
   if (filters.createdFrom || filters.createdTo) {
@@ -84,14 +93,38 @@ export async function listClients(
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
+      include: {
+        department: { select: { name: true } },
+        responsibleLawyer: { select: { name: true } },
+      },
     }),
-    prisma.client.count({ where: { tenantId, ...scopeWhere, type: "PF" } }),
-    prisma.client.count({ where: { tenantId, ...scopeWhere, type: "PJ" } }),
     prisma.client.count({
-      where: { tenantId, ...scopeWhere, isActive: false },
+      where: {
+        tenantId,
+        ...(scopeWhere ? { AND: [scopeWhere] } : {}),
+        type: "PF",
+      },
     }),
     prisma.client.count({
-      where: { tenantId, ...scopeWhere, processes: { none: {} } },
+      where: {
+        tenantId,
+        ...(scopeWhere ? { AND: [scopeWhere] } : {}),
+        type: "PJ",
+      },
+    }),
+    prisma.client.count({
+      where: {
+        tenantId,
+        ...(scopeWhere ? { AND: [scopeWhere] } : {}),
+        isActive: false,
+      },
+    }),
+    prisma.client.count({
+      where: {
+        tenantId,
+        ...(scopeWhere ? { AND: [scopeWhere] } : {}),
+        processes: { none: {} },
+      },
     }),
   ]);
 
@@ -100,7 +133,11 @@ export async function listClients(
     page,
     pageSize: PAGE_SIZE,
     stats: { total: pf + pj, pf, pj, inactive, withoutProcess },
-    clients: rows.map(toClientDTO),
+    clients: rows.map(({ department, responsibleLawyer, ...c }) => ({
+      ...toClientDTO(c),
+      departmentName: department?.name ?? null,
+      responsibleLawyerName: responsibleLawyer?.name ?? null,
+    })),
   };
 }
 
@@ -120,8 +157,18 @@ export async function createClient(
   userId?: number,
   db: ClientDb = prisma,
 ): Promise<ClientDTO> {
+  // A5.1A: todo cliente novo nasce com departamento responsável.
+  const { departmentId, ...data } = input as ClientCreateInput & {
+    departmentId?: number | null;
+  };
+  const department = await departmentDataForCreate(
+    db,
+    tenantId,
+    userId,
+    departmentId,
+  );
   const c = await db.client.create({
-    data: { ...input, tenantId, createdById: userId ?? null },
+    data: { ...data, ...department, tenantId, createdById: userId ?? null },
   });
   return toClientDTO(c);
 }
@@ -255,8 +302,10 @@ export async function createClientFromBooking(
   });
   if (!booking) throw new NotFoundError("Agendamento não encontrado");
 
+  const department = await departmentDataForCreate(prisma, tenantId, userId);
   const c = await prisma.client.create({
     data: {
+      ...department,
       ...bookingToClientInput(booking),
       tenantId,
       createdById: userId ?? null,
@@ -298,8 +347,10 @@ export async function createClientFromLead(
     });
     if (!lead) throw new NotFoundError("Lead não encontrado");
 
+    const department = await departmentDataForCreate(tx, tenantId, userId);
     const c = await tx.client.create({
       data: {
+        ...department,
         ...leadToClientInput(lead),
         tenantId,
         createdById: userId ?? null,

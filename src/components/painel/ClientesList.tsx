@@ -20,6 +20,11 @@ import { BrDateInput } from "@/components/ui/BrDateInput";
 import { FilterSelect } from "@/components/ui/Select";
 import { downloadExport } from "@/components/painel/dados/download-export";
 import {
+  ResponsibilityFilters,
+  TransferBar,
+  useResponsibilityOptions,
+} from "@/components/painel/organizacao/Responsabilidade";
+import {
   CADASTRO_PERIODS,
   CADASTRO_PERIOD_LABELS,
   cadastroPeriodFromRange,
@@ -51,6 +56,11 @@ export default function ClientesList() {
   const [period, setPeriod] = useState<CadastroPeriod>("all");
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
+  // A5.1A: departamento, responsável e seleção para transferência.
+  const [departmentId, setDepartmentId] = useState("");
+  const [responsibleId, setResponsibleId] = useState("");
+  const [selected, setSelected] = useState<number[]>([]);
+  const { departments, responsibles } = useResponsibilityOptions("clients");
 
   async function handleExport() {
     setExporting(true);
@@ -107,6 +117,8 @@ export default function ClientesList() {
         if (q.trim()) params.set("q", q.trim());
         if (createdFrom) params.set("createdFrom", createdFrom);
         if (createdTo) params.set("createdTo", createdTo);
+        if (departmentId) params.set("departamentoId", departmentId);
+        if (responsibleId) params.set("responsavelId", responsibleId);
         params.set("page", String(page));
 
         const res = await fetch(`/api/painel/clientes?${params.toString()}`, {
@@ -117,6 +129,20 @@ export default function ClientesList() {
         if (!signal?.aborted) setLoading(false);
       }
     },
+    [
+      type,
+      statusFilter,
+      q,
+      createdFrom,
+      createdTo,
+      page,
+      departmentId,
+      responsibleId,
+    ],
+  );
+  // Seleção vale só para a página e os filtros atuais.
+  useEffect(
+    () => setSelected([]),
     [type, statusFilter, q, createdFrom, createdTo, page],
   );
 
@@ -228,6 +254,23 @@ export default function ClientesList() {
           </>
         )}
 
+        <ResponsibilityFilters
+          departments={departments}
+          responsibles={responsibles}
+          departmentId={departmentId}
+          responsibleId={responsibleId}
+          onDepartment={(value) => {
+            setDepartmentId(value);
+            setSelected([]);
+            setPage(1);
+          }}
+          onResponsible={(value) => {
+            setResponsibleId(value);
+            setSelected([]);
+            setPage(1);
+          }}
+        />
+
         <div className="relative min-w-0 w-full sm:min-w-[12rem] sm:flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
@@ -243,15 +286,47 @@ export default function ClientesList() {
       </div>
 
       {/* Tabela */}
+      <TransferBar
+        resource="clients"
+        selectedIds={selected}
+        departments={departments}
+        responsibles={responsibles}
+        onClear={() => setSelected([])}
+        onDone={() => {
+          setSelected([]);
+          void load();
+        }}
+      />
+
       <div className="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="overflow-x-auto overscroll-x-contain">
           <table className="w-full min-w-[40rem] text-sm">
             <thead className="bg-gray-50 text-left text-gray-500">
               <tr>
+                <th className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Selecionar todos os clientes da página"
+                    checked={
+                      !!data?.clients.length &&
+                      data.clients.every((c) => selected.includes(c.id))
+                    }
+                    onChange={(e) =>
+                      setSelected(
+                        e.target.checked
+                          ? (data?.clients.map((c) => c.id) ?? [])
+                          : [],
+                      )
+                    }
+                  />
+                </th>
                 <th className="px-4 py-3 font-medium">Cliente</th>
                 <th className="px-4 py-3 font-medium">Documento</th>
                 <th className="hidden px-4 py-3 font-medium md:table-cell">
                   Contato
+                </th>
+                <th className="hidden px-4 py-3 font-medium lg:table-cell">
+                  Departamento
                 </th>
                 <th className="px-4 py-3 font-medium">Tipo</th>
                 <th className="px-4 py-3 font-medium">Status</th>
@@ -261,11 +336,11 @@ export default function ClientesList() {
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {loading && <SkeletonTableRows cols={6} />}
+              {loading && <SkeletonTableRows cols={8} />}
               {!loading && data?.clients.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={8}
                     className="px-4 py-10 text-center text-gray-400"
                   >
                     Nenhum cliente encontrado com esses filtros.
@@ -275,6 +350,20 @@ export default function ClientesList() {
               {!loading &&
                 data?.clients.map((c) => (
                   <tr key={c.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label={`Selecionar ${c.name}`}
+                        checked={selected.includes(c.id)}
+                        onChange={(e) =>
+                          setSelected((cur) =>
+                            e.target.checked
+                              ? [...cur, c.id]
+                              : cur.filter((id) => id !== c.id),
+                          )
+                        }
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <Link
                         href={`/painel/clientes/${c.id}`}
@@ -286,6 +375,14 @@ export default function ClientesList() {
                     <td className="px-4 py-3 text-gray-600">{clientDoc(c)}</td>
                     <td className="hidden px-4 py-3 text-gray-600 md:table-cell">
                       {clientContact(c)}
+                    </td>
+                    <td className="hidden px-4 py-3 text-gray-600 lg:table-cell">
+                      {c.departmentName || "—"}
+                      {c.responsibleLawyerName ? (
+                        <span className="block text-xs text-gray-400">
+                          {c.responsibleLawyerName}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3">
                       <span className="inline-flex items-center gap-1.5 text-gray-600">

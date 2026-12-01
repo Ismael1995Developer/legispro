@@ -173,6 +173,10 @@ describe.skipIf(!isLocalDb)(
         await prisma.process.deleteMany({ where: { tenantId: id } });
         await prisma.client.deleteMany({ where: { tenantId: id } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: id } });
+        // A5.1A: cadastros garantem o departamento principal do escritório
+        // (com auditoria da criação).
+        await prisma.auditLog.deleteMany({ where: { tenantId: id } });
+        await prisma.department.deleteMany({ where: { tenantId: id } });
         await prisma.tenant.delete({ where: { id } });
       }
       await prisma.auditLog.deleteMany({ where: { actorId: userA } });

@@ -28,6 +28,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { FilterSelect } from "@/components/ui/Select";
 import { downloadExport } from "@/components/painel/dados/download-export";
+import {
+  ResponsibilityFilters,
+  TransferBar,
+  useResponsibilityOptions,
+} from "@/components/painel/organizacao/Responsabilidade";
 
 export default function ProcessosList() {
   const [data, setData] = useState<ProcessListResult | null>(null);
@@ -39,6 +44,16 @@ export default function ProcessosList() {
   const [createdTo, setCreatedTo] = useState("");
   const [page, setPage] = useState(1);
   const [exporting, setExporting] = useState(false);
+  // A5.1A: departamento, responsável e seleção para transferência.
+  const [departmentId, setDepartmentId] = useState("");
+  const [responsibleId, setResponsibleId] = useState("");
+  const [selected, setSelected] = useState<number[]>([]);
+  const { departments, responsibles } = useResponsibilityOptions("processes");
+  // Seleção vale só para a página e os filtros atuais.
+  useEffect(
+    () => setSelected([]),
+    [page, area, status, q, createdFrom, createdTo],
+  );
 
   async function handleExport() {
     setExporting(true);
@@ -83,6 +98,8 @@ export default function ProcessosList() {
         if (q.trim()) params.set("q", q.trim());
         if (createdFrom) params.set("createdFrom", createdFrom);
         if (createdTo) params.set("createdTo", createdTo);
+        if (departmentId) params.set("departamentoId", departmentId);
+        if (responsibleId) params.set("responsavelId", responsibleId);
         params.set("page", String(page));
 
         const res = await fetch(`/api/painel/processos?${params.toString()}`, {
@@ -93,7 +110,16 @@ export default function ProcessosList() {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [area, status, q, createdFrom, createdTo, page],
+    [
+      area,
+      status,
+      q,
+      createdFrom,
+      createdTo,
+      page,
+      departmentId,
+      responsibleId,
+    ],
   );
 
   useDebouncedLoad(load, 300);
@@ -187,6 +213,23 @@ export default function ProcessosList() {
           className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/25 sm:w-auto"
         />
 
+        <ResponsibilityFilters
+          departments={departments}
+          responsibles={responsibles}
+          departmentId={departmentId}
+          responsibleId={responsibleId}
+          onDepartment={(value) => {
+            setDepartmentId(value);
+            setSelected([]);
+            setPage(1);
+          }}
+          onResponsible={(value) => {
+            setResponsibleId(value);
+            setSelected([]);
+            setPage(1);
+          }}
+        />
+
         <div className="relative min-w-0 w-full sm:min-w-[12rem] sm:flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <input
@@ -201,27 +244,59 @@ export default function ProcessosList() {
         </div>
       </div>
 
+      <TransferBar
+        resource="processes"
+        selectedIds={selected}
+        departments={departments}
+        responsibles={responsibles}
+        onClear={() => setSelected([])}
+        onDone={() => {
+          setSelected([]);
+          void load();
+        }}
+      />
+
       <div className="min-w-0 overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="overflow-x-auto overscroll-x-contain">
           <table className="w-full min-w-[40rem] text-sm">
             <thead className="bg-gray-50 text-left text-gray-500">
               <tr>
+                <th className="w-10 px-4 py-3">
+                  <input
+                    type="checkbox"
+                    aria-label="Selecionar todos os processos da página"
+                    checked={
+                      !!data?.processes.length &&
+                      data.processes.every((p) => selected.includes(p.id))
+                    }
+                    onChange={(e) =>
+                      setSelected(
+                        e.target.checked
+                          ? (data?.processes.map((p) => p.id) ?? [])
+                          : [],
+                      )
+                    }
+                  />
+                </th>
                 <th className="px-4 py-3 font-medium">Processo</th>
                 <th className="px-4 py-3 font-medium">Cliente</th>
                 <th className="px-4 py-3 font-medium">Área</th>
                 <th className="hidden px-4 py-3 font-medium md:table-cell">
                   Responsável
                 </th>
+                <th className="hidden px-4 py-3 font-medium lg:table-cell">
+                  Departamento
+                </th>
                 <th className="px-4 py-3 font-medium">Prioridade</th>
                 <th className="px-4 py-3 font-medium">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-gray-100">
-              {loading && <SkeletonTableRows cols={6} />}
+              {loading && <SkeletonTableRows cols={8} />}
               {!loading && data?.processes.length === 0 && (
                 <tr>
                   <td
-                    colSpan={6}
+                    colSpan={8}
                     className="px-4 py-10 text-center text-gray-400"
                   >
                     Nenhum processo encontrado com esses filtros.
@@ -231,6 +306,20 @@ export default function ProcessosList() {
               {!loading &&
                 data?.processes.map((p) => (
                   <tr key={p.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        aria-label={`Selecionar o processo ${p.processNumber ? formatCnj(p.processNumber) : p.id}`}
+                        checked={selected.includes(p.id)}
+                        onChange={(e) =>
+                          setSelected((cur) =>
+                            e.target.checked
+                              ? [...cur, p.id]
+                              : cur.filter((id) => id !== p.id),
+                          )
+                        }
+                      />
+                    </td>
                     <td className="px-4 py-3">
                       <Link
                         href={`/painel/processos/${p.id}`}
@@ -253,6 +342,9 @@ export default function ProcessosList() {
                     </td>
                     <td className="hidden px-4 py-3 text-gray-600 md:table-cell">
                       {p.responsibleLawyerName || "—"}
+                    </td>
+                    <td className="hidden px-4 py-3 text-gray-600 lg:table-cell">
+                      {p.departmentName || "—"}
                     </td>
                     <td className="px-4 py-3">
                       <span
