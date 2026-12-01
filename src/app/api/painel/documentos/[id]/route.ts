@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { isOwnerInScope } from "@/lib/permissions/scope-filters";
+import { isRecordInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import {
   getGeneratedDoc,
@@ -30,9 +30,11 @@ export async function GET(_req: NextRequest, { params }: Params) {
     }
     const owner = await getGeneratedDocOwner(Number(id), tenant.tenantId);
     if (
-      !isOwnerInScope(
+      !isRecordInScope(
         scope,
-        owner?.processResponsibleLawyerId ?? null,
+        owner?.process ?? {
+          responsibleLawyerId: owner?.processResponsibleLawyerId ?? null,
+        },
         scopeCtx,
       )
     ) {
@@ -63,7 +65,15 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    if (!isOwnerInScope(scope, owner.processResponsibleLawyerId, scopeCtx)) {
+    if (
+      !isRecordInScope(
+        scope,
+        owner.process ?? {
+          responsibleLawyerId: owner.processResponsibleLawyerId,
+        },
+        scopeCtx,
+      )
+    ) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este documento." },
         { status: 403 },

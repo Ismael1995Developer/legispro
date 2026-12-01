@@ -1,4 +1,5 @@
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { seesWholeBase } from "@/lib/dados/export-scope";
 import { requireExportAccess } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
@@ -27,6 +28,17 @@ export async function POST(_req: NextRequest) {
   try {
     const user = await requireExportAccess();
     const tenant = await resolveTenantContext(user.id);
+    // A5.1A: a base completa é tudo do escritório — só para quem VÊ tudo
+    // (administrador, ou clientes, processos e acordos com escopo "Todos").
+    if (!(await seesWholeBase(user))) {
+      return NextResponse.json(
+        {
+          error:
+            "A exportação completa é só para quem vê todos os clientes, processos e acordos. Exporte pela lista de cada módulo.",
+        },
+        { status: 403 },
+      );
+    }
 
     const [clientIds, processIds, agreementIds] = await Promise.all([
       findClientIdsForExport({}, tenant.tenantId),

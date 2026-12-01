@@ -8,6 +8,7 @@ import {
   ensureDefaultPaymentMethods,
 } from "@/lib/config/options-repository";
 import type { ModuleKey } from "@/lib/modules/catalog";
+import { ensurePrimaryDepartment } from "@/lib/organizacao/departamentos";
 
 /**
  * Feature-024 — provisão de escritório (tenant) pela ponte com o LeadForge.
@@ -121,6 +122,8 @@ export async function provisionTenant(
       });
 
   await ensurePrimaryUnit(prisma, tenant.id, name);
+  // A5.1A: todo escritório nasce com um departamento principal (idempotente).
+  await ensurePrimaryDepartment(prisma, tenant.id);
   // Fluxos e etapas do Kanban de Ações do escritório (idempotente).
   await ensureTenantPipelines(prisma, tenant.id);
   await ensureDefaultFinancialCategories(prisma, tenant.id);

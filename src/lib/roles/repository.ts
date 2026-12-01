@@ -11,6 +11,7 @@ import { countActiveUsersManagersExcludingRole } from "@/lib/permissions/reposit
 import { resolvePermissionIds } from "@/lib/permissions/resolve";
 import type { CreateRoleInput, UpdateRoleInput } from "./validation";
 import type { RoleDTO, RoleSummaryDTO } from "./types";
+import type { PermissionScope } from "@/lib/permissions/catalog";
 
 export class RoleError extends Error {
   constructor(
@@ -101,11 +102,7 @@ async function syncPermissions(
         ? {
             roleId,
             permissionId,
-            scope: (g.scope ?? "ALL") as
-              | "SELF"
-              | "ASSIGNED"
-              | "DEPARTMENT"
-              | "ALL",
+            scope: (g.scope ?? "ALL") as PermissionScope,
           }
         : null;
     })
@@ -115,7 +112,7 @@ async function syncPermissions(
       ): r is {
         roleId: number;
         permissionId: number;
-        scope: "SELF" | "ASSIGNED" | "DEPARTMENT" | "ALL";
+        scope: PermissionScope;
       } => r !== null,
     );
   if (rows.length > 0) {

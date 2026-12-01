@@ -25,7 +25,24 @@ class FakeAuthError extends Error {
   }
 }
 
-const permRepoMock = vi.hoisted(() => ({ getDepartmentPeerIds: vi.fn() }));
+// A5.1A: `scopeContextFor` monta o contexto com o mesmo `getDepartmentPeerIds`.
+const permRepoMock = vi.hoisted(() => {
+  const getDepartmentPeerIds = vi.fn();
+  return {
+    getDepartmentPeerIds,
+    getUserDepartmentIds: vi.fn(async () => [] as number[]),
+    getSubordinateIds: vi.fn(async (id: number) => [id]),
+    scopeContextFor: vi.fn(async (userId: number, scope: string) =>
+      scope === "DEPARTMENT"
+        ? {
+            userId,
+            departmentPeerIds: (await getDepartmentPeerIds(userId)) as number[],
+            departmentIds: [] as number[],
+          }
+        : { userId, departmentPeerIds: [] as number[] },
+    ),
+  };
+});
 vi.mock("@/lib/permissions/repository", () => permRepoMock);
 
 const repoMock = vi.hoisted(() => ({
@@ -126,6 +143,35 @@ describe("GET/POST /api/painel/lembretes — RBAC (BUG-003)", () => {
     expect(res.status).toBe(200);
     const filters = repoMock.listReminders.mock.calls[0][1];
     expect(filters.assignedUserId).toEqual([7, 8, 9]);
+  });
+
+  it("A5.1A — escopo SUBORDINATES: filtra pela equipe, ignorando o pedido", async () => {
+    tenantMock.requireTenantPermission.mockResolvedValue(
+      ctx(7, "SUBORDINATES"),
+    );
+    permRepoMock.getSubordinateIds.mockResolvedValue([7, 20]);
+    repoMock.listReminders.mockResolvedValue([]);
+    await GET(
+      new NextRequest(
+        "http://localhost/api/painel/lembretes?assignedUserId=999",
+      ),
+    );
+    expect(repoMock.listReminders.mock.calls[0][1].assignedUserId).toEqual([
+      7, 20,
+    ]);
+  });
+
+  it("A5.1A — escopo desconhecido nunca vira 'sem filtro'", async () => {
+    tenantMock.requireTenantPermission.mockResolvedValue(
+      ctx(7, "QUALQUER" as never),
+    );
+    repoMock.listReminders.mockResolvedValue([]);
+    await GET(
+      new NextRequest(
+        "http://localhost/api/painel/lembretes?assignedUserId=999",
+      ),
+    );
+    expect(repoMock.listReminders.mock.calls[0][1].assignedUserId).toBe(7);
   });
 
   it("escopo ALL: respeita o assignedUserId pedido pelo cliente (comportamento antigo preservado)", async () => {

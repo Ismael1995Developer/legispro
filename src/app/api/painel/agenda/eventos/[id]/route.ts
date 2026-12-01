@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { scopeContextFor } from "@/lib/permissions/repository";
 import {
   isOwnerInScope,
   type ScopeContext,
@@ -26,11 +26,7 @@ async function buildScopeContext(
   userId: number,
   scope: string,
 ): Promise<ScopeContext> {
-  return {
-    userId,
-    departmentPeerIds:
-      scope === "DEPARTMENT" ? await getDepartmentPeerIds(userId) : [],
-  };
+  return await scopeContextFor(userId, scope);
 }
 
 /** GET /api/painel/agenda/eventos/[id] — detalhe (para preencher o formulário de edição). */

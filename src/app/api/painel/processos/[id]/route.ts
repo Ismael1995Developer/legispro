@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { isOwnerInScope } from "@/lib/permissions/scope-filters";
+import { isRecordInScope } from "@/lib/permissions/scope-filters";
+import { transferResponsibility } from "@/lib/organizacao/responsabilidade";
 import { handleApiError } from "@/lib/api";
 import {
   getProcessDetail,
@@ -29,7 +30,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    if (!isOwnerInScope(scope, process.responsibleLawyerId, scopeCtx)) {
+    if (!isRecordInScope(scope, process, scopeCtx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este processo." },
         { status: 403 },
@@ -44,7 +45,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** PATCH /api/painel/processos/[id] — atualiza a ficha (inclui status/arquivar). */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { tenant, scope, scopeCtx } = await requireTenantPermission(
+    const { user, tenant, scope, scopeCtx } = await requireTenantPermission(
       "processes",
       "EDIT",
     );
@@ -66,18 +67,34 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    if (!isOwnerInScope(scope, existing.responsibleLawyerId, scopeCtx)) {
+    if (!isRecordInScope(scope, existing, scopeCtx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este processo." },
         { status: 403 },
       );
     }
 
-    const process = await updateProcess(
-      Number(id),
-      tenant.tenantId,
-      parsed.data,
-    );
+    // A5.1A: trocar departamento ou responsável é transferência — validada
+    // (destino do escritório, responsável elegível) e auditada à parte.
+    const { departmentId, responsibleLawyerId, ...fields } = parsed.data;
+    const movesDepartment =
+      departmentId != null && departmentId !== existing.departmentId;
+    const movesResponsible =
+      responsibleLawyerId !== undefined &&
+      (responsibleLawyerId ?? null) !== existing.responsibleLawyerId;
+    if (movesDepartment || movesResponsible) {
+      await transferResponsibility({
+        resource: "processes",
+        tenantId: tenant.tenantId,
+        ids: [existing.id],
+        ...(movesDepartment ? { departmentId } : {}),
+        ...(movesResponsible
+          ? { responsibleLawyerId: responsibleLawyerId ?? null }
+          : {}),
+        actor: { id: user.id, scope, scopeCtx },
+      });
+    }
+    const process = await updateProcess(Number(id), tenant.tenantId, fields);
     return NextResponse.json({ process });
   } catch (error) {
     return handleApiError(error);
@@ -100,7 +117,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    if (!isOwnerInScope(scope, existing.responsibleLawyerId, scopeCtx)) {
+    if (!isRecordInScope(scope, existing, scopeCtx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este processo." },
         { status: 403 },

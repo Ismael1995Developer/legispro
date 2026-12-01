@@ -46,6 +46,10 @@ describe.skipIf(!isLocalDb)(
         });
         await prisma.role.deleteMany({ where: { tenantId: tenant.id } });
         await prisma.tenantUnit.deleteMany({ where: { tenantId: tenant.id } });
+        // A5.1A: cadastros garantem o departamento principal do escritório
+        // (com auditoria da criação).
+        await prisma.auditLog.deleteMany({ where: { tenantId: tenant.id } });
+        await prisma.department.deleteMany({ where: { tenantId: tenant.id } });
         await prisma.tenant.delete({ where: { id: tenant.id } });
       }
       await prisma.$disconnect();

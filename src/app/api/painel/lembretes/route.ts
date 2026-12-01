@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import {
+  getDepartmentPeerIds,
+  getSubordinateIds,
+} from "@/lib/permissions/repository";
 import { handleApiError } from "@/lib/api";
 import {
   countReminders,
@@ -77,10 +80,14 @@ export async function GET(req: NextRequest) {
     // QUALQUER usuário, mesmo com escopo ASSIGNED/DEPARTMENT configurado no
     // cargo. Escopo não-ALL agora SUBSTITUI (nunca mescla) o filtro pedido.
     const filters: ReminderFilters = { ...parsed.data };
-    if (scope === "ASSIGNED" || scope === "SELF") {
-      filters.assignedUserId = user.id;
-    } else if (scope === "DEPARTMENT") {
+    // A5.1A: qualquer escopo que não seja ALL restringe (um valor novo nunca
+    // cai em "sem filtro").
+    if (scope === "DEPARTMENT") {
       filters.assignedUserId = await getDepartmentPeerIds(user.id);
+    } else if (scope === "SUBORDINATES") {
+      filters.assignedUserId = await getSubordinateIds(user.id);
+    } else if (scope !== "ALL") {
+      filters.assignedUserId = user.id;
     }
 
     return NextResponse.json({

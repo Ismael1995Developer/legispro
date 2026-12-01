@@ -8,6 +8,13 @@ import {
   vi,
 } from "vitest";
 
+// A5.1A: o departamento do cadastro tem testes próprios (integração).
+vi.mock("@/lib/organizacao/departamentos", () => ({
+  departmentDataForCreate: async () => ({
+    departmentId: 1,
+    departmentSource: "MANUAL",
+  }),
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 vi.mock("@/lib/audit", () => ({ recordAudit: vi.fn() }));
 vi.mock("@/lib/reminders/repository", () => ({

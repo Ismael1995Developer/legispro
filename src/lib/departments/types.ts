@@ -6,7 +6,12 @@ export interface DepartmentDTO {
   managerId: number | null;
   managerName: string | null;
   isActive: boolean;
+  /** A5.1A: departamento principal do escritório. */
+  isPrimary: boolean;
   userCount: number;
+  /** A5.1A: clientes e processos sob responsabilidade dele. */
+  clientCount: number;
+  processCount: number;
   createdAt: string;
   updatedAt: string;
 }

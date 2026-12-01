@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { isOwnerInScope } from "@/lib/permissions/scope-filters";
+import { isRecordInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { getClient } from "@/lib/clientes/client-repository";
 import { getClientOverview } from "@/lib/clientes/overview";
@@ -25,7 +25,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    if (!isOwnerInScope(scope, client.responsibleLawyerId, scopeCtx)) {
+    if (!isRecordInScope(scope, client, scopeCtx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este cliente." },
         { status: 403 },

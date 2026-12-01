@@ -108,13 +108,36 @@ export async function getGeneratedDoc(
 export async function getGeneratedDocOwner(
   id: number,
   tenantId: string,
-): Promise<{ processResponsibleLawyerId: number | null } | null> {
+): Promise<{
+  processResponsibleLawyerId: number | null;
+  /** A5.1A: o processo pai inteiro (responsável e departamento). */
+  process: {
+    responsibleLawyerId: number | null;
+    departmentId: number | null;
+    departmentSource: string | null;
+  };
+} | null> {
   const d = await prisma.generatedDocument.findFirst({
     where: { id, client: { tenantId } },
-    select: { process: { select: { responsibleLawyerId: true } } },
+    select: {
+      process: {
+        select: {
+          responsibleLawyerId: true,
+          departmentId: true,
+          departmentSource: true,
+        },
+      },
+    },
   });
   if (!d) return null;
-  return { processResponsibleLawyerId: d.process?.responsibleLawyerId ?? null };
+  return {
+    processResponsibleLawyerId: d.process?.responsibleLawyerId ?? null,
+    process: d.process ?? {
+      responsibleLawyerId: null,
+      departmentId: null,
+      departmentSource: null,
+    },
+  };
 }
 
 /**

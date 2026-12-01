@@ -27,6 +27,10 @@ describe.skipIf(!isSafeTestDatabase(process.env.DATABASE_URL))(
       const tenantId = { in: [TENANT_A, TENANT_B] };
       await prisma.client.deleteMany({ where: { tenantId } });
       await prisma.lead.deleteMany({ where: { tenantId } });
+      // A5.1A: cadastros garantem o departamento principal do escritório
+      // (com auditoria da criação).
+      await prisma.auditLog.deleteMany({ where: { tenantId: tenantId } });
+      await prisma.department.deleteMany({ where: { tenantId: tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });
       await prisma.$disconnect();
     });

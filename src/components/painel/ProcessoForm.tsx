@@ -66,6 +66,8 @@ interface FormValues {
   claimValue: string;
   opposingParty: string;
   responsibleLawyerId: string;
+  /** A5.1A: departamento responsável (obrigatório). */
+  departmentId: string;
   description: string;
   notes: string;
 }
@@ -84,6 +86,7 @@ const EMPTY: FormValues = {
   claimValue: "",
   opposingParty: "",
   responsibleLawyerId: "",
+  departmentId: "",
   description: "",
   notes: "",
 };
@@ -91,6 +94,11 @@ const EMPTY: FormValues = {
 interface Lawyer {
   id: number;
   name: string;
+}
+interface DepartmentOption {
+  id: number;
+  name: string;
+  isPrimary: boolean;
 }
 interface ClientOption {
   id: number;
@@ -153,6 +161,18 @@ export default function ProcessoForm({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [lawyers, setLawyers] = useState<Lawyer[]>([]);
+  // A5.1A: departamentos ativos e sugestão do servidor.
+  const [departments, setDepartments] = useState<DepartmentOption[]>([]);
+  const [suggestedDepartmentId, setSuggestedDepartmentId] = useState<
+    number | null
+  >(null);
+  /** Departamento atual, mesmo se inativo (edição). */
+  const [currentDepartment, setCurrentDepartment] =
+    useState<DepartmentOption | null>(null);
+  /** Responsável atual que não está mais entre os elegíveis (edição). */
+  const [currentResponsible, setCurrentResponsible] = useState<Lawyer | null>(
+    null,
+  );
 
   // Etapa 3A: busca pelo CNJ (só no cadastro) e origem dos campos.
   const [consulta, setConsulta] = useState<ConsultaCnjEstado>({
@@ -177,13 +197,26 @@ export default function ProcessoForm({
   const [searching, setSearching] = useState(false);
   const [clientError, setClientError] = useState<string | null>(null);
 
-  // Carrega advogados (responsável)
+  // A5.1A: departamentos e responsáveis elegíveis (só quem vê processos).
   useEffect(() => {
-    fetch("/api/painel/advogados")
+    fetch("/api/painel/organizacao/opcoes?recurso=processes")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => d && setLawyers(d.users))
+      .then((d) => {
+        if (!d) return;
+        setLawyers(d.responsibles);
+        setDepartments(d.departments);
+        setSuggestedDepartmentId(d.suggestedDepartmentId);
+      })
       .catch(() => {});
   }, []);
+
+  // Cadastro: sugere o departamento do usuário (ou o principal).
+  useEffect(() => {
+    if (isEdit || suggestedDepartmentId == null) return;
+    if (!getValues("departmentId")) {
+      setValue("departmentId", String(suggestedDepartmentId));
+    }
+  }, [isEdit, suggestedDepartmentId, getValues, setValue]);
 
   // Edição: carrega o processo
   useEffect(() => {
@@ -215,9 +248,24 @@ export default function ProcessoForm({
               process.responsibleLawyerId != null
                 ? String(process.responsibleLawyerId)
                 : "",
+            departmentId:
+              process.departmentId != null ? String(process.departmentId) : "",
             description: process.description ?? "",
             notes: process.notes ?? "",
           });
+          if (process.departmentId != null) {
+            setCurrentDepartment({
+              id: process.departmentId,
+              name: process.departmentName ?? "Departamento atual",
+              isPrimary: false,
+            });
+          }
+          if (process.responsibleLawyerId != null) {
+            setCurrentResponsible({
+              id: process.responsibleLawyerId,
+              name: process.responsibleLawyerName ?? "Responsável atual",
+            });
+          }
           setClientId(process.clientId);
           setClientName(process.clientName ?? `Cliente #${process.clientId}`);
           setParties(process.adverseParties ?? []);
@@ -637,10 +685,45 @@ export default function ProcessoForm({
           </Select>
         </Field>
         <Field
-          label="Advogado responsável"
+          label="Departamento responsável"
+          error={errors.departmentId?.message}
+          hint={
+            !isEdit && suggestedDepartmentId != null
+              ? "Sugerido pelo seu departamento. Você pode trocar."
+              : undefined
+          }
+        >
+          <Select
+            {...register("departmentId", {
+              required: "Escolha o departamento responsável.",
+            })}
+            placeholder="Selecione"
+          >
+            {currentDepartment &&
+            !departments.some((d) => d.id === currentDepartment.id) ? (
+              <option value={currentDepartment.id}>
+                {currentDepartment.name} (inativo)
+              </option>
+            ) : null}
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.isPrimary ? `${d.name} (principal)` : d.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label="Usuário responsável"
           error={errors.responsibleLawyerId?.message}
+          hint="Opcional. Só aparecem pessoas com acesso a processos."
         >
           <Select {...register("responsibleLawyerId")} placeholder="—">
+            {currentResponsible &&
+            !lawyers.some((l) => l.id === currentResponsible.id) ? (
+              <option value={currentResponsible.id}>
+                {currentResponsible.name} (sem acesso atual)
+              </option>
+            ) : null}
             {lawyers.map((l) => (
               <option key={l.id} value={l.id}>
                 {l.name}

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { isOwnerInScope } from "@/lib/permissions/scope-filters";
+import { isRecordInScope } from "@/lib/permissions/scope-filters";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   getProcessDetail,
@@ -29,7 +29,7 @@ export async function POST(req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    if (!isOwnerInScope(scope, existing.responsibleLawyerId, scopeCtx)) {
+    if (!isRecordInScope(scope, existing, scopeCtx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este processo." },
         { status: 403 },
