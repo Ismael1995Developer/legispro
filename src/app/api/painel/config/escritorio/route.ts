@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAuth } from "@/lib/auth";
+import { requireAdmin, requireAuth } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { OfficeSetupError } from "@/lib/config/office-setup";
@@ -26,16 +26,14 @@ export async function GET() {
   }
 }
 
-/** POST — grava áreas e formas marcadas no popup de entrada. */
+/**
+ * POST — grava áreas e formas marcadas no popup de entrada. `requireAdmin`
+ * inclui o portão de senha temporária e de maioridade pendente: a chamada
+ * direta à API não grava nada antes de a pessoa sair dessas condições.
+ */
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireAuth();
-    if (user.role !== "ADMIN") {
-      return NextResponse.json(
-        { error: "Acesso restrito a administradores" },
-        { status: 403 },
-      );
-    }
+    const user = await requireAdmin();
     const tenant = await resolveTenantContext(user.id);
     const body = await req.json();
     await completeOfficeSetup(tenant.tenantId, body);
