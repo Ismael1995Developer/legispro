@@ -688,7 +688,7 @@ function PublicationItem({
   );
 }
 
-function ProcessLinker({
+export function ProcessLinker({
   initialQuery,
   busy,
   onPick,

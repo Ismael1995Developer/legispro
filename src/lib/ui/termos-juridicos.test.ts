@@ -45,6 +45,8 @@ const CLIENT_FILES = [
   "src/components/painel/ProcessoForm.tsx",
   "src/components/painel/ProcessoDetail.tsx",
   "src/components/painel/processos/ConsultaCnjPainel.tsx",
+  // Etapa 3B (A4): processos identificados.
+  "src/components/painel/publicacoes/ProcessosIdentificados.tsx",
 ];
 
 /** Remove comentários; identificadores (`SIJ_LABEL`, `sijStatus`) não casam

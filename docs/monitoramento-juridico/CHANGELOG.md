@@ -1,5 +1,18 @@
 # Changelog — monitoramento jurídico
 
+## 01/12/2026 — Etapa 3B: processos identificados (A4, branch, não publicado)
+
+- **Branch** `feat/etapa3b-descoberta-processos`, empilhada sobre a A3 (PR #91). Sem merge e sem deploy.
+- **"Processos identificados":** a seção fica em Atualizações processuais e lista os CNJs das comunicações já recebidas que ainda não têm processo. Mostra tribunal, classe, quantidade de comunicações, data de identificação e status.
+- **Ações:**
+  - revisar e cadastrar, pelo formulário da A3;
+  - vincular a processo existente;
+  - ignorar, de forma persistente;
+  - restaurar.
+- **Descoberta:** idempotente, em lotes limitados e sem duplicar sob concorrência. Só usa o banco do próprio escritório.
+- **Migration aditiva** `20261201180000_process_discovery`: só a tabela `ProcessDiscovery`, nova.
+- Detalhes em [DATA-MAPPING.md](./DATA-MAPPING.md#processos-identificados-etapa-3b-a4).
+
 ## 01/12/2026 — Etapa 3A: cadastro de processo pelo CNJ (A3, branch, não publicado)
 
 - **Branch** `feat/etapa3a-cadastro-cnj`, sem merge e sem deploy.
