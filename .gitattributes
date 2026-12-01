@@ -5,3 +5,4 @@
 *.sql text eol=lf
 Dockerfile text eol=lf
 docker-entrypoint*.sh text eol=lf
+.githooks/* text eol=lf
