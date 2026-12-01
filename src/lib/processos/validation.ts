@@ -13,6 +13,7 @@ import {
 } from "./types";
 import { parseMoneyInput } from "@/lib/money";
 import { BRAZILIAN_STATES } from "@/data/br-locations";
+import { SOURCED_FIELDS } from "./field-sources";
 
 const BRAZILIAN_STATE_CODES = new Set(
   BRAZILIAN_STATES.map((state) => state.code),
@@ -93,6 +94,9 @@ const processBase = z.object({
   court: optStr(180),
   state: optState,
   district: optStr(120),
+  /** Etapa 3A: sigla do tribunal e classe processual. */
+  tribunal: optStr(40),
+  classe: optStr(180),
   status: z.enum(PROCESS_STATUSES).optional(),
   priority: z.enum(PROCESS_PRIORITIES).optional(),
   claimValue: optNumber,
@@ -107,6 +111,20 @@ const processBase = z.object({
 });
 
 export const createProcessSchema = processBase;
+
+/**
+ * Etapa 3A — extras do cadastro pelo CNJ, lidos à parte do processo:
+ * - `lookupFields`: campos que a pessoa manteve como vieram da consulta. O
+ *   servidor confere cada um contra a fonte antes de registrar a origem.
+ * - `linkCommunications`: vincular as comunicações já recebidas do CNJ.
+ */
+export const processCnjExtrasSchema = z.object({
+  lookupFields: z
+    .array(z.enum(SOURCED_FIELDS))
+    .max(SOURCED_FIELDS.length)
+    .optional(),
+  linkCommunications: z.boolean().optional(),
+});
 export const updateProcessSchema = processBase.partial();
 
 /* ------------------------------ Prazo ------------------------------- */

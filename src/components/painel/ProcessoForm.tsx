@@ -3,8 +3,10 @@
 import {
   cloneElement,
   isValidElement,
+  useCallback,
   useEffect,
   useId,
+  useRef,
   useState,
 } from "react";
 import { useForm } from "react-hook-form";
@@ -12,7 +14,20 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Loader2, Search, X } from "lucide-react";
 import { createProcessSchema } from "@/lib/processos/validation";
-import { maskCnj } from "@/lib/processos/cnj";
+import { cnjValidationMessage, maskCnj, onlyDigits } from "@/lib/processos/cnj";
+import {
+  comparableFieldValue,
+  describeFieldSource,
+  parseFieldSources,
+  type FieldSources,
+  type SourcedField,
+} from "@/lib/processos/field-sources";
+import type { CnjLookupResult } from "@/lib/processos/cnj-lookup";
+import { formatDateBR } from "@/lib/datas";
+import ConsultaCnjPainel, {
+  type ConsultaCnjEstado,
+  type SituacaoCampo,
+} from "./processos/ConsultaCnjPainel";
 import { useSystemOptions } from "@/hooks/useSystemOptions";
 import AdversePartyPicker, { type AdversePartyRef } from "./AdversePartyPicker";
 import TagPicker from "./TagPicker";
@@ -44,6 +59,8 @@ interface FormValues {
   court: string;
   state: string;
   district: string;
+  tribunal: string;
+  classe: string;
   status: ProcessStatus;
   priority: ProcessPriority;
   claimValue: string;
@@ -60,6 +77,8 @@ const EMPTY: FormValues = {
   court: "",
   state: "",
   district: "",
+  tribunal: "",
+  classe: "",
   status: "em_andamento",
   priority: "normal",
   claimValue: "",
@@ -81,12 +100,21 @@ interface ClientOption {
 const inputClass =
   "w-full px-3 py-2 rounded-lg border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-primary/30 focus:border-primary";
 
+/** Campos do formulário que a consulta pelo CNJ pode preencher. */
+type LookupFormField = Extract<SourcedField, keyof FormValues>;
+
+const FALHA_CONSULTA =
+  "Não foi possível consultar as informações processuais agora. Você pode continuar o cadastro manualmente.";
+
 export default function ProcessoForm({
   processId,
   initialClientId,
+  initialCnj,
 }: {
   processId?: number;
   initialClientId?: number;
+  /** Etapa 3A: CNJ vindo da caixa de publicações (busca ao abrir). */
+  initialCnj?: string;
 }) {
   const router = useRouter();
   const isEdit = processId != null;
@@ -99,9 +127,18 @@ export default function ProcessoForm({
     setError,
     clearErrors,
     reset,
-    formState: { errors },
-  } = useForm<FormValues>({ defaultValues: EMPTY });
+    getValues,
+    formState: { errors, dirtyFields },
+  } = useForm<FormValues>({
+    defaultValues: {
+      ...EMPTY,
+      processNumber: initialCnj ? maskCnj(initialCnj) : "",
+    },
+  });
   const claimValueText = watch("claimValue");
+  const processNumberValue = watch("processNumber");
+  // Etapa 3A: o painel da consulta compara com o que está digitado.
+  watch(["tribunal", "court", "classe", "area"]);
   const stateValue = watch("state");
   const cityOptions = getCitiesByState(stateValue);
 
@@ -116,6 +153,19 @@ export default function ProcessoForm({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const [lawyers, setLawyers] = useState<Lawyer[]>([]);
+
+  // Etapa 3A: busca pelo CNJ (só no cadastro) e origem dos campos.
+  const [consulta, setConsulta] = useState<ConsultaCnjEstado>({
+    status: "idle",
+  });
+  const [vincular, setVincular] = useState(true);
+  /** Campos preenchidos com o valor da consulta (a origem vai no envio). */
+  const [aceitos, setAceitos] = useState<Set<LookupFormField>>(new Set());
+  /** Edição: origem já gravada de cada campo (só exibição). */
+  const [origens, setOrigens] = useState<FieldSources>({});
+  const consultado = useRef<string | null>(null);
+  /** Valores postos pela consulta, para desfazer se o CNJ mudar. */
+  const postosPelaConsulta = useRef(new Map<LookupFormField, string>());
 
   // Cliente (combobox)
   const [clientId, setClientId] = useState<number | null>(null);
@@ -154,6 +204,8 @@ export default function ProcessoForm({
             court: process.court ?? "",
             state: process.state ?? "",
             district: process.district ?? "",
+            tribunal: process.tribunal ?? "",
+            classe: process.classe ?? "",
             status: process.status,
             priority: process.priority,
             claimValue:
@@ -170,6 +222,7 @@ export default function ProcessoForm({
           setClientName(process.clientName ?? `Cliente #${process.clientId}`);
           setParties(process.adverseParties ?? []);
           setTags(process.tags ?? []);
+          setOrigens(parseFieldSources(process.fieldSources));
         }
       } finally {
         if (active) setLoading(false);
@@ -193,6 +246,117 @@ export default function ProcessoForm({
       })
       .catch(() => {});
   }, [initialClientId, isEdit]);
+
+  const lookupResult =
+    consulta.status === "done" && !consulta.result.existing
+      ? consulta.result
+      : null;
+
+  /** Preenche só campos vazios e não tocados; o resto vira sugestão. */
+  const aplicarConsulta = useCallback(
+    (result: CnjLookupResult) => {
+      const preenchidos = new Set<LookupFormField>();
+      for (const [key, suggestion] of Object.entries(result.suggestions)) {
+        const field = key as LookupFormField;
+        if (!suggestion || suggestion.requiresConfirmation) continue;
+        const atual = getValues(field);
+        if (atual && atual.trim() !== "") continue;
+        if (dirtyFields[field]) continue;
+        setValue(field, suggestion.value);
+        postosPelaConsulta.current.set(field, suggestion.value);
+        preenchidos.add(field);
+      }
+      setAceitos(preenchidos);
+      setVincular(true);
+    },
+    [dirtyFields, getValues, setValue],
+  );
+
+  const consultarCnj = useCallback(
+    async (masked: string) => {
+      const digits = onlyDigits(masked);
+      const invalid = cnjValidationMessage(digits);
+      consultado.current = digits;
+      if (invalid) {
+        setConsulta({ status: "invalid", message: invalid });
+        return;
+      }
+      setConsulta({ status: "loading" });
+      try {
+        const res = await fetch(
+          `/api/painel/processos/consulta-cnj?cnj=${digits}`,
+        );
+        const data = await res.json().catch(() => null);
+        if (consultado.current !== digits) return; // o número mudou
+        if (res.status === 400 && data?.error) {
+          setConsulta({ status: "invalid", message: data.error });
+          return;
+        }
+        if (!res.ok || !data) {
+          setConsulta({ status: "error", message: FALHA_CONSULTA });
+          return;
+        }
+        const result = data as CnjLookupResult;
+        setConsulta({ status: "done", result });
+        if (!result.existing) aplicarConsulta(result);
+      } catch {
+        if (consultado.current !== digits) return;
+        setConsulta({ status: "error", message: FALHA_CONSULTA });
+      }
+    },
+    [aplicarConsulta],
+  );
+
+  // Cadastro: ao completar os 20 dígitos, consulta uma vez por número.
+  useEffect(() => {
+    if (isEdit) return;
+    const digits = onlyDigits(processNumberValue);
+    if (digits.length < 20) {
+      if (consultado.current !== null) {
+        consultado.current = null;
+        setConsulta({ status: "idle" });
+        setAceitos(new Set());
+        // O número mudou: desfaz o que a consulta pôs e ninguém mexeu.
+        for (const [field, value] of postosPelaConsulta.current) {
+          if (getValues(field) === value) setValue(field, EMPTY[field]);
+        }
+        postosPelaConsulta.current.clear();
+      }
+      return;
+    }
+    if (consultado.current === digits) return;
+    void consultarCnj(processNumberValue);
+  }, [processNumberValue, isEdit, consultarCnj, getValues, setValue]);
+
+  const situacao = (field: SourcedField): SituacaoCampo => {
+    const suggestion = lookupResult?.suggestions[field];
+    if (!suggestion) return "sugestao";
+    const atual = getValues(field as LookupFormField);
+    if (
+      comparableFieldValue(field, atual) ===
+      comparableFieldValue(field, suggestion.value)
+    ) {
+      return "preenchido";
+    }
+    return atual && atual.trim() !== "" ? "divergente" : "sugestao";
+  };
+
+  const usarSugestao = (field: SourcedField) => {
+    const suggestion = lookupResult?.suggestions[field];
+    if (!suggestion) return;
+    const f = field as LookupFormField;
+    setValue(f, suggestion.value, { shouldDirty: true });
+    postosPelaConsulta.current.set(f, suggestion.value);
+    if (f === "state") setValue("district", "");
+    setAceitos((prev) => new Set(prev).add(f));
+  };
+
+  const origemDoCampo = (field: SourcedField): string | undefined => {
+    const source = origens[field];
+    if (!source) return undefined;
+    const origem = describeFieldSource(source, (d) => formatDateBR(d));
+    return origem + ". Se alterar, passa a ser manual.";
+  };
 
   // Busca de clientes (combobox)
   useEffect(() => {
@@ -247,6 +411,14 @@ export default function ProcessoForm({
       return;
     }
 
+    if (!isEdit && onlyDigits(values.processNumber)) {
+      const invalid = cnjValidationMessage(values.processNumber);
+      if (invalid) {
+        setError("processNumber", { message: invalid });
+        return;
+      }
+    }
+
     const parsed = createProcessSchema.safeParse({
       ...values,
       clientId,
@@ -270,7 +442,23 @@ export default function ProcessoForm({
         {
           method: isEdit ? "PATCH" : "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(parsed.data),
+          body: JSON.stringify(
+            isEdit || !lookupResult
+              ? parsed.data
+              : {
+                  ...parsed.data,
+                  // O servidor confere cada campo contra a fonte.
+                  lookupFields: [...aceitos].filter(
+                    (field) =>
+                      comparableFieldValue(field, values[field]) ===
+                      comparableFieldValue(
+                        field,
+                        lookupResult.suggestions[field]?.value,
+                      ),
+                  ),
+                  linkCommunications: vincular,
+                },
+          ),
         },
       );
       const data = await res.json();
@@ -379,14 +567,64 @@ export default function ProcessoForm({
         >
           <input
             {...register("processNumber")}
-            onChange={(e) => setValue("processNumber", maskCnj(e.target.value))}
+            onChange={(e) =>
+              setValue("processNumber", maskCnj(e.target.value), {
+                shouldDirty: true,
+              })
+            }
             inputMode="numeric"
             className={inputClass}
             placeholder="0000000-00.0000.0.00.0000"
           />
+          {!isEdit && consulta.status === "idle" && (
+            <p className="text-xs text-gray-500 mt-1">
+              Ao completar o número, o LegisPro busca as informações que o
+              escritório já recebeu deste processo.
+            </p>
+          )}
+          {!isEdit &&
+            (consulta.status === "error" || consulta.status === "done") && (
+              <button
+                type="button"
+                onClick={() => {
+                  consultado.current = null;
+                  void consultarCnj(getValues("processNumber"));
+                }}
+                className="text-xs font-medium text-primary-dark hover:underline mt-1"
+              >
+                Buscar de novo
+              </button>
+            )}
         </Field>
         <Field label="Número interno" error={errors.internalNumber?.message}>
           <input {...register("internalNumber")} className={inputClass} />
+        </Field>
+
+        {!isEdit && (
+          <ConsultaCnjPainel
+            estado={consulta}
+            situacao={situacao}
+            onUsar={usarSugestao}
+            vincular={vincular}
+            onVincular={setVincular}
+            labels={{
+              area: (v) =>
+                areaOptions.find((a) => a.value === v)?.label ??
+                AREA_LABELS[v as ProcessArea] ??
+                v,
+              state: (v) =>
+                BRAZILIAN_STATES.find((st) => st.code === v)?.name ?? v,
+            }}
+          />
+        )}
+
+        <Field
+          full
+          label="Classe processual"
+          error={errors.classe?.message}
+          hint={origemDoCampo("classe")}
+        >
+          <input {...register("classe")} className={inputClass} />
         </Field>
 
         <Field label="Área" error={errors.area?.message}>
@@ -416,11 +654,30 @@ export default function ProcessoForm({
         <h2 className="sm:col-span-2 text-sm font-semibold text-gray-900">
           Localização
         </h2>
-        <Field full label="Vara / Tribunal" error={errors.court?.message}>
+        <Field
+          label="Tribunal"
+          error={errors.tribunal?.message}
+          hint={origemDoCampo("tribunal")}
+        >
+          <input
+            {...register("tribunal")}
+            className={inputClass}
+            placeholder="Ex.: TJSP, TRT4"
+          />
+        </Field>
+        <Field
+          label="Vara / órgão julgador"
+          error={errors.court?.message}
+          hint={origemDoCampo("court")}
+        >
           <input {...register("court")} className={inputClass} />
         </Field>
 
-        <Field label="Estado (UF)" error={errors.state?.message}>
+        <Field
+          label="Estado (UF)"
+          error={errors.state?.message}
+          hint={origemDoCampo("state")}
+        >
           <Select
             {...register("state")}
             placeholder="Selecione o estado"
@@ -461,7 +718,11 @@ export default function ProcessoForm({
         <h2 className="sm:col-span-2 text-sm font-semibold text-gray-900">
           Valores e classificação
         </h2>
-        <Field label="Valor da causa" error={errors.claimValue?.message}>
+        <Field
+          label="Valor da causa"
+          error={errors.claimValue?.message}
+          hint={origemDoCampo("claimValue")}
+        >
           <CurrencyInput
             value={claimValueText ? parseMoneyInput(claimValueText) : 0}
             onChange={(value) =>
@@ -525,7 +786,15 @@ export default function ProcessoForm({
       )}
 
       <div className="flex items-center gap-3">
-        <Button type="submit" loading={submitting}>
+        <Button
+          type="submit"
+          loading={submitting}
+          disabled={
+            !isEdit &&
+            consulta.status === "done" &&
+            consulta.result.existing !== null
+          }
+        >
           {isEdit ? "Salvar alterações" : "Cadastrar processo"}
         </Button>
         <Link
@@ -544,11 +813,14 @@ function Field({
   error,
   children,
   full,
+  hint,
 }: {
   label: string;
   error?: string;
   children: React.ReactNode;
   full?: boolean;
+  /** Etapa 3A: origem do valor gravado (edição). */
+  hint?: string;
 }) {
   const inputId = useId();
   const child = isValidElement<{ id?: string }>(children)
@@ -563,6 +835,7 @@ function Field({
         {label}
       </label>
       {child}
+      {hint && <p className="text-xs text-gray-500 mt-1">{hint}</p>}
       {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
     </div>
   );

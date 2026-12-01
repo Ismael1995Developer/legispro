@@ -67,6 +67,29 @@ const TRT_UF: Record<string, string> = {
   "24": "MS",
 };
 
+/**
+ * Sigla do tribunal pelo próprio número (segmento J e código TR, Resolução
+ * CNJ 65/2008), só para os segmentos com regra fixa: TJ (J=8), TRT (J=5) e
+ * TRF (J=4). Os demais ficam nulos: nada é presumido.
+ */
+export function tribunalFromCnj(processNumber: string | null): string | null {
+  const digits = onlyDigits(processNumber);
+  if (digits.length !== 20) return null;
+  const segment = digits[13];
+  const tr = digits.slice(14, 16);
+  if (segment === "8") {
+    const uf = TJ_UF[tr];
+    if (!uf) return null;
+    return uf === "DF" ? "TJDFT" : `TJ${uf}`;
+  }
+  if (segment === "5") return TRT_UF[tr] ? `TRT${Number(tr)}` : null;
+  if (segment === "4") {
+    const region = Number(tr);
+    return region >= 1 && region <= 6 ? `TRF${region}` : null;
+  }
+  return null;
+}
+
 export interface ProcessPrefill {
   processNumber: string; // com máscara
   area: "trabalhista" | null;

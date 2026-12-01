@@ -956,6 +956,17 @@ model Process {
   /// Segredo de justiça. Antigos: false (padrão legal — público).
   segredoJustica Boolean @default(false)
 
+  /// Etapa 3A — tribunal (sigla, ex.: TJSP) e classe processual. Nulos quando
+  /// não informados: nada é presumido.
+  tribunal     String?
+  classe       String?
+  /// Etapa 3A — origem dos campos preenchidos a partir das informações
+  /// processuais já recebidas pelo escritório, por campo:
+  /// { origem, publicacaoId, disponibilizadaEm, registradoEm }. Campo fora
+  /// do mapa foi digitado (manual). Editar o valor remove a origem
+  /// (src/lib/processos/field-sources.ts).
+  fieldSources Json?
+
   responsibleLawyerId Int?
   responsibleLawyer   User? @relation("ProcessResponsibleLawyer", fields: [responsibleLawyerId], references: [id], onDelete: SetNull)
 

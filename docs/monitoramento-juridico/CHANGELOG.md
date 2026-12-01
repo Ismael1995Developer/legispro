@@ -1,5 +1,16 @@
 # Changelog — monitoramento jurídico
 
+## 01/12/2026 — Etapa 3A: cadastro de processo pelo CNJ (A3, branch, não publicado)
+
+- **Branch** `feat/etapa3a-cadastro-cnj`, sem merge e sem deploy.
+- **Validação:** dígito verificador do CNJ (módulo 97) e duplicidade por escritório e CNJ, com trava contra cadastro simultâneo. Valem no cadastro, na edição e no protocolo.
+- **Busca no formulário de processo:** preenche tribunal, órgão julgador, classe e UF a partir das comunicações já recebidas e do próprio número. Área e valor da causa só com confirmação. Campo digitado não é sobrescrito.
+- **Origem por campo** (`Process.fieldSources`), conferida no servidor; a edição torna o valor manual.
+- **Sem chamada externa:** só dados do próprio escritório. Cron, retroativo e fornecedores sem mudança.
+- **Caixa de publicações:** "Cadastrar processo" abre o formulário já com o CNJ e a busca.
+- **Migration aditiva** `20261201120000_process_cnj_sources` (`tribunal`, `classe`, `fieldSources`, todas nulas).
+- Detalhes e limitações em [DATA-MAPPING.md](./DATA-MAPPING.md#cadastro-pelo-cnj-etapa-3a).
+
 ## 30/11/2026 — Bloco A mesclado na `main` (não publicado)
 
 - **PR #67** (`feat/monitoramento-bloco-a`) mesclado em 30/11/2026, merge `f25448c`. Gate aprovado. Os quatro commits do PR estão na `main`: `7488d97`, `305e349`, `d1989bb`, `6ae9b1a`.

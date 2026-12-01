@@ -31,6 +31,12 @@ import ProcessoSucumbencia from "./ProcessoSucumbencia";
 import ProcessoParceiros from "./ProcessoParceiros";
 import { BRAZILIAN_STATES } from "@/data/br-locations";
 import { Button } from "@/components/ui/button";
+import {
+  describeFieldSource,
+  parseFieldSources,
+  type SourcedField,
+} from "@/lib/processos/field-sources";
+import { formatDateBR } from "@/lib/datas";
 
 function formatMoney(v: number | null): string | null {
   return v != null
@@ -161,6 +167,15 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
       </div>
     );
   }
+
+  // Etapa 3A: origem dos campos vindos das informações processuais.
+  const origens = parseFieldSources(p.fieldSources);
+  const origem = (field: SourcedField): string | undefined => {
+    const source = origens[field];
+    return source
+      ? describeFieldSource(source, (d) => formatDateBR(d))
+      : undefined;
+  };
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -300,8 +315,19 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
             valueClass={PRIORITY_CLASS[p.priority]}
           />
           <Item label="Responsável" value={p.responsibleLawyerName ?? null} />
-          <Item label="Vara / Tribunal" value={p.court} />
           <Item
+            label="Classe processual"
+            value={p.classe}
+            hint={origem("classe")}
+          />
+          <Item label="Tribunal" value={p.tribunal} hint={origem("tribunal")} />
+          <Item
+            label="Vara / órgão julgador"
+            value={p.court}
+            hint={origem("court")}
+          />
+          <Item
+            hint={origem("state")}
             label="Estado (UF)"
             value={
               p.state
@@ -311,7 +337,11 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
             }
           />
           <Item label="Comarca" value={p.district} />
-          <Item label="Valor da causa" value={formatMoney(p.claimValue)} />
+          <Item
+            label="Valor da causa"
+            value={formatMoney(p.claimValue)}
+            hint={origem("claimValue")}
+          />
           <Item
             label="Partes contrárias (réus)"
             value={
@@ -357,11 +387,14 @@ function Item({
   value,
   wide,
   valueClass,
+  hint,
 }: {
   label: string;
   value: string | null;
   wide?: boolean;
   valueClass?: string;
+  /** Etapa 3A: de onde veio o valor (ausente = digitado). */
+  hint?: string;
 }) {
   if (!value) return null;
   return (
@@ -374,6 +407,7 @@ function Item({
       >
         {value}
       </dd>
+      {hint && <dd className="text-xs text-gray-400">{hint}</dd>}
     </div>
   );
 }
