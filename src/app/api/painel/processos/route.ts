@@ -6,7 +6,15 @@ import {
   listProcesses,
   createProcess,
 } from "@/lib/processos/process-repository";
-import { createProcessSchema } from "@/lib/processos/validation";
+import {
+  createProcessSchema,
+  processCnjExtrasSchema,
+} from "@/lib/processos/validation";
+import {
+  linkReceivedCommunications,
+  resolveFieldSources,
+} from "@/lib/processos/cnj-lookup";
+import { hasPermission } from "@/lib/auth";
 import { isDateKey } from "@/lib/dashboard/date";
 
 export const runtime = "nodejs";
@@ -79,8 +87,53 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const process = await createProcess(parsed.data, tenant.tenantId, user.id);
-    return NextResponse.json({ process }, { status: 201 });
+    // Etapa 3A: cadastro pelo CNJ. A origem de cada campo é conferida aqui,
+    // contra os dados do próprio escritório; o corpo nunca a define.
+    const extras = processCnjExtrasSchema.safeParse(body);
+    const lookupFields = extras.success ? (extras.data.lookupFields ?? []) : [];
+    const fieldSources = lookupFields.length
+      ? await resolveFieldSources(
+          tenant.tenantId,
+          parsed.data.processNumber,
+          parsed.data,
+          lookupFields,
+        )
+      : null;
+
+    const process = await createProcess(
+      fieldSources ? { ...parsed.data, fieldSources } : parsed.data,
+      tenant.tenantId,
+      user.id,
+    );
+
+    // Vincular as comunicações já recebidas exige a mesma permissão da
+    // caixa (processes:EDIT). Sem ela, o processo é criado sem vínculo.
+    // O processo já foi criado: uma falha aqui não vira erro do cadastro
+    // (repetir daria duplicidade); as comunicações seguem na caixa.
+    let linkedCommunications = 0;
+    let linkFailed = false;
+    if (
+      extras.success &&
+      extras.data.linkCommunications &&
+      process.processNumber &&
+      (user.role === "ADMIN" ||
+        (await hasPermission(user.id, "processes", "EDIT")).allowed)
+    ) {
+      try {
+        linkedCommunications = await linkReceivedCommunications(
+          tenant.tenantId,
+          process.id,
+          process.processNumber,
+          user.id,
+        );
+      } catch {
+        linkFailed = true;
+      }
+    }
+    return NextResponse.json(
+      { process, linkedCommunications, linkFailed },
+      { status: 201 },
+    );
   } catch (error) {
     return handleApiError(error);
   }

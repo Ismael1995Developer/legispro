@@ -8,7 +8,8 @@
 
 - **Mesclado na `main`** pelo PR #67 (merge `f25448c`, 30/11/2026), com o gate aprovado. Entraram A1, A2, A7 e o fluxo comercial do SIJ.
 - **Publicação e validação operacional: FORGE.** Roteiro e dependências em [RUNBOOK-A1.md → "Publicação do Bloco A"](./RUNBOOK-A1.md#publicação-do-bloco-a-forge). Nenhum deploy foi feito por esta entrega.
-- **Próximas entregas:** A3 → A4 → A5 → A6 (tabela abaixo). Nenhuma começou; cada uma precisa de aprovação própria.
+- **Próximas entregas:** A3 → A4 → A5 → A6 (tabela abaixo). Cada uma precisa de aprovação própria.
+- **A3 implementado (Etapa 3A, 01/12/2026)** na branch `feat/etapa3a-cadastro-cnj`, sem merge e sem deploy. Usa só dados locais (o `PROVIDER-HUB` não foi necessário, porque não há chamada externa). Detalhes e limitações em [DATA-MAPPING.md → "Cadastro pelo CNJ"](./DATA-MAPPING.md#cadastro-pelo-cnj-etapa-3a). A4, A5 e A6 não foram iniciados.
 
 Histórico (27/11/2026):
 

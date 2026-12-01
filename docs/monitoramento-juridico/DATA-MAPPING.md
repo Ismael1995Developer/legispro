@@ -25,11 +25,49 @@
 
 - A publicação inteira é dado **oficial importado**. A triagem (status, processo vinculado manualmente) é do usuário, e o sync **nunca** a sobrescreve (BUG-005).
 - O `Process` cadastrado a partir da publicação recebe só sugestões (área e UF derivadas do CNJ), conferidas pela pessoa antes de gravar.
-- **Lacuna (Etapa 2):** o `Process` não marca a origem de cada campo ("importado do SIJ em …" × "digitado"). Isso é necessário para "não sobrescrever informação manual sem confirmação".
+- **Origem por campo (Etapa 3A):** o `Process` guarda em `fieldSources` de onde veio cada campo preenchido pelo cadastro pelo CNJ. Ver "Cadastro pelo CNJ" abaixo.
 
 ## Campos que a Etapa 2 pede e a API **não** fornece
 
 Instância, comarca (só há o órgão), assuntos, data de distribuição, situação processual, valor da causa (só no texto, cerca de 10%), partes (vazias), advogados da parte contrária, movimentações, audiências estruturadas, documentos e indicador estruturado de sigilo (só pelo texto). Esses campos **ficam como "não informado"** até haver uma fonte oficial.
+
+## Cadastro pelo CNJ (Etapa 3A)
+
+**Onde:** formulário de novo processo (`ProcessoForm`), rota `GET /api/painel/processos/consulta-cnj` e `src/lib/processos/cnj-lookup.ts`.
+
+**Fontes, nesta ordem, todas locais e do próprio escritório:**
+
+1. o próprio número (dígito verificador módulo 97, tribunal e UF pelos códigos J e TR);
+2. o `Process` do escritório (duplicidade);
+3. as `CourtPublication` do escritório, ou seja, as comunicações já entregues pelo Monitoramento jurídico.
+
+A caixa central da plataforma (`SijInboxItem`) não é lida. Nenhum fornecedor é chamado, nenhuma sincronização ou retroativo é disparado e o cron não muda.
+
+| Campo do formulário   | Coluna                    | Origem                                                                         | Preenchimento                       |
+| --------------------- | ------------------------- | ------------------------------------------------------------------------------ | ----------------------------------- |
+| Tribunal              | `Process.tribunal` (nova) | `CourtPublication.tribunal` mais recente; senão o número (TJ, TRT, TRF)        | Automático se o campo estiver vazio |
+| Vara / órgão julgador | `Process.court`           | `CourtPublication.orgao` mais recente                                          | Automático se o campo estiver vazio |
+| Classe processual     | `Process.classe` (nova)   | `CourtPublication.classe` mais recente                                         | Automático se o campo estiver vazio |
+| Estado (UF)           | `Process.state`           | Número (TJ e TRT)                                                              | Automático se o campo estiver vazio |
+| Área                  | `Process.area`            | Número (J=5 → trabalhista)                                                     | Só com "Usar este valor"            |
+| Valor da causa        | `Process.claimValue`      | "Valor da causa" no texto (`extractProcessValues`), com o trecho para conferir | Só com "Usar este valor"            |
+
+**Regras:**
+
+- **Campo digitado não é sobrescrito.** Se já houver valor, a consulta mostra a sugestão ao lado e só troca com "Usar este valor".
+- **Origem conferida no servidor.** O formulário informa só quais campos manteve (`lookupFields`). O servidor refaz a consulta e grava a origem (`fieldSources`: origem, comunicação, data de disponibilização, data do registro) apenas se o valor enviado for igual ao da fonte. Editar o campo depois remove a origem: o valor vira manual.
+- **Duplicidade.** O mesmo CNJ só uma vez por escritório, no cadastro, na edição e no protocolo do pré-processo. Uma trava por escritório e número segura cadastros simultâneos. Se o processo existente estiver fora do escopo de quem consulta, o aviso vem sem o link.
+- **Dígito verificador.** Vale para número novo ou alterado. Processo antigo que não muda o número não é bloqueado.
+- **Sigiloso.** A comunicação sigilosa aparece só como existente (data e categoria). Não fornece valor nem texto, e o tipo e o órgão não são mostrados.
+- **Comunicações.** A consulta lista as mais recentes. Ao cadastrar, a pessoa pode vincular ao processo as que ainda estão "Novas" e sem processo, pelo mesmo vínculo da caixa, o que exige permissão de editar processos. Triagem já feita não muda. **Nenhum prazo é criado**, e o valor extraído entra como "a conferir".
+- **Permissão.** A consulta exige permissão para cadastrar processos no escritório e respeita o módulo de Processos.
+
+**Limitações (fonte não existe hoje):**
+
+- Assunto, instância, partes, data de distribuição e movimentações estruturadas ficam "não informado".
+- O DJEN não é consultado por CNJ: ele não é gravado localmente, e consultá-lo seria uma chamada externa nova (fora do escopo).
+- Processo sem nenhuma comunicação recebida só recebe o que o número informa. O cadastro manual continua igual.
+- A consulta lê os dados já gravados mesmo que o Monitoramento jurídico tenha saído do plano. É a mesma regra da caixa de publicações: o dado já é do escritório.
 
 ## Ingestão central e OAB monitorada (Bloco A1/A2)
 

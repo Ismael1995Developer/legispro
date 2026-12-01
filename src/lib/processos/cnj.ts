@@ -1,8 +1,9 @@
 /**
- * Número único de processo (CNJ) — máscara e validação de formato.
+ * Número único de processo (CNJ) — máscara e validação.
  * Formato: NNNNNNN-DD.AAAA.J.TR.OOOO (20 dígitos).
- * Funções puras, testáveis. (A validação do dígito verificador módulo-97
- * fica como melhoria futura; aqui validamos o formato/comprimento.)
+ * Funções puras, testáveis. `isValidCnjFormat` confere só o comprimento;
+ * `isValidCnj` confere também o dígito verificador (módulo 97, Resolução
+ * CNJ 65/2008).
  */
 
 /** Remove tudo que não for dígito. */
@@ -32,4 +33,34 @@ export function formatCnj(value: string | null | undefined): string {
 /** Valida o formato do CNJ (exatamente 20 dígitos). */
 export function isValidCnjFormat(value: string | null | undefined): boolean {
   return onlyDigits(value).length === 20;
+}
+
+/**
+ * Dígito verificador (DD) esperado para um CNJ de 20 dígitos: ISO 7064
+ * MOD 97-10 sobre NNNNNNN AAAA J TR OOOO seguido de "00". Calculado dígito a
+ * dígito para não depender de BigInt.
+ */
+export function cnjCheckDigits(digits: string): string | null {
+  if (!/^\d{20}$/.test(digits)) return null;
+  const base = digits.slice(0, 7) + digits.slice(9, 20) + "00";
+  let rest = 0;
+  for (const char of base) rest = (rest * 10 + Number(char)) % 97;
+  return String(98 - rest).padStart(2, "0");
+}
+
+/** CNJ completo e com dígito verificador correto. */
+export function isValidCnj(value: string | null | undefined): boolean {
+  const digits = onlyDigits(value);
+  return digits.length === 20 && cnjCheckDigits(digits) === digits.slice(7, 9);
+}
+
+/** Mensagem única para CNJ recusado (formulário, API e repositório). */
+export function cnjValidationMessage(
+  value: string | null | undefined,
+): string | null {
+  const digits = onlyDigits(value);
+  if (digits.length !== 20) return "Número CNJ deve ter 20 dígitos";
+  if (!isValidCnj(digits))
+    return "Número CNJ inválido: o dígito verificador não confere. Confira o número.";
+  return null;
 }
