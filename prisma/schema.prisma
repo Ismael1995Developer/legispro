@@ -129,6 +129,8 @@ model Tenant {
   monitoredOabs MonitoredOab[]
   /// Fluxo comercial do SIJ: pedidos de ativação.
   sijActivationRequests SijActivationRequest[]
+  /// Etapa 3B (A4): processos identificados nas comunicações recebidas.
+  processDiscoveries    ProcessDiscovery[]
 
   // Back-relations dos 25 models TENANT DIRETO (ver
   // docs/legispro/MODELO_DE_DADOS_ATUAL.md) — todas nullable/opcionais até
@@ -435,6 +437,7 @@ model User {
   revertedPubSuggestions   PublicationSuggestion[] @relation("PublicationSuggestionRevertedBy")
   createdPipelineRules     PipelineRule[]          @relation("PipelineRuleCreatedBy")
   confirmedProcessValues   ProcessValue[]          @relation("ProcessValueConfirmedBy")
+  decidedProcessDiscoveries ProcessDiscovery[]      @relation("ProcessDiscoveryDecidedBy")
   createdProcessValues     ProcessValue[]          @relation("ProcessValueCreatedBy")
 
   @@index([status])
@@ -1013,6 +1016,8 @@ model Process {
   courtPublications CourtPublication[]
   // Valores jurídicos com origem e conferência (causa, condenação, acordo…).
   processValues     ProcessValue[]
+  // Etapa 3B (A4): sugestões de "processo identificado" resolvidas nele.
+  discoveries       ProcessDiscovery[]
 
   @@unique([tenantId, externalCode])
   @@index([clientId])
@@ -2948,6 +2953,53 @@ model IntegrationSyncRun {
 /// kind (CHECK): CAUSA | CONDENACAO | HOMOLOGADO | LIQUIDADO | ACORDO.
 /// source (CHECK): MANUAL | PUBLICACAO (extraído do texto — nasce A_CONFERIR).
 /// status (CHECK): A_CONFERIR | CONFIRMADO | DESCARTADO.
+/// Etapa 3B (A4) — processo identificado nas comunicações que o escritório já
+/// recebeu do Monitoramento jurídico e que ainda não está cadastrado. É só
+/// uma sugestão: nunca vira `Process` sem uma pessoa confirmar no formulário.
+/// Uma linha por escritório e CNJ. A descoberta atualiza contagem e dados,
+/// mas nunca muda o status: IGNORADO continua ignorado.
+/// Status (CHECK): PENDENTE | CADASTRADO | IGNORADO.
+model ProcessDiscovery {
+  id Int @id @default(autoincrement())
+
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  /// CNJ em 20 dígitos, com dígito verificador conferido.
+  processNumber String
+  status        String @default("PENDENTE")
+  /// Fonte: comunicações já recebidas (`MONITORAMENTO`); `provider` é o
+  /// fornecedor técnico (SIJ), nunca exibido ao cliente.
+  source        String @default("MONITORAMENTO")
+  provider      String
+
+  /// Comunicações do escritório com este CNJ.
+  communications  Int       @default(0)
+  /// Da comunicação mais recente que informa (sigilosa não conta).
+  tribunal        String?
+  classe          String?
+  hasSigilosa     Boolean   @default(false)
+  /// Data de disponibilização da comunicação mais recente.
+  lastAvailableAt DateTime?
+  /// Primeira identificação e última vez que os dados mudaram.
+  firstSeenAt     DateTime  @default(now())
+  lastSeenAt      DateTime  @default(now())
+
+  /// Processo do escritório que resolveu a sugestão (cadastrado ou vinculado).
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: SetNull)
+
+  decidedById Int?
+  decidedBy   User?     @relation("ProcessDiscoveryDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  decidedAt   DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([tenantId, processNumber])
+  @@index([tenantId, status, lastSeenAt])
+}
+
 model ProcessValue {
   id Int @id @default(autoincrement())
 

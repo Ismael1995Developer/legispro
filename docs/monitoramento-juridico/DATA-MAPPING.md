@@ -69,6 +69,42 @@ A caixa central da plataforma (`SijInboxItem`) não é lida. Nenhum fornecedor �
 - Processo sem nenhuma comunicação recebida só recebe o que o número informa. O cadastro manual continua igual.
 - A consulta lê os dados já gravados mesmo que o Monitoramento jurídico tenha saído do plano. É a mesma regra da caixa de publicações: o dado já é do escritório.
 
+## Processos identificados (Etapa 3B, A4)
+
+**Onde:** `src/lib/processos/discovery.ts`, tabela `ProcessDiscovery`, rotas `/api/painel/processos-identificados` e a seção "Processos identificados" em Atualizações processuais.
+
+**Fonte:** só as `CourtPublication` do próprio escritório, as mesmas da caixa. Não há chamada a fornecedor, sincronização extra nem retroativo, e o cron não muda.
+
+| Coluna               | Origem                                                                                              |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `processNumber`      | `CourtPublication.processNumber`, só com o dígito verificador correto                               |
+| `communications`     | Comunicações do escritório com o CNJ, inclusive as sigilosas                                        |
+| `tribunal`           | Da comunicação mais recente que informa, sem contar as sigilosas. A tela usa o número quando faltar |
+| `classe`             | Da comunicação mais recente que informa, sem contar as sigilosas                                    |
+| `hasSigilosa`        | Existe comunicação sigilosa: só o aviso, sem conteúdo                                               |
+| `lastAvailableAt`    | Disponibilização da comunicação mais recente                                                        |
+| `firstSeenAt`        | Primeira identificação                                                                              |
+| `lastSeenAt`         | Última vez que os dados mudaram (repetir sem mudança não altera)                                    |
+| `source`, `provider` | `MONITORAMENTO` e o fornecedor técnico, que a tela não mostra                                       |
+
+**Quando roda:**
+
+1. Ao fim de cada lote gravado no escritório (`processPage`), só para os CNJs daquele lote. Uma falha aqui não derruba a gravação.
+2. Ao abrir a lista, que anda até 200 CNJs ainda sem sugestão. Cada abertura continua de onde a anterior parou. No modo suporte, que é somente leitura, só lista.
+
+**Regras:**
+
+- **Quando nasce uma sugestão:** o CNJ é válido, não há processo com ele no escritório e existe ao menos uma comunicação sem processo.
+- **Sem duplicidade:** uma linha por escritório e CNJ, com chave única e `INSERT … ON CONFLICT`. Execuções simultâneas não duplicam.
+- **Status (PENDENTE, CADASTRADO, IGNORADO):** a descoberta nunca muda o status.
+  - **Ignorada:** continua ignorada e não volta para a lista de pendentes; só "Restaurar" a devolve.
+  - **CADASTRADO:** quando o CNJ ganha processo no escritório (pelo formulário da A3 ou por outro caminho). Volta a PENDENTE se o processo for excluído.
+- **Revisar e cadastrar:** abre o formulário da A3 com o CNJ. Nada é cadastrado sem confirmação.
+- **Vincular a processo existente:** o processo precisa ser do escritório e do escopo de quem age. As comunicações abertas são ligadas pelo vínculo da caixa, o número do processo não muda e nenhum prazo é criado.
+- **Permissões:** listar exige `processes:VIEW`; ignorar, restaurar e vincular exigem `processes:EDIT`, com auditoria.
+
+**Limitações:** comunicação sem CNJ válido não gera sugestão. Comunicação já vinculada a um processo de número diferente também não. A A5 (notificações) não foi iniciada: a sugestão não avisa ninguém.
+
 ## Ingestão central e OAB monitorada (Bloco A1/A2)
 
 | Tabela                | Dono                             | Conteúdo                                                                                                                                                                                                        | Quem lê                                                             |
