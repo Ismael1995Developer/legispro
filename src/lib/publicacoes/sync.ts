@@ -51,6 +51,7 @@ import {
 } from "@/lib/sij/normalize";
 import { applyRulesForPublication, getAutomationSwitches } from "./rules";
 import { extractValuesForPublication } from "@/lib/processos/value-repository";
+import { refreshDiscoveries } from "@/lib/processos/discovery";
 
 export const FIRST_SYNC_DAYS = 30;
 export const MAX_WINDOW_DAYS = 90;
@@ -541,6 +542,19 @@ export async function processPage(
       itemErrors.push(`Falha ao gravar a publicação ${item.externalId}.`);
       failedIds?.add(item.externalId);
     }
+  }
+
+  // Etapa 3B (A4): "Processos identificados" só com os CNJs deste lote, já
+  // gravados no escritório. Só banco local; uma falha aqui não derruba a
+  // gravação das publicações (a lista refaz a varredura ao abrir).
+  try {
+    await refreshDiscoveries(
+      tenantId,
+      items.map((item) => item.processNumber),
+      db,
+    );
+  } catch (error) {
+    console.error("[descoberta] falha ao atualizar", tenantId, error);
   }
 }
 

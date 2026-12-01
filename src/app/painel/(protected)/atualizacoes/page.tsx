@@ -1,5 +1,6 @@
 import AtualizacoesProcessuais from "@/components/painel/AtualizacoesProcessuais";
 import CaixaPublicacoes from "@/components/painel/publicacoes/CaixaPublicacoes";
+import ProcessosIdentificados from "@/components/painel/publicacoes/ProcessosIdentificados";
 import { getCurrentUser } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ export default async function AtualizacoesPage({
         </p>
       </div>
       <CaixaPublicacoes isAdmin={isAdmin} initialProcessId={processId} />
+      <ProcessosIdentificados />
       <AtualizacoesProcessuais compact={false} />
     </div>
   );

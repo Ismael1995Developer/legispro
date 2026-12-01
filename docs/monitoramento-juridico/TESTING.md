@@ -89,13 +89,13 @@ Bloco A1/A2 (27/11/2026):
 
 ## A cobrir (Etapa 11), por bloco do ROADMAP
 
-| Cenário                                                                                                                     | Tipo                    | Bloco |
-| --------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ----- |
-| **Feito:** sync único distribui só para quem tem a OAB; 3 escritórios, 1 chamada                                            | Integração              | A1    |
-| OAB válida, inválida e repetida; usuário sem OAB; 2 inscrições                                                              | Unitário + integração   | A2    |
-| **Feito:** CNJ válido/inválido (mod 97); duplicado e simultâneo; preenchimento só com dado real; sigiloso; origem por campo | Unitário + integração   | A3    |
-| Distribuição gera 1 sugestão; sync repetido não duplica                                                                     | Integração              | A4    |
-| Notificação única por evento × destinatário × canal; sigiloso sem texto no e-mail                                           | Integração              | A5    |
-| **Feito (503 no meio):** SIJ fora do ar / 401 / 429 / página malformada → sem perda                                         | Unitário (já parcial)   | A1    |
-| Paginação com `hasMore` e teto                                                                                              | Unitário (já existe)    | —     |
-| Fluxos de compra, upgrade/downgrade, pagamento duplicado, onboarding retomado                                               | Playwright + integração | B     |
+| Cenário                                                                                                                                          | Tipo                    | Bloco |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ----- |
+| **Feito:** sync único distribui só para quem tem a OAB; 3 escritórios, 1 chamada                                                                 | Integração              | A1    |
+| OAB válida, inválida e repetida; usuário sem OAB; 2 inscrições                                                                                   | Unitário + integração   | A2    |
+| **Feito:** CNJ válido/inválido (mod 97); duplicado e simultâneo; preenchimento só com dado real; sigiloso; origem por campo                      | Unitário + integração   | A3    |
+| **Feito (A4 ampliado a qualquer comunicação):** CNJ novo gera 1 sugestão; sync repetido e concorrente não duplica; ignorar, restaurar e vincular | Integração              | A4    |
+| Notificação única por evento × destinatário × canal; sigiloso sem texto no e-mail                                                                | Integração              | A5    |
+| **Feito (503 no meio):** SIJ fora do ar / 401 / 429 / página malformada → sem perda                                                              | Unitário (já parcial)   | A1    |
+| Paginação com `hasMore` e teto                                                                                                                   | Unitário (já existe)    | —     |
+| Fluxos de compra, upgrade/downgrade, pagamento duplicado, onboarding retomado                                                                    | Playwright + integração | B     |
