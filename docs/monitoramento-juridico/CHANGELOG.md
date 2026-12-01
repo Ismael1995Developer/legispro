@@ -1,5 +1,23 @@
 # Changelog — monitoramento jurídico
 
+## 02/12/2026 — Etapa 3C: notificações jurídicas (A5, branch, não publicado)
+
+- **Branch** `feat/etapa3c-notificacoes`, empilhada sobre a A4 (PR #92). Sem merge e sem deploy.
+- **Central de notificações:** a mesma tela e o mesmo sino da Feature-053 passam a mostrar os avisos jurídicos, gravados no LegisPro, ao lado dos da LeadForge. Os da LeadForge (Financeiro e Sistema) continuam só para administrador.
+- **Categorias:** Processos, Publicações judiciais, Monitoramento jurídico e Sistema (Financeiro aparece para quem o recebe).
+- **Ações:** marcar como lida, marcar todas, arquivar, filtrar por categoria e desligar categorias jurídicas por pessoa.
+- **Eventos:**
+  - novo processo identificado pela A4 numa ingestão ao vivo;
+  - nova publicação de processo cadastrado: substitui o lembrete da Feature-058.8, para não avisar duas vezes;
+  - monitoramento ativado;
+  - falha relevante: ativação recusada ou busca retroativa interrompida.
+- **Movimentação:** não é evento, porque nenhuma fonte contratada a entrega.
+- **Sem duplicidade:** chave única (escritório, pessoa, tipo, origem estável) com `ON CONFLICT DO NOTHING`. Retroativo e comunicação com mais de 7 dias não avisam.
+- **Acesso:** conferido de novo a cada leitura. Perdeu a permissão ou o processo, o aviso some.
+- **Sem envio externo:** nada de e-mail, WhatsApp, SMS ou IA. Nenhuma chamada ao fornecedor e cron sem mudança.
+- **Migration aditiva** `20261202120000_legal_notifications`: só as tabelas `LegalNotification` e `LegalNotificationPreference`, novas.
+- Detalhes em [DATA-MAPPING.md](./DATA-MAPPING.md#notificações-jurídicas-etapa-3c-a5).
+
 ## 01/12/2026 — Etapa 3B: processos identificados (A4, branch, não publicado)
 
 - **Branch** `feat/etapa3b-descoberta-processos`, empilhada sobre a A3 (PR #91). Sem merge e sem deploy.

@@ -13,6 +13,26 @@
 
 `src/lib/sij/client.test.ts`, `src/lib/sij/status.test.ts`, `src/lib/publicacoes/*.test.ts` (classificação, valores, audiência, prefill, notificação ao responsável, janela, BUG-005) e `src/lib/publicacoes/sij-tenant.integration.test.ts` (isolamento entre escritórios, banco `_test`).
 
+Etapa 3C, notificações jurídicas (A5, 02/12/2026):
+
+- `src/lib/notificacoes/juridicas.integration.test.ts` (14, banco `_test`, sem fornecedor). Cobre:
+  - publicação nova só para o responsável, sem texto e sem lembrete;
+  - reprocessar não duplica, e comunicações iguais em origens diferentes avisam duas vezes;
+  - concorrência no aviso, na ingestão e na descoberta;
+  - retroativo e comunicação antiga sem aviso;
+  - A4 ao vivo, ignorar e restaurar sem aviso novo, e a varredura da lista sem aviso;
+  - sigilo;
+  - preferências por pessoa;
+  - isolamento entre escritórios e pessoas;
+  - permissão revogada e processo reatribuído;
+  - leitura persistente;
+  - monitoramento ativado e falha, sem prazo e sem urgência;
+  - falha do aviso sem derrubar a ingestão.
+- `src/app/api/painel/notificacoes/route.test.ts` (14): sessão, administrador e não administrador, LeadForge fora do ar, preferências e modo suporte.
+- `src/lib/publicacoes/notify-responsible.test.ts` (7): o aviso da Feature-058.8 agora vai para a Central.
+- `src/lib/notificacoes/juridicas.static.test.ts`: nenhum envio externo, fornecedor, IA, prazo ou urgência.
+- **Regressão da Feature-064:** `src/lib/comunicacao/*.test.ts`, sem mudança.
+
 Fluxo comercial do SIJ (27/11/2026):
 
 - `src/lib/sij/activation-unit.test.ts` (15, rodando). Inclui o canal estruturado, a reserva só em 404/501 com o canal fixo, o e-mail só de fonte autenticada, 5xx sem reserva, a desativação e o motivo de desativação:
@@ -89,13 +109,13 @@ Bloco A1/A2 (27/11/2026):
 
 ## A cobrir (Etapa 11), por bloco do ROADMAP
 
-| Cenário                                                                                                                                          | Tipo                    | Bloco |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ----- |
-| **Feito:** sync único distribui só para quem tem a OAB; 3 escritórios, 1 chamada                                                                 | Integração              | A1    |
-| OAB válida, inválida e repetida; usuário sem OAB; 2 inscrições                                                                                   | Unitário + integração   | A2    |
-| **Feito:** CNJ válido/inválido (mod 97); duplicado e simultâneo; preenchimento só com dado real; sigiloso; origem por campo                      | Unitário + integração   | A3    |
-| **Feito (A4 ampliado a qualquer comunicação):** CNJ novo gera 1 sugestão; sync repetido e concorrente não duplica; ignorar, restaurar e vincular | Integração              | A4    |
-| Notificação única por evento × destinatário × canal; sigiloso sem texto no e-mail                                                                | Integração              | A5    |
-| **Feito (503 no meio):** SIJ fora do ar / 401 / 429 / página malformada → sem perda                                                              | Unitário (já parcial)   | A1    |
-| Paginação com `hasMore` e teto                                                                                                                   | Unitário (já existe)    | —     |
-| Fluxos de compra, upgrade/downgrade, pagamento duplicado, onboarding retomado                                                                    | Playwright + integração | B     |
+| Cenário                                                                                                                                           | Tipo                    | Bloco |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- | ----- |
+| **Feito:** sync único distribui só para quem tem a OAB; 3 escritórios, 1 chamada                                                                  | Integração              | A1    |
+| OAB válida, inválida e repetida; usuário sem OAB; 2 inscrições                                                                                    | Unitário + integração   | A2    |
+| **Feito:** CNJ válido/inválido (mod 97); duplicado e simultâneo; preenchimento só com dado real; sigiloso; origem por campo                       | Unitário + integração   | A3    |
+| **Feito (A4 ampliado a qualquer comunicação):** CNJ novo gera 1 sugestão; sync repetido e concorrente não duplica; ignorar, restaurar e vincular  | Integração              | A4    |
+| **Feito (só a Central, sem canal externo):** aviso único por evento × pessoa; concorrência; sigilo; preferências; revogação; retroativo sem aviso | Integração              | A5    |
+| **Feito (503 no meio):** SIJ fora do ar / 401 / 429 / página malformada → sem perda                                                               | Unitário (já parcial)   | A1    |
+| Paginação com `hasMore` e teto                                                                                                                    | Unitário (já existe)    | —     |
+| Fluxos de compra, upgrade/downgrade, pagamento duplicado, onboarding retomado                                                                     | Playwright + integração | B     |

@@ -74,10 +74,34 @@ export async function refreshDiscoveries(
   db: DbClient = prisma,
   now: Date = new Date(),
 ): Promise<number> {
+  return (await refreshDiscoveriesDetailed(tenantId, numbers, db, now)).written;
+}
+
+/** Sugestão que ESTA chamada criou (Etapa 3C/A5 avisa só por estas). */
+export interface CreatedDiscovery {
+  id: number;
+  processNumber: string;
+  status: string;
+  hasSigilosa: boolean;
+  tribunal: string | null;
+  lastAvailableAt: Date | null;
+}
+
+/**
+ * Igual a `refreshDiscoveries`, mas devolve também as sugestões que esta
+ * chamada INSERIU (`xmax = 0` no `RETURNING`). Com duas execuções
+ * concorrentes, só a que inseriu a linha a recebe: o aviso sai uma vez.
+ */
+export async function refreshDiscoveriesDetailed(
+  tenantId: string,
+  numbers: readonly (string | null | undefined)[],
+  db: DbClient = prisma,
+  now: Date = new Date(),
+): Promise<{ written: number; created: CreatedDiscovery[] }> {
   const valid = [
     ...new Set(numbers.filter((n): n is string => !!n && isValidCnj(n))),
   ];
-  if (!valid.length) return 0;
+  if (!valid.length) return { written: 0, created: [] };
 
   const aggregates = await db.$queryRaw<Aggregate[]>`
     SELECT cp."processNumber" AS "processNumber",
@@ -94,7 +118,7 @@ export async function refreshDiscoveries(
     WHERE cp."tenantId" = ${tenantId}
       AND cp."processNumber" IN (${Prisma.join(valid)})
     GROUP BY cp."processNumber"`;
-  if (!aggregates.length) return 0;
+  if (!aggregates.length) return { written: 0, created: [] };
 
   const [processes, existing] = await Promise.all([
     db.process.findMany({
@@ -116,12 +140,15 @@ export async function refreshDiscoveries(
       known.has(a.processNumber) ||
       (!registered.has(a.processNumber) && a.unlinked),
   );
+  let created: CreatedDiscovery[] = [];
   if (rows.length) {
     const values = rows.map(
       (r) =>
         Prisma.sql`(${tenantId}, ${r.processNumber}, ${r.provider}, ${r.n}::int, ${r.tribunal}::text, ${r.classe}::text, ${r.sig}::boolean, ${r.last}::timestamp, ${now}::timestamp, ${now}::timestamp, ${now}::timestamp, ${now}::timestamp)`,
     );
-    await db.$executeRaw`
+    const returned = await db.$queryRaw<
+      Array<CreatedDiscovery & { inserted: boolean }>
+    >`
       INSERT INTO "ProcessDiscovery" AS d ("tenantId", "processNumber", "provider",
         "communications", "tribunal", "classe", "hasSigilosa", "lastAvailableAt",
         "firstSeenAt", "lastSeenAt", "createdAt", "updatedAt")
@@ -138,10 +165,28 @@ export async function refreshDiscoveries(
             EXCLUDED."lastAvailableAt", coalesce(EXCLUDED."tribunal", d."tribunal"),
             coalesce(EXCLUDED."classe", d."classe"))
           THEN EXCLUDED."lastSeenAt" ELSE d."lastSeenAt" END,
-        "updatedAt" = EXCLUDED."updatedAt"`;
+        "updatedAt" = EXCLUDED."updatedAt"
+      RETURNING d."id", d."processNumber", d."status", d."hasSigilosa",
+        d."tribunal", d."lastAvailableAt", (d.xmax = 0) AS inserted`;
+    created = returned
+      .filter((r) => r.inserted)
+      .map(({ inserted: _inserted, ...rest }) => rest);
   }
   await reconcileDiscoveries(tenantId, db, valid);
-  return rows.length;
+  // A reconciliação pode ter marcado CADASTRADO (processo já existia): o
+  // status devolvido é o de antes dela, então relê só as criadas.
+  if (created.length) {
+    const current = await db.processDiscovery.findMany({
+      where: { tenantId, id: { in: created.map((c) => c.id) } },
+      select: { id: true, status: true },
+    });
+    const status = new Map(current.map((r) => [r.id, r.status]));
+    created = created.map((c) => ({
+      ...c,
+      status: status.get(c.id) ?? c.status,
+    }));
+  }
+  return { written: rows.length, created };
 }
 
 /**

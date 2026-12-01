@@ -2,9 +2,10 @@
 
 /**
  * Sino de notificações do escritório (Feature-053.4): contador de não lidas e
- * atalho para a central. A LeadForge decide o que chega; aqui só se mostra.
- * Aba escondida não consulta. Sem ponte, sem permissão ou com a LeadForge
- * fora do ar, o contador some — o ícone da central continua no cabeçalho.
+ * atalho para a central. O servidor soma os avisos jurídicos do LegisPro
+ * (Etapa 3C/A5, cada pessoa) e os da LeadForge (só administrador); aqui só se
+ * mostra. Aba escondida não consulta. Com erro, o contador some — o ícone da
+ * central continua no cabeçalho.
  */
 
 import { useCallback, useEffect, useState } from "react";

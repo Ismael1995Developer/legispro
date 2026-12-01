@@ -51,7 +51,8 @@ import {
 } from "@/lib/sij/normalize";
 import { applyRulesForPublication, getAutomationSwitches } from "./rules";
 import { extractValuesForPublication } from "@/lib/processos/value-repository";
-import { refreshDiscoveries } from "@/lib/processos/discovery";
+import { refreshDiscoveriesDetailed } from "@/lib/processos/discovery";
+import { notifyDiscoveredProcesses } from "@/lib/notificacoes/juridicas";
 
 export const FIRST_SYNC_DAYS = 30;
 export const MAX_WINDOW_DAYS = 90;
@@ -473,14 +474,15 @@ export async function processPage(
           );
         } else if (processId) {
           counters.linked++;
-          // Feature-058.8: o advogado responsável pelo processo é avisado
-          // (lembrete; nunca lança e não derruba o sync).
+          // Feature-058.8 / A5: o advogado responsável pelo processo é
+          // avisado na Central (nunca lança e não derruba o sync).
           await notifyResponsibleOfPublication(
             {
               id: created.id,
               tenantId: created.tenantId,
               processId: created.processId,
               availableAt: created.availableAt,
+              category: created.category,
             },
             db,
           );
@@ -548,11 +550,16 @@ export async function processPage(
   // gravados no escritório. Só banco local; uma falha aqui não derruba a
   // gravação das publicações (a lista refaz a varredura ao abrir).
   try {
-    await refreshDiscoveries(
+    const { created } = await refreshDiscoveriesDetailed(
       tenantId,
       items.map((item) => item.processNumber),
       db,
     );
+    // Etapa 3C (A5): só a sugestão criada AGORA, numa ingestão ao vivo, avisa.
+    // Retroativo não avisa; a varredura da lista também não (é backfill).
+    if (!options.historical && created.length) {
+      await notifyDiscoveredProcesses(tenantId, created, db);
+    }
   } catch (error) {
     console.error("[descoberta] falha ao atualizar", tenantId, error);
   }
