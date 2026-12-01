@@ -10,10 +10,12 @@ import {
   ONBOARDING_ADIADO_EVENT,
   ONBOARDING_ADIADO_KEY,
   REABRIR_ONBOARDING_EVENT,
+  chaveAdiamento,
   estaAdiado,
   marcarAdiado,
   precisaConfigurarMonitoramento,
 } from "@/lib/onboarding/adiamento";
+import { useEscopoAdiamento } from "./EscopoAdiamento";
 
 type Aviso = "configuracao" | "monitoramento" | null;
 
@@ -31,6 +33,9 @@ export const CONFIGURAR_MONITORAMENTO_HREF =
  */
 export default function MonitoramentoPendenteAviso() {
   const [aviso, setAviso] = useState<Aviso>(null);
+  const escopo = useEscopoAdiamento();
+  const chaveConfiguracao = chaveAdiamento(ONBOARDING_ADIADO_KEY, escopo);
+  const chaveAviso = chaveAdiamento(MONITORAMENTO_AVISO_KEY, escopo);
 
   const avaliar = useCallback(async () => {
     try {
@@ -39,12 +44,10 @@ export default function MonitoramentoPendenteAviso() {
       }).then((r) => (r.ok ? r.json() : null));
       if (setup?.pending) {
         // Pendente e ainda não adiado: o próprio passo a passo está aberto.
-        setAviso(estaAdiado(ONBOARDING_ADIADO_KEY) ? "configuracao" : null);
+        setAviso(estaAdiado(chaveConfiguracao) ? "configuracao" : null);
         return;
       }
-      if (
-        estaAdiado(MONITORAMENTO_AVISO_KEY, { dias: AVISO_MONITORAMENTO_DIAS })
-      ) {
+      if (estaAdiado(chaveAviso, { dias: AVISO_MONITORAMENTO_DIAS })) {
         setAviso(null);
         return;
       }
@@ -59,7 +62,7 @@ export default function MonitoramentoPendenteAviso() {
     } catch {
       setAviso(null);
     }
-  }, []);
+  }, [chaveAviso, chaveConfiguracao]);
 
   useEffect(() => {
     void avaliar();
@@ -127,7 +130,7 @@ export default function MonitoramentoPendenteAviso() {
               variant="ghost"
               size="sm"
               onClick={() => {
-                marcarAdiado(MONITORAMENTO_AVISO_KEY);
+                marcarAdiado(chaveAviso);
                 setAviso(null);
               }}
             >

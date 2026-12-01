@@ -8,6 +8,8 @@ import { RESOURCE_MODULE } from "@/lib/modules/catalog";
 import { isResourceEnabled } from "@/lib/modules/entitlements";
 import PanelShell from "@/components/painel/PanelShell";
 import PresencePulse from "@/components/painel/PresencePulse";
+import { EscopoAdiamentoProvider } from "@/components/painel/onboarding/EscopoAdiamento";
+import type { EscopoAdiamento } from "@/lib/onboarding/adiamento";
 
 export const dynamic = "force-dynamic";
 
@@ -51,8 +53,11 @@ export default async function PanelLayout({
   let disabledResources: string[] = [];
   let supportTenantName: string | null = null;
   let supportMode: "support" | "demo" = "support";
+  // "Continuar depois" do onboarding fica gravado por usuário e escritório.
+  let onboardingScope: EscopoAdiamento | null = null;
   try {
     const tenant = await resolveTenantContext(user.id);
+    onboardingScope = { userId: String(user.id), tenantId: tenant.tenantId };
     const support = await getSupportContext();
     if (support) {
       supportTenantName = tenant.tenantName;
@@ -66,22 +71,24 @@ export default async function PanelLayout({
   }
 
   return (
-    <PanelShell
-      user={{
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        avatar: user.avatar ?? null,
-      }}
-      permissions={permissions}
-      disabledResources={disabledResources}
-      initialSidebarCollapsed={initialSidebarCollapsed}
-    >
-      <PresencePulse />
-      {supportTenantName ? (
-        <SupportBanner tenantName={supportTenantName} mode={supportMode} />
-      ) : null}
-      {children}
-    </PanelShell>
+    <EscopoAdiamentoProvider value={onboardingScope}>
+      <PanelShell
+        user={{
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          avatar: user.avatar ?? null,
+        }}
+        permissions={permissions}
+        disabledResources={disabledResources}
+        initialSidebarCollapsed={initialSidebarCollapsed}
+      >
+        <PresencePulse />
+        {supportTenantName ? (
+          <SupportBanner tenantName={supportTenantName} mode={supportMode} />
+        ) : null}
+        {children}
+      </PanelShell>
+    </EscopoAdiamentoProvider>
   );
 }
