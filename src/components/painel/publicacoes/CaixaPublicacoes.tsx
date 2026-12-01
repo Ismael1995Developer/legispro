@@ -558,7 +558,7 @@ function PublicationItem({
                 </button>
                 {publication.prefill && (
                   <Link
-                    href={`/painel/processos/novo?publicacaoId=${publication.id}`}
+                    href={`/painel/processos/novo?cnj=${publication.processNumber ?? ""}`}
                     className="inline-flex items-center gap-1 font-medium text-primary-dark hover:underline"
                   >
                     <Plus className="h-3.5 w-3.5" /> Cadastrar processo

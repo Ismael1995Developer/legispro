@@ -41,6 +41,10 @@ const CLIENT_FILES = [
   "src/components/painel/publicacoes/SijSettingsCard.tsx",
   "src/components/painel/onboarding/MonitoramentoPendenteAviso.tsx",
   "src/app/painel/(protected)/atualizacoes/page.tsx",
+  // Etapa 3A: cadastro de processo pelo CNJ.
+  "src/components/painel/ProcessoForm.tsx",
+  "src/components/painel/ProcessoDetail.tsx",
+  "src/components/painel/processos/ConsultaCnjPainel.tsx",
 ];
 
 /** Remove comentários; identificadores (`SIJ_LABEL`, `sijStatus`) não casam

@@ -17,7 +17,13 @@ import {
   type PrismaClient,
   type Process,
 } from "@prisma/client";
-import { isValidCnjFormat, onlyDigits } from "./cnj";
+import { cnjValidationMessage, isValidCnjFormat, onlyDigits } from "./cnj";
+import { runInTransaction } from "@/lib/db-transaction";
+import {
+  keepUnchangedSources,
+  parseFieldSources,
+  type FieldSources,
+} from "./field-sources";
 import { resolveRemindersByTarget } from "@/lib/reminders/repository";
 import {
   assertActiveMembers,
@@ -97,6 +103,43 @@ export class ProcessConflictError extends Error {
 /** Violação de regra de negócio na validação de processNumber/status. */
 export class ProcessValidationError extends Error {
   status = 400;
+}
+
+/** Etapa 3A: dígito verificador do CNJ (módulo 97). Vale para número novo
+ * ou alterado; processo antigo que não muda o número não é bloqueado. */
+function assertCnjCheckDigits(processNumber: string | null | undefined) {
+  const digits = onlyDigits(processNumber);
+  if (!digits) return;
+  const message = cnjValidationMessage(digits);
+  if (message) throw new ProcessValidationError(message);
+}
+
+/**
+ * Etapa 3A: um CNJ só uma vez por escritório. A trava (por escritório e
+ * número) vale até o fim da transação do chamador: dois cadastros
+ * simultâneos do mesmo CNJ não passam juntos.
+ */
+async function assertUniqueCnj(
+  db: ProcessDb,
+  tenantId: string,
+  digits: string,
+  exceptId?: number,
+): Promise<void> {
+  const lockKey = `${tenantId}:${digits}`;
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"legispro:process-cnj"}), hashtext(${lockKey}))`;
+  const duplicate = await db.process.findFirst({
+    where: {
+      tenantId,
+      processNumber: digits,
+      ...(exceptId ? { NOT: { id: exceptId } } : {}),
+    },
+    select: { id: true },
+  });
+  if (duplicate) {
+    throw new ProcessConflictError(
+      "Este número de processo já está cadastrado no escritório.",
+    );
+  }
 }
 
 /** CNJ é opcional só quando status = "pre_protocolo" (contrato assinado,
@@ -344,8 +387,14 @@ export async function getProcessDetail(
   };
 }
 
+/** Entrada do cadastro: o processo validado e, no cadastro pelo CNJ, a
+ * origem dos campos já conferida no servidor (`resolveFieldSources`). */
+export type ProcessCreateData = ProcessCreateInput & {
+  fieldSources?: FieldSources;
+};
+
 export async function createProcess(
-  input: ProcessCreateInput,
+  input: ProcessCreateData,
   tenantId: string | null,
   userId?: number,
   db: ProcessDb = prisma,
@@ -358,16 +407,25 @@ export async function createProcess(
       createProcessUnlocked(input, tenantId, userId, tx),
     );
   }
+  // Etapa 3A: com CNJ, a checagem de duplicidade precisa de transação.
+  if (tenantId && onlyDigits(input.processNumber)) {
+    return runInTransaction(db, (tx) =>
+      createProcessUnlocked(input, tenantId, userId, tx),
+    );
+  }
   return createProcessUnlocked(input, tenantId, userId, db);
 }
 
 async function createProcessUnlocked(
-  input: ProcessCreateInput,
+  input: ProcessCreateData,
   tenantId: string | null,
   userId: number | undefined,
   db: ProcessDb,
 ): Promise<ProcessDTO> {
   assertProcessNumberRule(input.status ?? "em_andamento", input.processNumber);
+  assertCnjCheckDigits(input.processNumber);
+  const cnj = onlyDigits(input.processNumber);
+  if (tenantId && cnj) await assertUniqueCnj(db, tenantId, cnj);
   if (tenantId) {
     const status = input.status ?? "em_andamento";
     if (status !== "arquivado" && status !== "finalizado") {
@@ -386,10 +444,13 @@ async function createProcessUnlocked(
       responsibleLawyerId: input.responsibleLawyerId,
     });
   }
-  const { adversePartyIds, tagIds, ...data } = input;
+  const { adversePartyIds, tagIds, fieldSources, ...data } = input;
   const p = await db.process.create({
     data: {
       ...data,
+      ...(fieldSources && Object.keys(fieldSources).length
+        ? { fieldSources: fieldSources as Prisma.InputJsonValue }
+        : {}),
       tenantId,
       createdById: userId ?? null,
       ...(adversePartyIds && adversePartyIds.length
@@ -418,12 +479,30 @@ export async function updateProcess(
   const { adversePartyIds, tagIds, ...data } = input as ProcessUpdateInput &
     Prisma.ProcessUncheckedUpdateInput;
 
+  // Etapa 3A: editar um campo com origem registrada torna o valor manual.
+  let sourcesUpdate: FieldSources | null = null;
   if (tenantId) {
     const owned = await db.process.findFirst({
       where: { id, tenantId },
-      select: { id: true },
+      select: {
+        id: true,
+        fieldSources: true,
+        tribunal: true,
+        court: true,
+        classe: true,
+        state: true,
+        area: true,
+        claimValue: true,
+      },
     });
     if (!owned) throw new NotFoundError("Processo não encontrado");
+    if (owned.fieldSources) {
+      sourcesUpdate = keepUnchangedSources(
+        parseFieldSources(owned.fieldSources),
+        owned,
+        data as Record<string, unknown>,
+      );
+    }
     if (typeof data.clientId === "number") {
       const client = await db.client.findFirst({
         where: { id: data.clientId, tenantId },
@@ -443,6 +522,9 @@ export async function updateProcess(
 
   // BUG-002: desarquivar/reabrir volta a ocupar a cota de processos ativos.
   let reactivates = false;
+  // Etapa 3A: número novo ou alterado passa pelo dígito verificador e pela
+  // duplicidade no escritório.
+  let cnjToCheck: string | null = null;
   if (data.status !== undefined || data.processNumber !== undefined) {
     const existing = await db.process.findUnique({
       where: { id },
@@ -459,6 +541,11 @@ export async function updateProcess(
         ? (data.processNumber as string | null)
         : existing.processNumber,
     );
+    const nextCnj = onlyDigits(data.processNumber as string | null | undefined);
+    if (nextCnj && nextCnj !== onlyDigits(existing.processNumber)) {
+      assertCnjCheckDigits(nextCnj);
+      if (tenantId) cnjToCheck = nextCnj;
+    }
   }
 
   const write = (dbx: ProcessDb) =>
@@ -466,6 +553,13 @@ export async function updateProcess(
       where: { id },
       data: {
         ...data,
+        ...(sourcesUpdate
+          ? {
+              fieldSources: Object.keys(sourcesUpdate).length
+                ? (sourcesUpdate as Prisma.InputJsonValue)
+                : Prisma.DbNull,
+            }
+          : {}),
         ...(adversePartyIds !== undefined
           ? {
               adverseParties: {
@@ -484,13 +578,20 @@ export async function updateProcess(
         tags: { select: { id: true, name: true, color: true, archived: true } },
       },
     });
+  const persist = async (dbx: ProcessDb) => {
+    if (cnjToCheck && tenantId)
+      await assertUniqueCnj(dbx, tenantId, cnjToCheck, id);
+    return write(dbx);
+  };
   const p =
     reactivates && tenantId
       ? await withQuotaLock(db, tenantId, "activeProcesses", async (tx) => {
           await assertActiveProcessSlot(tx, tenantId);
-          return write(tx);
+          return persist(tx);
         })
-      : await write(db);
+      : cnjToCheck
+        ? await runInTransaction(db, persist)
+        : await write(db);
   return toProcessDTO(p);
 }
 
@@ -512,6 +613,7 @@ export async function protocolProcess(
   if (!isValidCnjFormat(digits)) {
     throw new ProcessValidationError("Número CNJ deve ter 20 dígitos");
   }
+  assertCnjCheckDigits(digits);
 
   const existing = await prisma.process.findFirst({
     where: { id, tenantId },
@@ -525,6 +627,7 @@ export async function protocolProcess(
   }
 
   await prisma.$transaction(async (tx) => {
+    await assertUniqueCnj(tx, tenantId, digits, id);
     await tx.process.update({
       where: { id },
       data: { processNumber: digits, status: "em_andamento" },
