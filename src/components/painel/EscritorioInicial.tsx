@@ -8,10 +8,12 @@ import {
   ONBOARDING_ADIADO_EVENT,
   ONBOARDING_ADIADO_KEY,
   REABRIR_ONBOARDING_EVENT,
+  chaveAdiamento,
   estaAdiado,
   limparAdiado,
   marcarAdiado,
 } from "@/lib/onboarding/adiamento";
+import { useEscopoAdiamento } from "./onboarding/EscopoAdiamento";
 import { FONTE_PUBLICACOES_JUDICIAIS, TERMOS } from "@/lib/ui/termos-juridicos";
 
 type Step = "areas" | "payments" | "monitoring" | "done";
@@ -72,6 +74,10 @@ const CONFIG_OABS = "Configurações → OABs e publicações judiciais";
  * pessoa quiser. Limites, entitlements e cobrança continuam no servidor.
  */
 export default function EscritorioInicial() {
+  const chaveAdiado = chaveAdiamento(
+    ONBOARDING_ADIADO_KEY,
+    useEscopoAdiamento(),
+  );
   const [open, setOpen] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [step, setStep] = useState<Step>("areas");
@@ -95,35 +101,38 @@ export default function EscritorioInicial() {
   const dialogRef = useRef<HTMLElement>(null);
 
   /** Busca o que está pendente; `force` reabre mesmo se adiado. */
-  const load = useCallback((force: boolean) => {
-    let active = true;
-    fetch("/api/painel/config/escritorio")
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!active || !data?.pending) return;
-        setAreas(data.areas ?? []);
-        setPayments(data.payments ?? []);
-        setLoaded(true);
-        if (!force && estaAdiado(ONBOARDING_ADIADO_KEY)) return;
-        setOpen(true);
-        return fetch("/api/painel/monitoramento/onboarding")
-          .then((response) => (response.ok ? response.json() : null))
-          .then((view) => {
-            if (active && view?.commercial) setCommercial(view.commercial);
-          });
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const load = useCallback(
+    (force: boolean) => {
+      let active = true;
+      fetch("/api/painel/config/escritorio")
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (!active || !data?.pending) return;
+          setAreas(data.areas ?? []);
+          setPayments(data.payments ?? []);
+          setLoaded(true);
+          if (!force && estaAdiado(chaveAdiado)) return;
+          setOpen(true);
+          return fetch("/api/painel/monitoramento/onboarding")
+            .then((response) => (response.ok ? response.json() : null))
+            .then((view) => {
+              if (active && view?.commercial) setCommercial(view.commercial);
+            });
+        })
+        .catch(() => {});
+      return () => {
+        active = false;
+      };
+    },
+    [chaveAdiado],
+  );
 
   useEffect(() => load(false), [load]);
 
   // O aviso "Continuar configuração" do painel inicial reabre o pop-up.
   useEffect(() => {
     const reopen = () => {
-      limparAdiado(ONBOARDING_ADIADO_KEY);
+      limparAdiado(chaveAdiado);
       if (loaded) {
         setOpen(true);
         if (!commercial) {
@@ -136,14 +145,14 @@ export default function EscritorioInicial() {
     };
     window.addEventListener(REABRIR_ONBOARDING_EVENT, reopen);
     return () => window.removeEventListener(REABRIR_ONBOARDING_EVENT, reopen);
-  }, [commercial, load, loaded]);
+  }, [chaveAdiado, commercial, load, loaded]);
 
   const postpone = useCallback(() => {
     if (busy) return;
-    marcarAdiado(ONBOARDING_ADIADO_KEY);
+    marcarAdiado(chaveAdiado);
     setOpen(false);
     window.dispatchEvent(new Event(ONBOARDING_ADIADO_EVENT));
-  }, [busy]);
+  }, [busy, chaveAdiado]);
 
   // Foco no diálogo ao abrir; Esc = continuar depois; sem rolar o fundo.
   useEffect(() => {
@@ -195,7 +204,7 @@ export default function EscritorioInicial() {
         setError(data?.error || "Não foi possível salvar agora.");
         return;
       }
-      limparAdiado(ONBOARDING_ADIADO_KEY);
+      limparAdiado(chaveAdiado);
       window.dispatchEvent(new Event("legispro-office-setup"));
       const monitoring = await fetch("/api/painel/monitoramento/onboarding", {
         method: "POST",

@@ -6,6 +6,14 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
+# A checagem de segredos roda no hook .githooks/pre-push. Sem ele ativo,
+# nada é commitado nem enviado.
+if [ "$(git config --get core.hooksPath)" != ".githooks" ]; then
+  echo "Hook de segredos inativo. Rode uma vez: git config core.hooksPath .githooks"
+  echo "Nada foi commitado nem enviado."
+  exit 1
+fi
+
 bash scripts/check-all.sh
 CHECK_STATUS=$?
 if [ "$CHECK_STATUS" -ne 0 ]; then
