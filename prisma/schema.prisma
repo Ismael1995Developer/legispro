@@ -96,10 +96,10 @@ model OwnerEntry {
 }
 
 model Tenant {
-  id     String @id @default(cuid())
-  slug   String @unique
-  name   String
-  status String @default("ACTIVE") // ACTIVE | SUSPENDED | CANCELED
+  id          String  @id @default(cuid())
+  slug        String  @unique
+  name        String
+  status      String  @default("ACTIVE") // ACTIVE | SUSPENDED | CANCELED
   /// Feature-048.6 (LeadForge): acesso decidido pela LeadForge, à parte do status.
   /// null = liberado; "refund" = reembolso concluído; "awaiting_payment" = contratação pendente.
   accessBlock String?
@@ -123,14 +123,17 @@ model Tenant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  units       TenantUnit[]
-  memberships TenantMembership[]
+  units                        TenantUnit[]
+  memberships                  TenantMembership[]
   /// Bloco A2: OABs monitoradas do escritório (DJEN e SIJ).
-  monitoredOabs MonitoredOab[]
+  monitoredOabs                MonitoredOab[]
   /// Fluxo comercial do SIJ: pedidos de ativação.
-  sijActivationRequests SijActivationRequest[]
+  sijActivationRequests        SijActivationRequest[]
   /// Etapa 3B (A4): processos identificados nas comunicações recebidas.
-  processDiscoveries    ProcessDiscovery[]
+  processDiscoveries           ProcessDiscovery[]
+  /// Etapa 3C (A5): notificações jurídicas e preferências por pessoa.
+  legalNotifications           LegalNotification[]
+  legalNotificationPreferences LegalNotificationPreference[]
 
   // Back-relations dos 25 models TENANT DIRETO (ver
   // docs/legispro/MODELO_DE_DADOS_ATUAL.md) — todas nullable/opcionais até
@@ -431,14 +434,17 @@ model User {
   createdCaseAssignments       CaseAssignment[]     @relation("CaseAssignmentCreatedBy")
 
   // Publicações judiciais importadas (SIJ) — triagem e sugestões de etapa
-  handledCourtPublications CourtPublication[]      @relation("CourtPublicationHandledBy")
-  decidedPubSuggestions    PublicationSuggestion[] @relation("PublicationSuggestionDecidedBy")
-  triggeredIntegrationRuns IntegrationSyncRun[]    @relation("IntegrationSyncRunTriggeredBy")
-  revertedPubSuggestions   PublicationSuggestion[] @relation("PublicationSuggestionRevertedBy")
-  createdPipelineRules     PipelineRule[]          @relation("PipelineRuleCreatedBy")
-  confirmedProcessValues   ProcessValue[]          @relation("ProcessValueConfirmedBy")
-  decidedProcessDiscoveries ProcessDiscovery[]      @relation("ProcessDiscoveryDecidedBy")
-  createdProcessValues     ProcessValue[]          @relation("ProcessValueCreatedBy")
+  handledCourtPublications     CourtPublication[]            @relation("CourtPublicationHandledBy")
+  decidedPubSuggestions        PublicationSuggestion[]       @relation("PublicationSuggestionDecidedBy")
+  triggeredIntegrationRuns     IntegrationSyncRun[]          @relation("IntegrationSyncRunTriggeredBy")
+  revertedPubSuggestions       PublicationSuggestion[]       @relation("PublicationSuggestionRevertedBy")
+  createdPipelineRules         PipelineRule[]                @relation("PipelineRuleCreatedBy")
+  confirmedProcessValues       ProcessValue[]                @relation("ProcessValueConfirmedBy")
+  decidedProcessDiscoveries    ProcessDiscovery[]            @relation("ProcessDiscoveryDecidedBy")
+  // Etapa 3C (A5): notificações jurídicas desta pessoa e o que ela quer receber.
+  legalNotifications           LegalNotification[]
+  legalNotificationPreferences LegalNotificationPreference[]
+  createdProcessValues         ProcessValue[]                @relation("ProcessValueCreatedBy")
 
   @@index([status])
   @@index([roleId])
@@ -844,18 +850,18 @@ model Client {
   notes    String?
 
   /// LGPD: autorizou o tratamento dos dados para o serviço jurídico.
-  lgpdConsent   Boolean   @default(false)
-  lgpdConsentAt DateTime?
+  lgpdConsent        Boolean   @default(false)
+  lgpdConsentAt      DateTime?
   /// Contato operacional (prazos, audiências, documentos). Padrão ligado
   /// para não silenciar clientes já cadastrados.
-  contactByEmail    Boolean @default(true)
-  contactByWhatsapp Boolean @default(true)
-  contactByPhone    Boolean @default(true)
+  contactByEmail     Boolean   @default(true)
+  contactByWhatsapp  Boolean   @default(true)
+  contactByPhone     Boolean   @default(true)
   /// Marketing, separado do serviço. Só fica verdadeiro com opt-in.
   marketingConsent   Boolean   @default(false)
   marketingConsentAt DateTime?
   /// Pode compartilhar dados com parceiros do caso (correspondentes).
-  shareWithPartners Boolean @default(false)
+  shareWithPartners  Boolean   @default(false)
 
   // Origem / conversão (semente já existente no CRM/Agendamentos)
   convertedFromBookingId Int?    @unique
@@ -3000,6 +3006,69 @@ model ProcessDiscovery {
   @@index([tenantId, status, lastSeenAt])
 }
 
+/// Etapa 3C (A5) — notificação jurídica de UMA pessoa num escritório, mostrada
+/// na Central de notificações ao lado dos avisos da LeadForge. Só o LegisPro
+/// grava e lê: o conteúdo jurídico não sai para a LeadForge.
+///
+/// Deduplicação: uma linha por (escritório, pessoa, tipo, origem). `sourceKey`
+/// é o identificador ESTÁVEL da origem (ex.: "publication:40",
+/// "discovery:12"), nunca o texto: duas comunicações iguais são dois avisos, e
+/// reprocessar a mesma não cria outro (`INSERT … ON CONFLICT DO NOTHING`).
+///
+/// O texto guardado não traz conteúdo da comunicação (sem inteiro teor, órgão
+/// ou classe de sigilosa). A leitura confere de novo o acesso da pessoa à
+/// origem (`processId`, `discoveryId`, `publicationId`, sem FK de propósito):
+/// perdeu o acesso ou a origem sumiu, o aviso deixa de aparecer.
+///
+/// category (CHECK): PROCESSOS | PUBLICACOES | MONITORAMENTO.
+/// type (CHECK): PROCESSO_IDENTIFICADO | PUBLICACAO_NOVA |
+/// MONITORAMENTO_ATIVADO | MONITORAMENTO_FALHA.
+model LegalNotification {
+  id       String @id @default(cuid())
+  tenantId String
+  tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId   Int
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  category  String
+  type      String
+  sourceKey String
+
+  title String
+  body  String
+  /// Caminho do painel (`/painel/...`).
+  href  String?
+
+  processId     Int?
+  discoveryId   Int?
+  publicationId Int?
+  /// Origem sigilosa: o aviso nunca mostra conteúdo.
+  sensitive     Boolean @default(false)
+
+  createdAt  DateTime  @default(now())
+  readAt     DateTime?
+  archivedAt DateTime?
+
+  @@unique([tenantId, userId, type, sourceKey])
+  @@index([tenantId, userId, archivedAt, createdAt])
+}
+
+/// Etapa 3C (A5) — o que cada pessoa quer receber, por categoria jurídica.
+/// Sem linha = ligada. Desligar não apaga avisos já recebidos; só impede os
+/// próximos.
+model LegalNotificationPreference {
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String
+  enabled   Boolean
+  updatedAt DateTime @updatedAt
+
+  @@id([tenantId, userId, category])
+  @@index([userId])
+}
+
 model ProcessValue {
   id Int @id @default(autoincrement())
 
@@ -3088,37 +3157,37 @@ model SessionRevocation {
 /// a publicação é distribuída) → SUSPENDED. ACTIVE só por ação explícita da
 /// plataforma: nunca automático.
 model MonitoredOab {
-  id                Int       @id @default(autoincrement())
-  tenantId          String
-  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  userId            Int?
-  user              User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  id                 Int                    @id @default(autoincrement())
+  tenantId           String
+  tenant             Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId             Int?
+  user               User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
   /// UF (2 letras) e número só com dígitos, sem zeros à esquerda (`normalizeOab`).
-  uf                String
-  number            String
-  label             String?
+  uf                 String
+  number             String
+  label              String?
   /// USER | LAWYER | DJEN | MANUAL
-  source            String
-  djenEnabled       Boolean   @default(false)
+  source             String
+  djenEnabled        Boolean                @default(false)
   /// NONE | REQUESTED | REGISTERED | ACTIVE | SUSPENDED
-  sijStatus         String    @default("NONE")
+  sijStatus          String                 @default("NONE")
   /// Conta do SIJ onde a OAB foi cadastrada ("platform" hoje; "tenant:<id>"
   /// quando houver conta por escritório). Só a ingestão dessa conta distribui
   /// para esta linha.
-  sijAccountKey     String?
-  sijRequestedAt    DateTime?
-  sijRequestedById  Int?
-  sijRegisteredAt   DateTime?
-  sijActivatedAt    DateTime?
+  sijAccountKey      String?
+  sijRequestedAt     DateTime?
+  sijRequestedById   Int?
+  sijRegisteredAt    DateTime?
+  sijActivatedAt     DateTime?
   /// Quem confirmou na plataforma (texto da LeadForge; não é User do LegisPro).
-  sijActivatedBy    String?
-  sijSuspendedAt    DateTime?
+  sijActivatedBy     String?
+  sijSuspendedAt     DateTime?
   /// A mesma OAB ACTIVE em mais de um escritório só é distribuída se TODAS as
   /// linhas tiverem esta aprovação (regra comercial validada pela plataforma).
-  sijSharedApproved Boolean   @default(false)
+  sijSharedApproved  Boolean                @default(false)
   activationRequests SijActivationRequest[]
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
 
   @@unique([tenantId, uf, number])
   @@index([uf, number])
@@ -3174,23 +3243,23 @@ model SijIngestCheckpoint {
 /// escritório. Guarda o item cru para redistribuir sem chamar o fornecedor de
 /// novo; apagado após a retenção (`SIJ_INBOX_RETENTION_DAYS`).
 model SijInboxItem {
-  id                Int       @id @default(autoincrement())
-  accountKey        String
-  externalId        String
-  processNumber     String?
+  id               Int       @id @default(autoincrement())
+  accountKey       String
+  externalId       String
+  processNumber    String?
   /// OABs citadas no item, normalizadas ("UF:NUMERO").
-  oabKeys           String[]
-  payload           Json
-  textHash          String
+  oabKeys          String[]
+  payload          Json
+  textHash         String
   /// PENDING | DELIVERED | UNASSIGNED | CONFLICT | INVALID | FAILED
-  status            String    @default("PENDING")
+  status           String    @default("PENDING")
   /// Motivo técnico (NO_OAB, NO_ACTIVE_OAB, OAB_CONFLICT, ...). Sem conteúdo.
-  statusReason      String?
-  deliveryAttempts  Int       @default(0)
-  deliveredTenants  Int       @default(0)
-  firstSeenAt       DateTime  @default(now())
-  lastSeenAt        DateTime  @default(now())
-  distributedAt     DateTime?
+  statusReason     String?
+  deliveryAttempts Int       @default(0)
+  deliveredTenants Int       @default(0)
+  firstSeenAt      DateTime  @default(now())
+  lastSeenAt       DateTime  @default(now())
+  distributedAt    DateTime?
 
   @@unique([accountKey, externalId])
   @@index([status, lastSeenAt])
@@ -3202,40 +3271,40 @@ model SijInboxItem {
 /// por OAB (índice parcial na migration). ACTIVE na OAB só vem da confirmação
 /// administrativa (`MonitoredOab`, A2); este pedido apenas acompanha.
 model SijActivationRequest {
-  id             Int           @id @default(autoincrement())
+  id             Int            @id @default(autoincrement())
   tenantId       String
-  tenant         Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   monitoredOabId Int
-  monitoredOab   MonitoredOab  @relation(fields: [monitoredOabId], references: [id], onDelete: Cascade)
+  monitoredOab   MonitoredOab   @relation(fields: [monitoredOabId], references: [id], onDelete: Cascade)
   /// ACTIVATE (ativar no fornecedor) | DEACTIVATE (remover do fornecedor: assinatura
   /// cancelada, reembolso ou SIJ retirado do plano; evita custo recorrente)
-  operation      String        @default("ACTIVATE")
+  operation      String         @default("ACTIVATE")
   /// Código do motivo (DEACTIVATE): SUBSCRIPTION_CANCELED | REFUND | SIJ_REMOVED.
   reason         String?
   /// OPEN | ACTIVATED (ativação confirmada) | DONE (desativação confirmada) |
   /// CANCELLED | FAILED
-  status         String        @default("OPEN")
+  status         String         @default("OPEN")
   /// PENDING (ainda não chegou na LeadForge) | OPEN (chamado aberto)
-  ticketStatus   String        @default("PENDING")
+  ticketStatus   String         @default("PENDING")
   ticketId       String?
   /// Canal que abriu o chamado: STRUCTURED (sij/v1/ativacoes) | SUPPORT
   /// (reserva). Gravado uma vez; nunca troca (um pedido = um chamado).
   ticketChannel  String?
-  ticketAttempts Int           @default(0)
-  ticketNextAt   DateTime      @default(now())
+  ticketAttempts Int            @default(0)
+  ticketNextAt   DateTime       @default(now())
   /// Código técnico da última falha da ponte (sem conteúdo).
   ticketError    String?
   /// Chave enviada à LeadForge: repetir não abre outro chamado.
-  idempotencyKey String        @unique
+  idempotencyKey String         @unique
   /// Prazo informado ao escritório (24 h a partir do pedido).
   slaDueAt       DateTime
-  retroRequested Boolean       @default(false)
+  retroRequested Boolean        @default(false)
   failureCode    String?
   requestedById  Int?
   activatedAt    DateTime?
   closedAt       DateTime?
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
   retro          SijRetroUsage?
 
   @@index([tenantId])

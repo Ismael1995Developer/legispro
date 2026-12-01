@@ -3,7 +3,9 @@
 /**
  * Central de notificações do escritório (Feature-053.4): lista por categoria,
  * lida, ler todas, arquivar e preferências. O servidor decide o que a pessoa
- * recebe (preferência, validade, organização); a tela só mostra e pede ações.
+ * recebe (preferência, validade, organização, acesso); a tela só mostra e
+ * pede ações. Etapa 3C (A5): avisos jurídicos do LegisPro (Processos,
+ * Publicações judiciais, Monitoramento jurídico) ao lado dos da LeadForge.
  */
 
 import { useCallback, useEffect, useState } from "react";
@@ -18,14 +20,26 @@ import { NOTIFICACOES_MUDOU } from "./NotificacoesBell";
 
 const URL_BASE = "/api/painel/notificacoes";
 
-/** Escopo do sino do escritório: cobrança e administração da conta. */
+/** Categorias da Central: as jurídicas (LegisPro, para cada pessoa) e as da
+ * conta (LeadForge, só administrador). Financeiro só aparece para quem o
+ * recebe. */
 const CATEGORIAS: Array<{ key: string; label: string }> = [
+  { key: "PROCESSOS", label: "Processos" },
+  { key: "PUBLICACOES", label: "Publicações judiciais" },
+  { key: "MONITORAMENTO", label: "Monitoramento jurídico" },
+  { key: "SYSTEM", label: "Sistema" },
   { key: "FINANCIAL", label: "Financeiro" },
-  { key: "SYSTEM", label: "Sistema e administração" },
 ];
 const ROTULO = Object.fromEntries(CATEGORIAS.map((c) => [c.key, c.label]));
+/** Sempre visíveis no filtro; as demais só se vierem nas preferências. */
+const FIXAS = new Set(["PROCESSOS", "PUBLICACOES", "MONITORAMENTO", "SYSTEM"]);
 
-type Lista = { available: boolean; items?: NotificationView[] };
+type Lista = {
+  available: boolean;
+  /** `false`: a parte da LeadForge (Financeiro e Sistema) não respondeu. */
+  remoteAvailable?: boolean | null;
+  items?: NotificationView[];
+};
 type Prefs = { available: boolean; items?: NotificationPreferenceView[] };
 
 const botao =
@@ -95,6 +109,10 @@ export default function NotificacoesPagina() {
 
   const itens = lista?.items ?? [];
   const pendentes = itens.some((n) => !n.readAt);
+  const recebidas = new Set(prefs?.items?.map((p) => p.category) ?? []);
+  const filtros = CATEGORIAS.filter(
+    (c) => FIXAS.has(c.key) || recebidas.has(c.key),
+  );
 
   if (lista && !lista.available) {
     return (
@@ -129,7 +147,7 @@ export default function NotificacoesPagina() {
           aria-label="Filtrar por categoria"
           className="flex flex-wrap items-center gap-2"
         >
-          {[{ key: "", label: "Todas" }, ...CATEGORIAS].map((c) => (
+          {[{ key: "", label: "Todas" }, ...filtros].map((c) => (
             <button
               key={c.key || "todas"}
               type="button"
@@ -157,6 +175,12 @@ export default function NotificacoesPagina() {
         {erro ? (
           <p role="alert" className="text-sm text-red-700">
             {erro}
+          </p>
+        ) : null}
+        {lista?.remoteAvailable === false ? (
+          <p role="status" className="text-sm text-legis-muted">
+            Os avisos de Sistema e Financeiro estão indisponíveis agora. Os
+            avisos jurídicos continuam aqui.
           </p>
         ) : null}
         {!lista && !erro ? (
@@ -260,9 +284,16 @@ export default function NotificacoesPagina() {
             O que você quer receber
           </h2>
           <p className="text-sm text-legis-muted">
-            Sistema e Financeiro não podem ser desligados. Avisos marcados como
-            importantes chegam sempre. Promoções só chegam se você ligar.
+            Desligar uma categoria jurídica impede os próximos avisos dela; o
+            que já chegou continua aqui. Nenhum aviso é enviado por e-mail,
+            WhatsApp ou SMS.
           </p>
+          {prefs.items?.some((p) => p.locked) ? (
+            <p className="text-sm text-legis-muted">
+              Sistema e Financeiro não podem ser desligados. Avisos marcados
+              como importantes chegam sempre. Promoções só chegam se você ligar.
+            </p>
+          ) : null}
           <ul className="divide-y divide-gray-100 rounded-xl border border-gray-200 bg-neutral-white">
             {prefs.items?.map((p) => (
               <li
