@@ -14,7 +14,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import type { PermissionScope } from "@/lib/permissions/catalog";
 import {
-  isOwnerInScope,
+  isRecordInScope,
   type ScopeContext,
 } from "@/lib/permissions/scope-filters";
 import {
@@ -81,7 +81,12 @@ export async function resolveIaText(
       text: true,
       processNumber: true,
       process: {
-        select: { segredoJustica: true, responsibleLawyerId: true },
+        select: {
+          segredoJustica: true,
+          responsibleLawyerId: true,
+          departmentId: true,
+          departmentSource: true,
+        },
       },
     },
   });
@@ -92,9 +97,9 @@ export async function resolveIaText(
   // `processes:VIEW` de qualquer escopo.
   if (
     access &&
-    !isOwnerInScope(
+    !isRecordInScope(
       access.scope,
-      publication.process?.responsibleLawyerId ?? null,
+      publication.process ?? { responsibleLawyerId: null },
       access.ctx,
     )
   ) {

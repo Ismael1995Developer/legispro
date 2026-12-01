@@ -106,6 +106,8 @@ const processBase = z.object({
   /** Tags personalizadas (Configurações) vinculadas ao processo. */
   tagIds: z.array(z.coerce.number().int().positive()).optional(),
   responsibleLawyerId: optId,
+  /** A5.1A: departamento responsável; omitido = sugestão do servidor. */
+  departmentId: optId,
   description: optStr(5000),
   notes: optStr(5000),
 });

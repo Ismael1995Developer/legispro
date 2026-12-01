@@ -24,7 +24,14 @@ export class DepartmentError extends Error {
 
 const include = {
   manager: { select: { name: true } },
-  _count: { select: { primaryUsers: true, memberships: true } },
+  _count: {
+    select: {
+      primaryUsers: true,
+      memberships: true,
+      clients: true,
+      processes: true,
+    },
+  },
 } satisfies Prisma.DepartmentInclude;
 
 type DepartmentWithRelations = Prisma.DepartmentGetPayload<{
@@ -40,7 +47,10 @@ function toDTO(row: DepartmentWithRelations): DepartmentDTO {
     managerId: row.managerId,
     managerName: row.manager?.name ?? null,
     isActive: row.isActive,
+    isPrimary: row.isPrimary,
     userCount: row._count.primaryUsers,
+    clientCount: row._count.clients,
+    processCount: row._count.processes,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };
@@ -60,11 +70,11 @@ export async function listDepartments(
 /** Só departamentos ativos — para selects de formulário. */
 export async function listActiveDepartmentOptions(
   tenantId: string,
-): Promise<{ id: number; name: string }[]> {
+): Promise<{ id: number; name: string; isPrimary: boolean }[]> {
   return prisma.department.findMany({
     where: { isActive: true, tenantId },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
+    select: { id: true, name: true, isPrimary: true },
+    orderBy: [{ isPrimary: "desc" }, { name: "asc" }],
   });
 }
 
@@ -133,6 +143,13 @@ export async function updateDepartment(
     where: { id, tenantId },
   });
   if (!existing) throw new DepartmentError("Departamento não encontrado.", 404);
+  // A5.1A: o principal não pode ser desativado (sempre há um ativo).
+  if (existing.isPrimary && input.isActive === false) {
+    throw new DepartmentError(
+      "Este é o departamento principal. Escolha outro como principal antes de desativá-lo.",
+      409,
+    );
+  }
 
   const conflict = await prisma.department.findFirst({
     where: {
@@ -198,6 +215,9 @@ export async function deleteDepartment(
   id: number,
   actorId: number,
   tenantId: string,
+  /** A5.1A: departamento que recebe os clientes e processos vinculados.
+   * Só quem pode transferir tudo (quem chama confere) informa. */
+  reallocateTo?: number,
 ): Promise<void> {
   const department = await prisma.department.findFirst({
     where: { id, tenantId },
@@ -205,6 +225,12 @@ export async function deleteDepartment(
   });
   if (!department)
     throw new DepartmentError("Departamento não encontrado.", 404);
+  if (department.isPrimary) {
+    throw new DepartmentError(
+      "Este é o departamento principal. Escolha outro como principal antes de excluí-lo.",
+      409,
+    );
+  }
 
   const inUse = department._count.primaryUsers + department._count.memberships;
   if (inUse > 0) {
@@ -214,10 +240,59 @@ export async function deleteDepartment(
     );
   }
 
+  const linked = department._count.clients + department._count.processes;
+  if (linked > 0 && reallocateTo === undefined) {
+    throw new DepartmentError(
+      `Este departamento é responsável por ${department._count.clients} cliente(s) e ${department._count.processes} processo(s). Escolha para qual departamento eles vão antes de excluir.`,
+      409,
+    );
+  }
+  if (linked > 0) {
+    if (reallocateTo === id) {
+      throw new DepartmentError("Escolha outro departamento.", 400);
+    }
+    const target = await prisma.department.findFirst({
+      where: { id: reallocateTo, tenantId, isActive: true },
+      select: { id: true },
+    });
+    if (!target) {
+      throw new DepartmentError(
+        "Departamento de destino inválido ou inativo.",
+        400,
+      );
+    }
+  }
+
   // BUG-022: delete e audit na mesma transação — antes o audit rodava ANTES
   // do delete; se o delete falhasse depois, sobrava um log de exclusão de
   // um departamento que continuava existindo (audit fantasma).
   await prisma.$transaction(async (tx) => {
+    if (linked > 0 && reallocateTo !== undefined) {
+      // Realocação explícita: vira escolha de pessoa (MANUAL).
+      const clients = await tx.client.updateMany({
+        where: { tenantId, departmentId: id },
+        data: { departmentId: reallocateTo, departmentSource: "MANUAL" },
+      });
+      const processes = await tx.process.updateMany({
+        where: { tenantId, departmentId: id },
+        data: { departmentId: reallocateTo, departmentSource: "MANUAL" },
+      });
+      await recordAudit(
+        {
+          actorId,
+          tenantId,
+          action: "DEPARTMENT_REALLOCATED",
+          entityType: "Department",
+          entityId: id,
+          changes: {
+            to: reallocateTo,
+            clients: clients.count,
+            processes: processes.count,
+          },
+        },
+        tx,
+      );
+    }
     await tx.department.delete({ where: { id } });
     await recordAudit(
       {

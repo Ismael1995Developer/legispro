@@ -34,7 +34,7 @@ import {
   parseEntitlements,
   type TenantModules,
 } from "@/lib/modules/entitlements";
-import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { scopeContextFor } from "@/lib/permissions/repository";
 import type { ScopeContext } from "@/lib/permissions/scope-filters";
 import type {
   PermissionAction,
@@ -213,11 +213,7 @@ export async function requireTenantPermission(
   const { user, scope } = await requirePermission(resource, action);
   const tenant = await resolveTenantContext(user.id);
   assertResourceEnabled(tenant.modules, resource);
-  const scopeCtx: ScopeContext = {
-    userId: user.id,
-    departmentPeerIds:
-      scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [],
-  };
+  const scopeCtx: ScopeContext = await scopeContextFor(user.id, scope);
   return { user, scope, tenant, scopeCtx };
 }
 

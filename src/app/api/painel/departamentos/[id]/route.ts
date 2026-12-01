@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateDepartmentSchema } from "@/lib/departments/validation";
+import { canTransferEverything } from "@/lib/organizacao/responsabilidade";
 import {
   deleteDepartment,
   getDepartment,
@@ -61,15 +62,34 @@ export async function PUT(req: NextRequest, { params }: Params) {
   }
 }
 
-/** Exclusão física (irreversível) — ver as guardas em `deleteDepartment()`. */
-export async function DELETE(_req: NextRequest, { params }: Params) {
+/** Exclusão física (irreversível) — ver as guardas em `deleteDepartment()`.
+ * A5.1A: com clientes ou processos vinculados, exige `?realocarPara=<id>` e
+ * que quem exclui possa transferir TODOS eles (administrador, ou edição de
+ * clientes e processos com escopo "Todos"). */
+export async function DELETE(req: NextRequest, { params }: Params) {
   try {
     const { user, tenant } = await requireTenantPermission(
       "departments",
       "MANAGE",
     );
     const { id } = await params;
-    await deleteDepartment(parsePositiveId(id), user.id, tenant.tenantId);
+    const raw = req.nextUrl.searchParams.get("realocarPara");
+    const reallocateTo = raw ? parsePositiveId(raw) : undefined;
+    if (reallocateTo !== undefined && !(await canTransferEverything(user))) {
+      return NextResponse.json(
+        {
+          error:
+            "Só quem pode editar todos os clientes e processos realoca os vínculos de um departamento.",
+        },
+        { status: 403 },
+      );
+    }
+    await deleteDepartment(
+      parsePositiveId(id),
+      user.id,
+      tenant.tenantId,
+      reallocateTo,
+    );
     return NextResponse.json({ ok: true });
   } catch (error) {
     return handleApiError(error);

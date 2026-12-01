@@ -20,6 +20,7 @@ import {
   ChevronDown,
   Loader2,
   Sparkles,
+  Building2,
 } from "lucide-react";
 import { createClientSchema } from "@/lib/clientes/validation";
 import { maskCpf, maskCnpj } from "@/lib/clientes/cpf-cnpj";
@@ -71,6 +72,9 @@ interface FormValues {
   notes: string;
   acquisitionChannel: "" | MarketingChannel;
   referredBy: string;
+  /** A5.1A: departamento responsável (obrigatório) e responsável (opcional). */
+  departmentId: string;
+  responsibleLawyerId: string;
 }
 
 const EMPTY: FormValues = {
@@ -104,6 +108,8 @@ const EMPTY: FormValues = {
   isActive: true,
   notes: "",
   acquisitionChannel: "",
+  departmentId: "",
+  responsibleLawyerId: "",
   referredBy: "",
 };
 
@@ -149,6 +155,9 @@ function dtoToForm(c: ClientDTO): FormValues {
     notes: s(c.notes),
     acquisitionChannel:
       (c.acquisitionChannel as FormValues["acquisitionChannel"]) ?? "",
+    departmentId: c.departmentId != null ? String(c.departmentId) : "",
+    responsibleLawyerId:
+      c.responsibleLawyerId != null ? String(c.responsibleLawyerId) : "",
     referredBy: s(c.referredBy),
   };
 }
@@ -195,6 +204,34 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [noteSuggestion, setNoteSuggestion] = useState(false);
   const notesId = useId();
+
+  // A5.1A: departamentos, sugestão e responsáveis elegíveis.
+  const [departments, setDepartments] = useState<
+    { id: number; name: string; isPrimary: boolean }[]
+  >([]);
+  const [responsibles, setResponsibles] = useState<
+    { id: number; name: string }[]
+  >([]);
+  const [suggestedDepartmentId, setSuggestedDepartmentId] = useState<
+    number | null
+  >(null);
+  useEffect(() => {
+    fetch("/api/painel/organizacao/opcoes?recurso=clients")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (!d) return;
+        setDepartments(d.departments);
+        setResponsibles(d.responsibles);
+        setSuggestedDepartmentId(d.suggestedDepartmentId);
+      })
+      .catch(() => {});
+  }, []);
+  const departmentValue = watch("departmentId");
+  const responsibleValue = watch("responsibleLawyerId");
+  useEffect(() => {
+    if (isEdit || suggestedDepartmentId == null || departmentValue) return;
+    setValue("departmentId", String(suggestedDepartmentId));
+  }, [isEdit, suggestedDepartmentId, departmentValue, setValue]);
 
   const tipo = watch("type");
   const acquisitionChannel = watch("acquisitionChannel");
@@ -535,6 +572,56 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
             placeholder="0"
           />
         </Field>
+      </Section>
+
+      {/* A5.1A: responsabilidade organizacional */}
+      <Section title="Responsabilidade" icon={Building2} defaultOpen>
+        <Field
+          label="Departamento responsável *"
+          error={errors.departmentId?.message}
+        >
+          <Select
+            {...register("departmentId", {
+              required: "Escolha o departamento responsável.",
+            })}
+            placeholder="Selecione"
+          >
+            {departmentValue &&
+            !departments.some((d) => String(d.id) === departmentValue) ? (
+              <option value={departmentValue}>
+                Departamento atual (inativo)
+              </option>
+            ) : null}
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.isPrimary ? `${d.name} (principal)` : d.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field
+          label="Usuário responsável"
+          error={errors.responsibleLawyerId?.message}
+        >
+          <Select {...register("responsibleLawyerId")} placeholder="—">
+            {responsibleValue &&
+            !responsibles.some((r) => String(r.id) === responsibleValue) ? (
+              <option value={responsibleValue}>
+                Responsável atual (sem acesso)
+              </option>
+            ) : null}
+            {responsibles.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <p className="sm:col-span-2 text-xs text-gray-500">
+          {isEdit
+            ? "Trocar o departamento ou o responsável fica registrado na auditoria. Os processos do cliente não mudam de departamento."
+            : "Sugerido pelo seu departamento. Só aparecem responsáveis com acesso a clientes."}
+        </p>
       </Section>
 
       {/* Origem */}

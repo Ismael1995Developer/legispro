@@ -38,9 +38,12 @@ export const ACTION_LABELS: Record<PermissionAction, string> = {
   DISABLE: "Desativar",
 };
 
+/** A5.1A: SUBORDINATES ("minha equipe") — o próprio e quem está abaixo na
+ * hierarquia (`User.managerId`). Ninguém recebe por padrão. */
 export const PERMISSION_SCOPES = [
   "SELF",
   "ASSIGNED",
+  "SUBORDINATES",
   "DEPARTMENT",
   "ALL",
 ] as const;
@@ -50,6 +53,7 @@ export type PermissionScope = (typeof PERMISSION_SCOPES)[number];
 export const SCOPE_LABELS: Record<PermissionScope, string> = {
   SELF: "Só o próprio",
   ASSIGNED: "Atribuídos a mim",
+  SUBORDINATES: "Minha equipe",
   DEPARTMENT: "Do meu departamento",
   ALL: "Todos",
 };

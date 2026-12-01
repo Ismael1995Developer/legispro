@@ -9,6 +9,7 @@ import {
   Power,
   Trash2,
   X,
+  Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
@@ -29,6 +30,9 @@ export default function DepartmentManager() {
   const [editing, setEditing] = useState<DepartmentDTO | "new" | null>(null);
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  // A5.1A: principal e realocação de vínculos na exclusão.
+  const [primaryId, setPrimaryId] = useState<number | null>(null);
+  const [reallocating, setReallocating] = useState<DepartmentDTO | null>(null);
 
   const load = useCallback(() => {
     fetch("/api/painel/departamentos")
@@ -71,8 +75,43 @@ export default function DepartmentManager() {
     [load],
   );
 
-  const remove = useCallback(
+  const makePrimary = useCallback(
     async (d: DepartmentDTO) => {
+      if (
+        !confirm(
+          `Tornar "${d.name}" o departamento principal?\n\nNovos cadastros sem departamento do usuário passam a ir para ele. Nenhum cliente ou processo existente muda.`,
+        )
+      )
+        return;
+      setPrimaryId(d.id);
+      try {
+        const res = await fetch(`/api/painel/departamentos/${d.id}/principal`, {
+          method: "POST",
+        });
+        if (res.ok) {
+          load();
+        } else {
+          const data = await res.json().catch(() => ({}));
+          alert(data.error || "Não foi possível tornar este o principal.");
+        }
+      } catch {
+        alert(
+          "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+        );
+      } finally {
+        setPrimaryId(null);
+      }
+    },
+    [load],
+  );
+
+  const remove = useCallback(
+    async (d: DepartmentDTO, reallocateTo?: number) => {
+      // Com clientes ou processos vinculados, primeiro escolhe o destino.
+      if (reallocateTo === undefined && d.clientCount + d.processCount > 0) {
+        setReallocating(d);
+        return;
+      }
       if (
         !confirm(
           `Excluir DEFINITIVAMENTE o departamento "${d.name}"?\n\nEsta ação não pode ser desfeita. Se quiser apenas tirá-lo de uso preservando o histórico, use Desativar.`,
@@ -81,10 +120,12 @@ export default function DepartmentManager() {
         return;
       setDeletingId(d.id);
       try {
-        const res = await fetch(`/api/painel/departamentos/${d.id}`, {
+        const query = reallocateTo ? `?realocarPara=${reallocateTo}` : "";
+        const res = await fetch(`/api/painel/departamentos/${d.id}${query}`, {
           method: "DELETE",
         });
         if (res.ok) {
+          setReallocating(null);
           load();
         } else {
           const data = await res.json().catch(() => ({}));
@@ -114,8 +155,9 @@ export default function DepartmentManager() {
       <div className="mb-4 flex items-center justify-between">
         <p className="text-sm text-gray-500">
           Organizam usuários e definem o escopo &ldquo;do meu
-          departamento&rdquo; das permissões. Departamentos sem usuários podem
-          ser excluídos; com usuários vinculados, desative.
+          departamento&rdquo; das permissões. Clientes e processos têm um
+          departamento responsável. O principal recebe os cadastros sem
+          departamento definido e não pode ser excluído nem desativado.
         </p>
         <Button
           leftIcon={<Plus className="h-4 w-4" />}
@@ -133,19 +175,22 @@ export default function DepartmentManager() {
               <th className="px-4 py-3 font-medium">Código</th>
               <th className="px-4 py-3 font-medium">Gestor</th>
               <th className="px-4 py-3 text-center font-medium">Usuários</th>
+              <th className="hidden px-4 py-3 text-center font-medium md:table-cell">
+                Clientes / processos
+              </th>
               <th className="px-4 py-3 text-right font-medium">Ações</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {departments === null ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
                   <Loader2 className="mx-auto h-5 w-5 animate-spin" />
                 </td>
               </tr>
             ) : departments.length === 0 ? (
               <tr>
-                <td colSpan={5} className="px-4 py-8 text-center text-gray-400">
+                <td colSpan={6} className="px-4 py-8 text-center text-gray-400">
                   Nenhum departamento cadastrado.
                 </td>
               </tr>
@@ -165,6 +210,11 @@ export default function DepartmentManager() {
                           </p>
                         )}
                       </div>
+                      {d.isPrimary && (
+                        <span className="rounded-full bg-secondary/20 px-1.5 py-0.5 text-[10px] font-semibold text-legis-ink">
+                          principal
+                        </span>
+                      )}
                       {!d.isActive && (
                         <span className="rounded-full bg-gray-200 px-1.5 py-0.5 text-[10px] text-gray-600">
                           inativo
@@ -183,6 +233,9 @@ export default function DepartmentManager() {
                   <td className="px-4 py-3 text-center text-gray-600">
                     {d.userCount}
                   </td>
+                  <td className="hidden px-4 py-3 text-center text-gray-600 md:table-cell">
+                    {d.clientCount} / {d.processCount}
+                  </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       <button
@@ -192,9 +245,24 @@ export default function DepartmentManager() {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
+                      {!d.isPrimary && d.isActive ? (
+                        <button
+                          onClick={() => makePrimary(d)}
+                          disabled={primaryId === d.id}
+                          title="Tornar principal"
+                          aria-label={`Tornar ${d.name} o departamento principal`}
+                          className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-secondary disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {primaryId === d.id ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Star className="h-4 w-4" />
+                          )}
+                        </button>
+                      ) : null}
                       <button
                         onClick={() => toggleActive(d)}
-                        disabled={togglingId === d.id}
+                        disabled={togglingId === d.id || d.isPrimary}
                         title={d.isActive ? "Desativar" : "Reativar"}
                         className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -206,7 +274,7 @@ export default function DepartmentManager() {
                       </button>
                       <button
                         onClick={() => remove(d)}
-                        disabled={deletingId === d.id}
+                        disabled={deletingId === d.id || d.isPrimary}
                         title="Excluir definitivamente"
                         className="rounded-lg p-2 text-gray-700 hover:bg-gray-100 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -224,6 +292,18 @@ export default function DepartmentManager() {
           </tbody>
         </table>
       </div>
+
+      {reallocating && departments ? (
+        <ReallocateModal
+          department={reallocating}
+          options={departments.filter(
+            (o) => o.isActive && o.id !== reallocating.id,
+          )}
+          busy={deletingId === reallocating.id}
+          onCancel={() => setReallocating(null)}
+          onConfirm={(target) => remove(reallocating, target)}
+        />
+      ) : null}
 
       {editing && (
         <DepartmentModal
@@ -411,6 +491,71 @@ function DepartmentModal({
             </Button>
           </div>
         </form>
+      </div>
+    </div>
+  );
+}
+
+/** A5.1A: destino dos clientes e processos de um departamento excluído. */
+function ReallocateModal({
+  department,
+  options,
+  busy,
+  onCancel,
+  onConfirm,
+}: {
+  department: DepartmentDTO;
+  options: DepartmentDTO[];
+  busy: boolean;
+  onCancel: () => void;
+  onConfirm: (targetId: number) => void;
+}) {
+  const [target, setTarget] = useState("");
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="realocar-titulo"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+    >
+      <div className="w-full max-w-md space-y-4 rounded-xl bg-white p-5 shadow-xl">
+        <h2
+          id="realocar-titulo"
+          className="text-lg font-semibold text-gray-900"
+        >
+          Para onde vão os vínculos?
+        </h2>
+        <p className="text-sm text-gray-600">
+          &ldquo;{department.name}&rdquo; é responsável por{" "}
+          {department.clientCount} cliente(s) e {department.processCount}{" "}
+          processo(s). Escolha o departamento que passa a responder por eles. A
+          mudança fica na auditoria. Só quem pode editar todos os clientes e
+          processos consegue concluir.
+        </p>
+        <Select
+          aria-label="Departamento de destino"
+          placeholder="Selecione"
+          value={target}
+          onChange={(e) => setTarget(e.target.value)}
+        >
+          {options.map((o) => (
+            <option key={o.id} value={o.id}>
+              {o.isPrimary ? `${o.name} (principal)` : o.name}
+            </option>
+          ))}
+        </Select>
+        <div className="flex justify-end gap-2">
+          <Button variant="secondary" onClick={onCancel} disabled={busy}>
+            Cancelar
+          </Button>
+          <Button
+            onClick={() => target && onConfirm(Number(target))}
+            disabled={!target || busy}
+            loading={busy}
+          >
+            Realocar e excluir
+          </Button>
+        </div>
       </div>
     </div>
   );

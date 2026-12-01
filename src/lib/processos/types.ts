@@ -70,6 +70,8 @@ export interface ProcessDTO
   updatedAt: string;
   clientName?: string | null;
   responsibleLawyerName?: string | null;
+  /** A5.1A: nome do departamento responsável. */
+  departmentName?: string | null;
   adverseParties?: AdversePartyRefDTO[];
   tags?: TagRefDTO[];
 }
@@ -114,6 +116,9 @@ export interface ProcessListFilters {
   excludeArchived?: boolean;
   /** Filtra processos que tenham QUALQUER uma destas tags. */
   tagIds?: number[];
+  /** A5.1A: departamento responsável e usuário responsável. */
+  departmentId?: number;
+  responsibleLawyerId?: number;
 }
 
 export interface ProcessListRow {
@@ -127,6 +132,10 @@ export interface ProcessListRow {
   status: string;
   priority: string;
   responsibleLawyerName: string | null;
+  /** A5.1A */
+  responsibleLawyerId: number | null;
+  departmentId: number | null;
+  departmentName: string | null;
   tags: TagRefDTO[];
   createdAt: string;
 }

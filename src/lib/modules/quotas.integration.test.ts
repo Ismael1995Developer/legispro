@@ -100,6 +100,10 @@ describe.skipIf(!isSafeTestDatabase(process.env.DATABASE_URL))(
         .catch(() => {});
       await prisma.tenantMembership.deleteMany({ where: { tenantId } });
       await prisma.user.deleteMany({ where: { id: { in: ids } } });
+      // A5.1A: cadastros garantem o departamento principal do escritório
+      // (com auditoria da criação).
+      await prisma.auditLog.deleteMany({ where: { tenantId: tenantId } });
+      await prisma.department.deleteMany({ where: { tenantId: tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });
       await prisma.$disconnect();
     });

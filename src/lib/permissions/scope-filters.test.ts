@@ -16,9 +16,21 @@ describe("processScopeWhere", () => {
     expect(processScopeWhere("ALL", ctx)).toBeUndefined();
   });
 
-  it("DEPARTMENT restringe aos pares do departamento (inclui o próprio usuário)", () => {
+  // A5.1A: além dos pares, entra o processo cujo departamento responsável é
+  // do usuário — exceto o de backfill sem vínculo (PRINCIPAL).
+  it("DEPARTMENT restringe aos pares OU ao departamento responsável do usuário", () => {
     expect(processScopeWhere("DEPARTMENT", ctx)).toEqual({
-      responsibleLawyerId: { in: [7, 8, 9] },
+      AND: [
+        {
+          OR: [
+            { responsibleLawyerId: { in: [7, 8, 9] } },
+            {
+              departmentId: { in: [] },
+              departmentSource: { not: "PRINCIPAL" },
+            },
+          ],
+        },
+      ],
     });
   });
 
@@ -37,7 +49,17 @@ describe("processScopeWhere", () => {
   it("DEPARTMENT sem colegas ainda restringe à lista recebida (nunca vira ALL por engano)", () => {
     const solo: ScopeContext = { userId: 7, departmentPeerIds: [7] };
     expect(processScopeWhere("DEPARTMENT", solo)).toEqual({
-      responsibleLawyerId: { in: [7] },
+      AND: [
+        {
+          OR: [
+            { responsibleLawyerId: { in: [7] } },
+            {
+              departmentId: { in: [] },
+              departmentSource: { not: "PRINCIPAL" },
+            },
+          ],
+        },
+      ],
     });
   });
 });
@@ -47,9 +69,21 @@ describe("clientScopeWhere (Fase 1.2 — conecta Client.responsibleLawyerId ao R
     expect(clientScopeWhere("ALL", ctx)).toBeUndefined();
   });
 
-  it("DEPARTMENT restringe aos pares do departamento", () => {
-    expect(clientScopeWhere("DEPARTMENT", ctx)).toEqual({
-      responsibleLawyerId: { in: [7, 8, 9] },
+  it("DEPARTMENT restringe aos pares OU ao departamento responsável do usuário", () => {
+    expect(
+      clientScopeWhere("DEPARTMENT", { ...ctx, departmentIds: [3] }),
+    ).toEqual({
+      AND: [
+        {
+          OR: [
+            { responsibleLawyerId: { in: [7, 8, 9] } },
+            {
+              departmentId: { in: [3] },
+              departmentSource: { not: "PRINCIPAL" },
+            },
+          ],
+        },
+      ],
     });
   });
 

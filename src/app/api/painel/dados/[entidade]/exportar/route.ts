@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireExportAccess } from "@/lib/auth";
-import { resolveTenantContext } from "@/lib/tenant/context";
+import { requireTenantPermission } from "@/lib/tenant/context";
+import { exportScopeFor } from "@/lib/dados/export-scope";
 import { handleApiError } from "@/lib/api";
 import { getAdapter } from "@/lib/dados/adapters";
 import { buildExportWorkbook, workbookToBuffer } from "@/lib/dados/workbook";
@@ -19,7 +20,20 @@ export const dynamic = "force-dynamic";
 
 type Params = { params: Promise<{ entidade: string }> };
 
-const FINDERS: Record<EntityKind, typeof findClientIdsForExport> = {
+const EXPORT_RESOURCE: Record<EntityKind, string> = {
+  Client: "clients",
+  Process: "processes",
+  Agreement: "agreements",
+};
+
+const FINDERS: Record<
+  EntityKind,
+  (
+    filters: Parameters<typeof findClientIdsForExport>[0],
+    tenantId: string,
+    scopeWhere?: never,
+  ) => Promise<number[]>
+> = {
   Client: findClientIdsForExport,
   Process: findProcessIdsForExport,
   Agreement: findAgreementIdsForExport,
@@ -28,17 +42,25 @@ const FINDERS: Record<EntityKind, typeof findClientIdsForExport> = {
 /** POST /api/painel/dados/[entidade]/exportar — filtros (reaproveitando o vocabulário das listagens) + escopo + colunas -> .xlsx. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const user = await requireExportAccess();
-    const tenant = await resolveTenantContext(user.id);
+    await requireExportAccess();
     const entityType = resolveEntityFromSlug(
       (await params).entidade,
     ) as EntityKind;
+    // A5.1A: exporta só o que a pessoa pode VER (permissão e escopo do
+    // recurso), nunca a base inteira do escritório.
+    const resource = EXPORT_RESOURCE[entityType];
+    const { user, tenant, scope, scopeCtx } = await requireTenantPermission(
+      resource,
+      "VIEW",
+    );
     const adapter = getAdapter(entityType);
 
     const raw = await req.json().catch(() => ({}));
     const filters = exportarBodySchema.parse(raw);
 
-    const ids = await FINDERS[entityType](filters, tenant.tenantId);
+    const ids = await exportScopeFor(entityType, scope, scopeCtx, (where) =>
+      FINDERS[entityType](filters, tenant.tenantId, where as never),
+    );
     if (ids.length === 0) {
       return NextResponse.json(
         { error: "Nenhum registro encontrado com esses filtros." },

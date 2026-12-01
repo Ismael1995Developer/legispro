@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { getDepartmentPeerIds } from "@/lib/permissions/repository";
+import { scopeContextFor } from "@/lib/permissions/repository";
 import {
   legalActionScopeWhere,
   type ScopeContext,
@@ -30,11 +30,7 @@ export async function GET(req: NextRequest) {
         { status: 400 },
       );
     }
-    const ctx: ScopeContext = {
-      userId: user.id,
-      departmentPeerIds:
-        scope === "DEPARTMENT" ? await getDepartmentPeerIds(user.id) : [],
-    };
+    const ctx: ScopeContext = await scopeContextFor(user.id, scope);
     return NextResponse.json({
       ...(await listLegalActions(
         tenant.tenantId,

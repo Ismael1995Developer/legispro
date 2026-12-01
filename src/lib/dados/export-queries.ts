@@ -33,16 +33,19 @@ export interface ExportFilters {
 export async function findClientIdsForExport(
   filters: ExportFilters,
   tenantId: string,
+  /** A5.1A: escopo de quem exporta (sempre por AND, inclusive nos ids). */
+  scopeWhere?: Prisma.ClientWhereInput,
 ): Promise<number[]> {
+  const scoped = scopeWhere ? { AND: [scopeWhere] } : {};
   if (filters.ids?.length) {
     const rows = await prisma.client.findMany({
-      where: { id: { in: filters.ids }, tenantId },
+      where: { id: { in: filters.ids }, tenantId, ...scoped },
       select: { id: true },
     });
     return rows.map((r) => r.id);
   }
 
-  const where: Prisma.ClientWhereInput = { tenantId };
+  const where: Prisma.ClientWhereInput = { tenantId, ...scoped };
   if (filters.type === "PF" || filters.type === "PJ") where.type = filters.type;
   if (filters.status === "active") where.isActive = true;
   if (filters.status === "inactive") where.isActive = false;
@@ -72,16 +75,19 @@ export async function findClientIdsForExport(
 export async function findProcessIdsForExport(
   filters: ExportFilters,
   tenantId: string,
+  /** A5.1A: escopo de quem exporta (sempre por AND, inclusive nos ids). */
+  scopeWhere?: Prisma.ProcessWhereInput,
 ): Promise<number[]> {
+  const scoped = scopeWhere ? { AND: [scopeWhere] } : {};
   if (filters.ids?.length) {
     const rows = await prisma.process.findMany({
-      where: { id: { in: filters.ids }, tenantId },
+      where: { id: { in: filters.ids }, tenantId, ...scoped },
       select: { id: true },
     });
     return rows.map((r) => r.id);
   }
 
-  const where: Prisma.ProcessWhereInput = { tenantId };
+  const where: Prisma.ProcessWhereInput = { tenantId, ...scoped };
   if (filters.area) where.area = filters.area;
   if (filters.status) where.status = filters.status;
   if (filters.clientId) where.clientId = filters.clientId;
@@ -109,16 +115,19 @@ export async function findProcessIdsForExport(
 export async function findAgreementIdsForExport(
   filters: ExportFilters,
   tenantId: string,
+  /** A5.1A: escopo de quem exporta (sempre por AND, inclusive nos ids). */
+  scopeWhere?: Prisma.AgreementWhereInput,
 ): Promise<number[]> {
+  const scoped = scopeWhere ? { AND: [scopeWhere] } : {};
   if (filters.ids?.length) {
     const rows = await prisma.agreement.findMany({
-      where: { id: { in: filters.ids }, tenantId },
+      where: { id: { in: filters.ids }, tenantId, ...scoped },
       select: { id: true },
     });
     return rows.map((r) => r.id);
   }
 
-  const where: Prisma.AgreementWhereInput = { tenantId };
+  const where: Prisma.AgreementWhereInput = { tenantId, ...scoped };
   if (filters.type === "receita" || filters.type === "despesa")
     where.type = filters.type;
   if (filters.clientId) where.clientId = filters.clientId;

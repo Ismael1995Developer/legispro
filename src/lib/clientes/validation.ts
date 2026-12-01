@@ -47,7 +47,23 @@ const optInt = z.preprocess((v) => {
   return v;
 }, z.number().int().nonnegative().optional());
 
+/** A5.1A: id opcional (vazio = não informado). */
+const optId = z.preprocess((v) => {
+  if (v === "" || v == null) return undefined;
+  return typeof v === "string" ? Number(v) : v;
+}, z.number().int().positive().optional());
+/** Como `optId`, mas `null` (ou "") tira o responsável na edição. */
+const optNullableId = z.preprocess((v) => {
+  if (v === undefined) return undefined;
+  if (v === "" || v === null) return null;
+  return typeof v === "string" ? Number(v) : v;
+}, z.number().int().positive().nullable().optional());
+
 const clientObject = z.object({
+  /** A5.1A: departamento responsável (omitido = sugestão do servidor) e
+   * usuário responsável (opcional). */
+  departmentId: optId,
+  responsibleLawyerId: optNullableId,
   type: z.enum(["PF", "PJ"]),
   name: z.string().trim().min(2, "Informe o nome completo").max(255),
   cpf: optDigits,
