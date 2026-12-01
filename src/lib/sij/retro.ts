@@ -32,6 +32,7 @@ import {
 } from "./central-sync";
 import { loadActiveOabIndex, oabKey } from "./monitored-oab";
 import { MAX_PAGES, PAGE_SIZE } from "@/lib/publicacoes/sync";
+import { notifyMonitoringFailure } from "@/lib/notificacoes/juridicas";
 
 type Db = typeof prisma;
 const SLICE_DAYS = 30;
@@ -339,5 +340,18 @@ export async function runNextSijRetro(
       errorCode: error,
     },
   });
+  // Etapa 3C (A5): retroativo que esgotou as tentativas é falha relevante;
+  // os administradores são avisados uma vez, sem detalhe técnico.
+  if (status === "FAILED") {
+    await notifyMonitoringFailure(
+      {
+        tenantId: next.tenantId,
+        sourceKey: `retro-failed:${next.id}`,
+        title: "Busca de comunicações anteriores não concluída",
+        body: `A busca das comunicações anteriores da OAB ${oab.uf} ${oab.number} parou depois de várias tentativas. As comunicações novas continuam chegando normalmente. Fale com o suporte.`,
+      },
+      db,
+    );
+  }
   return { status, usageId: next.id, summary };
 }

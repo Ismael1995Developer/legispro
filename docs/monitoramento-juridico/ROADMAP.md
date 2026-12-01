@@ -10,6 +10,7 @@
 - **Publicação e validação operacional: FORGE.** Roteiro e dependências em [RUNBOOK-A1.md → "Publicação do Bloco A"](./RUNBOOK-A1.md#publicação-do-bloco-a-forge). Nenhum deploy foi feito por esta entrega.
 - **Próximas entregas:** A3 → A4 → A5 → A6 (tabela abaixo). Cada uma precisa de aprovação própria.
 - **A3 implementado (Etapa 3A, 01/12/2026)** na branch `feat/etapa3a-cadastro-cnj`, sem merge e sem deploy. Usa só dados locais (o `PROVIDER-HUB` não foi necessário, porque não há chamada externa). Detalhes e limitações em [DATA-MAPPING.md → "Cadastro pelo CNJ"](./DATA-MAPPING.md#cadastro-pelo-cnj-etapa-3a). A4, A5 e A6 não foram iniciados.
+- **A5 implementado (Etapa 3C, 02/12/2026)** na branch `feat/etapa3c-notificacoes`, empilhada sobre a A4 (PR #92), sem merge e sem deploy. Avisos jurídicos na Central de notificações existente, sem canal externo. Detalhes em [DATA-MAPPING.md → "Notificações jurídicas"](./DATA-MAPPING.md#notificações-jurídicas-etapa-3c-a5). A6 não foi iniciado.
 - **A4 implementado (Etapa 3B, 01/12/2026)** na branch `feat/etapa3b-descoberta-processos`, empilhada sobre a A3 (PR #91), sem merge e sem deploy. "Processos identificados" usa só as comunicações já recebidas. Detalhes em [DATA-MAPPING.md → "Processos identificados"](./DATA-MAPPING.md#processos-identificados-etapa-3b-a4). A5 e A6 não foram iniciados.
 
 Histórico (27/11/2026):

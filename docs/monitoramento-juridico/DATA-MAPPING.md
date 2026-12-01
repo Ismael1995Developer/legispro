@@ -103,7 +103,37 @@ A caixa central da plataforma (`SijInboxItem`) não é lida. Nenhum fornecedor �
 - **Vincular a processo existente:** o processo precisa ser do escritório e do escopo de quem age. As comunicações abertas são ligadas pelo vínculo da caixa, o número do processo não muda e nenhum prazo é criado.
 - **Permissões:** listar exige `processes:VIEW`; ignorar, restaurar e vincular exigem `processes:EDIT`, com auditoria.
 
-**Limitações:** comunicação sem CNJ válido não gera sugestão. Comunicação já vinculada a um processo de número diferente também não. A A5 (notificações) não foi iniciada: a sugestão não avisa ninguém.
+**Limitações:** comunicação sem CNJ válido não gera sugestão. Comunicação já vinculada a um processo de número diferente também não. A sugestão criada numa ingestão ao vivo avisa pela A5 (abaixo).
+
+## Notificações jurídicas (Etapa 3C, A5)
+
+Tabelas novas: `LegalNotification` (um aviso por pessoa) e `LegalNotificationPreference` (categoria desligada por pessoa). Ficam no LegisPro; nada vai para a LeadForge.
+
+| Evento                 | Quando                                                                           | Quem recebe                                              | Origem (chave)                                |
+| ---------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------- |
+| Processo identificado  | A A4 cria a sugestão numa ingestão ao vivo; última comunicação com até 7 dias    | Administrador e quem tem `processes:VIEW` com escopo ALL | `discovery:<id>`                              |
+| Publicação judicial    | Comunicação nova de processo cadastrado, com até 7 dias                          | Advogado responsável, ativo e com `processes:VIEW`       | `publication:<id>`                            |
+| Monitoramento ativado  | A plataforma ativa uma OAB do escritório                                         | Administradores                                          | `oab-activated:<oab>:<data da ativação>`      |
+| Falha no monitoramento | Ativação recusada pelo fornecedor, ou busca retroativa que esgotou as tentativas | Administradores                                          | `activation-failed:<id>`, `retro-failed:<id>` |
+
+- **Sem duplicidade:** a chave única é (escritório, pessoa, tipo, origem). Reprocessar ou rodar em paralelo não cria outro aviso. Duas comunicações com o mesmo texto são duas origens.
+- **Não avisam:**
+  - o retroativo;
+  - a redistribuição de itens antigos;
+  - a varredura feita ao abrir "Processos identificados";
+  - a sugestão ignorada que recebe comunicação nova;
+  - restaurar uma sugestão.
+- **Texto:** só número do processo, tribunal (se não for sigilosa) e data. Nunca o inteiro teor, o órgão ou a classe de comunicação sigilosa. Nada é marcado como importante e nenhum prazo é criado.
+- **Leitura:** a cada consulta, o acesso é conferido de novo:
+  - permissão e escopo do processo;
+  - módulo Processos no plano;
+  - origem ainda existente no escritório;
+  - para Monitoramento, ser administrador.
+    Sem acesso, o aviso some da lista e da contagem.
+- **Preferências:** Processos, Publicações judiciais e Monitoramento jurídico podem ser desligadas por pessoa; desligar impede os próximos avisos. Sistema e Financeiro seguem as regras da LeadForge.
+- **Feature-058.8:** o aviso de publicação ao responsável saiu do lembrete e foi para a Central. Os lembretes já criados ficam.
+
+**Limitações:** sem fonte de movimentações, não há aviso de movimentação. Não há resumo diário nem agrupamento, porque não existe estrutura para isso. Não há envio por e-mail, WhatsApp ou SMS.
 
 ## Ingestão central e OAB monitorada (Bloco A1/A2)
 

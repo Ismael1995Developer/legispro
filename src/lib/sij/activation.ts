@@ -20,6 +20,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
+import { notifyMonitoringFailure } from "@/lib/notificacoes/juridicas";
 import {
   isResourceEnabled,
   parseEntitlements,
@@ -991,7 +992,7 @@ export async function closeActivation(
   const request = await loadRequest(db, id);
   const oab = await db.monitoredOab.findUniqueOrThrow({
     where: { id: request.monitoredOabId },
-    select: { sijStatus: true },
+    select: { sijStatus: true, uf: true, number: true },
   });
   if (input.action === "suspend") {
     if (oab.sijStatus !== "SUSPENDED") {
@@ -1063,6 +1064,19 @@ export async function closeActivation(
     await applyPlatformOabAction(
       request.monitoredOabId,
       { action: "suspend", actor: input.actor },
+      db,
+    );
+  }
+  // Etapa 3C (A5): ativação recusada pelo fornecedor é falha relevante para o
+  // escritório (pode pedir de novo). Cancelamento não avisa. Nunca lança.
+  if (nextStatus === "FAILED") {
+    await notifyMonitoringFailure(
+      {
+        tenantId: request.tenantId,
+        sourceKey: `activation-failed:${request.id}`,
+        title: "Não foi possível ativar o monitoramento",
+        body: `A ativação do monitoramento da OAB ${oab.uf} ${oab.number} não foi concluída. Você pode pedir de novo em Configurações.`,
+      },
       db,
     );
   }

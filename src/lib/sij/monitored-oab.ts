@@ -33,6 +33,7 @@ import {
   parseDjenOabList,
 } from "@/lib/djen/client";
 import { normalizeOab, parseOabText, type NormalizedOab } from "./oab";
+import { notifyMonitoringActivated } from "@/lib/notificacoes/juridicas";
 
 export const SIJ_OAB_STATUSES = [
   "NONE",
@@ -580,7 +581,7 @@ export async function applyPlatformOabAction(
       "NO_ACTOR",
     );
   }
-  return db.$transaction(async (tx) => {
+  const result = await db.$transaction(async (tx) => {
     const row = await tx.monitoredOab.findUnique({
       where: { id },
       select: {
@@ -707,8 +708,31 @@ export async function applyPlatformOabAction(
       },
       tx,
     );
-    return { tenantId: row.tenantId, status: to, activated: to === "ACTIVE" };
+    return {
+      tenantId: row.tenantId,
+      status: to,
+      activated: to === "ACTIVE",
+      oab: { id: row.id, uf: row.uf, number: row.number, at: now },
+    };
   });
+  // Etapa 3C (A5): aviso aos administradores DEPOIS do commit; nunca lança.
+  if (result.activated) {
+    await notifyMonitoringActivated(
+      {
+        tenantId: result.tenantId,
+        oabId: result.oab.id,
+        uf: result.oab.uf,
+        number: result.oab.number,
+        activatedAt: result.oab.at,
+      },
+      db,
+    );
+  }
+  return {
+    tenantId: result.tenantId,
+    status: result.status,
+    activated: result.activated,
+  };
 }
 
 /* --------------------------- índice da ingestão --------------------------- */
