@@ -1,54 +1,54 @@
-Proprietary License
+Licença proprietária
+Copyright (c) 2026 LeadForge Digital. Todos os direitos reservados.
 
-Copyright (c) 2026 LeadForge Digital. All rights reserved.
+1. Alcance
 
-This software, including its source code, object code, documentation,
-design, and all associated materials (collectively, the "Software"), is
-the proprietary and confidential property of LeadForge Digital ("Licensor").
-The Software is protected by copyright laws and international treaty
-provisions.
+Este aviso se aplica ao código-fonte, ao código-objeto, à documentação,
+às interfaces e aos demais materiais originais protegidos distribuídos
+sob seus termos, na extensão dos direitos detidos pelo titular.
 
-NO OPEN SOURCE LICENSE. The Software is NOT open source and is NOT
-licensed under any open source license (including, without limitation,
-the MIT, Apache, BSD, or GPL family of licenses). No rights are granted
-to the Software except as expressly set forth in a separate written
-commercial agreement executed by an authorized representative of
-LeadForge Digital.
+2. Autorização de uso
 
-Without such an express written agreement, no permission is granted to
-any person to:
+Qualquer uso, comercial ou não comercial, exige autorização prévia,
+expressa e por escrito do titular ou de seu representante autorizado,
+observadas as permissões legais aplicáveis. A autorização se limita aos
+materiais, atos e finalidades descritos no instrumento que a concede.
 
-  - copy, reproduce, or duplicate the Software, in whole or in part;
-  - modify, adapt, translate, or create derivative works based on the
-    Software;
-  - distribute, publish, sublicense, rent, lease, or lend the Software;
-  - sell or otherwise commercialize the Software or any portion of it;
-  - reverse engineer, decompile, or disassemble the Software, except to
-    the extent such restriction is prohibited by applicable law;
-  - remove, obscure, or alter any proprietary notice, label, or mark on
-    or in the Software;
-  - use the Software for any purpose, commercial or non-commercial,
-    outside the scope of an active, authorized subscription or license
-    granted by LeadForge Digital.
+A exigência de autorização abrange, no todo ou em parte, a instalação, a
+execução, a cópia, a reprodução, a modificação, a incorporação em outro
+produto, a publicação, a distribuição, o sublicenciamento, a locação, a
+venda e a oferta como serviço. Aplica-se também ao reaproveitamento de
+trechos ou componentes originais protegidos. Nos limites permitidos por
+lei, a mesma regra se aplica à engenharia reversa, à descompilação e à
+desmontagem. Preserve os avisos de titularidade nas cópias autorizadas.
 
-UNAUTHORIZED USE PROHIBITED. Any use, reproduction, or distribution of
-the Software not expressly authorized under a written commercial
-agreement with LeadForge Digital is strictly prohibited and may result
-in civil and criminal penalties, and will be prosecuted to the maximum
-extent possible under applicable law.
+3. Permissões existentes e materiais de terceiros
 
-NO WARRANTY. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
-KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT.
-IN NO EVENT SHALL LEADFORGE DIGITAL BE LIABLE FOR ANY CLAIM, DAMAGES, OR
-OTHER LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE
-OR THE USE OR OTHER DEALINGS IN THE SOFTWARE, EXCEPT AS EXPRESSLY SET
-FORTH IN A SEPARATE WRITTEN COMMERCIAL AGREEMENT.
+As autorizações já concedidas e as permissões de versões distribuídas sob
+a Unlicense continuam regidas pelos seus próprios termos. Componentes
+de terceiros conservam suas licenças e seus avisos de titularidade.
+Consulte THIRD_PARTY_NOTICES.md para os avisos do LegisPro.
 
-THIRD-PARTY COMPONENTS. The Software may include components licensed
-under open source or other third-party licenses. Those components remain
-governed by their own respective licenses, which are not superseded or
-affected by this notice. See THIRD_PARTY_NOTICES.md for details.
+A visualização e o fork na própria plataforma, quando o repositório for
+público, seguem os termos de serviço aplicáveis à hospedagem.
 
-For licensing inquiries, commercial agreements, or permitted use of the
-Software, contact LeadForge Digital.
+4. Medidas em caso de infração
+
+Em caso de infração a direitos sobre o material protegido, o titular pode
+buscar medidas judiciais para impedir ou fazer cessar a prática e pedir
+indenização por perdas e danos, quando cabível. O descumprimento de ordem
+judicial pode resultar na multa fixada pelo juízo. Multas contratuais
+podem ser exigidas quando pactuadas em cláusula válida, observados os
+requisitos e limites legais.
+
+No Brasil, essas medidas observam a Lei nº 9.609/1998, em especial o
+art. 14, e, no caso da cláusula penal, os arts. 408 a 416 do Código Civil.
+
+5. Garantias e responsabilidades
+
+Nos limites da legislação, o material é fornecido no estado em que se
+encontra, sem garantias adicionais. As garantias e responsabilidades
+previstas em lei ou em contrato aplicável são preservadas.
+
+Pedidos de autorização podem ser encaminhados pelos canais oficiais da
+LeadForge Digital. https://leadforgedigital.com.br/
