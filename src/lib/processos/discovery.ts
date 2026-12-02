@@ -56,6 +56,12 @@ interface Aggregate {
   provider: string;
   tribunal: string | null;
   classe: string | null;
+  /** A5.1B: distribuição consolidada das comunicações. */
+  rev: boolean;
+  ndept: number;
+  dept: number | null;
+  nresp: number;
+  resp: number | null;
 }
 
 /** Dígito verificador em SQL (mesma regra de `isValidCnj`), para a
@@ -85,6 +91,11 @@ export interface CreatedDiscovery {
   hasSigilosa: boolean;
   tribunal: string | null;
   lastAvailableAt: Date | null;
+  /** A5.1B: distribuição (quem pode ver e ser avisado). */
+  routing: string | null;
+  departmentId: number | null;
+  responsibleUserId: number | null;
+  processId: number | null;
 }
 
 /**
@@ -113,7 +124,13 @@ export async function refreshDiscoveriesDetailed(
       (array_agg(upper(btrim(cp."tribunal")) ORDER BY cp."availableAt" DESC, cp."id" DESC)
         FILTER (WHERE cp."category" <> 'SIGILOSO' AND btrim(coalesce(cp."tribunal", '')) <> ''))[1] AS tribunal,
       (array_agg(left(btrim(cp."classe"), 180) ORDER BY cp."availableAt" DESC, cp."id" DESC)
-        FILTER (WHERE cp."category" <> 'SIGILOSO' AND btrim(coalesce(cp."classe", '')) <> ''))[1] AS classe
+        FILTER (WHERE cp."category" <> 'SIGILOSO' AND btrim(coalesce(cp."classe", '')) <> ''))[1] AS classe,
+      coalesce(bool_or(cp."routing" = 'REVISAO'), false) AS rev,
+      count(DISTINCT cp."departmentId") FILTER (WHERE cp."routing" = 'OAB')::int AS ndept,
+      min(cp."departmentId") FILTER (WHERE cp."routing" = 'OAB') AS dept,
+      count(DISTINCT cp."responsibleUserId")
+        FILTER (WHERE cp."routing" = 'OAB' AND cp."responsibleUserId" IS NOT NULL)::int AS nresp,
+      min(cp."responsibleUserId") FILTER (WHERE cp."routing" = 'OAB') AS resp
     FROM "CourtPublication" cp
     WHERE cp."tenantId" = ${tenantId}
       AND cp."processNumber" IN (${Prisma.join(valid)})
@@ -142,18 +159,27 @@ export async function refreshDiscoveriesDetailed(
   );
   let created: CreatedDiscovery[] = [];
   if (rows.length) {
-    const values = rows.map(
-      (r) =>
-        Prisma.sql`(${tenantId}, ${r.processNumber}, ${r.provider}, ${r.n}::int, ${r.tribunal}::text, ${r.classe}::text, ${r.sig}::boolean, ${r.last}::timestamp, ${now}::timestamp, ${now}::timestamp, ${now}::timestamp, ${now}::timestamp)`,
-    );
+    // A5.1B: mesmo departamento em todas as comunicações → OAB; departamentos
+    // diferentes (ou alguma em revisão) → REVISAO, sem departamento.
+    const values = rows.map((r) => {
+      const routing =
+        r.rev || r.ndept > 1 ? "REVISAO" : r.ndept === 1 ? "OAB" : null;
+      const dept = routing === "OAB" ? r.dept : null;
+      const resp = routing === "OAB" && r.nresp === 1 ? r.resp : null;
+      return Prisma.sql`(${tenantId}, ${r.processNumber}, ${r.provider}, ${r.n}::int, ${r.tribunal}::text, ${r.classe}::text, ${r.sig}::boolean, ${r.last}::timestamp, ${now}::timestamp, ${now}::timestamp, ${now}::timestamp, ${now}::timestamp, ${routing}::text, ${dept}::int, ${resp}::int)`;
+    });
     const returned = await db.$queryRaw<
       Array<CreatedDiscovery & { inserted: boolean }>
     >`
       INSERT INTO "ProcessDiscovery" AS d ("tenantId", "processNumber", "provider",
         "communications", "tribunal", "classe", "hasSigilosa", "lastAvailableAt",
-        "firstSeenAt", "lastSeenAt", "createdAt", "updatedAt")
+        "firstSeenAt", "lastSeenAt", "createdAt", "updatedAt",
+        "routing", "departmentId", "responsibleUserId")
       VALUES ${Prisma.join(values)}
       ON CONFLICT ("tenantId", "processNumber") DO UPDATE SET
+        "routing" = CASE WHEN d."routing" = 'MANUAL' THEN d."routing" ELSE EXCLUDED."routing" END,
+        "departmentId" = CASE WHEN d."routing" = 'MANUAL' THEN d."departmentId" ELSE EXCLUDED."departmentId" END,
+        "responsibleUserId" = CASE WHEN d."routing" = 'MANUAL' THEN d."responsibleUserId" ELSE EXCLUDED."responsibleUserId" END,
         "communications" = EXCLUDED."communications",
         "tribunal" = coalesce(EXCLUDED."tribunal", d."tribunal"),
         "classe" = coalesce(EXCLUDED."classe", d."classe"),
@@ -167,7 +193,8 @@ export async function refreshDiscoveriesDetailed(
           THEN EXCLUDED."lastSeenAt" ELSE d."lastSeenAt" END,
         "updatedAt" = EXCLUDED."updatedAt"
       RETURNING d."id", d."processNumber", d."status", d."hasSigilosa",
-        d."tribunal", d."lastAvailableAt", (d.xmax = 0) AS inserted`;
+        d."tribunal", d."lastAvailableAt", d."routing", d."departmentId",
+        d."responsibleUserId", d."processId", (d.xmax = 0) AS inserted`;
     created = returned
       .filter((r) => r.inserted)
       .map(({ inserted: _inserted, ...rest }) => rest);
@@ -268,12 +295,18 @@ export interface DiscoveryDTO {
   lastSeenAt: string;
   decidedAt: string | null;
   processId: number | null;
+  /** A5.1B: distribuição (OAB, REVISAO, MANUAL ou nula) e destino. */
+  routing: string | null;
+  departmentId: number | null;
+  departmentName: string | null;
 }
 
 export async function listDiscoveries(
   tenantId: string,
   input: { status?: DiscoveryStatus; page?: number; pageSize?: number } = {},
   db: DbClient = prisma,
+  /** A5.1B: escopo de quem lista; vale para a lista e para as abas. */
+  scopeWhere?: Prisma.ProcessDiscoveryWhereInput,
 ): Promise<{
   items: DiscoveryDTO[];
   total: number;
@@ -284,10 +317,12 @@ export async function listDiscoveries(
   const page = Math.max(1, input.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, input.pageSize ?? 30));
   const status = input.status ?? "PENDENTE";
-  const where = { tenantId, status };
+  const scoped = scopeWhere ? { AND: [scopeWhere] } : {};
+  const where = { tenantId, status, ...scoped };
   const [rows, total, grouped] = await Promise.all([
     db.processDiscovery.findMany({
       where,
+      include: { department: { select: { name: true } } },
       orderBy: [{ lastSeenAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -295,7 +330,7 @@ export async function listDiscoveries(
     db.processDiscovery.count({ where }),
     db.processDiscovery.groupBy({
       by: ["status"],
-      where: { tenantId },
+      where: { tenantId, ...scoped },
       _count: { _all: true },
     }),
   ]);
@@ -322,6 +357,9 @@ export async function listDiscoveries(
         lastSeenAt: row.lastSeenAt.toISOString(),
         decidedAt: row.decidedAt?.toISOString() ?? null,
         processId: row.processId,
+        routing: row.routing,
+        departmentId: row.departmentId,
+        departmentName: row.department?.name ?? null,
       };
     }),
     total,
@@ -329,6 +367,64 @@ export async function listDiscoveries(
     pageSize,
     counts,
   };
+}
+
+/** A5.1B: o necessário para o ponto único de escopo da sugestão. */
+export function getDiscoveryScopeRecord(
+  id: number,
+  tenantId: string,
+  db: DbClient = prisma,
+) {
+  return db.processDiscovery.findFirst({
+    where: { id, tenantId },
+    select: {
+      processId: true,
+      routing: true,
+      departmentId: true,
+      responsibleUserId: true,
+      process: {
+        select: {
+          responsibleLawyerId: true,
+          departmentId: true,
+          departmentSource: true,
+        },
+      },
+    },
+  });
+}
+
+/**
+ * A5.1B — revisão autorizada: uma pessoa decide o destino de uma sugestão
+ * (por exemplo, OABs de departamentos diferentes). Vira MANUAL e a
+ * ingestão nunca mais a reescreve. Quem chama confere a autorização.
+ */
+export async function routeDiscovery(
+  id: number,
+  tenantId: string,
+  input: { departmentId: number; responsibleUserId: number | null },
+  actorId: number,
+  db: DbClient = prisma,
+): Promise<void> {
+  const current = await db.processDiscovery.findFirst({
+    where: { id, tenantId },
+    select: { routing: true, departmentId: true, responsibleUserId: true },
+  });
+  if (!current) throw new DiscoveryError("Sugestão não encontrada", 404);
+  await db.processDiscovery.updateMany({
+    where: { id, tenantId },
+    data: { routing: "MANUAL", ...input },
+  });
+  await recordAudit(
+    {
+      actorId,
+      tenantId,
+      action: "PROCESS_DISCOVERY_ROUTE",
+      entityType: "ProcessDiscovery",
+      entityId: id,
+      changes: { before: current, after: { routing: "MANUAL", ...input } },
+    },
+    db,
+  );
 }
 
 /* --------------------------------- decisões ------------------------------- */

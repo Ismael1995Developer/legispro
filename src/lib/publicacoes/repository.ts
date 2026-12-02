@@ -181,6 +181,8 @@ export async function listPublications(
   tenantId: string,
   input: ListPublicationsInput = {},
   db: DbClient = prisma,
+  /** A5.1B: escopo de quem lista (sempre por AND). */
+  scopeWhere?: Prisma.CourtPublicationWhereInput,
 ): Promise<{
   items: PublicationDTO[];
   total: number;
@@ -189,7 +191,10 @@ export async function listPublications(
 }> {
   const page = Math.max(1, input.page ?? 1);
   const pageSize = Math.min(100, Math.max(1, input.pageSize ?? 30));
-  const where: Prisma.CourtPublicationWhereInput = { tenantId };
+  const where: Prisma.CourtPublicationWhereInput = {
+    tenantId,
+    ...(scopeWhere ? { AND: [scopeWhere] } : {}),
+  };
   if (input.status === "ABERTAS") where.status = { in: ["NOVA", "VINCULADA"] };
   else if (input.status) where.status = input.status;
   if (input.processId) where.processId = input.processId;
@@ -229,14 +234,40 @@ export async function getPublication(
   return row ? toDTO(row) : null;
 }
 
+/** A5.1B: o necessário para o ponto único de escopo da comunicação. */
+export async function getPublicationScopeRecord(
+  id: number,
+  tenantId: string,
+  db: DbClient = prisma,
+) {
+  return db.courtPublication.findFirst({
+    where: { id, tenantId },
+    select: {
+      processId: true,
+      routing: true,
+      departmentId: true,
+      responsibleUserId: true,
+      process: {
+        select: {
+          responsibleLawyerId: true,
+          departmentId: true,
+          departmentSource: true,
+        },
+      },
+    },
+  });
+}
+
 /** Contagem por status (abas da caixa). */
 export async function countPublicationsByStatus(
   tenantId: string,
   db: DbClient = prisma,
+  /** A5.1B: a contagem segue o mesmo escopo da lista. */
+  scopeWhere?: Prisma.CourtPublicationWhereInput,
 ): Promise<Record<PublicationStatus, number>> {
   const rows = await db.courtPublication.groupBy({
     by: ["status"],
-    where: { tenantId },
+    where: { tenantId, ...(scopeWhere ? { AND: [scopeWhere] } : {}) },
     _count: { _all: true },
   });
   const counts = { NOVA: 0, VINCULADA: 0, TRATADA: 0, DESCARTADA: 0 };
@@ -476,7 +507,7 @@ export async function getSuggestionForDecision(
       publicationId: true,
       fromStageId: true,
       toStageId: true,
-      action: { select: { id: true, responsibleId: true } },
+      action: { select: { id: true, responsibleId: true, processId: true } },
     },
   });
   if (!suggestion) throw new PublicationError("Sugestão não encontrada", 404);

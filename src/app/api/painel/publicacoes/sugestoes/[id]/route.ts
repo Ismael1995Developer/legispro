@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { actionProcessVisible } from "@/lib/acoes/process-scope";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { scopeContextFor } from "@/lib/permissions/repository";
@@ -32,7 +33,14 @@ export async function POST(req: NextRequest, { params }: Params) {
     }
     const suggestion = await getSuggestionForDecision(id, tenantId);
     const scopeContext = await scopeContextFor(user.id, scope);
-    if (!isOwnerInScope(scope, suggestion.action.responsibleId, scopeContext)) {
+    if (
+      !isOwnerInScope(scope, suggestion.action.responsibleId, scopeContext) ||
+      !(await actionProcessVisible(
+        user,
+        suggestion.action.processId,
+        tenant.tenantId,
+      ))
+    ) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre esta ação." },
         { status: 403 },

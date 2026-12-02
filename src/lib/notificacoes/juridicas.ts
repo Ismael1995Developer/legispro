@@ -36,7 +36,11 @@ import {
 } from "@/lib/permissions/repository";
 import { can } from "@/lib/permissions/engine";
 import type { PermissionScope } from "@/lib/permissions/catalog";
-import { isRecordInScope } from "@/lib/permissions/scope-filters";
+import {
+  isRecordInScope,
+  isRoutedInScope,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import {
   isResourceEnabled,
   parseEntitlements,
@@ -271,6 +275,11 @@ export interface DiscoveryForNotice {
   tribunal: string | null;
   lastAvailableAt: Date | null;
   status: string;
+  /** A5.1B: distribuição; define quem pode ver e ser avisado. */
+  routing?: string | null;
+  departmentId?: number | null;
+  responsibleUserId?: number | null;
+  processId?: number | null;
 }
 
 /**
@@ -291,16 +300,39 @@ export function notifyDiscoveredProcesses(
     );
     if (!fresh.length) return 0;
     if (!(await tenantHasProcesses(db, tenantId))) return 0;
+    // A5.1B: avisa exatamente quem pode VER a sugestão — escopo ALL, o
+    // departamento de destino (DEPARTMENT), o responsável padrão e quem está
+    // acima dele na hierarquia (SUBORDINATES). Em REVISAO, só quem vê tudo.
     const members = await activeMembers(db, tenantId);
-    const recipients: number[] = [];
+    const viewers: Array<{
+      userId: number;
+      scope: PermissionScope;
+      ctx: ScopeContext;
+    }> = [];
     for (const m of members) {
-      if ((await processViewScope(m.userId, m.role)) === "ALL") {
-        recipients.push(m.userId);
+      const scope = await processViewScope(m.userId, m.role);
+      if (scope) {
+        viewers.push({
+          userId: m.userId,
+          scope,
+          ctx: await scopeContextFor(m.userId, scope),
+        });
       }
     }
-    if (!recipients.length) return 0;
+    if (!viewers.length) return 0;
     let created = 0;
     for (const d of fresh) {
+      const record = {
+        processId: d.processId ?? null,
+        process: null,
+        routing: d.routing ?? null,
+        departmentId: d.departmentId ?? null,
+        responsibleUserId: d.responsibleUserId ?? null,
+      };
+      const recipients = viewers
+        .filter((v) => isRoutedInScope(v.scope, record, v.ctx))
+        .map((v) => v.userId);
+      if (!recipients.length) continue;
       const numero = formatCnj(d.processNumber);
       // Comunicação sigilosa não fornece tribunal nem classe.
       const tribunal = d.hasSigilosa ? null : d.tribunal;
@@ -449,7 +481,20 @@ async function visibleRows(
             tenantId: viewer.tenantId,
             id: { in: ids((r) => r.discoveryId) },
           },
-          select: { id: true },
+          select: {
+            id: true,
+            processId: true,
+            routing: true,
+            departmentId: true,
+            responsibleUserId: true,
+            process: {
+              select: {
+                responsibleLawyerId: true,
+                departmentId: true,
+                departmentSource: true,
+              },
+            },
+          },
         }),
         db.courtPublication.findMany({
           where: {
@@ -461,18 +506,17 @@ async function visibleRows(
       ])
     : [[], [], []];
   const owner = new Map(processes.map((p) => [p.id, p]));
-  const discoveryIds = new Set(discoveries.map((d) => d.id));
+  const discoveryById = new Map(discoveries.map((d) => [d.id, d]));
   const publicationIds = new Set(publications.map((p) => p.id));
 
   return rows.filter((r) => {
     if (r.category === "MONITORAMENTO") return viewer.role === "ADMIN";
     if (!scope) return false;
     if (r.category === "PROCESSOS") {
-      return (
-        scope === "ALL" &&
-        r.discoveryId !== null &&
-        discoveryIds.has(r.discoveryId)
-      );
+      // A5.1B: a mesma regra da lista "Processos identificados".
+      const discovery =
+        r.discoveryId !== null ? discoveryById.get(r.discoveryId) : undefined;
+      return !!discovery && isRoutedInScope(scope, discovery, ctx);
     }
     // PUBLICACOES: o processo continua no escritório e no escopo da pessoa.
     if (r.processId === null || !owner.has(r.processId)) return false;

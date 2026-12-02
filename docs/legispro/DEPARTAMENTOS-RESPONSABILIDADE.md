@@ -79,11 +79,10 @@ npx tsx scripts/organizacao/backfill-departamentos.ts --aplicar
 
 ## Pendências conhecidas
 
-- **Exportação com `EXPORT`:** nenhum cargo padrão concede `EXPORT`. Exigir essa permissão bloquearia quem exporta hoje, então ficou só o escopo. A decisão é de produto.
-- **Painel inicial:** os contadores e as listas de próximos prazos e audiências são do escritório inteiro para quem tem `dashboard:VIEW`. Isso é anterior a esta entrega e envolve prazos, audiências e leads.
-- **Caixa de publicações e "Processos identificados":** listam o escritório inteiro para `processes:VIEW`.
-  - Comunicação sem processo ainda não tem dono.
-  - A A5.1B (OAB → departamento) dá a base para restringir.
-- **Widget do DJEN** (`/api/painel/publicacoes`): exige só login. Anterior a esta entrega.
-- **Ações vinculadas a processo:** seguem o escopo próprio (`LegalAction.responsibleId`). O escopo do processo entra na A5.1B/C.
+- As pendências de escopo registradas na A5.1A foram resolvidas na A5.1B (`docs/legispro/DISTRIBUICAO-OAB.md`):
+  - exportação com `EXPORT`;
+  - painel inicial e executivo;
+  - caixa de publicações e "Processos identificados";
+  - widget do DJEN;
+  - ações ligadas a processo.
 - **`NOT NULL`:** fase 6 do plano acima.

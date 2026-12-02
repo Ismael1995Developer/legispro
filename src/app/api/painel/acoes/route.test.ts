@@ -28,6 +28,12 @@ const permRepoMock = vi.hoisted(() => {
     getDepartmentPeerIds,
     getUserDepartmentIds: vi.fn(async () => [] as number[]),
     getSubordinateIds: vi.fn(async (id: number) => [id]),
+    // A5.1B: o processo da ação também é conferido; aqui a pessoa vê todos
+    // os processos, então vale só o escopo da ação (o que estes testes medem).
+    getEffectivePermissions: vi.fn(
+      async () =>
+        new Map([["processes:view", { scope: "ALL", isOverride: false }]]),
+    ),
     scopeContextFor: vi.fn(async (userId: number, scope: string) =>
       scope === "DEPARTMENT"
         ? {

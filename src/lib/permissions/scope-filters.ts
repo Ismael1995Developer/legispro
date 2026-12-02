@@ -265,3 +265,84 @@ export function isRecordInScope(
     (ctx.departmentIds ?? []).includes(record.departmentId)
   );
 }
+
+/* ---------------- A5.1B: comunicações e sugestões distribuídas -------------- */
+
+/** Comunicação/sugestão para o ponto único de escopo. */
+export interface RoutedRecord {
+  processId: number | null;
+  /** Processo vinculado (responsável e departamento), quando há. */
+  process?: ResponsibilityRecord | null;
+  routing: string | null;
+  departmentId: number | null;
+  responsibleUserId: number | null;
+}
+
+/** Distribuição que abre escopo (REVISAO e nulo: só quem vê tudo). */
+const OPEN_ROUTING = ["OAB", "MANUAL"];
+
+function routedOr(scope: PermissionScope, ctx: ScopeContext) {
+  const owner = ownerMatch(scope, ctx);
+  const or: Record<string, unknown>[] = [
+    // Ligada a processo: vale o escopo do PROCESSO (a distribuição nunca
+    // abre um processo protegido).
+    { processId: { not: null }, process: processScopeWhere(scope, ctx) ?? {} },
+  ];
+  if (owner !== undefined) {
+    or.push({
+      processId: null,
+      routing: { in: OPEN_ROUTING },
+      responsibleUserId: owner,
+    });
+  }
+  if (scope === "DEPARTMENT") {
+    or.push({
+      processId: null,
+      routing: { in: OPEN_ROUTING },
+      departmentId: { in: ctx.departmentIds ?? [] },
+    });
+  }
+  return { AND: [{ OR: or }] };
+}
+
+/** Caixa de publicações. `undefined` = sem filtro adicional (ALL). */
+export function publicationScopeWhere(
+  scope: PermissionScope,
+  ctx: ScopeContext,
+): Prisma.CourtPublicationWhereInput | undefined {
+  if (scope === "ALL") return undefined;
+  return routedOr(scope, ctx) as Prisma.CourtPublicationWhereInput;
+}
+
+/** "Processos identificados". `undefined` = sem filtro adicional (ALL). */
+export function discoveryScopeWhere(
+  scope: PermissionScope,
+  ctx: ScopeContext,
+): Prisma.ProcessDiscoveryWhereInput | undefined {
+  if (scope === "ALL") return undefined;
+  return routedOr(scope, ctx) as Prisma.ProcessDiscoveryWhereInput;
+}
+
+/** Ponto único de `publicationScopeWhere`/`discoveryScopeWhere`. */
+export function isRoutedInScope(
+  scope: PermissionScope,
+  record: RoutedRecord,
+  ctx: ScopeContext,
+): boolean {
+  if (scope === "ALL") return true;
+  if (record.processId !== null) {
+    return !!record.process && isRecordInScope(scope, record.process, ctx);
+  }
+  if (!record.routing || !OPEN_ROUTING.includes(record.routing)) return false;
+  if (
+    record.responsibleUserId !== null &&
+    isOwnerInScope(scope, record.responsibleUserId, ctx)
+  ) {
+    return true;
+  }
+  return (
+    scope === "DEPARTMENT" &&
+    record.departmentId !== null &&
+    (ctx.departmentIds ?? []).includes(record.departmentId)
+  );
+}

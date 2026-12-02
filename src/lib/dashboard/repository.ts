@@ -20,6 +20,12 @@ import {
   type DashboardPeriods,
 } from "./date";
 import type { DashboardData, DashboardFinance } from "./types";
+import {
+  FULL_ACCESS,
+  dashboardWhere,
+  legalActionWhere,
+  type DashboardAccess,
+} from "./access";
 import { refreshGoogleShadowsIfStale } from "@/lib/agenda/google-pull";
 
 /** Categorias de compromisso que não têm tabela própria (só AgendaEvent). */
@@ -184,10 +190,36 @@ const processSelect = {
   },
 } satisfies Prisma.ProcessDefaultArgs;
 
+/** A5.1B: contagem/lista só com acesso ao recurso; sem acesso, zero/vazio. */
+const count = <W>(where: W | null, run: (where: W) => Promise<number>) =>
+  where === null ? Promise.resolve(0) : run(where);
+const list = <W, T>(where: W | null, run: (where: W) => Promise<T[]>) =>
+  where === null ? Promise.resolve([] as T[]) : run(where);
+
+const EMPTY_FINANCE: DashboardFinance = {
+  aReceber: 0,
+  recebido: 0,
+  aPagar: 0,
+  saldo: 0,
+  vencido: 0,
+};
+
 export async function getDashboard(
   tenantId: string,
   now = new Date(),
+  /** A5.1B: permissão e escopo de quem vê; omitido = escritório inteiro. */
+  access: DashboardAccess = FULL_ACCESS,
 ): Promise<DashboardData> {
+  const W = dashboardWhere(access);
+  // Espelho de prazo de ação: só com a AÇÃO (e o processo dela) no escopo.
+  const agendaWithAction = (
+    where: Prisma.AgendaEventWhereInput | null,
+  ): Prisma.AgendaEventWhereInput | null => {
+    if (where === null || !access.actions) return null;
+    const action = legalActionWhere({}, access);
+    if (!Object.keys(action).length) return where;
+    return { AND: [where, { legalAction: action }] };
+  };
   const periods = dashboardPeriods(now);
   const todayRange = {
     gte: periods.todayStart,
@@ -234,146 +266,210 @@ export async function getDashboard(
     prazosDaAcao,
     prazosDaAcaoVencidos,
   ] = await Promise.all([
-    prisma.client.count({ where: { tenantId, isActive: true } }),
-    prisma.process.count({ where: { tenantId, status: "em_andamento" } }),
-    prisma.deadline.count({
-      where: {
+    count(W.client({ tenantId, isActive: true }), (where) =>
+      prisma.client.count({ where }),
+    ),
+    count(W.process({ tenantId, status: "em_andamento" }), (where) =>
+      prisma.process.count({ where }),
+    ),
+    count(
+      W.deadline({
         process: { tenantId },
         completedAt: null,
         dueDate: { gte: periods.todayStart, lt: periods.next7Start },
-      },
-    }),
-    prisma.deadline.count({
-      where: {
+      }),
+      (where) => prisma.deadline.count({ where }),
+    ),
+    count(
+      W.deadline({
         process: { tenantId },
         completedAt: null,
         dueDate: { lt: periods.todayStart },
-      },
-    }),
-    prisma.hearing.count({
-      where: {
+      }),
+      (where) => prisma.deadline.count({ where }),
+    ),
+    count(
+      W.hearing({
         process: { tenantId },
         status: "agendada",
         date: { gte: periods.todayStart, lt: periods.next30Start },
-      },
-    }),
-    prisma.lead.count({
-      where: { tenantId, temperature: "hot", isBot: false },
-    }),
-    prisma.booking.count({ where: { tenantId, status: "NOVO" } }),
-    computeDashboardFinance(periods, tenantId),
-    prisma.deadline.findMany({
-      where: {
+      }),
+      (where) => prisma.hearing.count({ where }),
+    ),
+    count(W.lead({ tenantId, temperature: "hot", isBot: false }), (where) =>
+      prisma.lead.count({ where }),
+    ),
+    count(W.booking({ tenantId, status: "NOVO" }), (where) =>
+      prisma.booking.count({ where }),
+    ),
+    W.financeVisible
+      ? computeDashboardFinance(periods, tenantId)
+      : Promise.resolve(EMPTY_FINANCE),
+    list(
+      W.deadline({
         process: { tenantId },
         completedAt: null,
         dueDate: { gte: periods.todayStart },
-      },
-      orderBy: { dueDate: "asc" },
-      take: 6,
-      include: { process: processSelect },
-    }),
-    prisma.hearing.findMany({
-      where: {
+      }),
+      (where) =>
+        prisma.deadline.findMany({
+          where,
+          orderBy: { dueDate: "asc" },
+          take: 6,
+          include: { process: processSelect },
+        }),
+    ),
+    list(
+      W.hearing({
         process: { tenantId },
         status: "agendada",
         date: { gte: periods.todayStart },
-      },
-      orderBy: { date: "asc" },
-      take: 5,
-      include: { process: processSelect },
-    }),
-    prisma.booking.findMany({
-      where: { tenantId, status: "NOVO" },
-      orderBy: { createdAt: "desc" },
-      take: 5,
-    }),
-    prisma.lead.findMany({
-      where: { tenantId, temperature: "hot", isBot: false },
-      orderBy: { lastSeenAt: "desc" },
-      take: 5,
-    }),
-    prisma.deadline.count({
-      where: { process: { tenantId }, completedAt: null, dueDate: todayRange },
-    }),
-    prisma.hearing.count({
-      where: { process: { tenantId }, status: "agendada", date: todayRange },
-    }),
-    prisma.attendance.count({ where: { tenantId, createdAt: todayRange } }),
-    prisma.booking.count({
-      where: {
+      }),
+      (where) =>
+        prisma.hearing.findMany({
+          where,
+          orderBy: { date: "asc" },
+          take: 5,
+          include: { process: processSelect },
+        }),
+    ),
+    list(W.booking({ tenantId, status: "NOVO" }), (where) =>
+      prisma.booking.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        take: 5,
+      }),
+    ),
+    list(W.lead({ tenantId, temperature: "hot", isBot: false }), (where) =>
+      prisma.lead.findMany({
+        where,
+        orderBy: { lastSeenAt: "desc" },
+        take: 5,
+      }),
+    ),
+    count(
+      W.deadline({
+        process: { tenantId },
+        completedAt: null,
+        dueDate: todayRange,
+      }),
+      (where) => prisma.deadline.count({ where }),
+    ),
+    count(
+      W.hearing({
+        process: { tenantId },
+        status: "agendada",
+        date: todayRange,
+      }),
+      (where) => prisma.hearing.count({ where }),
+    ),
+    count(W.attendance({ tenantId, createdAt: todayRange }), (where) =>
+      prisma.attendance.count({ where }),
+    ),
+    count(
+      W.booking({
         tenantId,
         preferredDate: periods.todayKey,
         status: { in: ["NOVO", "CONFIRMADO"] },
-      },
-    }),
-    prisma.legalAction.count({
-      where: { ...activeAction, tenantId, dueDate: todayRange },
-    }),
-    prisma.process.count({ where: { tenantId, status: "pre_protocolo" } }),
+      }),
+      (where) => prisma.booking.count({ where }),
+    ),
+    count(
+      W.action({ ...activeAction, tenantId, dueDate: todayRange }),
+      (where) => prisma.legalAction.count({ where }),
+    ),
+    count(W.process({ tenantId, status: "pre_protocolo" }), (where) =>
+      prisma.process.count({ where }),
+    ),
     // Mesma definição de "vencido" de src/lib/reminders/repository.ts
     // (buildWhere com `overdue`): não resolvido e dueAt/snoozedUntil <= agora.
-    prisma.entityReminder.count({
-      where: {
+    count(
+      W.reminder({
         tenantId,
         status: { in: ["PENDING", "SNOOZED"] },
         OR: [
           { status: "PENDING", dueAt: { lte: now } },
           { status: "SNOOZED", snoozedUntil: { lte: now } },
         ],
-      },
-    }),
-    prisma.client.count({ where: { tenantId, createdAt: monthRange } }),
-    prisma.attendance.count({ where: { tenantId, createdAt: monthRange } }),
-    prisma.process.count({ where: { tenantId, createdAt: monthRange } }),
-    prisma.legalAction.count({ where: { tenantId, createdAt: monthRange } }),
-    prisma.agreement.count({ where: { tenantId, createdAt: monthRange } }),
+      }),
+      (where) => prisma.entityReminder.count({ where }),
+    ),
+    count(W.client({ tenantId, createdAt: monthRange }), (where) =>
+      prisma.client.count({ where }),
+    ),
+    count(W.attendance({ tenantId, createdAt: monthRange }), (where) =>
+      prisma.attendance.count({ where }),
+    ),
+    count(W.process({ tenantId, createdAt: monthRange }), (where) =>
+      prisma.process.count({ where }),
+    ),
+    count(W.action({ tenantId, createdAt: monthRange }), (where) =>
+      prisma.legalAction.count({ where }),
+    ),
+    count(W.agreement({ tenantId, createdAt: monthRange }), (where) =>
+      prisma.agreement.count({ where }),
+    ),
     // Eventos da Agenda do escritório (Reunião/Perícia/Outro criados aqui +
     // os vindos do Google) dos próximos 30 dias.
-    prisma.agendaEvent.findMany({
-      where: {
+    list(
+      W.agenda({
         tenantId,
         status: { notIn: ["CONCLUIDO", "CANCELADO"] },
         start: { gte: periods.todayStart, lt: periods.next30Start },
-      },
-      select: { category: true, start: true },
-    }),
-    // Prazos gravados na ação (espelho na Agenda), para a lista bater com o calendário.
-    prisma.agendaEvent.findMany({
-      where: {
-        tenantId,
-        legalActionId: { not: null },
-        category: "PRAZO",
-        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
-        start: { gte: periods.todayStart },
-      },
-      orderBy: { start: "asc" },
-      take: 6,
-      select: {
-        id: true,
-        title: true,
-        start: true,
-        legalActionId: true,
-        processId: true,
-        client: { select: { name: true } },
-        process: {
+      }),
+      (where) =>
+        prisma.agendaEvent.findMany({
+          where,
+          select: { category: true, start: true },
+        }),
+    ),
+    // Prazos gravados na ação (espelho na Agenda), para a lista bater com o
+    // calendário. A5.1B: também com o escopo da AÇÃO e do processo.
+    list(
+      agendaWithAction(
+        W.agenda({
+          tenantId,
+          legalActionId: { not: null },
+          category: "PRAZO",
+          status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+          start: { gte: periods.todayStart },
+        }),
+      ),
+      (where) =>
+        prisma.agendaEvent.findMany({
+          where,
+          orderBy: { start: "asc" },
+          take: 6,
           select: {
-            processNumber: true,
+            id: true,
+            title: true,
+            start: true,
+            legalActionId: true,
+            processId: true,
             client: { select: { name: true } },
+            process: {
+              select: {
+                processNumber: true,
+                client: { select: { name: true } },
+              },
+            },
           },
-        },
-      },
-    }),
+        }),
+    ),
     // BUG-013: só o espelho do prazo da ação. Prazo manual e do Google
     // ficavam somados aqui (e o do Google pode repetir um prazo de processo).
-    prisma.agendaEvent.count({
-      where: {
-        tenantId,
-        legalActionId: { not: null },
-        category: "PRAZO",
-        status: { notIn: ["CONCLUIDO", "CANCELADO"] },
-        start: { lt: periods.todayStart },
-      },
-    }),
+    count(
+      agendaWithAction(
+        W.agenda({
+          tenantId,
+          legalActionId: { not: null },
+          category: "PRAZO",
+          status: { notIn: ["CONCLUIDO", "CANCELADO"] },
+          start: { lt: periods.todayStart },
+        }),
+      ),
+      (where) => prisma.agendaEvent.count({ where }),
+    ),
   ]);
   const agenda = countAgendaEvents(agendaEvents, periods);
 
@@ -399,6 +495,7 @@ export async function getDashboard(
       agendamentosNovos,
     },
     finance,
+    financeVisible: W.financeVisible,
     proximosPrazos: [
       ...prazos.map((deadline) => ({
         id: deadline.id,

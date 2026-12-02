@@ -316,6 +316,19 @@ export default function ProcessoForm({
       }
       setAceitos(preenchidos);
       setVincular(true);
+      // A5.1B: departamento e responsável sugeridos pela distribuição da OAB,
+      // só se a pessoa ainda não mexeu neles (ela confirma ao salvar).
+      const destino = result.distribution;
+      if (destino?.departmentId != null && !dirtyFields.departmentId) {
+        setValue("departmentId", String(destino.departmentId));
+      }
+      if (
+        destino?.responsibleUserId != null &&
+        !dirtyFields.responsibleLawyerId &&
+        !getValues("responsibleLawyerId")
+      ) {
+        setValue("responsibleLawyerId", String(destino.responsibleUserId));
+      }
     },
     [dirtyFields, getValues, setValue],
   );
