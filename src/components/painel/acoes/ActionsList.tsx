@@ -8,7 +8,7 @@ import type {
   LegalActionStageDTO,
 } from "@/lib/acoes/types";
 import type { ActionSort } from "@/lib/acoes/sort";
-import { formatCnj } from "@/lib/processos/cnj";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { DueBadge, PRIORITY_LABELS } from "./ActionKanbanCard";
 import { stageColorClasses } from "./stage-colors";
 
@@ -233,12 +233,14 @@ export default function ActionsList({
                 <td className="px-3 py-2.5">
                   {PRIORITY_LABELS[action.priority] ?? action.priority}
                 </td>
-                <td className="whitespace-nowrap px-3 py-2.5 font-mono text-xs tabular-nums">
-                  {action.processNumber
-                    ? formatCnj(action.processNumber)
-                    : action.processId
-                      ? "Pré-processo"
-                      : "—"}
+                <td className="whitespace-nowrap px-3 py-2.5 text-xs">
+                  {action.processNumber ? (
+                    <ProcessNumberCopy number={action.processNumber} />
+                  ) : action.processId ? (
+                    "Pré-processo"
+                  ) : (
+                    "—"
+                  )}
                 </td>
               </tr>
             ))}

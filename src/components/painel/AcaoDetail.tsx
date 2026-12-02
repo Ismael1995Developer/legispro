@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -250,12 +251,15 @@ export default function AcaoDetail({ actionId }: { actionId: number }) {
                 <dt className="text-xs uppercase text-gray-400">Processo</dt>
                 <dd className="mt-1">
                   {action.processId ? (
-                    <Link
-                      href={`/painel/processos/${action.processId}`}
-                      className="text-primary-dark hover:underline"
-                    >
-                      {action.processNumber}
-                    </Link>
+                    <span className="flex flex-wrap items-center gap-x-2">
+                      <ProcessNumberCopy number={action.processNumber} />
+                      <Link
+                        href={`/painel/processos/${action.processId}`}
+                        className="text-primary-dark hover:underline"
+                      >
+                        {action.processNumber ? "Abrir" : "Abrir pré-processo"}
+                      </Link>
+                    </span>
                   ) : (
                     "Sem vínculo"
                   )}

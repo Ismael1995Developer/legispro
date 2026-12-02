@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { Scale, Plus } from "lucide-react";
 import { formatCnj } from "@/lib/processos/cnj";
 import {
@@ -48,12 +49,15 @@ export default function ClienteProcessos({ clienteId }: { clienteId: number }) {
               key={p.id}
               className="flex items-center justify-between gap-2 py-2.5"
             >
-              <Link
-                href={`/painel/processos/${p.id}`}
-                className="text-sm font-medium text-primary-dark hover:underline truncate"
-              >
-                {formatCnj(p.processNumber)}
-              </Link>
+              <span className="flex min-w-0 items-center gap-1">
+                <Link
+                  href={`/painel/processos/${p.id}`}
+                  className="text-sm font-medium text-primary-dark hover:underline truncate"
+                >
+                  {formatCnj(p.processNumber)}
+                </Link>
+                <ProcessNumberCopy number={p.processNumber} iconOnly />
+              </span>
               <span className="flex items-center gap-2 text-xs text-gray-500 shrink-0">
                 {AREA_LABELS[p.area] || p.area}
                 <span

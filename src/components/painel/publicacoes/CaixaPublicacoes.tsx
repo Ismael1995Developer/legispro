@@ -30,6 +30,7 @@ import { formatDateBR, formatDateTimeBR } from "@/lib/datas";
 import SijForaDoPlano from "@/components/painel/publicacoes/SijForaDoPlano";
 import { TERMOS } from "@/lib/ui/termos-juridicos";
 import type { PublicationDTO } from "@/lib/publicacoes/repository";
+import { ProcessIdentity } from "@/components/painel/identificacao/ProcessIdentity";
 import { hearingPrefillHref } from "@/lib/publicacoes/hearing-candidate-link";
 import {
   PUBLICATION_CATEGORIES,
@@ -477,15 +478,19 @@ function PublicationItem({
               </span>
             )}
           </div>
-          <p className="mt-1.5 text-sm font-medium text-gray-800">
+          {/* Cliente vinculado em destaque; CNJ como dado secundário. */}
+          <div className="mt-1.5">
+            <ProcessIdentity
+              clientName={publication.process?.client.name}
+              processNumber={publication.processNumber}
+              pendingLabel={null}
+              clientClassName="text-sm"
+            />
+          </div>
+          <p className="text-sm text-gray-800">
             {publication.tipoDocumento ??
               publication.tipoComunicacao ??
               "Publicação"}
-            <span className="font-normal text-gray-400">
-              {publication.processNumberMasked
-                ? ` · ${publication.processNumberMasked}`
-                : ""}
-            </span>
           </p>
           <p className="text-xs text-gray-400">
             Disponibilizada em {formatDateBR(publication.availableAt)}
@@ -499,10 +504,8 @@ function PublicationItem({
                 href={`/painel/processos/${publication.process.id}`}
                 className="font-medium text-primary-dark hover:underline"
               >
-                {publication.processNumberMasked ??
-                  `#${publication.process.id}`}
-              </Link>{" "}
-              · {publication.process.client.name}
+                Abrir processo
+              </Link>
             </p>
           )}
           {publication.text && (

@@ -36,6 +36,8 @@ import {
 import { buildOfficeReading } from "@/lib/dashboard/reading";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { formatDateBR } from "@/lib/datas";
+import { clientDisplayName } from "@/components/painel/identificacao/ProcessIdentity";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { hearingPrefillHref } from "@/lib/publicacoes/hearing-candidate-link";
 import DashboardPeriodFilter, {
   periodLabel,
@@ -538,9 +540,19 @@ function Juridico({
                     <span className="block truncate text-sm text-gray-800">
                       {deadline.title}
                     </span>
-                    <span className="block truncate text-xs text-gray-500">
-                      {deadline.clientName ?? "—"} ·{" "}
-                      {deadline.processNumber ?? "Aguardando protocolo"}
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-gray-500">
+                      <span className="truncate">
+                        {clientDisplayName(
+                          deadline.clientName,
+                          deadline.clientAccess,
+                        )}
+                      </span>
+                      <span>·</span>
+                      {deadline.processNumber ? (
+                        <ProcessNumberCopy number={deadline.processNumber} />
+                      ) : (
+                        <span>Aguardando protocolo</span>
+                      )}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-2 text-xs">
@@ -571,9 +583,19 @@ function Juridico({
                     <span className="block truncate text-sm text-gray-800">
                       {hearing.type}
                     </span>
-                    <span className="block truncate text-xs text-gray-500">
-                      {hearing.clientName ?? "—"} ·{" "}
-                      {hearing.processNumber ?? "Aguardando protocolo"}
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-gray-500">
+                      <span className="truncate">
+                        {clientDisplayName(
+                          hearing.clientName,
+                          hearing.clientAccess,
+                        )}
+                      </span>
+                      <span>·</span>
+                      {hearing.processNumber ? (
+                        <ProcessNumberCopy number={hearing.processNumber} />
+                      ) : (
+                        <span>Aguardando protocolo</span>
+                      )}
                     </span>
                   </span>
                   <span className="shrink-0 text-xs text-gray-600">
@@ -874,7 +896,8 @@ function HearingsToConfirm({
               </span>
             </span>
             <span className="block truncate text-xs text-gray-500">
-              {candidate.clientName ?? "—"} · {candidate.processNumber ?? "—"}
+              {clientDisplayName(candidate.clientName, candidate.clientAccess)}{" "}
+              · {candidate.processNumber ?? "—"}
               {" · "}comunicação de {formatDateBR(candidate.source.availableAt)}
             </span>
           </span>

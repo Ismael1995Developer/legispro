@@ -23,6 +23,12 @@ import type { DbClient } from "@/lib/db-transaction";
 import { saoPauloDateKey } from "@/lib/datas";
 import { startOfToday } from "@/lib/dashboard/date";
 import { formatCnj } from "@/lib/processos/cnj";
+import {
+  clientAccessOf,
+  visibleClientIds,
+  type ClientAccess,
+  type ClientGrant,
+} from "@/lib/processos/client-visibility";
 import type { PermissionScope } from "@/lib/permissions/catalog";
 import {
   processScopeWhere,
@@ -43,7 +49,10 @@ export interface HearingCandidateDTO {
   publicationId: number;
   processId: number;
   processNumber: string | null;
+  /** Nome do cliente vinculado; nulo se não há cliente ou se a pessoa não
+   * pode vê-lo (ver `clientAccess`). Nunca sai nome protegido. */
   clientName: string | null;
+  clientAccess: ClientAccess;
   /** Data e hora indicadas no texto (São Paulo). */
   date: string; // YYYY-MM-DD
   time: string | null; // HH:mm
@@ -86,9 +95,17 @@ export function hearingCandidateScope(
   return { AND: parts.map((process) => ({ process })) };
 }
 
+/** Padrão: sem restrição de cliente (chamador que já filtrou). */
+const FULL_CLIENT_GRANT: ClientGrant = {
+  scope: "ALL",
+  ctx: { userId: 0, departmentPeerIds: [] },
+};
+
 export interface ListHearingCandidatesOptions {
   /** Escopo de quem lista (sempre por AND). */
   scopeWhere?: Prisma.CourtPublicationWhereInput;
+  /** Permissão `clients:VIEW` de quem lista (nula = sem acesso a clientes). */
+  clientGrant?: ClientGrant | null;
   processId?: number;
   now?: Date;
   limit?: number;
@@ -126,7 +143,10 @@ export async function listHearingCandidates(
       link: true,
       text: true,
       process: {
-        select: { processNumber: true, client: { select: { name: true } } },
+        select: {
+          processNumber: true,
+          client: { select: { id: true, name: true } },
+        },
       },
     },
   });
@@ -164,6 +184,12 @@ export async function listHearingCandidates(
     hearings.map((h) => `${h.processId}:${saoPauloDateKey(h.date)}`),
   );
 
+  const visibleClients = await visibleClientIds(
+    tenantId,
+    found.map((f) => f.row.process?.client?.id).filter((v) => v != null),
+    options.clientGrant === undefined ? FULL_CLIENT_GRANT : options.clientGrant,
+    db,
+  );
   const items = found
     .filter((f) => !registeredDays.has(`${f.processId}:${f.mention.date}`))
     .map(({ row, processId, mention }): HearingCandidateDTO => {
@@ -177,7 +203,11 @@ export async function listHearingCandidates(
         processNumber: row.process?.processNumber
           ? formatCnj(row.process.processNumber)
           : null,
-        clientName: row.process?.client?.name ?? null,
+        clientName:
+          clientAccessOf(row.process?.client?.id, visibleClients) === "ok"
+            ? (row.process?.client?.name ?? null)
+            : null,
+        clientAccess: clientAccessOf(row.process?.client?.id, visibleClients),
         date: mention.date,
         time: mention.time,
         type: mention.type,

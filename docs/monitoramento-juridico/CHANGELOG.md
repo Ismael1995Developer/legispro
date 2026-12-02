@@ -1,5 +1,11 @@
 # Changelog — monitoramento jurídico
 
+## 02/12/2026 — Identificação de processos: cliente primeiro, CNJ copiável (branch, não publicado)
+
+- Componentes `ProcessIdentity` e `ProcessNumberCopy` (`src/components/painel/identificacao/`, com README e exemplos fictícios).
+- Aplicados em publicações, processos identificados, processos, ações, agenda, audiências a confirmar, Dashboard e Central de notificações. Sem cliente vinculado: "Cliente não vinculado"; o cliente nunca é deduzido do texto.
+- Notificações: o texto novo não leva o CNJ; a leitura anexa cliente e CNJ em lote, dentro do acesso atual. Sem migration, sem chamada ao fornecedor, cron igual.
+
 ## 02/12/2026 — Audiências das comunicações no Dashboard e na Agenda (branch, não publicado)
 
 - **Branch** `fix/audiencias-publicacoes-agenda`, sobre a `main`. Sem merge e sem deploy.

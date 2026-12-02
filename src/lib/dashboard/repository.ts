@@ -26,6 +26,10 @@ import {
   legalActionWhere,
   type DashboardAccess,
 } from "./access";
+import {
+  clientAccessOf,
+  visibleClientIds,
+} from "@/lib/processos/client-visibility";
 import { refreshGoogleShadowsIfStale } from "@/lib/agenda/google-pull";
 import {
   hearingCandidateScope,
@@ -190,7 +194,7 @@ export async function computeDashboardFinance(
 const processSelect = {
   select: {
     processNumber: true,
-    client: { select: { name: true } },
+    client: { select: { id: true, name: true } },
   },
 } satisfies Prisma.ProcessDefaultArgs;
 
@@ -252,6 +256,7 @@ export async function getDashboard(
       ? Promise.resolve(noCandidates)
       : listHearingCandidates(tenantId, {
           scopeWhere: candidateScope,
+          clientGrant: access.clients,
           now,
           limit: 5,
         }).catch((error) => {
@@ -495,6 +500,21 @@ export async function getDashboard(
     ),
   ]);
   const agenda = countAgendaEvents(agendaEvents, periods);
+  // Nome do cliente só com `clients:VIEW` no escopo da pessoa (uma consulta).
+  const visibleClients = await visibleClientIds(
+    tenantId,
+    [...prazos, ...audiencias].flatMap((row) =>
+      row.process.client ? [row.process.client.id] : [],
+    ),
+    access.clients,
+  );
+  const clientOf = (client: { id: number; name: string } | null) => ({
+    clientName:
+      clientAccessOf(client?.id, visibleClients) === "ok"
+        ? (client?.name ?? null)
+        : null,
+    clientAccess: clientAccessOf(client?.id, visibleClients),
+  });
 
   return {
     meta: {
@@ -531,7 +551,7 @@ export async function getDashboard(
         ),
         processId: deadline.processId,
         processNumber: deadline.process.processNumber,
-        clientName: deadline.process.client?.name ?? null,
+        ...clientOf(deadline.process.client),
         actionId: null,
         href: `/painel/processos/${deadline.processId}`,
       })),
@@ -543,6 +563,7 @@ export async function getDashboard(
         processId: event.processId,
         processNumber: event.process?.processNumber ?? null,
         clientName: event.client?.name ?? event.process?.client?.name ?? null,
+        clientAccess: "ok" as const,
         actionId: event.legalActionId,
         href: event.processId
           ? `/painel/processos/${event.processId}`
@@ -557,7 +578,7 @@ export async function getDashboard(
       type: hearing.type,
       processId: hearing.processId,
       processNumber: hearing.process.processNumber,
-      clientName: hearing.process.client?.name ?? null,
+      ...clientOf(hearing.process.client),
     })),
     audienciasAConfirmar: await candidatesPromise,
     agendamentosRecentes: bookings.map((booking) => ({

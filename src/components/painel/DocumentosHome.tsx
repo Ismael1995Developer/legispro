@@ -1,5 +1,6 @@
 "use client";
 
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -216,10 +217,15 @@ export default function DocumentosHome() {
                     {d.title}
                   </p>
                   <p className="text-xs text-gray-400 truncate">
-                    {d.clientName ?? "—"}
-                    {d.processNumber ? ` · ${d.processNumber}` : ""} ·{" "}
+                    {d.clientName ?? "—"} ·{" "}
                     {new Date(d.createdAt).toLocaleDateString("pt-BR")}
                   </p>
+                  {d.processNumber ? (
+                    <ProcessNumberCopy
+                      number={d.processNumber}
+                      numberClassName="text-xs text-gray-400"
+                    />
+                  ) : null}
                 </div>
                 <div className="flex items-center gap-1">
                   <button

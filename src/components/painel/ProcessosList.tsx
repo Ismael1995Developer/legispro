@@ -12,6 +12,7 @@ import {
   Download,
 } from "lucide-react";
 import { formatCnj } from "@/lib/processos/cnj";
+import { ProcessIdentity } from "@/components/painel/identificacao/ProcessIdentity";
 import { BrDateInput } from "@/components/ui/BrDateInput";
 import {
   AREA_LABELS,
@@ -278,8 +279,7 @@ export default function ProcessosList() {
                     }
                   />
                 </th>
-                <th className="px-4 py-3 font-medium">Processo</th>
-                <th className="px-4 py-3 font-medium">Cliente</th>
+                <th className="px-4 py-3 font-medium">Cliente e processo</th>
                 <th className="px-4 py-3 font-medium">Área</th>
                 <th className="hidden px-4 py-3 font-medium md:table-cell">
                   Responsável
@@ -321,21 +321,19 @@ export default function ProcessosList() {
                       />
                     </td>
                     <td className="px-4 py-3">
-                      <Link
-                        href={`/painel/processos/${p.id}`}
-                        className={
-                          p.processNumber
-                            ? "font-medium text-primary-dark hover:underline"
-                            : "font-medium text-rose-600 hover:underline"
+                      <ProcessIdentity
+                        clientName={p.clientName}
+                        processNumber={p.processNumber}
+                        pendingLabel="Aguardando protocolo"
+                        clientSlot={
+                          <Link
+                            href={`/painel/processos/${p.id}`}
+                            className="text-primary-dark hover:underline"
+                          >
+                            {p.clientName || "Cliente não vinculado"}
+                          </Link>
                         }
-                      >
-                        {p.processNumber
-                          ? formatCnj(p.processNumber)
-                          : "Aguardando protocolo"}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-gray-600">
-                      {p.clientName || "—"}
+                      />
                     </td>
                     <td className="px-4 py-3 text-gray-600">
                       {AREA_LABELS[p.area] || p.area}

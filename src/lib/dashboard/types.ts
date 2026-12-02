@@ -27,6 +27,7 @@ export interface DashboardDeadlineItem {
   processId: number | null;
   processNumber: string | null;
   clientName: string | null;
+  clientAccess: "ok" | "restricted" | "unlinked";
   /** Preenchido quando o prazo nasceu de uma ação. */
   actionId: number | null;
   href: string;
@@ -39,6 +40,7 @@ export interface DashboardHearingItem {
   processId: number;
   processNumber: string | null;
   clientName: string | null;
+  clientAccess: "ok" | "restricted" | "unlinked";
 }
 
 export interface DashboardBookingItem {

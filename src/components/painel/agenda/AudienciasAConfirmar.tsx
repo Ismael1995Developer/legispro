@@ -13,6 +13,8 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ExternalLink, Gavel } from "lucide-react";
 import { formatDateBR } from "@/lib/datas";
+import { clientDisplayName } from "@/components/painel/identificacao/ProcessIdentity";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { onDataChanged } from "@/lib/painel-events";
 import { hearingPrefillHref } from "@/lib/publicacoes/hearing-candidate-link";
 import type { HearingCandidateDTO } from "@/lib/publicacoes/hearing-candidates";
@@ -69,9 +71,17 @@ export function AudienciasAConfirmar() {
                 </span>
                 {" · "}
                 {c.type ?? "Audiência"}
-                {" · "}
-                {c.processNumber ?? "—"}
-                {c.clientName ? ` · ${c.clientName}` : ""}
+              </p>
+              <p className="flex flex-wrap items-center gap-x-1">
+                <span className="font-medium text-gray-800">
+                  {clientDisplayName(c.clientName, c.clientAccess)}
+                </span>
+                {c.processNumber && (
+                  <>
+                    <span>·</span>
+                    <ProcessNumberCopy number={c.processNumber} />
+                  </>
+                )}
               </p>
               <p className="text-gray-500">
                 Comunicação de {formatDateBR(c.source.availableAt)}

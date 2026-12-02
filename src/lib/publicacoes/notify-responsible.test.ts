@@ -86,7 +86,8 @@ describe("aviso de publicação ao advogado responsável (Central, A5)", () => {
       publicationId: 77,
       sensitive: false,
     });
-    expect(data[0].title).toContain("0001234-56.2026.8.19.0001");
+    // O CNJ e o cliente saem da leitura (identidade), não do texto gravado.
+    expect(JSON.stringify(data[0])).not.toContain("0001234-56");
     expect(JSON.stringify(data[0])).not.toContain("intimad");
   });
 
