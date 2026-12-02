@@ -9,6 +9,7 @@ import {
   AVISO_MONITORAMENTO_DIAS,
   MONITORAMENTO_AVISO_KEY,
   ONBOARDING_ADIADO_KEY,
+  chaveAdiamento,
   estaAdiado,
   limparAdiado,
   marcarAdiado,
@@ -75,6 +76,83 @@ describe("adiar a configuração inicial", () => {
     storage.setItem("x", "não é data");
     expect(estaAdiado("x", { storage })).toBe(false);
     expect(estaAdiado("x", { storage: null })).toBe(false);
+  });
+});
+
+describe("adiamento por usuário e escritório", () => {
+  const ana = { userId: "user-ana", tenantId: "tenant-a" };
+  const bia = { userId: "user-bia", tenantId: "tenant-a" };
+  const anaOutroEscritorio = { userId: "user-ana", tenantId: "tenant-b" };
+
+  it("o adiamento de uma pessoa não vale para outra no mesmo navegador", () => {
+    const storage = memoryStorage();
+    marcarAdiado(
+      chaveAdiamento(ONBOARDING_ADIADO_KEY, ana),
+      new Date(),
+      storage,
+    );
+    marcarAdiado(
+      chaveAdiamento(MONITORAMENTO_AVISO_KEY, ana),
+      new Date(),
+      storage,
+    );
+    expect(
+      estaAdiado(chaveAdiamento(ONBOARDING_ADIADO_KEY, ana), { storage }),
+    ).toBe(true);
+    expect(
+      estaAdiado(chaveAdiamento(ONBOARDING_ADIADO_KEY, bia), { storage }),
+    ).toBe(false);
+    expect(
+      estaAdiado(chaveAdiamento(MONITORAMENTO_AVISO_KEY, bia), {
+        storage,
+        dias: AVISO_MONITORAMENTO_DIAS,
+      }),
+    ).toBe(false);
+  });
+
+  it("o adiamento num escritório não vale em outro", () => {
+    const storage = memoryStorage();
+    marcarAdiado(
+      chaveAdiamento(ONBOARDING_ADIADO_KEY, ana),
+      new Date(),
+      storage,
+    );
+    expect(
+      estaAdiado(chaveAdiamento(ONBOARDING_ADIADO_KEY, anaOutroEscritorio), {
+        storage,
+      }),
+    ).toBe(false);
+    limparAdiado(
+      chaveAdiamento(ONBOARDING_ADIADO_KEY, anaOutroEscritorio),
+      storage,
+    );
+    expect(
+      estaAdiado(chaveAdiamento(ONBOARDING_ADIADO_KEY, ana), { storage }),
+    ).toBe(true);
+  });
+
+  it("a chave antiga, sem escopo, não esconde o aviso de ninguém", () => {
+    const storage = memoryStorage();
+    storage.setItem(ONBOARDING_ADIADO_KEY, new Date().toISOString());
+    expect(
+      estaAdiado(chaveAdiamento(ONBOARDING_ADIADO_KEY, ana), { storage }),
+    ).toBe(false);
+  });
+
+  it("sem usuário ou escritório resolvido: não grava e nada fica adiado", () => {
+    const storage = memoryStorage();
+    for (const escopo of [
+      null,
+      undefined,
+      { userId: "", tenantId: "tenant-a" },
+      { userId: "user-ana", tenantId: "" },
+    ]) {
+      const chave = chaveAdiamento(ONBOARDING_ADIADO_KEY, escopo);
+      expect(chave).toBeNull();
+      marcarAdiado(chave, new Date(), storage);
+      expect(estaAdiado(chave, { storage })).toBe(false);
+    }
+    expect(storage.getItem(ONBOARDING_ADIADO_KEY)).toBeNull();
   });
 });
 
