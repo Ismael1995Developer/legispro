@@ -961,22 +961,51 @@ export async function addHearing(
 ): Promise<HearingDTO> {
   await ensureProcess(processId, tenantId);
   await assertActiveMembers(prisma, tenantId, [input.responsibleId]);
-  const h = await prisma.hearing.create({
-    data: {
-      processId,
-      date: parseHearingDate(input.date),
-      type: input.type,
-      location: input.location ?? null,
-      court: input.court ?? null,
-      status: input.status ?? undefined,
-      result: input.result ?? null,
-      notes: input.notes ?? null,
-      responsibleId: input.responsibleId ?? null,
-      priority: input.priority,
-    },
-    include: { responsible: { select: { name: true } } },
-  });
-  return toHearingDTO(h);
+  // Audiência conferida a partir de uma comunicação: a comunicação precisa
+  // ser do escritório e estar vinculada a ESTE processo (nunca de outro).
+  if (input.sourcePublicationId) {
+    const source = await prisma.courtPublication.findFirst({
+      where: { id: input.sourcePublicationId, tenantId, processId },
+      select: { id: true },
+    });
+    if (!source) {
+      throw new ProcessValidationError(
+        "A comunicação de origem não está vinculada a este processo.",
+      );
+    }
+  }
+  try {
+    const h = await prisma.hearing.create({
+      data: {
+        processId,
+        date: parseHearingDate(input.date),
+        type: input.type,
+        location: input.location ?? null,
+        court: input.court ?? null,
+        status: input.status ?? undefined,
+        result: input.result ?? null,
+        notes: input.notes ?? null,
+        responsibleId: input.responsibleId ?? null,
+        priority: input.priority,
+        ...(input.sourcePublicationId
+          ? { origin: "API", sourcePublicationId: input.sourcePublicationId }
+          : {}),
+      },
+      include: { responsible: { select: { name: true } } },
+    });
+    return toHearingDTO(h);
+  } catch (error) {
+    if (
+      input.sourcePublicationId &&
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new ProcessConflictError(
+        "Esta comunicação já gerou uma audiência neste processo.",
+      );
+    }
+    throw error;
+  }
 }
 
 /** Dono efetivo da audiência — mesmo fallback de `getDeadlineOwner` (ver

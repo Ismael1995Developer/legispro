@@ -27,6 +27,10 @@ import {
   type DashboardAccess,
 } from "./access";
 import { refreshGoogleShadowsIfStale } from "@/lib/agenda/google-pull";
+import {
+  hearingCandidateScope,
+  listHearingCandidates,
+} from "@/lib/publicacoes/hearing-candidates";
 
 /** Categorias de compromisso que não têm tabela própria (só AgendaEvent). */
 const COMPROMISSO_CATEGORIES = new Set(["REUNIAO", "PERICIA", "OUTRO"]);
@@ -236,6 +240,25 @@ export async function getDashboard(
   // Atualiza os eventos vindos do Google antes de contar (no máximo a cada
   // 5 min por escritório; nunca segura o Dashboard por mais de 4 s).
   await refreshGoogleShadowsIfStale(tenantId).catch(() => false);
+
+  // Audiências a confirmar (texto das comunicações já gravadas; só leitura).
+  const candidateScope = hearingCandidateScope(
+    access.processes,
+    access.hearings,
+  );
+  const noCandidates = { items: [], total: 0 };
+  const candidatesPromise =
+    candidateScope === null
+      ? Promise.resolve(noCandidates)
+      : listHearingCandidates(tenantId, {
+          scopeWhere: candidateScope,
+          now,
+          limit: 5,
+        }).catch((error) => {
+          // Lista auxiliar: uma falha aqui não derruba o Dashboard.
+          console.error("[dashboard] audiências a confirmar:", error);
+          return noCandidates;
+        });
 
   const [
     clientesAtivos,
@@ -536,6 +559,7 @@ export async function getDashboard(
       processNumber: hearing.process.processNumber,
       clientName: hearing.process.client?.name ?? null,
     })),
+    audienciasAConfirmar: await candidatesPromise,
     agendamentosRecentes: bookings.map((booking) => ({
       id: booking.id,
       clientName: booking.clientName,

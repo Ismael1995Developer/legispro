@@ -35,6 +35,8 @@ import {
 } from "@/lib/dashboard/preferences";
 import { buildOfficeReading } from "@/lib/dashboard/reading";
 import { formatBRL } from "@/lib/financeiro/labels";
+import { formatDateBR } from "@/lib/datas";
+import { hearingPrefillHref } from "@/lib/publicacoes/hearing-candidate-link";
 import DashboardPeriodFilter, {
   periodLabel,
   type DashboardPeriodValue,
@@ -580,6 +582,7 @@ function Juridico({
                 </Link>
               ))
             )}
+            <HearingsToConfirm pending={data.audienciasAConfirmar} />
           </ListCard>
         </div>
       )}
@@ -835,4 +838,55 @@ function ListCard({
 
 function Empty({ text }: { text: string }) {
   return <p className="py-2 text-sm text-gray-500">{text}</p>;
+}
+
+/** Audiências indicadas no texto das comunicações e ainda não registradas:
+ * separadas das agendadas e fora dos números até a pessoa conferir. */
+function HearingsToConfirm({
+  pending,
+}: {
+  pending: DashboardData["audienciasAConfirmar"];
+}) {
+  if (pending.total === 0) return null;
+  return (
+    <div className="pt-3">
+      <p className="mb-1 text-xs font-semibold text-amber-800">
+        A confirmar — indicadas nas comunicações ({pending.total})
+      </p>
+      {pending.items.map((candidate) => (
+        <Link
+          key={candidate.publicationId}
+          href={hearingPrefillHref({
+            processId: candidate.processId,
+            publicationId: candidate.publicationId,
+            date: candidate.date,
+            time: candidate.time,
+            type: candidate.type,
+          })}
+          title={`“${candidate.evidence}”`}
+          className="-mx-2 flex min-h-11 items-center justify-between gap-2 rounded px-2 py-2 hover:bg-amber-50"
+        >
+          <span className="min-w-0">
+            <span className="block truncate text-sm text-gray-800">
+              {candidate.type ?? "Audiência"}
+              <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">
+                Aguardando confirmação
+              </span>
+            </span>
+            <span className="block truncate text-xs text-gray-500">
+              {candidate.clientName ?? "—"} · {candidate.processNumber ?? "—"}
+              {" · "}comunicação de {formatDateBR(candidate.source.availableAt)}
+            </span>
+          </span>
+          <span className="shrink-0 text-right text-xs text-gray-600">
+            {formatDateBR(candidate.date)}
+            {candidate.time ? ` ${candidate.time}` : ""}
+            <span className="block font-medium text-primary-dark">
+              Conferir
+            </span>
+          </span>
+        </Link>
+      ))}
+    </div>
+  );
 }

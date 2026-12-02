@@ -20,7 +20,11 @@ import { PUBLICATION_CATEGORY_LABELS, isPublicationCategory } from "./classify";
 import { applyRulesForPublication } from "./rules";
 import { extractValuesForPublication } from "@/lib/processos/value-repository";
 import { buildProcessPrefill, type ProcessPrefill } from "./prefill";
-import { extractHearingHint, type HearingHint } from "./hearing-hint";
+import {
+  findHearingMention,
+  type HearingHint,
+  type HearingTypeHint,
+} from "./hearing-hint";
 
 export class PublicationError extends Error {
   constructor(
@@ -51,6 +55,7 @@ const publicationInclude = {
     },
   },
   handledBy: { select: { id: true, name: true } },
+  hearing: { select: { id: true } },
   suggestions: {
     orderBy: { createdAt: "asc" },
     select: {
@@ -105,8 +110,11 @@ export interface PublicationDTO {
     client: { id: number; name: string };
   } | null;
   prefill: ProcessPrefill | null;
-  /** Audiência: data/hora sugeridas pelo texto (só pré-preenche). */
-  hearingHint: HearingHint | null;
+  /** Audiência: data/hora (e tipo, se escrito) sugeridos pelo texto — só
+   * pré-preenchem o formulário; nada é gravado sem a pessoa conferir. */
+  hearingHint: (HearingHint & { type: HearingTypeHint | null }) | null;
+  /** Audiência já registrada a partir desta comunicação. */
+  registeredHearingId: number | null;
   suggestions: Array<{
     id: number;
     status: string;
@@ -127,6 +135,13 @@ export interface PublicationDTO {
     fromStage: { id: number; key: string; name: string };
     toStage: { id: number; key: string; name: string };
   }>;
+}
+
+function hearingHintOf(text: string): PublicationDTO["hearingHint"] {
+  const mention = findHearingMention(text);
+  return mention
+    ? { date: mention.date, time: mention.time, type: mention.type }
+    : null;
 }
 
 function toDTO(row: PublicationRow): PublicationDTO {
@@ -155,8 +170,10 @@ function toDTO(row: PublicationRow): PublicationDTO {
     handledBy: row.handledBy,
     process: row.process,
     prefill: row.processId ? null : buildProcessPrefill(row),
-    hearingHint:
-      row.category === "AUDIENCIA" ? extractHearingHint(row.text) : null,
+    // Independe da categoria: a classificação escolhe UMA (recurso, acordo,
+    // intimação...) e a audiência citada no mesmo texto se perdia.
+    hearingHint: hearingHintOf(row.text),
+    registeredHearingId: row.hearing?.id ?? null,
     suggestions: row.suggestions.map((s) => ({
       ...s,
       decidedAt: s.decidedAt?.toISOString() ?? null,

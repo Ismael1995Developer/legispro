@@ -161,9 +161,15 @@ export const createHearingSchema = z.object({
   notes: optStr(2000),
   responsibleId: optId,
   priority: z.enum(PROCESS_PRIORITIES).optional(),
+  /** Comunicação que indicou a audiência ("Conferir e registrar"). O
+   * servidor confere que é do escritório e do mesmo processo. */
+  sourcePublicationId: optId,
 });
 
-export const updateHearingSchema = createHearingSchema.partial();
+/** A origem é gravada só na criação: a edição nunca troca nem apaga. */
+export const updateHearingSchema = createHearingSchema
+  .omit({ sourcePublicationId: true })
+  .partial();
 
 export type ProcessCreateInput = z.infer<typeof createProcessSchema>;
 export type ProcessUpdateInput = z.infer<typeof updateProcessSchema>;

@@ -32,6 +32,7 @@ import { EventDetailModal } from "./agenda/EventDetailModal";
 import { EditEventModal } from "./agenda/EditEventModal";
 import { KanbanBoard } from "./agenda/KanbanBoard";
 import { AgendaFiltersBar } from "./agenda/AgendaFiltersBar";
+import { AudienciasAConfirmar } from "./agenda/AudienciasAConfirmar";
 import {
   EMPTY_FILTERS,
   matchesFilters,
@@ -553,6 +554,8 @@ export default function AgendaView() {
                 : null}
         </p>
       )}
+
+      <AudienciasAConfirmar />
 
       {/* Legenda */}
       <div className="flex flex-wrap gap-3 text-xs text-gray-500">

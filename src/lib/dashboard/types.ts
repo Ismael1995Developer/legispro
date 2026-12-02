@@ -1,4 +1,5 @@
 import type { DeadlineStatus } from "@/lib/processos/deadline-status";
+import type { HearingCandidateDTO } from "@/lib/publicacoes/hearing-candidates";
 
 export interface DashboardKpis {
   clientesAtivos: number;
@@ -103,6 +104,9 @@ export interface DashboardData {
   mes: DashboardMes;
   proximosPrazos: DashboardDeadlineItem[];
   proximasAudiencias: DashboardHearingItem[];
+  /** Audiências indicadas no texto das comunicações e ainda não registradas
+   * (aguardando confirmação). Não entram nos números de audiências. */
+  audienciasAConfirmar: { items: HearingCandidateDTO[]; total: number };
   agendamentosRecentes: DashboardBookingItem[];
   leadsQuentes: DashboardLeadItem[];
 }

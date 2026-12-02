@@ -135,6 +135,20 @@ Tabelas novas: `LegalNotification` (um aviso por pessoa) e `LegalNotificationPre
 
 **Limitações:** sem fonte de movimentações, não há aviso de movimentação. Não há resumo diário nem agrupamento, porque não existe estrutura para isso. Não há envio por e-mail, WhatsApp ou SMS.
 
+## Audiências a confirmar
+
+**Onde:** `src/lib/publicacoes/hearing-hint.ts` (extração), `hearing-candidates.ts` (lista), rota `GET /api/painel/publicacoes/audiencias`, Dashboard, Agenda e ficha do processo. Diagnóstico e matriz completa em [COBERTURA-DADOS.md](./COBERTURA-DADOS.md).
+
+| Dado da sugestão   | Origem                                                                       |
+| ------------------ | ---------------------------------------------------------------------------- |
+| Data e hora        | Texto da `CourtPublication`, só com pista de agendamento                     |
+| Tipo               | Texto, só se escrito (conciliação, instrução, UNA, julgamento)               |
+| Trecho (evidência) | Texto original em volta da indicação                                         |
+| Fonte              | `availableAt`, `tribunal`, `orgao`, `tipoComunicacao`, `link` da comunicação |
+| Status             | Sempre `AGUARDANDO_CONFIRMACAO` (não é gravado: é calculado na leitura)      |
+
+Ao confirmar, a pessoa grava um `Hearing` com `origin = "API"` e `sourcePublicationId` (único; FK `SET NULL`). Edição não troca a origem. Nenhum prazo é criado.
+
 ## Ingestão central e OAB monitorada (Bloco A1/A2)
 
 | Tabela                | Dono                             | Conteúdo                                                                                                                                                                                                        | Quem lê                                                             |
