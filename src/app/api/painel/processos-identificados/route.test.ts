@@ -28,7 +28,18 @@ const discoveryMock = vi.hoisted(() => ({
   restoreDiscovery: vi.fn(),
   claimDiscoveryForProcess: vi.fn(),
   releaseDiscoveryClaim: vi.fn(),
+  // A5.1B: sugestão distribuída ao próprio usuário (7): visível em SELF,
+  // para os testes de vínculo seguirem medindo o escopo do PROCESSO.
+  getDiscoveryScopeRecord: vi.fn(),
 }));
+const VISIBLE_TO_USER_7 = {
+  processId: null,
+  process: null,
+  routing: "OAB",
+  departmentId: null,
+  responsibleUserId: 7,
+};
+
 vi.mock("@/lib/processos/discovery", async (importOriginal) => {
   const original =
     await importOriginal<typeof import("@/lib/processos/discovery")>();
@@ -72,6 +83,7 @@ describe("GET /api/painel/processos-identificados", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     discoveryMock.listDiscoveries.mockResolvedValue({ items: [] });
+    discoveryMock.getDiscoveryScopeRecord.mockResolvedValue(VISIBLE_TO_USER_7);
   });
 
   it("exige processes:VIEW e usa o escritório da sessão", async () => {
@@ -83,9 +95,13 @@ describe("GET /api/painel/processos-identificados", () => {
       "VIEW",
     );
     expect(discoveryMock.discoverForTenant).toHaveBeenCalledWith("t1");
-    expect(discoveryMock.listDiscoveries).toHaveBeenCalledWith("t1", {
-      status: "IGNORADO",
-    });
+    // A5.1B: + cliente do banco e escopo (ALL = sem filtro).
+    expect(discoveryMock.listDiscoveries).toHaveBeenCalledWith(
+      "t1",
+      { status: "IGNORADO" },
+      expect.anything(),
+      undefined,
+    );
   });
 
   it("sem permissão não varre nem lista", async () => {
@@ -111,7 +127,10 @@ describe("GET /api/painel/processos-identificados", () => {
 });
 
 describe("PATCH /api/painel/processos-identificados/[id]", () => {
-  beforeEach(() => vi.resetAllMocks());
+  beforeEach(() => {
+    vi.resetAllMocks();
+    discoveryMock.getDiscoveryScopeRecord.mockResolvedValue(VISIBLE_TO_USER_7);
+  });
 
   it("exige processes:EDIT", async () => {
     tenantMock.requireTenantPermission.mockRejectedValue(

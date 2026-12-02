@@ -257,7 +257,13 @@ describe.skipIf(!isLocalDb)(
       await prisma.role.deleteMany({
         where: { id: { in: [roleSelf, roleAll] } },
       });
-      for (const id of [A, B]) await prisma.tenant.delete({ where: { id } });
+      for (const id of [A, B]) {
+        // A5.1B: a ingestão garante o departamento principal (fallback da
+        // OAB), com auditoria da criação.
+        await prisma.auditLog.deleteMany({ where: { tenantId: id } });
+        await prisma.department.deleteMany({ where: { tenantId: id } });
+        await prisma.tenant.delete({ where: { id } });
+      }
       await prisma.$disconnect();
     });
 

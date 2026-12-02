@@ -3,6 +3,8 @@ import { z } from "zod";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { getSupportContext } from "@/lib/auth";
 import { handleApiError } from "@/lib/api";
+import { prisma } from "@/lib/prisma";
+import { discoveryScopeWhere } from "@/lib/permissions/scope-filters";
 import {
   DISCOVERY_STATUSES,
   discoverForTenant,
@@ -26,7 +28,10 @@ const querySchema = z.object({
  */
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireTenantPermission("processes", "VIEW");
+    const { tenant, scope, scopeCtx } = await requireTenantPermission(
+      "processes",
+      "VIEW",
+    );
     const parsed = querySchema.safeParse(
       Object.fromEntries(new URL(req.url).searchParams),
     );
@@ -36,7 +41,15 @@ export async function GET(req: NextRequest) {
     if (!(await getSupportContext())) {
       await discoverForTenant(tenant.tenantId);
     }
-    const result = await listDiscoveries(tenant.tenantId, parsed.data);
+    // A5.1B: só as sugestões que a pessoa pode ver (processo no escopo,
+    // ou distribuídas ao seu departamento/responsável); REVISAO e sem
+    // distribuição, só quem vê tudo.
+    const result = await listDiscoveries(
+      tenant.tenantId,
+      parsed.data,
+      prisma,
+      discoveryScopeWhere(scope, scopeCtx),
+    );
     return NextResponse.json(result);
   } catch (error) {
     return handleApiError(error);

@@ -316,7 +316,11 @@ model User {
   /// SEC-007: sessões revogadas uma a uma (logout). Ver SessionRevocation.
   sessionRevocations    SessionRevocation[]
   /// Bloco A2 (docs/monitoramento-juridico): OAB monitorada ligada ao usuário.
-  monitoredOabs         MonitoredOab[]
+  monitoredOabs         MonitoredOab[]      @relation("MonitoredOabUser")
+  /// A5.1B: responsável padrão de OAB e de comunicações/sugestões distribuídas.
+  defaultForOabs        MonitoredOab[]      @relation("MonitoredOabDefaultResponsible")
+  routedPublications    CourtPublication[]  @relation("CourtPublicationResponsible")
+  routedDiscoveries     ProcessDiscovery[]  @relation("ProcessDiscoveryResponsible")
   passwordResetCodes    PasswordResetCode[]
   lastLoginAt           DateTime?
   /// Tentativas seguidas com senha errada. Em 3, o login só volta com o
@@ -559,11 +563,15 @@ model Department {
   createdById Int?
   createdBy   User?    @relation("DepartmentCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
-  primaryUsers User[]           @relation("UserPrimaryDepartment")
-  memberships  UserDepartment[]
+  primaryUsers       User[]             @relation("UserPrimaryDepartment")
+  memberships        UserDepartment[]
   /// A5.1A: clientes e processos sob responsabilidade deste departamento.
-  clients      Client[]         @relation("ClientDepartment")
-  processes    Process[]        @relation("ProcessDepartment")
+  clients            Client[]           @relation("ClientDepartment")
+  processes          Process[]          @relation("ProcessDepartment")
+  /// A5.1B: OABs que distribuem para cá e o que foi distribuído.
+  monitoredOabs      MonitoredOab[]     @relation("MonitoredOabDepartment")
+  courtPublications  CourtPublication[] @relation("CourtPublicationDepartment")
+  processDiscoveries ProcessDiscovery[] @relation("ProcessDiscoveryDepartment")
 
   @@unique([tenantId, name])
   @@unique([tenantId, code])
@@ -2889,10 +2897,20 @@ model CourtPublication {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  /// A5.1B: distribuição pela OAB que originou a comunicação. `routing`:
+  /// OAB (um destino), REVISAO (OABs de departamentos diferentes: só quem vê
+  /// tudo, até uma pessoa autorizada decidir) ou nulo (sem distribuição).
+  departmentId      Int?
+  department        Department? @relation("CourtPublicationDepartment", fields: [departmentId], references: [id], onDelete: SetNull)
+  responsibleUserId Int?
+  responsibleUser   User?       @relation("CourtPublicationResponsible", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  routing           String?
+
   suggestions PublicationSuggestion[]
   values      ProcessValue[]
 
   @@unique([tenantId, provider, externalId])
+  @@index([tenantId, departmentId])
   @@index([tenantId, status, availableAt])
   @@index([processId])
   @@index([processNumber])
@@ -3028,10 +3046,20 @@ model ProcessDiscovery {
   decidedBy   User?     @relation("ProcessDiscoveryDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
   decidedAt   DateTime?
 
+  /// A5.1B: distribuição pela OAB que originou a comunicação. `routing`:
+  /// OAB (um destino), REVISAO (OABs de departamentos diferentes: só quem vê
+  /// tudo, até uma pessoa autorizada decidir), MANUAL (decidido por pessoa) ou nulo (sem distribuição).
+  departmentId      Int?
+  department        Department? @relation("ProcessDiscoveryDepartment", fields: [departmentId], references: [id], onDelete: SetNull)
+  responsibleUserId Int?
+  responsibleUser   User?       @relation("ProcessDiscoveryResponsible", fields: [responsibleUserId], references: [id], onDelete: SetNull)
+  routing           String?
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, processNumber])
+  @@index([tenantId, departmentId])
   @@index([tenantId, status, lastSeenAt])
 }
 
@@ -3186,37 +3214,45 @@ model SessionRevocation {
 /// a publicação é distribuída) → SUSPENDED. ACTIVE só por ação explícita da
 /// plataforma: nunca automático.
 model MonitoredOab {
-  id                 Int                    @id @default(autoincrement())
-  tenantId           String
-  tenant             Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  userId             Int?
-  user               User?                  @relation(fields: [userId], references: [id], onDelete: SetNull)
+  id                   Int                    @id @default(autoincrement())
+  tenantId             String
+  tenant               Tenant                 @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId               Int?
+  user                 User?                  @relation("MonitoredOabUser", fields: [userId], references: [id], onDelete: SetNull)
+  /// A5.1B: distribuição. Departamento de destino das comunicações desta OAB
+  /// (nulo = principal, se `usePrimaryFallback`) e responsável padrão
+  /// opcional. Vale só para o que chegar DEPOIS da configuração.
+  departmentId         Int?
+  department           Department?            @relation("MonitoredOabDepartment", fields: [departmentId], references: [id], onDelete: SetNull)
+  defaultResponsibleId Int?
+  defaultResponsible   User?                  @relation("MonitoredOabDefaultResponsible", fields: [defaultResponsibleId], references: [id], onDelete: SetNull)
+  usePrimaryFallback   Boolean                @default(true)
   /// UF (2 letras) e número só com dígitos, sem zeros à esquerda (`normalizeOab`).
-  uf                 String
-  number             String
-  label              String?
+  uf                   String
+  number               String
+  label                String?
   /// USER | LAWYER | DJEN | MANUAL
-  source             String
-  djenEnabled        Boolean                @default(false)
+  source               String
+  djenEnabled          Boolean                @default(false)
   /// NONE | REQUESTED | REGISTERED | ACTIVE | SUSPENDED
-  sijStatus          String                 @default("NONE")
+  sijStatus            String                 @default("NONE")
   /// Conta do SIJ onde a OAB foi cadastrada ("platform" hoje; "tenant:<id>"
   /// quando houver conta por escritório). Só a ingestão dessa conta distribui
   /// para esta linha.
-  sijAccountKey      String?
-  sijRequestedAt     DateTime?
-  sijRequestedById   Int?
-  sijRegisteredAt    DateTime?
-  sijActivatedAt     DateTime?
+  sijAccountKey        String?
+  sijRequestedAt       DateTime?
+  sijRequestedById     Int?
+  sijRegisteredAt      DateTime?
+  sijActivatedAt       DateTime?
   /// Quem confirmou na plataforma (texto da LeadForge; não é User do LegisPro).
-  sijActivatedBy     String?
-  sijSuspendedAt     DateTime?
+  sijActivatedBy       String?
+  sijSuspendedAt       DateTime?
   /// A mesma OAB ACTIVE em mais de um escritório só é distribuída se TODAS as
   /// linhas tiverem esta aprovação (regra comercial validada pela plataforma).
-  sijSharedApproved  Boolean                @default(false)
-  activationRequests SijActivationRequest[]
-  createdAt          DateTime               @default(now())
-  updatedAt          DateTime               @updatedAt
+  sijSharedApproved    Boolean                @default(false)
+  activationRequests   SijActivationRequest[]
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
 
   @@unique([tenantId, uf, number])
   @@index([uf, number])
