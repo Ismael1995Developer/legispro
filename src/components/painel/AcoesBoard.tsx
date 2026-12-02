@@ -54,6 +54,7 @@ import AcoesKanban from "./acoes/AcoesKanban";
 import ActionIndicators from "./acoes/ActionIndicators";
 import ActionsList from "./acoes/ActionsList";
 import { useMoveAction } from "./acoes/use-move-action";
+import HelpHint from "@/components/guia/HelpHint";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -523,9 +524,12 @@ export default function AcoesBoard({ clientId }: { clientId?: number }) {
         {!clientId && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="order-1 mr-auto min-w-0">
-              <h1 className="text-xl font-bold leading-tight text-primary">
-                Gestão de ações
-              </h1>
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-xl font-bold leading-tight text-primary">
+                  Gestão de ações
+                </h1>
+                <HelpHint guide="acoes.quadro" />
+              </div>
               <p className="truncate text-xs text-gray-600" aria-live="polite">
                 {ready
                   ? `${data.total} ${data.total === 1 ? "ação" : "ações"}${

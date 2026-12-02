@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
 import type { DepartmentDTO } from "@/lib/departments/types";
+import HelpHint from "@/components/guia/HelpHint";
 
 interface BasicUser {
   id: number;
@@ -153,12 +154,15 @@ export default function DepartmentManager() {
   return (
     <div>
       <div className="mb-4 flex items-center justify-between">
-        <p className="text-sm text-gray-500">
-          Organizam usuários e definem o escopo &ldquo;do meu
-          departamento&rdquo; das permissões. Clientes e processos têm um
-          departamento responsável. O principal recebe os cadastros sem
-          departamento definido e não pode ser excluído nem desativado.
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="text-sm text-gray-500">
+            Organizam usuários e definem o escopo &ldquo;do meu
+            departamento&rdquo; das permissões. Clientes e processos têm um
+            departamento responsável. O principal recebe os cadastros sem
+            departamento definido e não pode ser excluído nem desativado.
+          </p>
+          <HelpHint guide="departamentos.gestores" />
+        </div>
         <Button
           leftIcon={<Plus className="h-4 w-4" />}
           onClick={() => setEditing("new")}

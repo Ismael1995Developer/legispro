@@ -27,6 +27,7 @@ describe("itens de Configurações", () => {
       "Monitoramento jurídico",
       "Integrações",
       "Marketplace",
+      "Aprendizado",
     ]);
   });
 

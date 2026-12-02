@@ -14,6 +14,7 @@ import {
   CreditCard,
   FileSpreadsheet,
   FileText,
+  GraduationCap,
   Handshake,
   Inbox,
   LayoutDashboard,
@@ -169,6 +170,14 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     titulo: "Marketplace",
     icone: Blocks,
     tom: "indigo",
+    kind: "pagina",
+  },
+  // Guia Inteligente: pessoal (a página abre para qualquer usuário logado).
+  {
+    slug: "aprendizado",
+    titulo: "Aprendizado",
+    icone: GraduationCap,
+    tom: "teal",
     kind: "pagina",
   },
 ];

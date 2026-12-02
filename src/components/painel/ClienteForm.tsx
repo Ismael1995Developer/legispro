@@ -39,6 +39,7 @@ import {
   CorrigirTextoIA,
   PreencherCadastroIA,
 } from "@/components/painel/ia/IaAssistente";
+import HelpHint from "@/components/guia/HelpHint";
 
 interface FormValues {
   type: "PF" | "PJ";
@@ -576,6 +577,13 @@ export default function ClienteForm({ clienteId }: { clienteId?: number }) {
 
       {/* A5.1A: responsabilidade organizacional */}
       <Section title="Responsabilidade" icon={Building2} defaultOpen>
+        <div className="sm:col-span-2">
+          <HelpHint guide="responsabilidade.cadastro">
+            <span className="text-sm font-medium text-gray-700">
+              Como funcionam departamento e responsável
+            </span>
+          </HelpHint>
+        </div>
         <Field
           label="Departamento responsável *"
           error={errors.departmentId?.message}

@@ -12,6 +12,7 @@ import {
   type PermissionScope,
   type ResourceDefinition,
 } from "@/lib/permissions/catalog";
+import HelpHint from "@/components/guia/HelpHint";
 
 /** Estado local da matriz: chave `${resource}|${action}` -> escopo concedido.
  * Ausência da chave = não concedido. Um único escopo por recurso (não por
@@ -295,10 +296,13 @@ export default function PermissionMatrix({
         aria-label="Resumo dos acessos concedidos"
         className="rounded-lg border border-gray-200 bg-gray-50 px-3 py-2.5"
       >
-        <p className="text-sm text-gray-800" aria-live="polite">
-          <strong className="font-semibold">{summary.granted}</strong> de{" "}
-          {summary.total} permissões concedidas
-        </p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm text-gray-800" aria-live="polite">
+            <strong className="font-semibold">{summary.granted}</strong> de{" "}
+            {summary.total} permissões concedidas
+          </p>
+          <HelpHint guide="permissoes.escopos" placement="end" />
+        </div>
         <ul className="mt-1.5 flex flex-wrap gap-1.5">
           {summary.groups.map((g) => (
             <li

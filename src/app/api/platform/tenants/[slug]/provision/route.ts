@@ -20,8 +20,11 @@ import {
 import {
   normalizeLimits,
   normalizeModuleList,
+  parseEntitlements,
 } from "@/lib/modules/entitlements";
-import { applyTenantAccess, parseAccess } from "@/lib/platform/access-block";
+import { parseAccess } from "@/lib/platform/access-block";
+import { applyAccessAndRegisterHiring } from "@/lib/aprendizado/hiring";
+import { presentGuidesForNewModules } from "@/lib/aprendizado/repository";
 import { provisionTenant } from "@/lib/platform/provision-tenant";
 import { sendTemplatedEmail } from "@/lib/email/send-template";
 import { OwnerWelcomeEmail } from "@/lib/email/templates/owner-welcome";
@@ -108,6 +111,19 @@ export async function POST(
   }
 
   try {
+    // Upgrade (Guia Inteligente): módulos que o escritório já tinha, para saber
+    // quais são NOVOS depois do provision. Escritório inexistente: nenhum.
+    // Leitura auxiliar: se falhar, só não há reapresentação de orientações.
+    let modulesBefore: ReturnType<typeof parseEntitlements> = null;
+    try {
+      const before = await prisma.tenant.findUnique({
+        where: { slug },
+        select: { entitlements: true },
+      });
+      modulesBefore = before ? parseEntitlements(before.entitlements) : null;
+    } catch {
+      modulesBefore = null;
+    }
     const result = await provisionTenant(prisma, {
       slug,
       name,
@@ -125,7 +141,25 @@ export async function POST(
     // desconhecido ou ausente não muda nada).
     const access = parseAccess(body?.access);
     if (access && result.status === "PROVISIONED") {
-      await applyTenantAccess(prisma, result.tenantId, access);
+      // Guia Inteligente: só `hiring` (contratação confirmada: id estável e momento da confirmação,
+      // opcional) pode reiniciar o aprendizado; a mudança de acesso, não.
+      await applyAccessAndRegisterHiring(
+        prisma,
+        result.tenantId,
+        access,
+        body?.hiring,
+      );
+    }
+    if (result.status === "PROVISIONED" && modulesBefore) {
+      const had = new Set<string>(modulesBefore ?? []);
+      const gained = [...new Set(["essencial", ...modules])].filter(
+        (m) => !had.has(m),
+      );
+      if (gained.length) {
+        await presentGuidesForNewModules(result.tenantId, gained).catch(
+          () => undefined,
+        );
+      }
     }
     if (result.status === "SLUG_TAKEN") {
       return NextResponse.json(
