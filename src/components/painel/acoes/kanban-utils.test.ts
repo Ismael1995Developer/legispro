@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  dueLabel,
   dueStatus,
+  initials,
   moveItem,
   parseDragId,
   stageNameTaken,
@@ -83,5 +85,34 @@ describe("parseDragId", () => {
     expect(parseDragId("stage-12")).toEqual({ type: "stage", id: 12 });
     expect(parseDragId("action-7")).toEqual({ type: "action", id: 7 });
     expect(parseDragId("12")).toBeNull();
+  });
+});
+
+describe("A5.1C — dueLabel", () => {
+  const at = (key: string) => `${key}T12:00:00.000Z`;
+  it("conta quanto falta ou quanto atrasou", () => {
+    expect(dueLabel(null, "none", { today })).toBe("Sem prazo");
+    expect(dueLabel(at("2026-11-08"), "late", { today })).toBe("Venceu ontem");
+    expect(dueLabel(at("2026-11-02"), "late", { today })).toBe(
+      "Atrasada há 7 dias",
+    );
+    expect(dueLabel(at("2026-11-09"), "soon", { today })).toBe("Vence hoje");
+    expect(dueLabel(at("2026-11-10"), "soon", { today })).toBe("Vence amanhã");
+    expect(dueLabel(at("2026-11-16"), "ok", { today })).toBe("Vence em 7 dias");
+    expect(dueLabel(at("2026-11-17"), "ok", { today })).toBe("17/11/2026");
+  });
+  it("ação encerrada mostra só a data", () => {
+    expect(dueLabel(at("2026-11-01"), "ok", { today, terminal: true })).toBe(
+      "01/11/2026",
+    );
+  });
+});
+
+describe("A5.1C — initials", () => {
+  it("primeira e última inicial", () => {
+    expect(initials("Ana Paula Souza")).toBe("AS");
+    expect(initials("joão")).toBe("J");
+    expect(initials("  ")).toBe("?");
+    expect(initials(null)).toBe("?");
   });
 });

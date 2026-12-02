@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const legalAction = vi.hoisted(() => ({
   count: vi.fn(),
   findMany: vi.fn(),
+  // A5.1C: contagem real por etapa no Kanban.
+  groupBy: vi.fn().mockResolvedValue([]),
 }));
 const legalActionStage = vi.hoisted(() => ({ findMany: vi.fn() }));
 const legalActionPipeline = vi.hoisted(() => ({
@@ -69,6 +71,17 @@ function actionRow(id: number, dueDate: Date | null) {
 
 const sp = (key: string) => new Date(`${key}T12:00:00-03:00`); // parseBrazilDate
 
+/** A5.1C: recortes de prazo entram por `AND` (não sobrescrevem a faixa de
+ * datas nem o escopo). Junta todas as condições de `dueDate` da árvore. */
+function dueConditions(where: unknown): unknown[] {
+  if (!where || typeof where !== "object") return [];
+  const node = where as { dueDate?: unknown; AND?: unknown[] };
+  return [
+    ...(node.dueDate ? [node.dueDate] : []),
+    ...(node.AND ?? []).flatMap(dueConditions),
+  ];
+}
+
 describe("Ações — vencimento por dia civil em São Paulo", () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ["Date"] });
@@ -106,9 +119,9 @@ describe("Ações — vencimento por dia civil em São Paulo", () => {
       legalActionFiltersSchema.parse({ overdue: "true" }),
     );
     const where = legalAction.findMany.mock.calls[0][0].where;
-    expect(where.dueDate).toEqual({
-      lt: new Date("2026-09-30T00:00:00.000Z"),
-    });
+    expect(dueConditions(where)).toEqual([
+      { lt: new Date("2026-09-30T00:00:00.000Z") },
+    ]);
   });
 
   it("faixa de vencimento é por dia civil (inclui o legado 00:00Z do 1º dia)", async () => {

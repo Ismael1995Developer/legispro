@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
 import { handleApiError } from "@/lib/api";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import {
@@ -46,12 +45,16 @@ export async function PATCH(request: Request) {
         { status: 400 },
       );
     }
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        dashboardPreferences: next as unknown as Prisma.InputJsonValue,
-      },
-    });
+    // A5.1C: mescla no banco (`||` troca só `modules` e `defaultView`). O
+    // mesmo JSON guarda a preferência do quadro de Ações por escritório
+    // (`actionsBoard`), que um `update` inteiro apagaria.
+    await prisma.$executeRaw`
+      UPDATE "User"
+      SET "dashboardPreferences" =
+        (CASE WHEN jsonb_typeof("dashboardPreferences") = 'object'
+          THEN "dashboardPreferences" ELSE '{}'::jsonb END)
+        || ${JSON.stringify(next)}::jsonb
+      WHERE "id" = ${user.id}`;
     return NextResponse.json({ preferences: next });
   } catch (error) {
     return handleApiError(error);

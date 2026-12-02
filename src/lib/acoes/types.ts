@@ -70,6 +70,8 @@ export interface LegalActionDTO {
   processNumber: string | null;
   responsibleId: number | null;
   responsibleName: string | null;
+  /** A5.1C: departamento do processo da ação; sem processo, o do cliente. */
+  department?: { id: number; name: string } | null;
   priority: "baixa" | "normal" | "alta" | "urgente";
   dueDate: string | null;
   description: string | null;
@@ -99,6 +101,16 @@ export interface LegalActionListResult {
   total: number;
   page: number;
   pageSize: number;
+  /** A5.1C: indicadores do topo, com os mesmos filtros e o mesmo escopo da
+   * lista (menos o próprio indicador clicado). */
+  summary?: Record<"open" | "late" | "today" | "week", number>;
+  /** A5.1C: total real por etapa (Kanban), mesmo quando o quadro não
+   * carrega todos os cards. */
+  stageCounts?: Record<number, number>;
+  /** A5.1C: mostram "Nova ação" e o arraste/mover. A barreira real é a
+   * permissão conferida em cada rota. */
+  canCreate?: boolean;
+  canEdit?: boolean;
   /** Mostra os controles de etapa (criar, editar, reordenar, excluir). A
    * barreira real é o `requireAdmin` de cada rota. */
   canManageStages?: boolean;

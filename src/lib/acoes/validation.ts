@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { ACTION_STAGE_COLORS } from "./constants";
 import { ACTION_SORTS } from "./sort";
+import { ACTION_DUE_FILTERS } from "./board";
 
 const emptyToUndefined = (value: unknown) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
@@ -69,6 +70,15 @@ export const legalActionFiltersSchema = z.object({
   overdue: z
     .preprocess((value) => value === "true" || value === true, z.boolean())
     .optional(),
+  /** A5.1C: departamento da ação (do processo; sem processo, do cliente). */
+  departmentId: optionalId,
+  /** A5.1C: "Minhas ações" — o responsável é quem está logado (a rota
+   * resolve o id pela sessão, nunca pelo parâmetro). */
+  mine: z
+    .preprocess((value) => value === "true" || value === true, z.boolean())
+    .optional(),
+  /** A5.1C: indicador clicado (em andamento, atrasadas, hoje, 7 dias). */
+  due: z.preprocess(emptyToUndefined, z.enum(ACTION_DUE_FILTERS).optional()),
   view: z.enum(["kanban", "list"]).default("kanban"),
   page: z.coerce.number().int().min(1).default(1),
   /** Ordem dos cards em cada etapa e das linhas da lista. */
