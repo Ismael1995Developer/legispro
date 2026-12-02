@@ -14,6 +14,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Plus, Scale, Trash2 } from "lucide-react";
+import OabDistribuicao from "@/components/painel/organizacao/OabDistribuicao";
+import { useResponsibilityOptions } from "@/components/painel/organizacao/Responsabilidade";
 import {
   FONTE_PUBLICACOES_JUDICIAIS,
   SITUACAO_MONITORAMENTO,
@@ -29,6 +31,10 @@ interface OabRow {
   label: string | null;
   djenEnabled: boolean;
   sijStatus: SijStatus;
+  /** A5.1B: distribuição. */
+  departmentId: number | null;
+  defaultResponsibleId: number | null;
+  usePrimaryFallback: boolean;
 }
 
 interface Activation {
@@ -145,6 +151,8 @@ export default function OabsMonitoradasCard() {
   const [offer, setOffer] = useState<string | null>(null);
   const [retroOnRequest, setRetroOnRequest] = useState(false);
 
+  // A5.1B: departamentos e responsáveis para a distribuição por OAB.
+  const organizacao = useResponsibilityOptions("processes");
   const load = useCallback(async () => {
     const { ok, data } = await call("/api/painel/integracoes/oabs", "GET");
     if (ok) setPanel(data as unknown as Panel);
@@ -365,6 +373,18 @@ export default function OabsMonitoradasCard() {
                 >
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </button>
+                <OabDistribuicao
+                  oabId={row.id}
+                  label={`OAB ${row.number}/${row.uf}`}
+                  value={{
+                    departmentId: row.departmentId ?? null,
+                    defaultResponsibleId: row.defaultResponsibleId ?? null,
+                    usePrimaryFallback: row.usePrimaryFallback ?? true,
+                  }}
+                  departments={organizacao.departments}
+                  responsibles={organizacao.responsibles}
+                  onSaved={() => void load()}
+                />
               </li>
             );
           })}

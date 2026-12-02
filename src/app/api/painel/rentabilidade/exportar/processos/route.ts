@@ -11,6 +11,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
+    // A5.1B: exportar exige EXPORT além da leitura.
+    await requireTenantPermission("profitability", "EXPORT");
     const { tenant } = await requireTenantPermission("profitability", "VIEW");
     const parsed = parseRentabilidadeQuery(new URL(req.url));
     if (!parsed.ok) {

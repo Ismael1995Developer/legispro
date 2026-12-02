@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { processScopeWhere } from "@/lib/permissions/scope-filters";
+import {
+  processScopeWhere,
+  publicationScopeWhere,
+} from "@/lib/permissions/scope-filters";
+import { prisma } from "@/lib/prisma";
 import { handleApiError } from "@/lib/api";
 import { CnjLookupError, lookupProcessByCnj } from "@/lib/processos/cnj-lookup";
 
@@ -22,10 +26,13 @@ export async function GET(req: NextRequest) {
       "CREATE",
     );
     const cnj = new URL(req.url).searchParams.get("cnj") ?? "";
+    // A5.1B: as comunicações listadas seguem o escopo da caixa.
     const result = await lookupProcessByCnj(
       tenant.tenantId,
       cnj,
       processScopeWhere(scope, scopeCtx),
+      prisma,
+      publicationScopeWhere(scope, scopeCtx),
     );
     return NextResponse.json(result);
   } catch (error) {

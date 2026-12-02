@@ -100,7 +100,8 @@ export const RESOURCE_CATALOG: ResourceDefinition[] = [
     resource: "agreements",
     label: "Acordos",
     group: "Gestão",
-    actions: ["VIEW", "CREATE", "EDIT", "DELETE"],
+    // A5.1B: exportar acordos passa a exigir permissão própria.
+    actions: ["VIEW", "CREATE", "EDIT", "DELETE", "EXPORT"],
     scoped: true,
   },
   {

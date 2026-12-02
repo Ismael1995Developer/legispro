@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { actionProcessVisible } from "@/lib/acoes/process-scope";
 import { requireAdmin } from "@/lib/auth";
 import {
   requireTenantPermission,
@@ -46,7 +47,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
       );
     }
     const ctx = await buildScopeContext(user.id, scope);
-    if (!isOwnerInScope(scope, action.responsibleId, ctx)) {
+    if (
+      !isOwnerInScope(scope, action.responsibleId, ctx) ||
+      !(await actionProcessVisible(user, action.processId, tenant.tenantId))
+    ) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre esta ação." },
         { status: 403 },
@@ -74,7 +78,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
     }
     const ctx = await buildScopeContext(user.id, scope);
-    if (!isOwnerInScope(scope, existing.responsibleId, ctx)) {
+    if (
+      !isOwnerInScope(scope, existing.responsibleId, ctx) ||
+      !(await actionProcessVisible(user, existing.processId, tenant.tenantId))
+    ) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre esta ação." },
         { status: 403 },

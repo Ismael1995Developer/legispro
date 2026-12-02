@@ -7,6 +7,10 @@
  * cadastrar" abre o formulário de processo (A3) com o CNJ.
  */
 
+import {
+  useResponsibilityOptions,
+  type DepartmentOption,
+} from "@/components/painel/organizacao/Responsabilidade";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Lock, Plus, RotateCcw, Link2, EyeOff, Loader2 } from "lucide-react";
@@ -37,6 +41,8 @@ const STATUS_LABEL: Record<DiscoveryStatus, string> = {
 
 export default function ProcessosIdentificados() {
   const [tab, setTab] = useState<DiscoveryStatus>("PENDENTE");
+  // A5.1B: departamentos para decidir o destino de sugestões em revisão.
+  const { departments } = useResponsibilityOptions("processes");
   const [page, setPage] = useState(1);
   const [data, setData] = useState<ListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -117,7 +123,12 @@ export default function ProcessosIdentificados() {
       ) : (
         <ul className="divide-y divide-gray-100">
           {data.items.map((item) => (
-            <DiscoveryItem key={item.id} item={item} onChanged={load} />
+            <DiscoveryItem
+              key={item.id}
+              item={item}
+              departments={departments}
+              onChanged={load}
+            />
           ))}
         </ul>
       )}
@@ -151,12 +162,15 @@ export default function ProcessosIdentificados() {
 
 function DiscoveryItem({
   item,
+  departments,
   onChanged,
 }: {
   item: DiscoveryDTO;
+  departments: DepartmentOption[];
   onChanged: () => void;
 }) {
   const [linking, setLinking] = useState(false);
+  const [routeTo, setRouteTo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -211,6 +225,17 @@ function DiscoveryItem({
               : ""}
             {` · identificado em ${formatInstantDateBR(item.firstSeenAt)}`}
           </p>
+          {/* A5.1B: destino pela OAB que originou as comunicações. */}
+          {item.routing === "REVISAO" ? (
+            <p className="mt-0.5 text-xs font-medium text-amber-800">
+              Em revisão: comunicações de OABs de departamentos diferentes.
+            </p>
+          ) : item.departmentName ? (
+            <p className="mt-0.5 text-xs text-gray-600">
+              Departamento: {item.departmentName}
+              {item.routing === "MANUAL" ? " (definido manualmente)" : ""}
+            </p>
+          ) : null}
           {item.hasSigilosa && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-gray-600">
               <Lock className="h-3 w-3" /> Há comunicação sigilosa: o conteúdo
@@ -269,6 +294,36 @@ function DiscoveryItem({
         )}
       </div>
 
+      {item.routing === "REVISAO" && item.status === "PENDENTE" && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+          <label htmlFor={`rota-${item.id}`} className="text-gray-600">
+            Definir destino
+          </label>
+          <select
+            id={`rota-${item.id}`}
+            value={routeTo}
+            onChange={(e) => setRouteTo(e.target.value)}
+            className="rounded-lg border border-gray-200 px-2 py-1"
+          >
+            <option value="">Escolha o departamento</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            disabled={busy || !routeTo}
+            onClick={() =>
+              act({ action: "route", departmentId: Number(routeTo) })
+            }
+            className="rounded-lg border border-gray-200 px-2 py-1 font-medium text-primary-dark hover:bg-gray-50 disabled:opacity-50"
+          >
+            Confirmar destino
+          </button>
+        </div>
+      )}
       {linking && (
         <ProcessLinker
           initialQuery=""

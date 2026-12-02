@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
+import { dashboardAccessFor, seesWholeOffice } from "@/lib/dashboard/access";
 import { handleApiError } from "@/lib/api";
 import { getExecutiveDashboard } from "@/lib/dashboard/executive-repository";
 import { executivePeriodQuerySchema } from "@/lib/dashboard/validation";
@@ -14,7 +15,19 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   return observeHandler(async () => {
     try {
-      const { tenant } = await requireTenantPermission("dashboard", "VIEW");
+      const { user, tenant } = await requireTenantPermission(
+        "dashboard",
+        "VIEW",
+      );
+      // A5.1B: a camada executiva é o escritório inteiro (receita, séries,
+      // totais). Só para quem vê clientes, processos e financeiro inteiros;
+      // os demais usam os números do próprio escopo (painel operacional).
+      if (!seesWholeOffice(await dashboardAccessFor(user))) {
+        return NextResponse.json(
+          { error: "Visão executiva restrita a quem vê todo o escritório." },
+          { status: 403 },
+        );
+      }
       const raw = Object.fromEntries(new URL(req.url).searchParams.entries());
       const parsed = executivePeriodQuerySchema.safeParse(raw);
       if (!parsed.success) {

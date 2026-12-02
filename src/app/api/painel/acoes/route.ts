@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { processGrantFor } from "@/lib/acoes/process-scope";
+import { legalActionWhere } from "@/lib/dashboard/access";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { scopeContextFor } from "@/lib/permissions/repository";
-import {
-  legalActionScopeWhere,
-  type ScopeContext,
-} from "@/lib/permissions/scope-filters";
+import type { ScopeContext } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { createLegalAction, listLegalActions } from "@/lib/acoes/repository";
 import { canManageActionStages } from "@/lib/acoes/stage-repository";
@@ -31,11 +30,13 @@ export async function GET(req: NextRequest) {
       );
     }
     const ctx: ScopeContext = await scopeContextFor(user.id, scope);
+    // A5.1B: escopo da ação E do processo ligado a ela.
+    const processes = await processGrantFor(user);
     return NextResponse.json({
       ...(await listLegalActions(
         tenant.tenantId,
         parsed.data,
-        legalActionScopeWhere(scope, ctx),
+        legalActionWhere({}, { actions: { scope, ctx }, processes }),
       )),
       canManageStages: canManageActionStages(user),
     });

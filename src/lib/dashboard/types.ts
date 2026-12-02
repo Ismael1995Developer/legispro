@@ -97,6 +97,8 @@ export interface DashboardData {
   meta: DashboardMeta;
   kpis: DashboardKpis;
   finance: DashboardFinance;
+  /** A5.1B: `false` = a pessoa não vê o financeiro (valores zerados). */
+  financeVisible: boolean;
   foco: DashboardFoco;
   mes: DashboardMes;
   proximosPrazos: DashboardDeadlineItem[];
