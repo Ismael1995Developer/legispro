@@ -387,6 +387,14 @@ describe.skipIf(!isLocalDb)(
       expect(dto?.registeredHearingId).toBeNull();
     });
 
+    it("comunicação sigilosa não oferece nem sugere audiência", async () => {
+      const dto = await getPublication(ids.sigilosa, A);
+      expect(dto?.category).toBe("SIGILOSO");
+      expect(dto?.hearingHint).toBeNull();
+      const { items } = await list(A);
+      expect(items.map((c) => c.publicationId)).not.toContain(ids.sigilosa);
+    });
+
     it("confirmar grava a origem e tira a sugestão da lista", async () => {
       const hearing = await addHearing(process1, A, {
         date: "2027-03-10T09:30",

@@ -577,6 +577,7 @@ function PublicationItem({
             )}
             {publication.process &&
               !publication.registeredHearingId &&
+              publication.category !== "SIGILOSO" &&
               (publication.hearingHint ||
                 publication.category === "AUDIENCIA") && (
                 <Link

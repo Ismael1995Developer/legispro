@@ -137,7 +137,12 @@ export interface PublicationDTO {
   }>;
 }
 
-function hearingHintOf(text: string): PublicationDTO["hearingHint"] {
+function hearingHintOf(
+  text: string,
+  category: string,
+): PublicationDTO["hearingHint"] {
+  // Comunicação sigilosa não gera indicação de audiência (nem na caixa).
+  if (category === "SIGILOSO") return null;
   const mention = findHearingMention(text);
   return mention
     ? { date: mention.date, time: mention.time, type: mention.type }
@@ -172,7 +177,7 @@ function toDTO(row: PublicationRow): PublicationDTO {
     prefill: row.processId ? null : buildProcessPrefill(row),
     // Independe da categoria: a classificação escolhe UMA (recurso, acordo,
     // intimação...) e a audiência citada no mesmo texto se perdia.
-    hearingHint: hearingHintOf(row.text),
+    hearingHint: hearingHintOf(row.text, row.category),
     registeredHearingId: row.hearing?.id ?? null,
     suggestions: row.suggestions.map((s) => ({
       ...s,
