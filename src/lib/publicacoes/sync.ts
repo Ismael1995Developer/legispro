@@ -53,6 +53,11 @@ import { applyRulesForPublication, getAutomationSwitches } from "./rules";
 import { extractValuesForPublication } from "@/lib/processos/value-repository";
 import { refreshDiscoveriesDetailed } from "@/lib/processos/discovery";
 import { notifyDiscoveredProcesses } from "@/lib/notificacoes/juridicas";
+import {
+  loadTenantOabRoutes,
+  routeFor,
+  type OabRoute,
+} from "@/lib/organizacao/distribuicao";
 
 export const FIRST_SYNC_DAYS = 30;
 export const MAX_WINDOW_DAYS = 90;
@@ -384,15 +389,15 @@ export async function processPage(
 ): Promise<void> {
   counters.fetched += rawItems.length;
   const items = [];
+  /** A5.1B: OABs citadas por cada item (destino da distribuição). */
+  const citedOabs = new Map<string, NormalizedOab[]>();
   for (const raw of rawItems) {
     const parsed = sijCaseItemSchema.safeParse(raw);
     const normalized = parsed.success ? normalizeSijItem(parsed.data) : null;
     // Só publicações que citam a OAB de um advogado DESTE escritório; sem OAB
     // identificável o item não é atribuído a ninguém (fail closed).
-    if (
-      !parsed.success ||
-      !itemMatchesOabs(oabsOfSijItem(parsed.data), tenantOabs)
-    ) {
+    const cited = parsed.success ? oabsOfSijItem(parsed.data) : null;
+    if (!parsed.success || !cited || !itemMatchesOabs(cited, tenantOabs)) {
       counters.skipped++;
       continue;
     }
@@ -400,9 +405,16 @@ export async function processPage(
       counters.skipped++;
       continue;
     }
+    citedOabs.set(normalized.externalId, [...cited]);
     items.push(normalized);
   }
   if (!items.length) return;
+  // A5.1B: destino de cada OAB do escritório, uma vez por lote. Falha aqui
+  // não derruba a gravação (a comunicação fica sem distribuição).
+  const oabRoutes = await loadTenantOabRoutes(db, tenantId).catch((error) => {
+    console.error("[distribuicao] falha ao ler destinos", tenantId, error);
+    return new Map<NormalizedOab, OabRoute>();
+  });
 
   const existing = await db.courtPublication.findMany({
     where: {
@@ -434,8 +446,11 @@ export async function processPage(
         : null;
 
       if (!current) {
+        // A5.1B: destino gravado só na criação (nunca reescrito depois).
+        const route = routeFor(citedOabs.get(item.externalId) ?? [], oabRoutes);
         const created = await db.courtPublication.create({
           data: {
+            ...route,
             tenantId,
             provider: item.provider,
             externalId: item.externalId,

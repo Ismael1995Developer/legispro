@@ -88,6 +88,10 @@ export interface MonitoredOabDTO {
   sijStatus: SijOabStatus;
   sijRequestedAt: Date | null;
   sijActivatedAt: Date | null;
+  /** A5.1B: distribuição desta OAB. */
+  departmentId: number | null;
+  defaultResponsibleId: number | null;
+  usePrimaryFallback: boolean;
 }
 
 const TENANT_SELECT = {
@@ -101,6 +105,9 @@ const TENANT_SELECT = {
   sijStatus: true,
   sijRequestedAt: true,
   sijActivatedAt: true,
+  departmentId: true,
+  defaultResponsibleId: true,
+  usePrimaryFallback: true,
 } as const;
 
 export async function listMonitoredOabs(

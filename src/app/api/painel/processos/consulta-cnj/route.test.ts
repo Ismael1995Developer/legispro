@@ -55,10 +55,13 @@ describe("GET /api/painel/processos/consulta-cnj", () => {
     lookupMock.lookupProcessByCnj.mockResolvedValue({ cnj: "x" });
     const res = await GET(request("1000123-38.2025.5.04.0011"));
     expect(res.status).toBe(200);
+    // A5.1B: + cliente do banco e o escopo das comunicações (o da caixa).
     expect(lookupMock.lookupProcessByCnj).toHaveBeenCalledWith(
       "t1",
       "1000123-38.2025.5.04.0011",
       { responsibleLawyerId: 5 },
+      expect.anything(),
+      expect.objectContaining({ AND: expect.any(Array) }),
     );
   });
 

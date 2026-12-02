@@ -253,6 +253,8 @@ scripts/*
 !scripts/organizacao/
 scripts/organizacao/*
 !scripts/organizacao/backfill-departamentos.ts
+# A5.1B: backfill da distribuição por OAB (docs/legispro/DISTRIBUICAO-OAB.md).
+!scripts/organizacao/backfill-distribuicao.ts
 # Sonda de campos do SIJ (docs/monitoramento-juridico/SIJ-FIELD-VALIDATION.md):
 # só estrutura, com trava de autorização; nunca roda sozinha.
 !scripts/sij/

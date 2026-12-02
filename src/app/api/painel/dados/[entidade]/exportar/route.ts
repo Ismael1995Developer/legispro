@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireExportAccess } from "@/lib/auth";
 import { requireTenantPermission } from "@/lib/tenant/context";
-import { exportScopeFor } from "@/lib/dados/export-scope";
+import {
+  auditableFilters,
+  exportGrant,
+  exportScopeFor,
+} from "@/lib/dados/export-scope";
+import { scopeContextFor } from "@/lib/permissions/repository";
 import { handleApiError } from "@/lib/api";
 import { getAdapter } from "@/lib/dados/adapters";
 import { buildExportWorkbook, workbookToBuffer } from "@/lib/dados/workbook";
@@ -46,20 +51,46 @@ export async function POST(req: NextRequest, { params }: Params) {
     const entityType = resolveEntityFromSlug(
       (await params).entidade,
     ) as EntityKind;
-    // A5.1A: exporta só o que a pessoa pode VER (permissão e escopo do
-    // recurso), nunca a base inteira do escritório.
+    // A5.1A/A5.1B: exporta só o que a pessoa pode VER (permissão e escopo
+    // do recurso) E com a permissão EXPORT do recurso — vale o recorte mais
+    // estreito dos dois escopos.
     const resource = EXPORT_RESOURCE[entityType];
     const { user, tenant, scope, scopeCtx } = await requireTenantPermission(
       resource,
       "VIEW",
     );
+    const exportScope = await exportGrant(user, resource);
+    if (!exportScope) {
+      return NextResponse.json(
+        {
+          error:
+            "Você não tem permissão para exportar este módulo. Peça ao administrador.",
+        },
+        { status: 403 },
+      );
+    }
+    const exportCtx =
+      exportScope === scope
+        ? scopeCtx
+        : await scopeContextFor(user.id, exportScope);
     const adapter = getAdapter(entityType);
 
     const raw = await req.json().catch(() => ({}));
     const filters = exportarBodySchema.parse(raw);
 
-    const ids = await exportScopeFor(entityType, scope, scopeCtx, (where) =>
-      FINDERS[entityType](filters, tenant.tenantId, where as never),
+    const ids = await exportScopeFor(entityType, scope, scopeCtx, (viewWhere) =>
+      exportScopeFor(entityType, exportScope, exportCtx, (exportWhere) => {
+        const parts = [viewWhere, exportWhere].filter(Boolean);
+        return FINDERS[entityType](
+          filters,
+          tenant.tenantId,
+          (parts.length === 0
+            ? undefined
+            : parts.length === 1
+              ? parts[0]
+              : { AND: parts }) as never,
+        );
+      }),
     );
     if (ids.length === 0) {
       return NextResponse.json(
@@ -93,7 +124,8 @@ export async function POST(req: NextRequest, { params }: Params) {
     await recordExportBatch({
       entityType,
       fileName,
-      filters,
+      // A5.1B: sem conteúdo sensível (texto da busca e ids ficam de fora).
+      filters: auditableFilters(filters as Record<string, unknown>),
       rowCount: rows.length,
       userId: user.id,
       tenantId: tenant.tenantId,

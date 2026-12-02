@@ -76,6 +76,11 @@ export interface CnjLookupResult {
   hasSigilosa: boolean;
   /** Última vez que uma comunicação deste CNJ chegou ou foi atualizada. */
   updatedAt: string | null;
+  /** A5.1B: destino sugerido pela distribuição da OAB (a pessoa confirma). */
+  distribution: {
+    departmentId: number | null;
+    responsibleUserId: number | null;
+  } | null;
 }
 
 export class CnjLookupError extends Error {
@@ -201,9 +206,15 @@ async function loadPublications(
   tenantId: string,
   digits: string,
   db: DbClient,
+  /** A5.1B: escopo de quem consulta (as mesmas comunicações da caixa). */
+  publicationScope?: Prisma.CourtPublicationWhereInput,
 ): Promise<PublicationRow[]> {
   return db.courtPublication.findMany({
-    where: { tenantId, processNumber: digits },
+    where: {
+      tenantId,
+      processNumber: digits,
+      ...(publicationScope ? { AND: [publicationScope] } : {}),
+    },
     orderBy: [{ availableAt: "desc" }, { id: "desc" }],
     take: MAX_COMMUNICATIONS,
     select: publicationSelect,
@@ -233,6 +244,7 @@ export async function lookupProcessByCnj(
   input: string,
   scopeWhere: Prisma.ProcessWhereInput | undefined,
   db: DbClient = prisma,
+  publicationScope?: Prisma.CourtPublicationWhereInput,
 ): Promise<CnjLookupResult> {
   const digits = requireValidCnj(input);
   const base: CnjLookupResult = {
@@ -244,6 +256,7 @@ export async function lookupProcessByCnj(
     communicationsTotal: 0,
     hasSigilosa: false,
     updatedAt: null,
+    distribution: null,
   };
 
   const existing = await db.process.findFirst({
@@ -261,10 +274,37 @@ export async function lookupProcessByCnj(
     return { ...base, existing: { id: visible ? existing.id : null } };
   }
 
-  const [rows, total] = await Promise.all([
-    loadPublications(tenantId, digits, db),
-    db.courtPublication.count({ where: { tenantId, processNumber: digits } }),
+  const [rows, total, discovery] = await Promise.all([
+    loadPublications(tenantId, digits, db, publicationScope),
+    db.courtPublication.count({
+      where: {
+        tenantId,
+        processNumber: digits,
+        ...(publicationScope ? { AND: [publicationScope] } : {}),
+      },
+    }),
+    db.processDiscovery.findFirst({
+      where: { tenantId, processNumber: digits },
+      select: {
+        routing: true,
+        departmentId: true,
+        responsibleUserId: true,
+        department: { select: { isActive: true } },
+      },
+    }),
   ]);
+  // Só o destino decidido (OAB ou pessoa) e com departamento ativo; conflito
+  // (REVISAO) não sugere nada. Nunca vale sem comunicação visível.
+  const distribution =
+    rows.length > 0 &&
+    discovery &&
+    (discovery.routing === "OAB" || discovery.routing === "MANUAL") &&
+    discovery.department?.isActive
+      ? {
+          departmentId: discovery.departmentId,
+          responsibleUserId: discovery.responsibleUserId,
+        }
+      : null;
   const suggestions = buildSuggestions(digits, rows);
   const updatedAt = rows.reduce<Date | null>(
     (max, row) => (!max || row.lastSeenAt > max ? row.lastSeenAt : max),
@@ -292,6 +332,7 @@ export async function lookupProcessByCnj(
     communicationsTotal: total,
     hasSigilosa: rows.some((row) => row.category === "SIGILOSO"),
     updatedAt: updatedAt?.toISOString() ?? null,
+    distribution,
   };
 }
 

@@ -300,6 +300,10 @@ describe.skipIf(!isLocalDb)(
         await prisma.monitoredOab.deleteMany({ where: { tenantId: id } });
         await prisma.lawyer.deleteMany({ where: { tenantId: id } });
         await prisma.tenantMembership.deleteMany({ where: { tenantId: id } });
+        // A5.1B: a ingestão garante o departamento principal (fallback da
+        // OAB), com auditoria da criação.
+        await prisma.auditLog.deleteMany({ where: { tenantId: id } });
+        await prisma.department.deleteMany({ where: { tenantId: id } });
         await prisma.tenant.delete({ where: { id } });
       }
       await prisma.auditLog.deleteMany({ where: { actorId } });

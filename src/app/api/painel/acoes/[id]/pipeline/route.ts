@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { actionProcessVisible } from "@/lib/acoes/process-scope";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { scopeContextFor } from "@/lib/permissions/repository";
 import { isOwnerInScope } from "@/lib/permissions/scope-filters";
@@ -31,7 +32,10 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
     }
     const scopeContext = await scopeContextFor(user.id, scope);
-    if (!isOwnerInScope(scope, existing.responsibleId, scopeContext)) {
+    if (
+      !isOwnerInScope(scope, existing.responsibleId, scopeContext) ||
+      !(await actionProcessVisible(user, existing.processId, tenant.tenantId))
+    ) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre esta ação." },
         { status: 403 },

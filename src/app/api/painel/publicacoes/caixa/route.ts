@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
+import { publicationScopeWhere } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import {
   countPublicationsByStatus,
@@ -18,7 +19,13 @@ export const dynamic = "force-dynamic";
  * escritório, com filtros, contagem por status e a última sincronização. */
 export async function GET(req: NextRequest) {
   try {
-    const { tenant } = await requireTenantPermission("processes", "VIEW");
+    const { tenant, scope, scopeCtx } = await requireTenantPermission(
+      "processes",
+      "VIEW",
+    );
+    // A5.1B: só o que a pessoa pode ver (processo no escopo, ou comunicação
+    // distribuída ao seu departamento/responsável); lista e abas iguais.
+    const scopeWhere = publicationScopeWhere(scope, scopeCtx);
     const parsed = listPublicationsQuerySchema.safeParse(
       Object.fromEntries(new URL(req.url).searchParams),
     );
@@ -29,8 +36,8 @@ export async function GET(req: NextRequest) {
       );
     }
     const [result, counts, lastRun, configured] = await Promise.all([
-      listPublications(tenant.tenantId, parsed.data),
-      countPublicationsByStatus(tenant.tenantId),
+      listPublications(tenant.tenantId, parsed.data, prisma, scopeWhere),
+      countPublicationsByStatus(tenant.tenantId, prisma, scopeWhere),
       prisma.integrationSyncRun.findFirst({
         where: { tenantId: tenant.tenantId, provider: "SIJ" },
         orderBy: { startedAt: "desc" },
