@@ -15,8 +15,11 @@ export function SegmentedControl<T extends string>({
   onChange,
   options,
   value,
+  iconOnlyOnMobile = false,
 }: {
   ariaLabel: string;
+  /** Abaixo de `sm`, só o ícone (o rótulo continua para leitores de tela). */
+  iconOnlyOnMobile?: boolean;
   className?: string;
   onChange: (value: T) => void;
   options: SegmentedOption<T>[];
@@ -38,6 +41,7 @@ export function SegmentedControl<T extends string>({
             key={option.value}
             type="button"
             aria-pressed={selected}
+            title={iconOnlyOnMobile ? option.label : undefined}
             onClick={() => onChange(option.value)}
             className={cn(
               "inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1",
@@ -47,7 +51,15 @@ export function SegmentedControl<T extends string>({
             )}
           >
             {option.icon}
-            <span>{option.label}</span>
+            <span
+              className={
+                iconOnlyOnMobile && option.icon
+                  ? "sr-only sm:not-sr-only"
+                  : undefined
+              }
+            >
+              {option.label}
+            </span>
             {option.count !== undefined && (
               <span
                 className={cn(

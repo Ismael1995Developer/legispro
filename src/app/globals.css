@@ -1198,6 +1198,31 @@ html {
   min-height: 0 !important;
 }
 
+/* A5.1C — tela de quadro (Kanban de Ações, `data-board-viewport`): o shell
+   fica com a altura da janela e só a área de conteúdo rola. Sem isso o
+   shell era só `min-height` e a coluna mais longa esticava a página inteira
+   (14 mil px com 500 ações): o cabeçalho das etapas saía de vista e o fim
+   da página ficava em branco. Cada coluna rola sozinha. */
+[data-panel-shell][data-preserve-flex-height].flex.flex-col:has(
+    [data-board-viewport]
+  ) {
+  height: 100vh !important;
+  height: 100dvh !important;
+  min-height: 0 !important;
+}
+
+[data-panel-shell]:has([data-board-viewport]) #main-content {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+@media (min-width: 1024px) {
+  [data-panel-shell]:has([data-board-viewport]) #main-content {
+    padding-top: 1.25rem;
+    padding-bottom: 1.25rem;
+  }
+}
+
 /* Garantir que as fontes locais sejam aplicadas */
 * {
   font-family:

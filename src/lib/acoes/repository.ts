@@ -2,12 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { runInTransaction, type DbClient } from "@/lib/db-transaction";
 import { saoPauloDateRange } from "@/lib/dashboard/date";
-import {
-  dateOnlyRange,
-  isPastDateOnly,
-  saoPauloDateKey,
-  startOfDateOnlyDay,
-} from "@/lib/datas";
+import { dateOnlyRange, isPastDateOnly } from "@/lib/datas";
 import { recordAudit } from "@/lib/audit";
 import { parseBrazilDate } from "@/lib/acordos/status";
 import { CaseError } from "@/lib/casos/errors";
@@ -31,6 +26,13 @@ import {
   resolvePipelineIdForNewAction,
 } from "./pipelines";
 import { compareByPriority, legalActionOrderBy } from "./sort";
+import {
+  ACTION_DUE_FILTERS,
+  actionDepartmentWhere,
+  andWhere,
+  dueFilterWhere,
+  type ActionBoardSummary,
+} from "./board";
 import { mirrorLegalActionOnAgenda } from "@/lib/agenda/action-sync";
 
 const PAGE_SIZE = 20;
@@ -54,8 +56,20 @@ export class LegalActionError extends Error {
  */
 function buildActionInclude(tenantId: string) {
   return {
-    client: { select: { name: true, company: true } },
-    process: { select: { processNumber: true } },
+    // A5.1C: departamento só para identificar o card; a ação já é visível.
+    client: {
+      select: {
+        name: true,
+        company: true,
+        department: { select: { id: true, name: true } },
+      },
+    },
+    process: {
+      select: {
+        processNumber: true,
+        department: { select: { id: true, name: true } },
+      },
+    },
     responsible: { select: { name: true } },
     stage: {
       include: {
@@ -95,6 +109,10 @@ function toDTO(action: ActionWithRelations): LegalActionDTO {
     processNumber: action.process?.processNumber ?? null,
     responsibleId: action.responsibleId,
     responsibleName: action.responsible?.name ?? null,
+    // Mesma regra do filtro (`actionDepartmentWhere`): processo, senão cliente.
+    department: action.processId
+      ? (action.process?.department ?? null)
+      : (action.client.department ?? null),
     priority: action.priority as LegalActionDTO["priority"],
     dueDate: action.dueDate?.toISOString() ?? null,
     description: action.description,
@@ -125,11 +143,19 @@ function toDTO(action: ActionWithRelations): LegalActionDTO {
   };
 }
 
-function buildWhere(
+/**
+ * Filtros da tela. `withDue: false` deixa de fora o recorte de prazo
+ * (indicador clicado e "só atrasadas"): os indicadores contam cada recorte
+ * sobre o resto dos filtros. Nenhum filtro amplia o escopo: quem chama
+ * junta o escopo com `AND`.
+ */
+export function buildLegalActionWhere(
   tenantId: string,
   filters: LegalActionFilters,
+  { withDue = true }: { withDue?: boolean } = {},
 ): Prisma.LegalActionWhereInput {
   const where: Prisma.LegalActionWhereInput = { tenantId };
+  const extra: Prisma.LegalActionWhereInput[] = [];
   if (filters.clientId) where.clientId = filters.clientId;
   if (filters.responsibleId) where.responsibleId = filters.responsibleId;
   if (filters.stageId) where.stageId = filters.stageId;
@@ -143,11 +169,10 @@ function buildWhere(
     where.dueDate = dateOnlyRange(filters.dueFrom, filters.dueTo);
   }
   const stage: Prisma.LegalActionStageWhereInput = {};
-  if (filters.overdue) {
-    // Mesma regra do `isLate`: dia civil do prazo antes de hoje em SP.
-    where.dueDate = { lt: startOfDateOnlyDay(saoPauloDateKey()) };
-    stage.key = { notIn: TERMINAL_STAGE_KEYS };
-  }
+  if (withDue && filters.overdue) extra.push(dueFilterWhere("late"));
+  if (withDue && filters.due) extra.push(dueFilterWhere(filters.due));
+  if (filters.departmentId)
+    extra.push(actionDepartmentWhere(filters.departmentId));
   if (filters.pipelineId) stage.pipelineId = filters.pipelineId;
   if (filters.area) stage.pipeline = { area: filters.area };
   if (Object.keys(stage).length) where.stage = stage;
@@ -163,7 +188,7 @@ function buildWhere(
         : []),
     ];
   }
-  return where;
+  return andWhere(where, ...extra);
 }
 
 /**
@@ -199,7 +224,13 @@ export async function listLegalActions(
   filters: LegalActionFilters,
   scopeWhere?: Prisma.LegalActionWhereInput,
 ): Promise<LegalActionListResult> {
-  const where = { ...buildWhere(tenantId, filters), ...scopeWhere };
+  // Escopo SEMPRE por `AND`: o spread antigo deixava o `OR` do escopo do
+  // processo (A5.1B) apagar o `OR` da busca por texto.
+  const where = andWhere(buildLegalActionWhere(tenantId, filters), scopeWhere);
+  const withoutDue = andWhere(
+    buildLegalActionWhere(tenantId, filters, { withDue: false }),
+    scopeWhere,
+  );
   const pageSize = filters.view === "kanban" ? KANBAN_LIMIT : PAGE_SIZE;
   const skip = filters.view === "list" ? (filters.page - 1) * pageSize : 0;
   // Primeiro os fluxos: se o escritório ainda não tem nenhum, isto os semeia
@@ -215,7 +246,8 @@ export async function listLegalActions(
           skip,
           take: pageSize,
         });
-  const [total, actions, stages] = await Promise.all([
+  const kanban = filters.view === "kanban";
+  const [total, actions, stages, summaryCounts, perStage] = await Promise.all([
     prisma.legalAction.count({ where }),
     actionsQuery,
     prisma.legalActionStage.findMany({
@@ -226,7 +258,25 @@ export async function listLegalActions(
       },
       orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
     }),
+    // Indicadores: mesmo escopo e filtros, cada um com o seu recorte.
+    Promise.all(
+      ACTION_DUE_FILTERS.map((due) =>
+        prisma.legalAction.count({
+          where: andWhere(withoutDue, dueFilterWhere(due)),
+        }),
+      ),
+    ),
+    kanban
+      ? prisma.legalAction.groupBy({
+          by: ["stageId"],
+          where,
+          _count: { _all: true },
+        })
+      : Promise.resolve([]),
   ]);
+  const summary = Object.fromEntries(
+    ACTION_DUE_FILTERS.map((due, index) => [due, summaryCounts[index]]),
+  ) as ActionBoardSummary;
   return {
     actions: actions.map(toDTO),
     stages: stages.map((stage) => toStageDTO(stage)),
@@ -234,6 +284,14 @@ export async function listLegalActions(
     total,
     page: filters.page,
     pageSize,
+    summary,
+    ...(kanban
+      ? {
+          stageCounts: Object.fromEntries(
+            perStage.map((row) => [row.stageId, row._count._all]),
+          ),
+        }
+      : {}),
   };
 }
 

@@ -28,6 +28,29 @@ describe("FQ-008 — AcoesBoard altura via shell", () => {
   });
 });
 
+describe("A5.1C — quadro preso à janela, sem esticar a página", () => {
+  it("o quadro marca a tela e o CSS prende o shell à altura da janela", () => {
+    expect(board).toContain("data-board-viewport");
+    expect(css).toMatch(
+      /\[data-panel-shell\]\[data-preserve-flex-height\]\.flex\.flex-col:has\(\s*\[data-board-viewport\]\s*\)\s*\{[^}]*height:\s*100dvh !important/,
+    );
+    expect(css).toMatch(
+      /\[data-panel-shell\]:has\(\[data-board-viewport\]\) #main-content\s*\{[^}]*overflow-y:\s*auto/,
+    );
+  });
+
+  it("só a lista de cards rola: o cabeçalho da etapa fica fora dela", () => {
+    const column = readFileSync(
+      join(process.cwd(), "src/components/painel/acoes/KanbanStageColumn.tsx"),
+      "utf8",
+    );
+    expect(column).toMatch(
+      /<StageColumnHeader[\s\S]*<ul[\s\S]*overflow-y-auto/,
+    );
+    expect(column).not.toMatch(/<section[^>]*overflow-y-auto/);
+  });
+});
+
 describe("FQ-009 — ProcessosList overflow local", () => {
   it("filtros e tabela usam min-w-0 e scroll horizontal local", () => {
     expect(processos).toContain("min-w-0");

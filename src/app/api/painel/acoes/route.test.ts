@@ -53,6 +53,12 @@ const repoMock = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/acoes/repository", () => repoMock);
 
+// A5.1C: o que a tela mostra (Nova ação, mover) — só apresentação.
+const grantsMock = vi.hoisted(() => ({
+  actionUiGrants: vi.fn(async () => ({ canCreate: true, canEdit: false })),
+}));
+vi.mock("@/lib/acoes/ui-grants", () => grantsMock);
+
 const { GET, POST } = await import("./route");
 
 const TENANT = {
@@ -67,8 +73,8 @@ function ctx(userId: number, scope: string) {
   return { user: { id: userId }, scope, tenant: TENANT };
 }
 
-function makeGetRequest() {
-  return new NextRequest("http://localhost/api/painel/acoes");
+function makeGetRequest(query = "") {
+  return new NextRequest(`http://localhost/api/painel/acoes${query}`);
 }
 
 function makePostRequest(body: unknown) {
@@ -130,6 +136,44 @@ describe("GET/POST /api/painel/acoes — RBAC (BUG-003)", () => {
     await GET(makeGetRequest());
     const scopeWhere = repoMock.listLegalActions.mock.calls[0][2];
     expect(scopeWhere).toEqual({ responsibleId: { in: [7, 8] } });
+  });
+
+  it("A5.1C: 'Minhas ações' usa o id da sessão, nunca o parâmetro", async () => {
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(7, "ALL"));
+    repoMock.listLegalActions.mockResolvedValue({ actions: [], total: 0 });
+    await GET(makeGetRequest("?mine=true&responsibleId=99"));
+    expect(repoMock.listLegalActions.mock.calls[0][1]).toMatchObject({
+      mine: true,
+      responsibleId: 7,
+    });
+  });
+
+  it("A5.1C: sem 'Minhas ações', o responsável do filtro segue (e o escopo continua à parte)", async () => {
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(7, "ASSIGNED"));
+    repoMock.listLegalActions.mockResolvedValue({ actions: [], total: 0 });
+    await GET(makeGetRequest("?responsibleId=99&departmentId=4&due=late"));
+    const [, filters, scopeWhere] = repoMock.listLegalActions.mock.calls[0];
+    expect(filters).toMatchObject({
+      responsibleId: 99,
+      departmentId: 4,
+      due: "late",
+    });
+    expect(scopeWhere).toEqual({ responsibleId: 7 });
+  });
+
+  it("A5.1C: filtro inválido é 400 e não consulta", async () => {
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(7, "ALL"));
+    const res = await GET(makeGetRequest("?due=amanha"));
+    expect(res.status).toBe(400);
+    expect(repoMock.listLegalActions).not.toHaveBeenCalled();
+  });
+
+  it("A5.1C: devolve canCreate/canEdit para a tela esconder o que não pode", async () => {
+    tenantMock.requireTenantPermission.mockResolvedValue(ctx(7, "ALL"));
+    repoMock.listLegalActions.mockResolvedValue({ actions: [], total: 0 });
+    const body = await (await GET(makeGetRequest())).json();
+    expect(body).toMatchObject({ canCreate: true, canEdit: false });
+    expect(grantsMock.actionUiGrants).toHaveBeenCalledWith({ id: 7 });
   });
 
   it("POST 403 quando falta actions:CREATE — não chega a criar", async () => {

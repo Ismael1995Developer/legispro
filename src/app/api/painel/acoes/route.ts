@@ -7,6 +7,7 @@ import type { ScopeContext } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { createLegalAction, listLegalActions } from "@/lib/acoes/repository";
 import { canManageActionStages } from "@/lib/acoes/stage-repository";
+import { actionUiGrants } from "@/lib/acoes/ui-grants";
 import {
   createLegalActionSchema,
   legalActionFiltersSchema,
@@ -32,12 +33,22 @@ export async function GET(req: NextRequest) {
     const ctx: ScopeContext = await scopeContextFor(user.id, scope);
     // A5.1B: escopo da ação E do processo ligado a ela.
     const processes = await processGrantFor(user);
-    return NextResponse.json({
-      ...(await listLegalActions(
+    // A5.1C: "Minhas ações" usa o id da sessão. É um filtro a mais, somado
+    // ao escopo por `AND`: nunca mostra o que o escopo esconde.
+    const filters = parsed.data.mine
+      ? { ...parsed.data, responsibleId: user.id }
+      : parsed.data;
+    const [result, grants] = await Promise.all([
+      listLegalActions(
         tenant.tenantId,
-        parsed.data,
+        filters,
         legalActionWhere({}, { actions: { scope, ctx }, processes }),
-      )),
+      ),
+      actionUiGrants(user),
+    ]);
+    return NextResponse.json({
+      ...result,
+      ...grants,
       canManageStages: canManageActionStages(user),
     });
   } catch (error) {

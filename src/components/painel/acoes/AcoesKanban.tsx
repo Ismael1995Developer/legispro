@@ -40,12 +40,14 @@ import type {
 import { ActionCardBody } from "./ActionKanbanCard";
 import {
   COLUMN_WIDTH,
+  COMPACT_COLUMN_WIDTH,
   KanbanStageColumn,
   StageColumnHeader,
   type StageMenuHandlers,
 } from "./KanbanStageColumn";
 import { DeleteStageDialog, StageFormDialog } from "./StageDialogs";
 import { moveItem, parseDragId, stageDragId } from "./kanban-utils";
+import { useMoveAction } from "./use-move-action";
 
 type BoardData = LegalActionListResult;
 
@@ -58,6 +60,12 @@ interface AcoesKanbanProps {
   onReload: () => void;
   creatingStage: boolean;
   onCreatingStageChange: (open: boolean) => void;
+  /** A5.1C: cards enxutos (modo compacto). */
+  compact?: boolean;
+  /** A5.1C: sem `actions:EDIT` não há arraste nem "Mover para". */
+  canEdit: boolean;
+  /** A5.1C: etapa com mais ações do que o quadro carregou. */
+  onShowAll?: (stage: LegalActionStageDTO) => void;
 }
 
 type Dragging =
@@ -132,6 +140,9 @@ export default function AcoesKanban({
   onReload,
   creatingStage,
   onCreatingStageChange,
+  compact,
+  canEdit,
+  onShowAll,
 }: AcoesKanbanProps) {
   const [dragging, setDragging] = useState<Dragging>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -279,60 +290,11 @@ export default function AcoesKanban({
 
   // ---------- Cards ----------
 
+  const move = useMoveAction({ setData, onError, onReload });
   const moveAction = useCallback(
-    async (action: LegalActionDTO, stageId: number) => {
-      const fromStage = action.stage;
-      const stage = dataRef.current.stages.find((item) => item.id === stageId);
-      if (!stage || fromStage.id === stageId) return;
-      onError(null);
-      // Otimista só na ação movida: o rollback não desfaz movimentos
-      // paralelos de outros cards.
-      const patch = (target: LegalActionStageDTO) =>
-        setData((current) =>
-          current
-            ? {
-                ...current,
-                actions: current.actions.map((item) =>
-                  item.id === action.id ? { ...item, stage: target } : item,
-                ),
-              }
-            : current,
-        );
-      patch(stage);
-      try {
-        const response = await fetch(`/api/painel/acoes/${action.id}/mover`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ stageId, fromStageId: fromStage.id }),
-        });
-        if (!response.ok) {
-          const message = await errorMessage(
-            response,
-            "Não foi possível mover a ação",
-          );
-          if (response.status === 409) onReload();
-          throw new Error(message);
-        }
-        const result = (await response.json()) as { action: LegalActionDTO };
-        notifyDataChanged("acoes:mover");
-        setData((current) =>
-          current
-            ? {
-                ...current,
-                actions: current.actions.map((item) =>
-                  item.id === action.id ? result.action : item,
-                ),
-              }
-            : current,
-        );
-      } catch (cause) {
-        patch(fromStage);
-        onError(
-          cause instanceof Error ? cause.message : "Falha ao mover a ação",
-        );
-      }
-    },
-    [onError, onReload, setData],
+    (action: LegalActionDTO, stageId: number) =>
+      void move(action, stageId, dataRef.current.stages),
+    [move],
   );
 
   // ---------- Arraste ----------
@@ -442,6 +404,10 @@ export default function AcoesKanban({
                   handlers={stageHandlers}
                   onMoveTo={moveAction}
                   cardDragging={cardDragging}
+                  total={data.stageCounts?.[stage.id] ?? actions.length}
+                  compact={compact}
+                  canEdit={canEdit}
+                  onShowAll={onShowAll}
                 />
               ))}
             </SortableContext>
@@ -449,7 +415,7 @@ export default function AcoesKanban({
               <button
                 type="button"
                 onClick={() => onCreatingStageChange(true)}
-                className={`flex h-12 ${COLUMN_WIDTH} shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 text-sm font-medium text-gray-500 hover:border-primary/50 hover:bg-white hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
+                className={`flex h-12 ${compact ? COMPACT_COLUMN_WIDTH : COLUMN_WIDTH} shrink-0 items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-300 text-sm font-medium text-gray-500 hover:border-primary/50 hover:bg-white hover:text-primary-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}
               >
                 <Plus className="h-4 w-4" /> Nova etapa
               </button>
@@ -459,8 +425,15 @@ export default function AcoesKanban({
 
         <DragOverlay dropAnimation={null}>
           {dragging?.type === "action" ? (
-            <div className={COLUMN_WIDTH + " px-2"}>
-              <ActionCardBody action={dragging.action} stages={[]} overlay />
+            <div
+              className={`${compact ? COMPACT_COLUMN_WIDTH : COLUMN_WIDTH} px-2`}
+            >
+              <ActionCardBody
+                action={dragging.action}
+                stages={[]}
+                overlay
+                compact={compact}
+              />
             </div>
           ) : dragging?.type === "stage" ? (
             <div
@@ -469,9 +442,11 @@ export default function AcoesKanban({
               <StageColumnHeader
                 stage={dragging.stage}
                 count={
+                  data.stageCounts?.[dragging.stage.id] ??
                   columns.find(
                     (column) => column.stage.id === dragging.stage.id,
-                  )?.actions.length ?? 0
+                  )?.actions.length ??
+                  0
                 }
                 index={0}
                 total={1}
