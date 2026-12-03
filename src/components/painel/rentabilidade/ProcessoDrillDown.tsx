@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { formatCnj } from "@/lib/processos/cnj";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { AREA_LABELS } from "@/lib/processos/labels";
 import type { ProcessProfitabilityDetail } from "@/lib/rentabilidade/types";
 import { formatPercentOrNA } from "./format";
@@ -57,6 +58,9 @@ export default function ProcessoDrillDown({
                   : "Aguardando protocolo"
                 : "Carregando…"}
             </h2>
+            {detail?.processNumber && (
+              <ProcessNumberCopy number={detail.processNumber} iconOnly />
+            )}
             {detail && (
               <Link
                 href={`/painel/processos/${detail.processId}`}

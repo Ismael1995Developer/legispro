@@ -13,6 +13,19 @@
 
 `src/lib/sij/client.test.ts`, `src/lib/sij/status.test.ts`, `src/lib/publicacoes/*.test.ts` (classificação, valores, audiência, prefill, notificação ao responsável, janela, BUG-005) e `src/lib/publicacoes/sij-tenant.integration.test.ts` (isolamento entre escritórios, banco `_test`).
 
+Audiências a confirmar (02/12/2026):
+
+- `src/lib/publicacoes/hearing-candidates.integration.test.ts` (5, banco `_test`, sem fornecedor). Cobre:
+  - sugestão com fonte, trecho e tipo, sem criar audiência ou prazo;
+  - categoria diferente de `AUDIENCIA`;
+  - data passada, sem processo, tratada, descartada, sigilosa e sem pista;
+  - mesmo dia já registrado, duplicata entre comunicações, aviso de redesignação;
+  - isolamento entre escritórios e escopo do processo e das audiências;
+  - confirmação com origem, 409 na segunda vez, recusa de comunicação de outro processo ou escritório;
+  - cadastro manual sem mudança.
+- `src/lib/publicacoes/hearing-hint.test.ts` e `hearing-candidate-link.test.ts`: extração (tipo, trecho, data impossível) e ida e volta do link de pré-preenchimento.
+- `src/app/api/painel/publicacoes/audiencias/route.test.ts`: permissões e escopo da rota.
+
 Etapa 3C, notificações jurídicas (A5, 02/12/2026):
 
 - `src/lib/notificacoes/juridicas.integration.test.ts` (14, banco `_test`, sem fornecedor). Cobre:

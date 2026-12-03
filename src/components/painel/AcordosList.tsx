@@ -1,5 +1,6 @@
 "use client";
 
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { useDebouncedLoad } from "@/hooks/useDebouncedLoad";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -942,7 +943,14 @@ export default function AcordosList({
                                 {row.clientName}
                               </Link>
                               <div className="truncate text-xs font-normal text-gray-400">
-                                {row.company || row.processNumber || "—"}
+                                {row.company ||
+                                  (row.processNumber ? (
+                                    <ProcessNumberCopy
+                                      number={row.processNumber}
+                                    />
+                                  ) : (
+                                    "—"
+                                  ))}
                               </div>
                             </td>
                             <td className="whitespace-nowrap px-4 py-3">
@@ -1013,8 +1021,11 @@ export default function AcordosList({
                           </p>
                           <p className="truncate text-xs text-gray-500">
                             {row.company ||
-                              row.processNumber ||
-                              "Sem empresa/processo"}
+                              (row.processNumber ? (
+                                <ProcessNumberCopy number={row.processNumber} />
+                              ) : (
+                                "Sem empresa/processo"
+                              ))}
                           </p>
                         </div>
                         <span

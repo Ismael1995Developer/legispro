@@ -1,5 +1,6 @@
 "use client";
 
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -623,12 +624,15 @@ export default function AcordoDetail({ agreementId }: { agreementId: number }) {
             Processo
           </p>
           {agreement.processId ? (
-            <Link
-              href={`/painel/processos/${agreement.processId}`}
-              className="mt-1 block text-sm font-semibold text-brand-primary hover:underline"
-            >
-              {formatCnj(agreement.processNumber ?? "")}
-            </Link>
+            <span className="mt-1 flex items-center gap-1">
+              <Link
+                href={`/painel/processos/${agreement.processId}`}
+                className="block text-sm font-semibold text-brand-primary hover:underline"
+              >
+                {formatCnj(agreement.processNumber ?? "")}
+              </Link>
+              <ProcessNumberCopy number={agreement.processNumber} iconOnly />
+            </span>
           ) : (
             <p className="mt-1 text-sm font-semibold text-gray-900">
               Sem vínculo

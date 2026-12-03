@@ -21,6 +21,8 @@ const dashboardModels = vi.hoisted(() => ({
   agreement: { count: vi.fn() },
   entityReminder: { count: vi.fn() },
   agendaEvent: { findMany: vi.fn(), count: vi.fn() },
+  // Audiências a confirmar: lidas das comunicações já gravadas.
+  courtPublication: { findMany: vi.fn().mockResolvedValue([]) },
 }));
 const refreshGoogle = vi.hoisted(() => vi.fn());
 
@@ -38,6 +40,7 @@ import {
   countAgendaEvents,
   getDashboard,
 } from "./repository";
+import { FULL_ACCESS } from "./access";
 
 describe("computeDashboardFinance", () => {
   beforeEach(() => {
@@ -261,6 +264,54 @@ describe("getDashboard", () => {
   });
 });
 
+describe("getDashboard — audiências a confirmar", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    financialEntry.aggregate.mockResolvedValue({ _sum: { amount: 0 } });
+    financialEntry.findMany.mockResolvedValue([]);
+    for (const model of Object.values(dashboardModels)) {
+      for (const fn of Object.values(model)) fn.mockResolvedValue(0);
+    }
+    for (const model of [
+      dashboardModels.deadline,
+      dashboardModels.hearing,
+      dashboardModels.lead,
+      dashboardModels.booking,
+      dashboardModels.agendaEvent,
+      dashboardModels.courtPublication,
+    ]) {
+      model.findMany.mockResolvedValue([]);
+    }
+  });
+
+  it("lê as comunicações do escritório e devolve a lista separada", async () => {
+    const result = await getDashboard(TENANT, new Date());
+    expect(result.audienciasAConfirmar).toEqual({ items: [], total: 0 });
+    const [args] = dashboardModels.courtPublication.findMany.mock.lastCall!;
+    expect(args.where).toMatchObject({
+      tenantId: TENANT,
+      status: { in: ["NOVA", "VINCULADA"] },
+      hearing: { is: null },
+    });
+  });
+
+  it("sem ver audiências (ou processos), não lê comunicações", async () => {
+    await getDashboard(TENANT, new Date(), { ...FULL_ACCESS, hearings: null });
+    await getDashboard(TENANT, new Date(), { ...FULL_ACCESS, processes: null });
+    expect(dashboardModels.courtPublication.findMany).not.toHaveBeenCalled();
+  });
+
+  it("falha na lista não derruba o Dashboard", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    dashboardModels.courtPublication.findMany.mockRejectedValueOnce(
+      new Error("falha simulada"),
+    );
+    const result = await getDashboard(TENANT, new Date());
+    expect(result.audienciasAConfirmar).toEqual({ items: [], total: 0 });
+    error.mockRestore();
+  });
+});
+
 describe("getDashboard — BUG-013: prazos de ação vencidos", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -279,6 +330,7 @@ describe("getDashboard — BUG-013: prazos de ação vencidos", () => {
     dashboardModels.lead.findMany.mockResolvedValue([]);
     dashboardModels.booking.findMany.mockResolvedValue([]);
     dashboardModels.agendaEvent.findMany.mockResolvedValue([]);
+    dashboardModels.courtPublication.findMany.mockResolvedValue([]);
     refreshGoogle.mockResolvedValue(true);
   });
 

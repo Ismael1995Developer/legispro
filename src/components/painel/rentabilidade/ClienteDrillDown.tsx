@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ExternalLink, Loader2, X } from "lucide-react";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { formatCnj } from "@/lib/processos/cnj";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { marketingChannelLabel } from "@/lib/marketing/channels";
 import type { ClientProfitabilityDetail } from "@/lib/rentabilidade/types";
 import { SEM_DADOS, formatBRLOrNA } from "./format";
@@ -194,6 +195,7 @@ export default function ClienteDrillDown({
                           ? formatCnj(p.processNumber)
                           : "Aguardando protocolo"}
                       </Link>
+                      <ProcessNumberCopy number={p.processNumber} iconOnly />
                       <span
                         className={
                           p.resultado >= 0 ? "text-emerald-700" : "text-danger"

@@ -1235,9 +1235,15 @@ model Hearing {
   allDay   Boolean   @default(false)
 
   /// Onde a audiência nasceu: MANUAL | WORKFLOW | API. Toda audiência
-  /// existente foi cadastrada à mão, daí o default (sem mudança de
-  /// comportamento — nenhum código lê este campo ainda).
+  /// existente foi cadastrada à mão, daí o default. API = confirmada pela
+  /// pessoa a partir de uma comunicação do monitoramento (ver abaixo).
   origin String @default("MANUAL")
+
+  /// Comunicação (CourtPublication) cujo texto indicou esta audiência. Só é
+  /// gravada quando a pessoa confere a sugestão e salva — nunca sozinha. Uma
+  /// comunicação gera no máximo uma audiência (UNIQUE).
+  sourcePublicationId Int?              @unique
+  sourcePublication   CourtPublication? @relation(fields: [sourcePublicationId], references: [id], onDelete: SetNull)
 
   // Sincronização com o Google Agenda (evita duplicar no re-sync).
   googleEventId    String?
@@ -2914,6 +2920,8 @@ model CourtPublication {
 
   suggestions PublicationSuggestion[]
   values      ProcessValue[]
+  /// Audiência registrada a partir desta comunicação (confirmada pela pessoa).
+  hearing     Hearing?
 
   @@unique([tenantId, provider, externalId])
   @@index([tenantId, departmentId])

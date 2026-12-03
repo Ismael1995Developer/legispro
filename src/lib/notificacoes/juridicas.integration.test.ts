@@ -144,6 +144,14 @@ describe.skipIf(!isLocalDb)(
       ).then(() => counters);
     };
 
+    // O CNJ não vai mais no texto do aviso: acha pelo processo identificado.
+    const discoveryIdOf = async (processNumber: string) =>
+      (
+        await prisma.processDiscovery.findFirst({
+          where: { tenantId: A, processNumber },
+          select: { id: true },
+        })
+      )?.id ?? -1;
     const rows = (where: Record<string, unknown> = {}) =>
       prisma.legalNotification.findMany({
         where: { tenantId: A, ...where },
@@ -348,7 +356,8 @@ describe.skipIf(!isLocalDb)(
       expect(list.map((r) => r.userId).sort()).toEqual(
         [users.adminA, users.coordA].sort(),
       );
-      expect(list[0].body).toContain("1000123-38.2025.5.04.0011");
+      // O CNJ sai do texto: a tela o mostra pela identificação (copiável).
+      expect(list[0].body).not.toContain("1000123-38");
       expect(
         await prisma.legalNotification.count({ where: { tenantId: B } }),
       ).toBe(0);
@@ -384,7 +393,7 @@ describe.skipIf(!isLocalDb)(
       expect(
         await rows({
           type: "PROCESSO_IDENTIFICADO",
-          body: { contains: "0710802" },
+          discoveryId: await discoveryIdOf(CNJ_R),
         }),
       ).toHaveLength(0);
 
@@ -402,7 +411,7 @@ describe.skipIf(!isLocalDb)(
       expect(
         await rows({
           type: "PROCESSO_IDENTIFICADO",
-          body: { contains: "0710802" },
+          discoveryId: await discoveryIdOf(CNJ_R),
         }),
       ).toHaveLength(2);
     });
@@ -420,7 +429,7 @@ describe.skipIf(!isLocalDb)(
         where: { tenantId: A, processNumber: CNJ_S },
       });
       expect(pub.category).toBe("SIGILOSO");
-      const sig = await rows({ body: { contains: "5000123" } });
+      const sig = await rows({ discoveryId: await discoveryIdOf(CNJ_S) });
       expect(sig.length).toBe(2); // admin + coordenação
       for (const r of sig) {
         expect(r.sensitive).toBe(true);
@@ -460,6 +469,28 @@ describe.skipIf(!isLocalDb)(
       await setLegalPreference(viewer("lawyerA"), "PUBLICACOES", true);
       await ingest(A, [item(CNJ_P, today)]);
       expect(await rows({ type: "PUBLICACAO_NOVA" })).toHaveLength(before + 1);
+    });
+
+    it("identidade: cliente vinculado e CNJ vêm da leitura; processo identificado é 'sem cliente'", async () => {
+      const lawyer = await listLegalNotifications(viewer("lawyerA"));
+      const pub = lawyer.find((n) => n.category === "PUBLICACOES");
+      // O papel do teste só tem processes:VIEW (sem clients:VIEW): o cliente
+      // existe, mas o nome NÃO sai do servidor.
+      expect(pub?.identity).toEqual({
+        clientName: null,
+        clientAccess: "restricted",
+        processNumber: CNJ_P,
+      });
+      expect(JSON.stringify(pub)).not.toContain("Cliente sintético");
+      expect(pub?.title).not.toContain("0001234");
+
+      const admin = await listLegalNotifications(viewer("adminA"));
+      const found = admin.find((n) => n.category === "PROCESSOS");
+      expect(found?.identity?.clientName).toBeNull();
+      expect(found?.identity?.clientAccess).toBe("unlinked");
+      expect(found?.identity?.processNumber).toBeTruthy();
+      // Outro escritório nunca recebe identidade de A.
+      expect(await listLegalNotifications(viewer("adminB", B))).toHaveLength(0);
     });
 
     it("isolamento: cada pessoa vê só os próprios avisos, no próprio escritório", async () => {

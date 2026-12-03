@@ -394,6 +394,13 @@ export interface NotificationView {
   createdAt: string;
   readAt: string | null;
   archivedAt: string | null;
+  /** Só nos avisos jurídicos do LegisPro: cliente vinculado e CNJ, lidos na
+   * hora dentro do acesso de quem vê. Os da LeadForge não trazem. */
+  identity?: {
+    clientName: string | null;
+    clientAccess: "ok" | "restricted" | "unlinked";
+    processNumber: string | null;
+  };
 }
 
 export interface NotificationPreferenceView {

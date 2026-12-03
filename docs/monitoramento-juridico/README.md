@@ -14,6 +14,7 @@ O SIJ entrega **comunicações do Diário** (intimações, citações, distribui
 | ------------------------------------------------------------------ | -------------------------------------------------------------------------- |
 | [SIJ-API-MATRIX.md](./SIJ-API-MATRIX.md)                           | O que a API oferece, o que a integração usa, o que falta e os bugs (MJ-\*) |
 | [DATA-MAPPING.md](./DATA-MAPPING.md)                               | Campo da API → coluna do banco → uso                                       |
+| [COBERTURA-DADOS.md](./COBERTURA-DADOS.md)                         | Do fornecedor à tela: recebido, gravado, exibido; audiências a confirmar   |
 | [BUSINESS-RULES.md](./BUSINESS-RULES.md)                           | Planos, módulos, limites e vagas (fonte: LeadForge)                        |
 | [ONBOARDING.md](./ONBOARDING.md)                                   | Fluxo atual e proposto                                                     |
 | [ROADMAP.md](./ROADMAP.md)                                         | Plano priorizado e critérios de aceitação                                  |

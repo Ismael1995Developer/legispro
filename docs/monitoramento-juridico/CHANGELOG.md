@@ -1,5 +1,26 @@
 # Changelog — monitoramento jurídico
 
+## 02/12/2026 — Identificação de processos: cliente primeiro, CNJ copiável (branch, não publicado)
+
+- Componentes `ProcessIdentity` e `ProcessNumberCopy` (`src/components/painel/identificacao/`, com README e exemplos fictícios).
+- Aplicados em publicações, processos identificados, processos, ações, agenda, audiências a confirmar, Dashboard e Central de notificações. Sem cliente vinculado: "Cliente não vinculado"; o cliente nunca é deduzido do texto.
+- Notificações: o texto novo não leva o CNJ; a leitura anexa cliente e CNJ em lote, dentro do acesso atual. Sem migration, sem chamada ao fornecedor, cron igual.
+
+## 02/12/2026 — Audiências das comunicações no Dashboard e na Agenda (branch, não publicado)
+
+- **Branch** `fix/audiencias-publicacoes-agenda`, sobre a `main`. Sem merge e sem deploy.
+- **Diagnóstico:** a API e a ingestão estavam corretas. A audiência só existe no texto da comunicação e se perdia depois da gravação. Detalhes em [COBERTURA-DADOS.md](./COBERTURA-DADOS.md).
+- **Corrigido:**
+  - "Registrar audiência" abre o formulário do processo preenchido. O leitor do link não tinha sido trazido do projeto de origem.
+  - A indicação de audiência é lida em qualquer categoria. Antes, só em `AUDIENCIA`, e a citada numa comunicação de recurso ou numa notificação comum se perdia.
+  - Data impossível (31/02) não é mais sugerida.
+- **Novo, "Audiências a confirmar":** no Dashboard (em "Próximas audiências"), na Agenda e na ficha do processo. Cada item traz data, hora, tipo (se escrito), o trecho do texto, a comunicação de origem e o status "aguardando confirmação". Não entra nos números nem no calendário até alguém conferir e salvar.
+- **Vínculo:** a audiência confirmada guarda a comunicação de origem (`origin = API`, `sourcePublicationId`, única), entra na Agenda, no Dashboard, no Google Agenda e nos lembretes, e a caixa mostra "Audiência registrada".
+- **Sem criação automática** de audiência ou prazo. A triagem da comunicação não muda.
+- **RBAC:** ver processos e audiências, no escopo do processo.
+- **Sem fornecedor:** nenhuma chamada ao fornecedor e cron sem mudança.
+- **Migration aditiva** `20261205130000_hearing_source_publication`: uma coluna nula com índice único e FK `SET NULL`.
+
 ## 02/12/2026 — Etapa 3C: notificações jurídicas (A5, branch, não publicado)
 
 - **Branch** `feat/etapa3c-notificacoes`, empilhada sobre a A4 (PR #92). Sem merge e sem deploy.

@@ -16,6 +16,7 @@ import type {
   NotificationView,
 } from "@/lib/ia/leadforge-client";
 import { safePanelHref } from "@/lib/ia/panel-href";
+import { ProcessIdentity } from "@/components/painel/identificacao/ProcessIdentity";
 import { NOTIFICACOES_MUDOU } from "./NotificacoesBell";
 
 const URL_BASE = "/api/painel/notificacoes";
@@ -233,6 +234,15 @@ export default function NotificacoesPagina() {
                       {new Date(n.createdAt).toLocaleString("pt-BR")}
                     </time>
                   </div>
+                  {n.identity ? (
+                    <ProcessIdentity
+                      clientName={n.identity.clientName}
+                      clientAccess={n.identity.clientAccess}
+                      processNumber={n.identity.processNumber}
+                      pendingLabel={null}
+                      className="text-sm"
+                    />
+                  ) : null}
                   <p className="break-words text-sm text-legis-muted">
                     {n.body}
                   </p>
