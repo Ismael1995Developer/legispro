@@ -34,9 +34,8 @@ import {
   parseEntitlements,
   type TenantModules,
 } from "@/lib/modules/entitlements";
+import { MUTATION_HEADER, PATH_HEADER } from "@/lib/modules/read-only-headers";
 import {
-  MUTATION_HEADER,
-  PATH_HEADER,
   assertActionAllowed,
   assertRequestAllowed,
   commercialModeOf,

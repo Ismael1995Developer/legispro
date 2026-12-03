@@ -96,6 +96,4 @@ export function assertRequestAllowed(
   throw new TenantReadOnlyError();
 }
 
-/** Cabeçalhos internos que o middleware define (e sempre sobrescreve). */
-export const MUTATION_HEADER = "x-lp-mutation";
-export const PATH_HEADER = "x-lp-path";
+export { MUTATION_HEADER, PATH_HEADER } from "./read-only-headers";
