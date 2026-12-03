@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { FilterSelect } from "@/components/ui/Select";
 import { Button } from "@/components/ui/button";
+import HelpHint from "@/components/guia/HelpHint";
 
 export type ResponsibilityResource = "clients" | "processes";
 
@@ -64,19 +65,22 @@ export function ResponsibilityFilters({
 }) {
   return (
     <>
-      <div className="min-w-0 w-full sm:w-48 [&>div]:w-full">
-        <FilterSelect
-          aria-label="Departamento responsável"
-          placeholder="Todos os departamentos"
-          value={departmentId}
-          onChange={(e) => onDepartment(e.target.value)}
-        >
-          {departments.map((d) => (
-            <option key={d.id} value={d.id}>
-              {departmentLabel(d)}
-            </option>
-          ))}
-        </FilterSelect>
+      <div className="flex min-w-0 w-full items-center gap-1 sm:w-auto">
+        <div className="min-w-0 flex-1 sm:w-48 sm:flex-none [&>div]:w-full">
+          <FilterSelect
+            aria-label="Departamento responsável"
+            placeholder="Todos os departamentos"
+            value={departmentId}
+            onChange={(e) => onDepartment(e.target.value)}
+          >
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {departmentLabel(d)}
+              </option>
+            ))}
+          </FilterSelect>
+        </div>
+        <HelpHint guide="responsabilidade.a-confirmar" />
       </div>
       <div className="min-w-0 w-full sm:w-48 [&>div]:w-full">
         <FilterSelect

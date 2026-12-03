@@ -10,6 +10,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { DepartmentOption, ResponsibleOption } from "./Responsabilidade";
+import HelpHint from "@/components/guia/HelpHint";
 
 export interface OabDistributionValue {
   departmentId: number | null;
@@ -81,7 +82,9 @@ export default function OabDistribuicao({
   return (
     <fieldset className="basis-full rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
       <legend className="px-1 text-xs font-medium text-gray-600">
-        Distribuição das comunicações da {label}
+        <HelpHint guide="oab.distribuicao">
+          Distribuição das comunicações da {label}
+        </HelpHint>
       </legend>
       <div className="flex flex-wrap items-end gap-3">
         <div>
