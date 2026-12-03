@@ -14,6 +14,7 @@ import {
   applyBridgeEntitlements,
   parseSyncedAt,
 } from "@/lib/modules/bridge-sync";
+import { parseCommercialMode } from "@/lib/modules/read-only";
 import {
   isValidPlatformSecret,
   platformSecretConfigured,
@@ -108,6 +109,10 @@ export async function PUT(
         tenantId: tenant.id,
         next: entitlements,
         syncedAt,
+        mode:
+          parseCommercialMode(
+            (body as { commercialMode?: unknown } | null)?.commercialMode,
+          ) ?? "normal",
         source: "entitlements",
       }),
     );

@@ -23,6 +23,7 @@ import {
   parseEntitlements,
 } from "@/lib/modules/entitlements";
 import { parseSyncedAt } from "@/lib/modules/bridge-sync";
+import { parseCommercialMode } from "@/lib/modules/read-only";
 import { parseAccess } from "@/lib/platform/access-block";
 import { applyAccessAndRegisterHiring } from "@/lib/aprendizado/hiring";
 import { presentGuidesForNewModules } from "@/lib/aprendizado/repository";
@@ -132,6 +133,7 @@ export async function POST(
       owner: { name: ownerName, email: ownerEmail, ...ownerAdult },
       limits,
       syncedAt: parseSyncedAt(body?.syncedAt),
+      mode: parseCommercialMode(body?.commercialMode) ?? "normal",
     });
     if (result.status === "OWNER_EMAIL_CONFLICT") {
       return NextResponse.json(

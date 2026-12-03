@@ -15,7 +15,6 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
-  DJEN_OABS_MAX,
   djenOabLimit,
   planQuota,
   sijPlanLimits,
@@ -177,7 +176,7 @@ export async function tenantLimitStatus(
       storageGb === null ? null : storageGb * BYTES_PER_GB,
       storageBytes,
     ),
-    status("djenOabs", raw === null ? DJEN_OABS_MAX : djenOabLimit(raw), djen),
+    status("djenOabs", djenOabLimit(raw), djen),
     status("sijOabs", sijPlanLimits(raw).oabs, sij),
   ];
   return out;

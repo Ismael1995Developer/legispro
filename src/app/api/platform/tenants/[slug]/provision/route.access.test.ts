@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   deleteProgress: vi.fn(),
   createLearning: vi.fn(),
   updateLearning: vi.fn(),
+  findLearning: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -16,6 +17,7 @@ vi.mock("@/lib/prisma", () => ({
     tenantLearningState: {
       createMany: mocks.createLearning,
       updateMany: mocks.updateLearning,
+      findUnique: mocks.findLearning,
     },
   },
 }));
@@ -68,6 +70,7 @@ beforeEach(() => {
   mocks.deleteProgress.mockResolvedValue({ count: 0 });
   mocks.createLearning.mockReset();
   mocks.updateLearning.mockReset();
+  mocks.findLearning.mockReset();
   process.env.LEGISPRO_PLATFORM_SECRET = SECRET;
   mocks.provisionTenant.mockResolvedValue({
     status: "PROVISIONED",
@@ -77,6 +80,21 @@ beforeEach(() => {
     ownerUserId: null,
   });
 });
+
+/** Nenhuma chamada grava contratação nem sobe o ciclo; só anota teste. */
+function expectNoReset() {
+  for (const [arg] of mocks.createLearning.mock.calls) {
+    for (const row of (arg as { data: Record<string, unknown>[] }).data) {
+      expect(row).not.toHaveProperty("lastHiringId");
+      expect(row).not.toHaveProperty("epoch");
+    }
+  }
+  for (const [arg] of mocks.updateLearning.mock.calls) {
+    const data = (arg as { data: Record<string, unknown> }).data;
+    expect(data).not.toHaveProperty("epoch");
+    expect(data).not.toHaveProperty("lastHiringId");
+  }
+}
 
 describe("provision × acesso (048.6)", () => {
   it("grava o bloqueio do reembolso e do pagamento pendente", async () => {
@@ -99,15 +117,18 @@ describe("provision × acesso (048.6)", () => {
       where: { id: "t1" },
       data: { accessBlock: null },
     });
-    expect(mocks.createLearning).not.toHaveBeenCalled();
-    expect(mocks.updateLearning).not.toHaveBeenCalled();
+    // Sem `hiring`: só anota que o escritório foi visto ativo (teste); nunca reinicia.
+    expectNoReset();
   });
 
   it("Guia: só a contratação identificada (id + confirmação) mexe no aprendizado", async () => {
     mocks.createLearning.mockResolvedValue({ count: 0 });
-    mocks.updateLearning
-      .mockResolvedValueOnce({ count: 0 })
-      .mockResolvedValueOnce({ count: 1 });
+    // Já tem outra contratação registrada: chega uma NOVA e mais recente.
+    mocks.findLearning.mockResolvedValue({
+      lastHiringId: "assinatura-0001",
+      observedWithoutHiringAt: null,
+    });
+    mocks.updateLearning.mockResolvedValueOnce({ count: 1 });
     const res = await call({
       access: "active",
       hiring: {
@@ -134,8 +155,7 @@ describe("provision × acesso (048.6)", () => {
       access: "awaiting_payment",
       hiring: { id: "assinatura-0002", confirmedAt: "2026-09-01T12:00:00Z" },
     });
-    expect(mocks.createLearning).not.toHaveBeenCalled();
-    expect(mocks.updateLearning).not.toHaveBeenCalled();
+    expectNoReset();
   });
 
   it("sem o campo (LeadForge antiga) ou com valor estranho, nada muda", async () => {

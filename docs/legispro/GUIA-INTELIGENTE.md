@@ -55,18 +55,22 @@ Contrato completo (campo `hiring` da ponte `provision`), regras de negócio e or
 }
 ```
 
-| Situação                                                | Reinicia?                                           |
-| ------------------------------------------------------- | --------------------------------------------------- |
-| Sem `hiring` (LeadForge antiga) ou malformado           | Não (ignorado, sem erro)                            |
-| `hiring` com acesso bloqueado                           | Não                                                 |
-| Bloqueado → ativo sem `hiring` (regularização)          | **Não**                                             |
-| Primeira contratação do escritório                      | Não: só registra (preserva o que aprendeu no teste) |
-| Mesmo `id` (renovação, regularização, upgrade, reenvio) | Não                                                 |
-| `id` diferente **e** `confirmedAt` mais recente         | **Sim**, uma vez                                    |
-| `id` diferente e `confirmedAt` igual ou mais antigo     | Não (evento fora de ordem, ignorado)                |
-| Chamadas simultâneas da mesma nova contratação          | Uma só reinicia                                     |
-| Reembolso e nova contratação depois                     | Sim (é outra assinatura)                            |
-| Mudança de módulos ou de limites                        | Não reinicia (ver upgrade abaixo)                   |
+| Situação                                                                                               | Reinicia?                            |
+| ------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| Sem `hiring` (LeadForge antiga) ou malformado                                                          | Não (ignorado, sem erro)             |
+| `hiring` com acesso bloqueado                                                                          | Não                                  |
+| Bloqueado → ativo sem `hiring` (regularização)                                                         | **Não**                              |
+| Primeira contratação **depois do teste** (confirmada depois do último envio sem `hiring`)              | **Sim**, uma vez                     |
+| Assinatura antiga recebendo `hiring` pela primeira vez (confirmada antes do último envio sem `hiring`) | Não: só registra                     |
+| Escritório que nunca foi visto em teste e já chega contratado                                          | Não: só registra                     |
+| Mesmo `id` (renovação, regularização, upgrade, reenvio)                                                | Não                                  |
+| `id` diferente **e** `confirmedAt` mais recente                                                        | **Sim**, uma vez                     |
+| `id` diferente e `confirmedAt` igual ou mais antigo                                                    | Não (evento fora de ordem, ignorado) |
+| Chamadas simultâneas da mesma nova contratação                                                         | Uma só reinicia                      |
+| Reembolso e nova contratação depois                                                                    | Sim (é outra assinatura)             |
+| Mudança de módulos ou de limites                                                                       | Não reinicia (ver upgrade abaixo)    |
+
+**Como se distingue a primeira contratação depois do teste de uma assinatura antiga.** Enquanto o escritório está ativo e a ponte não manda `hiring`, o LegisPro anota a última vez que o viu assim (`TenantLearningState.observedWithoutHiringAt`). Quando o primeiro `hiring` chega: se foi **confirmado depois** dessa anotação, o pagamento aconteceu depois do teste e o ciclo sobe uma vez; se foi confirmado **antes** (assinatura que já pagava quando o campo passou a existir) ou o escritório nunca foi visto em teste, só registra. A anotação para de mudar depois que existe contratação registrada. Janela conhecida: um pagamento confirmado entre dois envios de uma LeadForge que ainda não manda `hiring` é tratado como antigo (não reinicia); é seguro, e só vale até a LeadForge publicar o campo.
 
 O último registro fica em `TenantLearningState.lastHiringId` e `lastHiringAt`. Cada decisão é um único `UPDATE` com a condição na própria consulta, então chamadas concorrentes não reiniciam duas vezes e uma contratação antiga nunca desfaz a mais nova.
 

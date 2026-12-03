@@ -15,10 +15,13 @@
  */
 import type { Prisma } from "@prisma/client";
 import { recordAudit } from "@/lib/audit";
+import { commercialModeOf, type CommercialMode } from "./read-only";
 
 export type StoredEntitlements = {
   modules: string[];
   limits?: Record<string, number>;
+  /** Somente leitura decidido pela LeadForge; ausente = normal. */
+  mode?: "read_only";
   sync?: { at: string };
 };
 
@@ -60,7 +63,7 @@ function canonical(e: unknown): string {
           ),
         )
       : {};
-  return JSON.stringify({ modules, limits });
+  return JSON.stringify({ modules, limits, mode: commercialModeOf(e) });
 }
 
 export function sameEntitlements(a: unknown, b: unknown): boolean {
@@ -78,8 +81,10 @@ export async function applyBridgeEntitlements(
   input: {
     tenantId: string;
     next: { modules: string[]; limits?: object };
+    /** Modo comercial enviado pela ponte; ausente = normal. */
+    mode?: CommercialMode;
     syncedAt: Date | null;
-    source: "provision" | "entitlements";
+    source: "provision" | "entitlements" | "regularizacao";
   },
 ): Promise<ApplyOutcome> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"legispro:entitlements"}), hashtext(${input.tenantId}))`;
@@ -95,6 +100,7 @@ export async function applyBridgeEntitlements(
     ...(input.next.limits && Object.keys(input.next.limits).length > 0
       ? { limits: input.next.limits as Record<string, number> }
       : {}),
+    ...(input.mode === "read_only" ? { mode: "read_only" as const } : {}),
     ...(input.syncedAt ? { sync: { at: input.syncedAt.toISOString() } } : {}),
   };
   const same = sameEntitlements(before, body);
@@ -130,6 +136,7 @@ function summarize(e: unknown): Prisma.InputJsonValue | null {
   if (!e || typeof e !== "object" || Array.isArray(e)) return null;
   const body = e as { modules?: unknown; limits?: unknown };
   return {
+    mode: commercialModeOf(e),
     modules: Array.isArray(body.modules) ? (body.modules as string[]) : [],
     limits:
       body.limits && typeof body.limits === "object"
