@@ -39,7 +39,10 @@ import {
   resetUserLearning,
   setEnabled,
 } from "./repository";
-import { applyAccessAndRegisterHiring } from "./hiring";
+import {
+  applyAccessAndRegisterHiring,
+  noteAccessWithoutHiring,
+} from "./hiring";
 import type { AccessValue } from "@/lib/platform/access-block";
 
 describe.skipIf(!isLocalDb)(
@@ -346,10 +349,10 @@ describe.skipIf(!isLocalDb)(
       ];
       for (const h of bad) expect((await send("active", h)).outcome).toBeNull();
       expect((await send("awaiting_payment", C1)).outcome).toBeNull();
-      expect(await last()).toBeNull();
+      expect((await last())?.lastHiringId ?? null).toBeNull();
     });
 
-    it("primeira contratação: só registra (o aprendizado do teste é preservado)", async () => {
+    it("assinatura antiga que recebe 'hiring' pela primeira vez (confirmada ANTES de o LegisPro vê-la em teste): só registra, preserva o aprendizado", async () => {
       expect(await send("active", C1)).toEqual({
         learningReset: false,
         outcome: "RECORDED",
@@ -440,6 +443,118 @@ describe.skipIf(!isLocalDb)(
         cleared: 0,
       });
       expect((await presentGuidesForNewModules(T, ["sij"])).cleared).toBe(0);
+    });
+
+    it("primeira contratação DEPOIS do teste (confirmada após a primeira vez visto sem hiring): reinicia uma única vez; preferência preservada", async () => {
+      const T2 = `${T}-trial`;
+      await prisma.tenant.create({ data: { id: T2, slug: T2, name: T2 } });
+      try {
+        await markUnderstood(T2, userId, "acoes.quadro", 1);
+        await setEnabled(T2, userId, false);
+        // Teste: a ponte traz o escritório ativo, sem contratação, em 01/12.
+        await noteAccessWithoutHiring(
+          prisma,
+          T2,
+          new Date("2026-12-01T10:00:00.000Z"),
+        );
+        await noteAccessWithoutHiring(
+          prisma,
+          T2,
+          new Date("2026-12-02T10:00:00.000Z"),
+        );
+        // Pagamento confirmado em 02/12 15:00; antes de o `hiring` chegar, ainda
+        // vem um envio sem ele (03/12): não pode impedir o reinício.
+        await noteAccessWithoutHiring(
+          prisma,
+          T2,
+          new Date("2026-12-03T10:00:00.000Z"),
+        );
+        const first = hire("assinatura-trial-01", "2026-12-02T15:00:00.000Z");
+        expect(
+          await applyAccessAndRegisterHiring(prisma, T2, "active", first),
+        ).toEqual({
+          learningReset: true,
+          outcome: "RESET",
+        });
+        expect(await getLearning(T2, userId)).toMatchObject({
+          epoch: 1,
+          understood: [],
+          enabled: false,
+        });
+        // Reenvio, renovação e regularização (mesmo id): nada mais reinicia.
+        for (let i = 0; i < 3; i++) {
+          expect(
+            (await applyAccessAndRegisterHiring(prisma, T2, "active", first))
+              .outcome,
+          ).toBe("UNCHANGED");
+        }
+        expect((await getLearning(T2, userId)).epoch).toBe(1);
+        // Envio SEM hiring depois da contratação não volta a marcar teste.
+        await applyAccessAndRegisterHiring(prisma, T2, "active", undefined);
+        expect(
+          (
+            await prisma.tenantLearningState.findUniqueOrThrow({
+              where: { tenantId: T2 },
+            })
+          ).observedWithoutHiringAt?.toISOString(),
+        ).toBe("2026-12-01T10:00:00.000Z");
+      } finally {
+        await prisma.learningProgress.deleteMany({ where: { tenantId: T2 } });
+        await prisma.tenantLearningState.deleteMany({
+          where: { tenantId: T2 },
+        });
+        await prisma.tenant.delete({ where: { id: T2 } });
+      }
+    });
+
+    it("escritório que nunca foi visto em teste e já chega contratado: só registra", async () => {
+      const T3 = `${T}-direto`;
+      await prisma.tenant.create({ data: { id: T3, slug: T3, name: T3 } });
+      try {
+        await markUnderstood(T3, userId, "acoes.quadro", 1);
+        const r = await applyAccessAndRegisterHiring(
+          prisma,
+          T3,
+          "active",
+          hire("assinatura-direta-01", "2026-12-02T15:00:00.000Z"),
+        );
+        expect(r).toEqual({ learningReset: false, outcome: "RECORDED" });
+        expect((await getLearning(T3, userId)).understood).toHaveLength(1);
+      } finally {
+        await prisma.learningProgress.deleteMany({ where: { tenantId: T3 } });
+        await prisma.tenantLearningState.deleteMany({
+          where: { tenantId: T3 },
+        });
+        await prisma.tenant.delete({ where: { id: T3 } });
+      }
+    });
+
+    it("confirmação ANTERIOR à primeira vez visto sem hiring não reinicia (assinatura antiga recém-vista)", async () => {
+      const T4 = `${T}-antiga`;
+      await prisma.tenant.create({ data: { id: T4, slug: T4, name: T4 } });
+      try {
+        await markUnderstood(T4, userId, "acoes.quadro", 1);
+        await noteAccessWithoutHiring(
+          prisma,
+          T4,
+          new Date("2026-12-03T09:00:00.000Z"),
+        );
+        const r = await applyAccessAndRegisterHiring(
+          prisma,
+          T4,
+          "active",
+          hire("assinatura-antiga-01", "2026-06-10T12:00:00.000Z"),
+        );
+        expect(r).toEqual({ learningReset: false, outcome: "RECORDED" });
+        expect((await getLearning(T4, userId)).epoch).toBe(0);
+        expect((await getLearning(T4, userId)).understood).toHaveLength(1);
+      } finally {
+        await prisma.learningProgress.deleteMany({ where: { tenantId: T4 } });
+        await prisma.tenantLearningState.deleteMany({
+          where: { tenantId: T4 },
+        });
+        await prisma.tenant.delete({ where: { id: T4 } });
+      }
     });
   },
 );

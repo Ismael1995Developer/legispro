@@ -1,3 +1,5 @@
+import { applyBridgeEntitlements } from "@/lib/modules/bridge-sync";
+import type { CommercialMode } from "@/lib/modules/read-only";
 import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
@@ -38,6 +40,14 @@ export interface ProvisionTenantInput {
     adultDeclaredAt?: Date;
     adultDeclarationVersion?: string;
   };
+  /**
+   * A5.6: instante em que a LeadForge calculou este direito. Envio mais
+   * antigo que o gravado não sobrescreve (fora de ordem). Ausente = ponte
+   * antiga, vale como sempre valeu.
+   */
+  syncedAt?: Date | null;
+  /** A5.6: `read_only` quando a LeadForge decidiu somente leitura. */
+  mode?: CommercialMode;
   /** Cotas do plano: OABs, usuários, armazenamento e processos ativos. */
   limits?: {
     djenOabs?: number;
@@ -53,6 +63,11 @@ export type ProvisionTenantResult =
       tenantId: string;
       tenantCreated: boolean;
       ownerCreated: boolean;
+      /**
+       * A5.6: o envio era mais antigo que o gravado e não mudou os direitos.
+       * Quem chama também não aplica acesso, contratação nem orientações dele.
+       */
+      stale: boolean;
       /** Só quando o titular foi criado agora (para emitir o link). */
       ownerUserId: number | null;
     }
@@ -72,10 +87,14 @@ export async function provisionTenant(
   const name = input.name.trim();
   const ownerName = input.owner.name.trim();
   const modules = Array.from(new Set<string>(["essencial", ...input.modules]));
-  const entitlements =
-    input.limits && Object.keys(input.limits).length > 0
-      ? { modules, limits: input.limits }
-      : { modules };
+  const entitlements = {
+    modules,
+    ...(input.limits && Object.keys(input.limits).length > 0
+      ? { limits: input.limits }
+      : {}),
+    ...(input.mode === "read_only" ? { mode: "read_only" as const } : {}),
+    ...(input.syncedAt ? { sync: { at: input.syncedAt.toISOString() } } : {}),
+  };
 
   const existingTenant = await prisma.tenant.findUnique({
     where: { slug: input.slug },
@@ -106,20 +125,32 @@ export async function provisionTenant(
   }
 
   const tenant = existingTenant
-    ? await prisma.tenant.update({
-        where: { id: existingTenant.id },
-        data: { entitlements },
-        select: { id: true },
-      })
-    : await prisma.tenant.create({
-        data: {
-          slug: input.slug,
-          name,
-          status: "ACTIVE",
-          entitlements,
-        },
-        select: { id: true },
-      });
+    ? await prisma
+        .$transaction((tx) =>
+          applyBridgeEntitlements(tx, {
+            tenantId: existingTenant.id,
+            next: { modules, limits: input.limits },
+            mode: input.mode,
+            syncedAt: input.syncedAt ?? null,
+            source: "provision",
+          }),
+        )
+        .then((outcome) => ({
+          id: existingTenant.id,
+          stale: outcome === "stale",
+        }))
+    : {
+        stale: false,
+        ...(await prisma.tenant.create({
+          data: {
+            slug: input.slug,
+            name,
+            status: "ACTIVE",
+            entitlements,
+          },
+          select: { id: true },
+        })),
+      };
 
   await ensurePrimaryUnit(prisma, tenant.id, name);
   // A5.1A: todo escritório nasce com um departamento principal (idempotente).
@@ -145,6 +176,7 @@ export async function provisionTenant(
       status: "PROVISIONED",
       tenantId: tenant.id,
       tenantCreated: !existingTenant,
+      stale: tenant.stale,
       ownerCreated: false,
       ownerUserId: null,
     };
@@ -197,6 +229,7 @@ export async function provisionTenant(
     status: "PROVISIONED",
     tenantId: tenant.id,
     tenantCreated: !existingTenant,
+    stale: tenant.stale,
     ownerCreated: true,
     ownerUserId,
   };

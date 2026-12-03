@@ -3449,6 +3449,11 @@ model TenantLearningState {
   /// contratação DIFERENTE e MAIS RECENTE; evento atrasado é ignorado.
   lastHiringId String?
   lastHiringAt DateTime?
+  /// Primeira vez que a ponte trouxe o escritório com acesso ativo SEM contratação
+  /// (teste). Só serve para distinguir a PRIMEIRA contratação depois do teste
+  /// (confirmada depois disso: reinicia uma vez) de uma assinatura antiga que
+  /// recebe o campo `hiring` pela primeira vez (confirmada antes: só registra).
+  observedWithoutHiringAt DateTime?
   updatedAt   DateTime @updatedAt
 }
 

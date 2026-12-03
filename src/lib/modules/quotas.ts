@@ -1,13 +1,23 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { planQuota, withinQuota, type PlanQuotaKey } from "./entitlements";
+import { limitReachedMessage, type LimitResource } from "./limit-messages";
 
-/** Estouro de cota do plano pago. A borda HTTP responde 403. */
+/**
+ * Estouro de cota do plano pago. A borda HTTP responde 403 e, pelo `payload`
+ * (ver `handleApiError`), devolve `code` e `resource`: a tela mostra o aviso de
+ * limite com o caminho de contratação em vez de só repetir o texto.
+ */
 export class QuotaError extends Error {
   status = 403;
-  constructor(message: string) {
+  payload: { code: "QUOTA_EXCEEDED"; resource: LimitResource };
+  constructor(
+    message: string,
+    public resource: LimitResource,
+  ) {
     super(message);
     this.name = "QuotaError";
+    this.payload = { code: "QUOTA_EXCEEDED", resource };
   }
 }
 
@@ -88,9 +98,7 @@ export async function assertUserSeat(
     },
   });
   if (!withinQuota(limit, used)) {
-    throw new QuotaError(
-      "O plano não inclui mais usuários. Contrate um usuário adicional para continuar.",
-    );
+    throw new QuotaError(limitReachedMessage("users"), "users");
   }
 }
 
@@ -118,17 +126,39 @@ export async function assertActiveProcessSlot(
   })) as number;
   if (!withinQuota(limit, used)) {
     throw new QuotaError(
-      "O plano não inclui mais processos ativos. Contrate monitoramento adicional para continuar.",
+      limitReachedMessage("activeProcesses"),
+      "activeProcesses",
     );
   }
 }
 
+export const BYTES_PER_GB = 1024 * 1024 * 1024;
+
 /**
- * Bytes já gravados em modelos e documentos do escritório. A cota `storageGb`
- * da ponte é o teto; o que não foi calculado não entra como ilimitado.
+ * Bytes persistidos que pertencem ao escritório (A5.6, auditoria do
+ * armazenamento real):
+ *
+ *  - modelos de documento (`DocumentTemplate.content`);
+ *  - documentos gerados (`GeneratedDocument.content` + o snapshot `data`),
+ *    atribuídos pelo CLIENTE (obrigatório em todo documento gerado), com o
+ *    processo ou o modelo como reserva, e contados UMA vez só.
+ *
+ * Fora da conta, de propósito: planilhas de importação em `var/imports`
+ * (temporárias, apagadas em ~24h), `public/uploads` (imagens do blog e fotos
+ * de perfil: pertencem à plataforma/pessoa, não a um escritório) e dados
+ * estruturados do banco (cadastros, prazos). Hoje o sistema não guarda
+ * anexos de cliente/processo em disco; se passar a guardar, o tamanho
+ * entra AQUI, com o `tenantId` do dono.
+ *
+ * Com `db` = transação travada, a leitura enxerga o que a própria transação
+ * já gravou e respeita a ordem da trava. A cota `storageGb` da ponte é o teto;
+ * o que não foi calculado não entra como ilimitado.
  */
-export async function usedStorageBytes(tenantId: string): Promise<number> {
-  const rows = await prisma.$queryRaw<{ bytes: bigint | number }[]>`
+export async function usedStorageBytes(
+  tenantId: string,
+  db: Db = prisma,
+): Promise<number> {
+  const rows = await db.$queryRaw<{ bytes: bigint | number }[]>`
     SELECT (
       COALESCE((
         SELECT SUM(octet_length("content"))
@@ -136,11 +166,12 @@ export async function usedStorageBytes(tenantId: string): Promise<number> {
         WHERE "tenantId" = ${tenantId}
       ), 0)
       + COALESCE((
-        SELECT SUM(octet_length(d."content"))
+        SELECT SUM(octet_length(d."content") + COALESCE(octet_length(d."data"::text), 0))
         FROM "GeneratedDocument" d
         LEFT JOIN "Client" c ON c."id" = d."clientId"
         LEFT JOIN "Process" p ON p."id" = d."processId"
-        WHERE c."tenantId" = ${tenantId} OR p."tenantId" = ${tenantId}
+        LEFT JOIN "DocumentTemplate" t ON t."id" = d."templateId"
+        WHERE COALESCE(c."tenantId", p."tenantId", t."tenantId") = ${tenantId}
       ), 0)
     ) AS bytes
   `;
@@ -148,25 +179,53 @@ export async function usedStorageBytes(tenantId: string): Promise<number> {
   return typeof bytes === "bigint" ? Number(bytes) : bytes;
 }
 
-/** Recusa a gravação quando `extraBytes` estoura `limits.storageGb`. */
+/**
+ * Recusa a gravação quando `extraBytes` estoura `limits.storageGb`.
+ * `extraBytes <= 0` (liberar espaço) nunca é recusado, mesmo acima da cota.
+ * `capBytes` só existe para teste: troca o teto derivado de `storageGb`.
+ */
 export async function assertStorageRoom(
   tenantId: string,
   extraBytes: number,
+  db: Db = prisma,
+  capBytes?: number,
 ): Promise<void> {
   const incoming = Math.floor(extraBytes);
   if (incoming <= 0) return;
-  const limitGb = await storedQuota(tenantId, "storageGb");
-  if (limitGb === null) return;
-  const cap = limitGb * 1024 * 1024 * 1024;
-  const used = await usedStorageBytes(tenantId);
-  if (!withinQuota(cap, used, incoming)) {
-    throw new QuotaError(
-      "O armazenamento do plano está esgotado. Contrate espaço adicional para continuar.",
-    );
+  let cap = capBytes;
+  if (cap === undefined) {
+    const limitGb = await storedQuota(tenantId, "storageGb", db);
+    if (limitGb === null) return;
+    cap = limitGb * BYTES_PER_GB;
   }
+  const used = await usedStorageBytes(tenantId, db);
+  if (!withinQuota(cap, used, incoming)) {
+    throw new QuotaError(limitReachedMessage("storage"), "storage");
+  }
+}
+
+/**
+ * Confere o espaço e grava na MESMA transação, sob a trava da cota do
+ * escritório: uploads simultâneos não leem o mesmo uso antigo (A5.6).
+ */
+export async function withStorageReservation<T>(
+  tenantId: string,
+  extraBytes: number,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  capBytes?: number,
+): Promise<T> {
+  return withQuotaLock(prisma, tenantId, "storageGb", async (tx) => {
+    await assertStorageRoom(tenantId, extraBytes, tx, capBytes);
+    return fn(tx);
+  });
 }
 
 /** Bytes UTF-8 de um texto que vai para o banco. */
 export function utf8Bytes(text: string): number {
   return Buffer.byteLength(text, "utf8");
+}
+
+/** Bytes UTF-8 de um valor JSON que vai para o banco (snapshot de documento). */
+export function jsonBytes(value: unknown): number {
+  return utf8Bytes(JSON.stringify(value ?? null));
 }

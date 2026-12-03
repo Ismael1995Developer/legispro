@@ -20,6 +20,7 @@ const prismaMock = vi.hoisted(() => {
     tenant: {
       findUnique: vi.fn(async () => tenantRow),
       updateMany: vi.fn(async () => ({ count: 1 })),
+      update: vi.fn(async () => ({})),
     },
     monitoredOab: {
       findMany: vi.fn(async (args?: { where?: { djenEnabled?: boolean } }) =>
@@ -63,6 +64,7 @@ const prismaMock = vi.hoisted(() => {
     tenant: {
       findUnique: ReturnType<typeof vi.fn>;
       updateMany: ReturnType<typeof vi.fn>;
+      update: ReturnType<typeof vi.fn>;
     };
   } & Record<string, unknown>;
 });
@@ -157,8 +159,9 @@ describe("limite de OABs do plano", () => {
     expect(
       (await put({ modules: ["processos"], limits: { djenOabs: 3 } })).status,
     ).toBe(200);
-    expect(prismaMock.tenant.updateMany).toHaveBeenLastCalledWith({
-      where: { slug: "escritorio-a" },
+    // A5.6: a gravação passa por applyBridgeEntitlements (trava + auditoria).
+    expect(prismaMock.tenant.update).toHaveBeenLastCalledWith({
+      where: { id: undefined },
       data: {
         entitlements: {
           modules: ["essencial", "processos"],

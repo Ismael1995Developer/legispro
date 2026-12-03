@@ -3,6 +3,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import crypto from "crypto";
 import { requireStaff } from "@/lib/auth";
+import { assertActiveTenantWritable } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { rejectOversizedUpload } from "@/lib/uploads/body-limit";
 import {
@@ -39,7 +40,8 @@ const UPLOAD_DIR = process.env.BLOG_UPLOAD_DIR || "public/uploads";
  */
 export async function POST(req: NextRequest) {
   try {
-    await requireStaff();
+    const user = await requireStaff();
+    await assertActiveTenantWritable(user.id);
 
     const tooLarge = rejectOversizedUpload(
       req,

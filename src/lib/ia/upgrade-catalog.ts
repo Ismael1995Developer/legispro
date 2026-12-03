@@ -14,14 +14,26 @@ import {
 import { contratarUrl } from "@/lib/ia/contratar-url";
 
 const RANK = { free: 0, plus: 1, premium: 2 } as const;
-type PackageCode = keyof typeof RANK;
+export type PackageCode = keyof typeof RANK;
 
-const ACTIVE_ADDON = new Set(["active", "scheduled", "removal_scheduled"]);
+/**
+ * Situação comercial de um extra ou serviço. Só `active` e `removing` estão
+ * liberados no escritório: `scheduled` começa na renovação e `available` não
+ * foi contratado. A tela nunca mostra "liberado" antes da confirmação.
+ */
+export type ItemStatus = "available" | "scheduled" | "active" | "removing";
 
 export interface CatalogItem {
   key: string;
   label: string;
   summary: string | null;
+  /** Situação comercial; `active` abaixo vale só para `active` e `removing`. */
+  status: ItemStatus;
+  /**
+   * O resumo contradizia o nome (ex.: "Processos adicionais" com "+50
+   * Usuários"). O resumo é descartado e o cliente confere no checkout.
+   */
+  summaryConflict: boolean;
   priceCents: number;
   /** monthly = assinatura; once = pagamento único. */
   cycle: "monthly" | "once";
@@ -30,8 +42,29 @@ export interface CatalogItem {
   active: boolean;
 }
 
+export interface PlanCardData {
+  code: PackageCode;
+  label: string;
+  monthlyCents: number | null;
+  yearlyCents: number | null;
+  /** Limites e módulos publicados pela LeadForge para este plano. */
+  limits: string[];
+  modules: string[];
+  /** Relação com o plano atual. `unknown` quando o plano atual não é conhecido. */
+  relation: "current" | "upgrade" | "downgrade" | "unknown";
+  href: string | null;
+}
+
+export interface ActiveAddon {
+  label: string;
+  status: ItemStatus;
+}
+
 export interface UpgradeCatalog {
   currentLabel: string | null;
+  currentCode: PackageCode | null;
+  plans: PlanCardData[];
+  activeAddons: ActiveAddon[];
   upgrades: CatalogItem[];
   addons: CatalogItem[];
   services: CatalogItem[];
@@ -135,20 +168,63 @@ function itemHref(
   return url.toString();
 }
 
-function addonIsActive(
+/* ------------------------- unidade do extra (A5.7) ------------------------- */
+
+type Resource = "users" | "processes" | "storage" | "oabs";
+
+const RESOURCE_PATTERNS: [Resource, RegExp][] = [
+  ["users", /usu[aá]rio|membro|assento|licen[cç]a/i],
+  ["processes", /processo/i],
+  ["storage", /armazen|espa[cç]o|\bgb\b|\bmb\b/i],
+  ["oabs", /\boab/i],
+];
+
+function resourceOf(text: string | null | undefined): Resource | null {
+  if (!text) return null;
+  for (const [resource, pattern] of RESOURCE_PATTERNS) {
+    if (pattern.test(text)) return resource;
+  }
+  return null;
+}
+
+/**
+ * O nome do extra manda: se o resumo ("+50 Usuários") fala de outro recurso
+ * que o nome ("Processos adicionais"), o resumo está errado na origem e é
+ * descartado, em vez de mostrar uma unidade falsa ao cliente.
+ */
+export function reconcileSummary(
+  label: string,
+  summary: string | null,
+): { summary: string | null; conflict: boolean } {
+  const fromLabel = resourceOf(label);
+  const fromSummary = resourceOf(summary);
+  if (fromLabel && fromSummary && fromLabel !== fromSummary) {
+    return { summary: null, conflict: true };
+  }
+  return { summary, conflict: false };
+}
+
+/** Situação do extra a partir do que a LeadForge informou do plano contratado. */
+function addonStatus(
   item: { key: string; label: string },
   plano: LoosePlano | null,
   modules: readonly string[],
   flagged?: boolean,
-): boolean {
-  if (flagged) return true;
-  if (modules.includes(item.key)) return true;
-  const owned = plano?.addons ?? [];
-  return owned.some(
+): ItemStatus {
+  if (flagged || modules.includes(item.key)) return "active";
+  const owned = (plano?.addons ?? []).find(
     (addon) =>
-      addon.label.trim().toLowerCase() === item.label.trim().toLowerCase() &&
-      ACTIVE_ADDON.has(addon.status),
+      addon.label.trim().toLowerCase() === item.label.trim().toLowerCase(),
   );
+  if (!owned) return "available";
+  if (owned.status === "active") return "active";
+  if (owned.status === "removal_scheduled") return "removing";
+  if (owned.status === "scheduled") return "scheduled";
+  return "available";
+}
+
+function serviceStatus(item: LooseService): ItemStatus {
+  return serviceIsActive(item) ? "active" : "available";
 }
 
 function serviceIsActive(item: LooseService): boolean {
@@ -204,6 +280,8 @@ export function composeUpgradeCatalog(input: {
         key: item.code,
         label: item.label,
         summary: null,
+        status: "available" as const,
+        summaryConflict: false,
         priceCents: item.monthlyCents ?? 0,
         cycle: "monthly" as const,
         highlights: packageLimits(item),
@@ -219,6 +297,8 @@ export function composeUpgradeCatalog(input: {
         key: item.targetLabel,
         label: item.targetLabel,
         summary: null,
+        status: "available",
+        summaryConflict: false,
         priceCents: item.priceCents,
         cycle: "monthly",
         highlights: item.highlights ?? [],
@@ -249,18 +329,24 @@ export function composeUpgradeCatalog(input: {
       active: Boolean(item.active),
     }));
 
-  const addons = mergeByKey([extraAddons, offerAddons]).map((item) => ({
-    key: item.key,
-    label: item.label,
-    summary: item.summary,
-    priceCents: item.monthlyCents,
-    cycle: "monthly" as const,
-    highlights: [],
-    href: itemHref(input.planoUrl, input.checkoutBase, item.path, {
-      extra: item.key,
-    }),
-    active: addonIsActive(item, input.plano, input.modules, item.active),
-  }));
+  const addons = mergeByKey([extraAddons, offerAddons]).map((item) => {
+    const status = addonStatus(item, input.plano, input.modules, item.active);
+    const copy = reconcileSummary(item.label, item.summary ?? null);
+    return {
+      key: item.key,
+      label: item.label,
+      summary: copy.summary,
+      summaryConflict: copy.conflict,
+      status,
+      priceCents: item.monthlyCents,
+      cycle: "monthly" as const,
+      highlights: [],
+      href: itemHref(input.planoUrl, input.checkoutBase, item.path, {
+        extra: item.key,
+      }),
+      active: status === "active" || status === "removing",
+    };
+  });
 
   const offerServices = (input.offer?.services ?? []).map((item) => ({
     key: item.key,
@@ -281,21 +367,64 @@ export function composeUpgradeCatalog(input: {
       status: item.status,
     }));
 
-  const services = mergeByKey([extraServices, offerServices]).map((item) => ({
-    key: item.key,
+  const services = mergeByKey([extraServices, offerServices]).map((item) => {
+    const status = serviceStatus(item);
+    return {
+      key: item.key,
+      label: item.label,
+      summary: null,
+      summaryConflict: false,
+      status,
+      priceCents: item.amountCents,
+      cycle: "once" as const,
+      highlights: [],
+      href: itemHref(input.planoUrl, input.checkoutBase, item.path, {
+        servico: item.key,
+      }),
+      active: status === "active",
+    };
+  });
+
+  const plans: PlanCardData[] = packages.map((item) => ({
+    code: item.code,
     label: item.label,
-    summary: null,
-    priceCents: item.amountCents,
-    cycle: "once" as const,
-    highlights: [],
-    href: itemHref(input.planoUrl, input.checkoutBase, item.path, {
-      servico: item.key,
-    }),
-    active: serviceIsActive(item),
+    monthlyCents: item.monthlyCents,
+    yearlyCents: item.yearlyCents,
+    limits: packageLimits(item),
+    modules: item.modules.filter((m) => !m.planned).map((m) => m.label),
+    relation: current
+      ? item.code === current
+        ? "current"
+        : RANK[item.code] > RANK[current]
+          ? "upgrade"
+          : "downgrade"
+      : "unknown",
+    href:
+      current && item.code === current
+        ? null
+        : subscribeUrl(
+            originOf(input.planoUrl, input.checkoutBase),
+            item.code,
+            "monthly",
+          ),
   }));
+
+  const activeAddons: ActiveAddon[] = (input.plano?.addons ?? []).flatMap(
+    (addon) => {
+      const status = addonStatus(
+        { key: "", label: addon.label },
+        input.plano,
+        [],
+      );
+      return status === "available" ? [] : [{ label: addon.label, status }];
+    },
+  );
 
   return {
     currentLabel: input.plano?.subscription?.packageLabel ?? null,
+    currentCode: current,
+    plans,
+    activeAddons,
     upgrades,
     addons,
     services,

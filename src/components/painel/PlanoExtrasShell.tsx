@@ -22,10 +22,13 @@ export type PonteResposta<T> = {
 export default function PlanoExtrasShell<T>({
   titulo,
   endpoint,
+  largura = "max-w-4xl",
   children,
 }: {
   titulo: string;
   endpoint: string;
+  /** Classe de largura máxima do conteúdo (a de upgrade usa grade de cartões). */
+  largura?: string;
   children: (data: PonteResposta<T>) => ReactNode;
 }) {
   const [data, setData] = useState<PonteResposta<T> | null>(null);
@@ -61,11 +64,11 @@ export default function PlanoExtrasShell<T>({
   }, [carregar]);
 
   return (
-    <div className="max-w-4xl space-y-6">
-      <header>
+    <div className={`${largura} space-y-6`}>
+      <div>
         <VoltarConfiguracoes />
         <h1 className="mt-2 text-2xl font-bold text-gray-900">{titulo}</h1>
-      </header>
+      </div>
       {erro || (data && !data.available) ? (
         <div
           role="alert"

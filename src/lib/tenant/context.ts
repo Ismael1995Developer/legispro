@@ -19,7 +19,7 @@
  * (ver docs/legispro/FASE_1_2_EXECUCAO.md).
  */
 
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import {
   requireAuth,
@@ -34,6 +34,13 @@ import {
   parseEntitlements,
   type TenantModules,
 } from "@/lib/modules/entitlements";
+import { MUTATION_HEADER, PATH_HEADER } from "@/lib/modules/read-only-headers";
+import {
+  assertActionAllowed,
+  assertRequestAllowed,
+  commercialModeOf,
+  TenantReadOnlyError,
+} from "@/lib/modules/read-only";
 import { scopeContextFor } from "@/lib/permissions/repository";
 import type { ScopeContext } from "@/lib/permissions/scope-filters";
 import type {
@@ -54,6 +61,8 @@ export interface TenantContext {
   membershipRole: string;
   /** Módulos do plano do tenant; `null` = sem plano registrado (todos). */
   modules: TenantModules;
+  /** A5.6: plano em somente leitura (decidido pela LeadForge). */
+  readOnly: boolean;
 }
 
 export interface MembershipOption {
@@ -88,6 +97,7 @@ function toTenantContext(m: MembershipRow): TenantContext {
     membershipId: m.id,
     membershipRole: m.role,
     modules: parseEntitlements(m.tenant.entitlements),
+    readOnly: commercialModeOf(m.tenant.entitlements) === "read_only",
   };
 }
 
@@ -118,6 +128,54 @@ async function findActiveMemberships(userId: number): Promise<MembershipRow[]> {
 export async function resolveTenantContext(
   userId: number,
 ): Promise<TenantContext> {
+  const tenant = await resolveTenantContextUnguarded(userId);
+  // A5.6: somente leitura no servidor, para toda rota que resolve o escritório.
+  if (tenant.readOnly) assertRequestAllowed(tenant, await requestWriteInfo());
+  return tenant;
+}
+
+/**
+ * A5.6: para rota que só exige login e não usa o escritório (upload de imagem).
+ * Recusa se o escritório ativo está em somente leitura; quem não tem escritório
+ * (equipe da plataforma) segue.
+ */
+export async function assertActiveTenantWritable(
+  userId: number,
+): Promise<void> {
+  try {
+    await resolveTenantContext(userId);
+  } catch (error) {
+    if (
+      error instanceof AuthError &&
+      error.status === 403 &&
+      !(error instanceof TenantReadOnlyError)
+    ) {
+      return;
+    }
+    throw error;
+  }
+}
+
+/** Método/caminho repassados pelo middleware (que sempre os sobrescreve). */
+async function requestWriteInfo(): Promise<{
+  mutation: boolean;
+  pathname: string | null;
+}> {
+  try {
+    const h = await headers();
+    return {
+      mutation: h.get(MUTATION_HEADER) === "1",
+      pathname: h.get(PATH_HEADER),
+    };
+  } catch {
+    // Fora de uma requisição (script, teste): não há método a conferir.
+    return { mutation: false, pathname: null };
+  }
+}
+
+async function resolveTenantContextUnguarded(
+  userId: number,
+): Promise<TenantContext> {
   // Modo suporte (Feature-030): o escritório vem da sessão assinada e só vale
   // para quem a entrada gravada aceita (Master da plataforma ou, na
   // demonstração da 047.5, o visitante dela). Nunca de cookie/corpo/header.
@@ -138,6 +196,7 @@ export async function resolveTenantContext(
       membershipId: `support:${support.entryId}`,
       membershipRole: "support",
       modules: parseEntitlements(tenant.entitlements),
+      readOnly: commercialModeOf(tenant.entitlements) === "read_only",
     };
   }
 
@@ -213,6 +272,7 @@ export async function requireTenantPermission(
   const { user, scope } = await requirePermission(resource, action);
   const tenant = await resolveTenantContext(user.id);
   assertResourceEnabled(tenant.modules, resource);
+  assertActionAllowed(tenant, action);
   const scopeCtx: ScopeContext = await scopeContextFor(user.id, scope);
   return { user, scope, tenant, scopeCtx };
 }

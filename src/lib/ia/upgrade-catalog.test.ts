@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composeUpgradeCatalog } from "./upgrade-catalog";
+import { composeUpgradeCatalog, reconcileSummary } from "./upgrade-catalog";
 import type { LandingOffer } from "@/lib/landing/offer";
 
 const offer = {
@@ -113,5 +113,76 @@ describe("catálogo de upgrade", () => {
     });
     expect(catalog.upgrades.map((item) => item.key)).toEqual(["premium"]);
     expect(catalog.addons[0]?.active).toBe(true);
+  });
+});
+
+describe("A5.7 — extras: status honesto e unidade coerente", () => {
+  const base = {
+    offer,
+    extras: null,
+    modules: ["essencial"],
+    planoUrl: "https://lf.test/conta/plano",
+    checkoutBase: "https://lf.test",
+  };
+
+  it("reconcileSummary descarta resumo de outro recurso (processos × usuários)", () => {
+    expect(reconcileSummary("Processos adicionais", "+50 Usuários")).toEqual({
+      summary: null,
+      conflict: true,
+    });
+    expect(reconcileSummary("Usuário adicional", "+1 Usuário")).toEqual({
+      summary: "+1 Usuário",
+      conflict: false,
+    });
+    expect(reconcileSummary("Espaço adicional", null).conflict).toBe(false);
+    expect(
+      reconcileSummary("OAB adicional", "+1 OABs monitoradas (DJEN)").conflict,
+    ).toBe(false);
+  });
+
+  it("extra agendado ou à venda não aparece como ativo", () => {
+    const catalog = composeUpgradeCatalog({
+      ...base,
+      plano: {
+        subscription: { packageCode: "free", packageLabel: "Essencial" },
+        addons: [{ label: "Publicações e intimações", status: "scheduled" }],
+      },
+    });
+    const sij = catalog.addons.find((a) => a.key === "sij");
+    expect(sij?.status).toBe("scheduled");
+    expect(sij?.active).toBe(false);
+  });
+
+  it("extra com saída agendada segue ativo até a renovação", () => {
+    const catalog = composeUpgradeCatalog({
+      ...base,
+      plano: {
+        subscription: { packageCode: "free", packageLabel: "Essencial" },
+        addons: [
+          { label: "Publicações e intimações", status: "removal_scheduled" },
+        ],
+      },
+    });
+    const sij = catalog.addons.find((a) => a.key === "sij");
+    expect(sij?.status).toBe("removing");
+    expect(sij?.active).toBe(true);
+  });
+
+  it("planos para comparação marcam atual, upgrade e menor", () => {
+    const catalog = composeUpgradeCatalog({
+      ...base,
+      plano: {
+        subscription: { packageCode: "plus", packageLabel: "Profissional" },
+        addons: [],
+      },
+    });
+    expect(catalog.plans.map((p) => [p.code, p.relation])).toEqual([
+      ["free", "downgrade"],
+      ["plus", "current"],
+      ["premium", "upgrade"],
+    ]);
+    expect(
+      catalog.plans.find((p) => p.relation === "current")?.href,
+    ).toBeNull();
   });
 });

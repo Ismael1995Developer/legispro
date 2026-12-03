@@ -14,8 +14,13 @@
  *   contratação (ordena eventos fora de ordem).
  *
  * Decisão por escritório (cada passo é UM `UPDATE` condicional, atômico):
- * - nenhuma contratação registrada: só registra (o que a pessoa aprendeu
- *   antes, no teste, é preservado);
+ * - nenhuma contratação registrada, e a ponte JÁ trouxe o escritório ativo
+ *   sem contratação (teste) ANTES desta confirmação: é a primeira contratação
+ *   depois do teste, reinicia uma única vez;
+ * - nenhuma contratação registrada e a confirmação é anterior à PRIMEIRA vez
+ *   que o LegisPro viu o escritório assim (ou nunca o viu): assinatura antiga recebendo o
+ *   campo pela primeira vez, ou escritório que já nasceu contratado — só
+ *   registra, nada é reiniciado;
  * - mesmo `id`: nada (renovação, duplicado, reprocessado, simultâneo);
  * - `id` diferente e `confirmedAt` mais recente: nova contratação, sobe o
  *   ciclo uma única vez;
@@ -64,12 +69,34 @@ export async function registerHiring(
     skipDuplicates: true,
   });
   if (created.count === 1) return "RECORDED";
-  // Escritório sem contratação registrada: só registra.
-  const first = await prisma.tenantLearningState.updateMany({
-    where: { tenantId, lastHiringId: null },
-    data: { lastHiringId: hiring.id, lastHiringAt: hiring.confirmedAt },
+  // Escritório sem contratação registrada: primeira depois do teste reinicia;
+  // assinatura antiga só registra. O UPDATE é condicional ao que foi lido.
+  const state = await prisma.tenantLearningState.findUnique({
+    where: { tenantId },
+    select: { lastHiringId: true, observedWithoutHiringAt: true },
   });
-  if (first.count === 1) return "RECORDED";
+  if (state && state.lastHiringId === null) {
+    const afterTrial =
+      state.observedWithoutHiringAt !== null &&
+      hiring.confirmedAt.getTime() > state.observedWithoutHiringAt.getTime();
+    const first = await prisma.tenantLearningState.updateMany({
+      where: {
+        tenantId,
+        lastHiringId: null,
+        observedWithoutHiringAt: state.observedWithoutHiringAt,
+      },
+      data: afterTrial
+        ? {
+            lastHiringId: hiring.id,
+            lastHiringAt: hiring.confirmedAt,
+            epoch: { increment: 1 },
+            resetReason: HIRING_RESET_REASON,
+            resetAt: new Date(),
+          }
+        : { lastHiringId: hiring.id, lastHiringAt: hiring.confirmedAt },
+    });
+    if (first.count === 1) return afterTrial ? "RESET" : "RECORDED";
+  }
   const changed = await prisma.tenantLearningState.updateMany({
     where: {
       tenantId,
@@ -95,6 +122,27 @@ export async function registerHiring(
   return row?.lastHiringId === hiring.id ? "UNCHANGED" : "STALE";
 }
 
+/**
+ * Anota a PRIMEIRA vez que a ponte trouxe o escritório com acesso ativo e SEM
+ * contratação (teste). Guarda a primeira, não a última: um envio atrasado que
+ * chegue entre o pagamento e o `hiring` não pode empurrar a data para depois da
+ * confirmação e impedir um reinício legítimo. Ver `registerHiring`.
+ */
+export async function noteAccessWithoutHiring(
+  prisma: PrismaClient,
+  tenantId: string,
+  now: Date = new Date(),
+): Promise<void> {
+  await prisma.tenantLearningState.createMany({
+    data: [{ tenantId, observedWithoutHiringAt: now }],
+    skipDuplicates: true,
+  });
+  await prisma.tenantLearningState.updateMany({
+    where: { tenantId, lastHiringId: null, observedWithoutHiringAt: null },
+    data: { observedWithoutHiringAt: now },
+  });
+}
+
 /** Aplica o acesso (como sempre) e, se vier `hiring` válido com o acesso
  * ativo, registra a contratação. */
 export async function applyAccessAndRegisterHiring(
@@ -105,7 +153,10 @@ export async function applyAccessAndRegisterHiring(
 ): Promise<{ learningReset: boolean; outcome: HiringOutcome | null }> {
   await applyTenantAccess(prisma, tenantId, access);
   const ref = access === "active" ? parseHiring(hiring) : null;
-  if (!ref) return { learningReset: false, outcome: null };
+  if (!ref) {
+    if (access === "active") await noteAccessWithoutHiring(prisma, tenantId);
+    return { learningReset: false, outcome: null };
+  }
   const outcome = await registerHiring(prisma, tenantId, ref);
   return { learningReset: outcome === "RESET", outcome };
 }

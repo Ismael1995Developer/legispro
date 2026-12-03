@@ -1,4 +1,5 @@
 import { AuthError } from "@/lib/auth";
+import { legacyEntitlementsClosed } from "./legacy-policy";
 import {
   MODULE_KEYS,
   MODULE_LABELS,
@@ -72,7 +73,10 @@ export const DJEN_OABS_MAX = 5;
  * Plano gravado sem número válido fica na inclusa (1), nunca no teto de 5.
  */
 export function djenOabLimit(raw: unknown): number {
-  if (raw === null || raw === undefined) return DJEN_OABS_MAX;
+  if (raw === null || raw === undefined) {
+    // Política de regularização ativa: sem plano gravado só vale a inclusa.
+    return legacyEntitlementsClosed() ? DJEN_OABS_INCLUDED : DJEN_OABS_MAX;
+  }
   const limits =
     typeof raw === "object" && !Array.isArray(raw)
       ? (raw as { limits?: unknown }).limits
@@ -160,7 +164,11 @@ function isQuota(value: unknown): value is number {
  *   Ausência não vira ilimitado.
  */
 export function planQuota(raw: unknown, key: PlanQuotaKey): number | null {
-  if (raw === null || raw === undefined) return null;
+  if (raw === null || raw === undefined) {
+    // Escritório sem plano gravado: só fica sem teto enquanto a política de
+    // regularização não estiver ativa (ver `legacy-policy.ts`).
+    return legacyEntitlementsClosed() ? 0 : null;
+  }
   if (typeof raw !== "object" || Array.isArray(raw)) return 0;
   const body = raw as { modules?: unknown; limits?: unknown };
   const limits =

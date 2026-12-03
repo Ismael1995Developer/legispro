@@ -1086,28 +1086,15 @@ img {
 
 /* Menu mobile simplificado - sem animações complexas */
 
-/* Garantir que o header apareça corretamente em todas as páginas
-   (site institucional). O header do painel ERP (PanelShell) tem seu próprio
-   layout flex controlado via Tailwind e fica de fora — `display: block`
-   quebrava o alinhamento à direita (sino/menu do usuário) do cabeçalho do
-   painel. */
-header:not([data-panel-header]) {
-  position: sticky !important;
-  top: 0 !important;
-  z-index: 50 !important;
-  background: white !important;
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1) !important;
-  width: 100% !important;
-  display: block !important;
-  visibility: visible !important;
-  opacity: 1 !important;
-  min-height: 80px !important;
-}
-
-/* Garantir que o submenu tenha z-index alto */
-header .group:hover .absolute {
-  z-index: 9999 !important;
-}
+/* A5.7 — o seletor global `header:not([data-panel-header])` (sticky, z-index
+   50, fundo branco, min-height 80px, tudo com !important) era do site
+   institucional extraído para outro repositório. Aqui ele atingia todo
+   `<header>` usado como bloco de título de página do painel (Upgrade e
+   serviços extras, Configurações, Marketplace...), pintando o título por cima
+   de modais e do cabeçalho. Não há mais cabeçalho de site neste projeto: a
+   landing evita `<header>` de propósito. O cabeçalho do painel é o
+   `[data-panel-header]` do PanelShell e tem layout próprio. Não reintroduzir
+   regras globais em tags semânticas (`header`, `nav`, `footer`): use classe. */
 
 /* Remover altura mínima forçada */
 .min-h-screen {

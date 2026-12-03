@@ -10,7 +10,11 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@prisma/client";
+import {
+  applyBridgeEntitlements,
+  parseSyncedAt,
+} from "@/lib/modules/bridge-sync";
+import { parseCommercialMode } from "@/lib/modules/read-only";
 import {
   isValidPlatformSecret,
   platformSecretConfigured,
@@ -85,19 +89,39 @@ export async function PUT(
     Object.keys(limits).length > 0
       ? { modules: finalModules, limits }
       : { modules: finalModules };
+  const syncedAt = parseSyncedAt(
+    (body as { syncedAt?: unknown } | null)?.syncedAt,
+  );
 
   try {
-    const result = await prisma.tenant.updateMany({
+    const tenant = await prisma.tenant.findUnique({
       where: { slug },
-      data: { entitlements: entitlements as Prisma.InputJsonValue },
+      select: { id: true },
     });
-    if (result.count === 0) {
+    if (!tenant) {
       return NextResponse.json(
         { ok: false, error: "NOT_FOUND" },
         { status: 404 },
       );
     }
-    return NextResponse.json({ ok: true, slug, ...entitlements });
+    const outcome = await prisma.$transaction((tx) =>
+      applyBridgeEntitlements(tx, {
+        tenantId: tenant.id,
+        next: entitlements,
+        syncedAt,
+        mode:
+          parseCommercialMode(
+            (body as { commercialMode?: unknown } | null)?.commercialMode,
+          ) ?? "normal",
+        source: "entitlements",
+      }),
+    );
+    // Envio atrasado: responde 200 (a ponte não deve repetir), sem gravar.
+    return NextResponse.json({
+      ok: true,
+      slug,
+      ...(outcome === "stale" ? { ignored: "STALE" } : entitlements),
+    });
   } catch (error) {
     console.error("[platform/entitlements] erro:", error);
     return NextResponse.json({ ok: false, error: "INTERNAL" }, { status: 500 });

@@ -13,6 +13,7 @@ import { leadforgePlanoUrl } from "@/lib/ia/plano-route";
 import { composeUpgradeCatalog } from "@/lib/ia/upgrade-catalog";
 import { fetchLandingOffer, readLeadforgeBase } from "@/lib/landing/offer";
 import { MODULE_KEYS } from "@/lib/modules/catalog";
+import { tenantLimitStatus } from "@/lib/modules/limits";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +43,10 @@ export async function GET() {
       return NextResponse.json({ available: false, planoUrl });
     }
 
+    // Consumo × limite vem do próprio banco do escritório (A5.6): a
+    // LeadForge diz o plano, o LegisPro mede o que foi usado.
+    const usage = await tenantLimitStatus(tenant.tenantId);
+
     const catalog = composeUpgradeCatalog({
       offer,
       extras,
@@ -50,7 +55,7 @@ export async function GET() {
       planoUrl,
       checkoutBase: readLeadforgeBase(),
     });
-    return NextResponse.json({ available: true, planoUrl, ...catalog });
+    return NextResponse.json({ available: true, planoUrl, usage, ...catalog });
   } catch (error) {
     return handleApiError(error);
   }
