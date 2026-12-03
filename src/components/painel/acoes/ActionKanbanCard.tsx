@@ -9,6 +9,7 @@ import {
   type HTMLAttributes,
 } from "react";
 import Link from "next/link";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { useDraggable } from "@dnd-kit/core";
 import {
   Menu,
@@ -430,14 +431,19 @@ export function ActionCardBody({
                   <dt className="sr-only">Processo</dt>
                   <Scale className="h-3 w-3 shrink-0 text-gray-400" />
                   <dd className="min-w-0">
-                    <Link
-                      href={`/painel/processos/${action.processId}`}
-                      className={`block truncate font-mono tabular-nums hover:underline ${
-                        process ? "text-primary-light" : "text-rose-700"
-                      }`}
-                    >
-                      {process ?? "Pré-processo — aguardando protocolo"}
-                    </Link>
+                    {process ? (
+                      <ProcessNumberCopy
+                        number={action.processNumber}
+                        numberClassName="text-primary-light"
+                      />
+                    ) : (
+                      <Link
+                        href={`/painel/processos/${action.processId}`}
+                        className="block truncate text-rose-700 hover:underline"
+                      >
+                        Pré-processo — aguardando protocolo
+                      </Link>
+                    )}
                   </dd>
                 </div>
               )}

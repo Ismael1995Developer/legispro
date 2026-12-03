@@ -2,6 +2,7 @@
 
 import { useDraggable } from "@dnd-kit/core";
 import { AlertTriangle, Scale, UserRound } from "lucide-react";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import {
   AGENDA_CATEGORY_CLASS,
   AGENDA_CATEGORY_LABELS,
@@ -88,9 +89,14 @@ export function KanbanCard({ item }: { item: KanbanCardItem }) {
             </span>
           )}
           {(item.clientName || item.processNumber) && (
-            <span className="inline-flex items-center gap-1 truncate">
-              <Scale className="w-3 h-3 shrink-0" />
-              {item.processNumber ?? item.clientName}
+            <span className="flex flex-col gap-0.5">
+              <span className="inline-flex items-center gap-1 truncate">
+                <Scale className="w-3 h-3 shrink-0" />
+                {item.clientName ?? "Cliente não vinculado"}
+              </span>
+              {item.processNumber && (
+                <ProcessNumberCopy number={item.processNumber} />
+              )}
             </span>
           )}
         </div>

@@ -31,12 +31,15 @@ import { NewEventModal } from "./agenda/NewEventModal";
 import { EventDetailModal } from "./agenda/EventDetailModal";
 import { EditEventModal } from "./agenda/EditEventModal";
 import { KanbanBoard } from "./agenda/KanbanBoard";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { AgendaFiltersBar } from "./agenda/AgendaFiltersBar";
+import { AudienciasAConfirmar } from "./agenda/AudienciasAConfirmar";
 import {
   EMPTY_FILTERS,
   matchesFilters,
   type AgendaFilterState,
 } from "@/lib/agenda/filters";
+
 import { AGENDA_CATEGORIES } from "@/lib/agenda/labels";
 import { Button } from "@/components/ui/button";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -184,10 +187,20 @@ function AgendaRow({
           : (item.clientName ?? "—");
 
   return (
-    <button
-      type="button"
+    // div com role="button": o CNJ tem o próprio botão de copiar, e botão
+    // dentro de botão não é HTML válido.
+    <div
+      role="button"
+      tabIndex={0}
       onClick={() => onOpen(item)}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-gray-50"
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpen(item);
+        }
+      }}
+      className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
     >
       <span className={`shrink-0 p-2 rounded-lg ${style.chip}`}>
         <Icon className="w-4 h-4" />
@@ -201,10 +214,13 @@ function AgendaRow({
           </span>
         </p>
         <p className="text-xs text-gray-400 truncate flex items-center gap-1">
-          <span className="truncate">
-            {subtitle}
-            {item.processNumber ? ` · ${item.processNumber}` : null}
-          </span>
+          <span className="truncate">{subtitle}</span>
+          {item.processNumber ? (
+            <>
+              <span>·</span>
+              <ProcessNumberCopy number={item.processNumber} />
+            </>
+          ) : null}
           {isOnline && (
             <span className="inline-flex items-center gap-0.5 text-emerald-600">
               · <Video className="w-3 h-3" /> {hasMeet ? "Meet" : "Online"}
@@ -244,7 +260,7 @@ function AgendaRow({
           {AGENDA_STATUS_LABELS[item.status as AgendaStatus] ?? item.status}
         </span>
       ) : null}
-    </button>
+    </div>
   );
 }
 
@@ -553,6 +569,8 @@ export default function AgendaView() {
                 : null}
         </p>
       )}
+
+      <AudienciasAConfirmar />
 
       {/* Legenda */}
       <div className="flex flex-wrap gap-3 text-xs text-gray-500">
