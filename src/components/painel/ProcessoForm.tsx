@@ -1,5 +1,6 @@
 "use client";
 
+import LimitReachedNotice from "@/components/plano/LimitReachedNotice";
 import {
   cloneElement,
   isValidElement,
@@ -160,6 +161,7 @@ export default function ProcessoForm({
   const [loading, setLoading] = useState(isEdit);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [quotaHit, setQuotaHit] = useState(false);
 
   const [lawyers, setLawyers] = useState<Lawyer[]>([]);
   // A5.1A: departamentos ativos e sugestão do servidor.
@@ -525,6 +527,7 @@ export default function ProcessoForm({
       );
       const data = await res.json();
       if (!res.ok) {
+        setQuotaHit(data.code === "QUOTA_EXCEEDED");
         setSubmitError(data.error || "Não foi possível salvar o processo.");
         return;
       }
@@ -883,11 +886,13 @@ export default function ProcessoForm({
         </Field>
       </section>
 
-      {submitError && (
+      {submitError && quotaHit ? (
+        <LimitReachedNotice resource="activeProcesses" message={submitError} />
+      ) : submitError ? (
         <p className="text-sm text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
           {submitError}
         </p>
-      )}
+      ) : null}
 
       <div className="flex items-center gap-3">
         <Button

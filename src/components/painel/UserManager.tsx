@@ -1,5 +1,6 @@
 "use client";
 
+import LimitReachedNotice from "@/components/plano/LimitReachedNotice";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import {
   Loader2,
@@ -608,6 +609,9 @@ export function UserDrawer({
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  // A5.7: o servidor devolve `code: "QUOTA_EXCEEDED"` quando o plano não tem
+  // mais vaga; a tela mostra o aviso com o caminho de contratação.
+  const [quotaHit, setQuotaHit] = useState(false);
   const [createdTempPassword, setCreatedTempPassword] = useState<string | null>(
     null,
   );
@@ -765,6 +769,7 @@ export function UserDrawer({
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setQuotaHit(false);
     const invalid = validateUserForm(form);
     if (invalid) {
       setFormError(invalid);
@@ -785,6 +790,7 @@ export function UserDrawer({
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        setQuotaHit(data.code === "QUOTA_EXCEEDED");
         setError(data.error || "Não foi possível salvar o usuário.");
         return;
       }
@@ -1006,14 +1012,18 @@ export function UserDrawer({
             />
 
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
-              {error && (
+              {error && quotaHit ? (
+                <div className="mb-4">
+                  <LimitReachedNotice resource="users" message={error} />
+                </div>
+              ) : error ? (
                 <div
                   role="alert"
                   className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800"
                 >
                   {error}
                 </div>
-              )}
+              ) : null}
 
               <div {...panelProps("geral")}>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

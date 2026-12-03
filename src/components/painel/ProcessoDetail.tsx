@@ -1,5 +1,6 @@
 "use client";
 
+import ProcessNumberCopy from "@/components/plano/ProcessNumberCopy";
 import { useCallback, useEffect, useState } from "react";
 import ProcessoPublicacoes from "./publicacoes/ProcessoPublicacoes";
 import ProcessoValores from "./ProcessoValores";
@@ -201,6 +202,9 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
                 ? formatCnj(p.processNumber)
                 : "Aguardando protocolo"}
             </h1>
+            {p.processNumber ? (
+              <ProcessNumberCopy number={formatCnj(p.processNumber)} iconOnly />
+            ) : null}
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-medium ${PROCESS_STATUS_CLASS[p.status] || "bg-gray-100 text-gray-600"}`}
             >

@@ -153,7 +153,7 @@ export default function DepartmentManager() {
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-2">
           <p className="text-sm text-gray-500">
             Organizam usuários e definem o escopo &ldquo;do meu
@@ -164,6 +164,7 @@ export default function DepartmentManager() {
           <HelpHint guide="departamentos.gestores" />
         </div>
         <Button
+          className="shrink-0 self-start whitespace-nowrap"
           leftIcon={<Plus className="h-4 w-4" />}
           onClick={() => setEditing("new")}
         >
@@ -171,8 +172,8 @@ export default function DepartmentManager() {
         </Button>
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
-        <table className="w-full text-sm">
+      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
+        <table className="w-full min-w-[34rem] text-sm">
           <thead className="bg-gray-50 text-left text-gray-500">
             <tr>
               <th className="px-4 py-3 font-medium">Nome</th>
@@ -215,12 +216,12 @@ export default function DepartmentManager() {
                         )}
                       </div>
                       {d.isPrimary && (
-                        <span className="rounded-full bg-secondary/20 px-1.5 py-0.5 text-[10px] font-semibold text-legis-ink">
+                        <span className="rounded-full bg-secondary/20 px-1.5 py-0.5 text-xs font-semibold text-legis-ink">
                           principal
                         </span>
                       )}
                       {!d.isActive && (
-                        <span className="rounded-full bg-gray-200 px-1.5 py-0.5 text-[10px] text-gray-600">
+                        <span className="rounded-full bg-gray-200 px-1.5 py-0.5 text-xs text-gray-600">
                           inativo
                         </span>
                       )}
@@ -245,6 +246,7 @@ export default function DepartmentManager() {
                       <button
                         onClick={() => setEditing(d)}
                         title="Editar"
+                        aria-label={`Editar o departamento ${d.name}`}
                         className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-primary"
                       >
                         <Pencil className="h-4 w-4" />
@@ -268,6 +270,7 @@ export default function DepartmentManager() {
                         onClick={() => toggleActive(d)}
                         disabled={togglingId === d.id || d.isPrimary}
                         title={d.isActive ? "Desativar" : "Reativar"}
+                        aria-label={`${d.isActive ? "Desativar" : "Reativar"} o departamento ${d.name}`}
                         className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {togglingId === d.id ? (
@@ -280,6 +283,7 @@ export default function DepartmentManager() {
                         onClick={() => remove(d)}
                         disabled={deletingId === d.id || d.isPrimary}
                         title="Excluir definitivamente"
+                        aria-label={`Excluir definitivamente o departamento ${d.name}`}
                         className="rounded-lg p-2 text-gray-700 hover:bg-gray-100 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {deletingId === d.id ? (

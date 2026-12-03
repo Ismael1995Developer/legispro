@@ -1,5 +1,6 @@
 "use client";
 
+import ProcessNumberCopy from "@/components/plano/ProcessNumberCopy";
 import { useDebouncedLoad } from "@/hooks/useDebouncedLoad";
 import { SkeletonTableRows } from "@/components/ui/Loading";
 import { useCallback, useEffect, useState } from "react";
@@ -321,18 +322,26 @@ export default function ProcessosList() {
                       />
                     </td>
                     <td className="px-4 py-3">
-                      <Link
-                        href={`/painel/processos/${p.id}`}
-                        className={
-                          p.processNumber
-                            ? "font-medium text-primary-dark hover:underline"
-                            : "font-medium text-rose-600 hover:underline"
-                        }
-                      >
-                        {p.processNumber
-                          ? formatCnj(p.processNumber)
-                          : "Aguardando protocolo"}
-                      </Link>
+                      <div className="flex items-center gap-1.5">
+                        <Link
+                          href={`/painel/processos/${p.id}`}
+                          className={
+                            p.processNumber
+                              ? "font-medium text-primary-dark hover:underline"
+                              : "font-medium text-rose-600 hover:underline"
+                          }
+                        >
+                          {p.processNumber
+                            ? formatCnj(p.processNumber)
+                            : "Aguardando protocolo"}
+                        </Link>
+                        {p.processNumber ? (
+                          <ProcessNumberCopy
+                            number={formatCnj(p.processNumber)}
+                            iconOnly
+                          />
+                        ) : null}
+                      </div>
                     </td>
                     <td className="px-4 py-3 text-gray-600">
                       {p.clientName || "—"}
