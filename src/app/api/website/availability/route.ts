@@ -5,6 +5,7 @@ import {
   isDateAvailable,
 } from "@/lib/booking/availability";
 import {
+  PUBLIC_UNAVAILABLE_MESSAGE,
   resolvePublicTenant,
   PublicTenantResolutionError,
 } from "@/lib/tenant/public-resolution";
@@ -47,6 +48,22 @@ export async function GET(request: NextRequest) {
           },
         },
         { status: 400 },
+      );
+    }
+
+    // A5.6: escritório em somente leitura não oferece horário novo.
+    if (tenant.readOnly) {
+      return NextResponse.json(
+        {
+          success: true,
+          data: {
+            available: false,
+            reason: PUBLIC_UNAVAILABLE_MESSAGE,
+            availableSlots: [],
+            bookedSlots: [],
+          },
+        },
+        { status: 200 },
       );
     }
 

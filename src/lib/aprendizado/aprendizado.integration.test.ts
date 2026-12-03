@@ -507,6 +507,53 @@ describe.skipIf(!isLocalDb)(
       }
     });
 
+    it("isento que passa a contratar: reinicia uma vez; renovação e regularização não reiniciam", async () => {
+      const T5 = `${T}-isento`;
+      await prisma.tenant.create({ data: { id: T5, slug: T5, name: T5 } });
+      const send = (access: "active" | "awaiting_payment", hiring?: unknown) =>
+        applyAccessAndRegisterHiring(prisma, T5, access, hiring);
+      try {
+        await markUnderstood(T5, userId, "acoes.quadro", 1);
+        // Isento por meses: ativo, sem contratação, com vários envios.
+        await noteAccessWithoutHiring(
+          prisma,
+          T5,
+          new Date("2026-06-01T10:00:00.000Z"),
+        );
+        for (let i = 0; i < 3; i++) await send("active");
+        // Fim da isenção, aguardando pagamento: nada muda no aprendizado.
+        await send("awaiting_payment");
+        expect((await getLearning(T5, userId)).epoch).toBe(0);
+        // Contratou e pagou: reinicia uma vez, mesmo com envios simultâneos.
+        const first = hire("assinatura-isento-01", "2026-11-20T12:00:00.000Z");
+        const outcomes = await Promise.all([
+          send("active", first),
+          send("active", first),
+          send("active", first),
+        ]);
+        expect(outcomes.filter((o) => o.learningReset)).toHaveLength(1);
+        expect((await getLearning(T5, userId)).epoch).toBe(1);
+        // Renovação (mesmo id), atraso e regularização: não reinicia.
+        await send("active", first);
+        await send("awaiting_payment");
+        await send("active", first);
+        // Volta a ser isento (sem hiring): também não.
+        await send("active");
+        expect((await getLearning(T5, userId)).epoch).toBe(1);
+        // Já foi cliente, virou isento e contratou DE NOVO: uma vez.
+        const second = hire("assinatura-isento-02", "2026-12-01T12:00:00.000Z");
+        await send("active", second);
+        await send("active", second);
+        expect((await getLearning(T5, userId)).epoch).toBe(2);
+      } finally {
+        await prisma.learningProgress.deleteMany({ where: { tenantId: T5 } });
+        await prisma.tenantLearningState.deleteMany({
+          where: { tenantId: T5 },
+        });
+        await prisma.tenant.delete({ where: { id: T5 } });
+      }
+    });
+
     it("escritório que nunca foi visto em teste e já chega contratado: só registra", async () => {
       const T3 = `${T}-direto`;
       await prisma.tenant.create({ data: { id: T3, slug: T3, name: T3 } });

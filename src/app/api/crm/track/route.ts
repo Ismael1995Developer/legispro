@@ -9,7 +9,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { ingestLead } from "@/lib/crm/lead-repository";
+import {
+  ingestLead,
+  withdrawMarketingConsent,
+} from "@/lib/crm/lead-repository";
 import {
   getClientIp,
   isRateLimited as isRateLimitedCentral,
@@ -17,6 +20,7 @@ import {
 import { assessTrackRequest } from "@/lib/crm/bot-guard";
 import { requiresTurnstile, verifyTurnstile } from "@/lib/security/turnstile";
 import {
+  PUBLIC_UNAVAILABLE_MESSAGE,
   resolvePublicTenant,
   PublicTenantResolutionError,
 } from "@/lib/tenant/public-resolution";
@@ -193,6 +197,25 @@ export async function POST(request: NextRequest) {
           { status: 403 },
         );
       }
+    }
+
+    // A5.6: em somente leitura o site não cria nem enriquece contato. Só vale
+    // retirar o consentimento de marketing, que é direito do visitante (LGPD).
+    if (tenant.readOnly) {
+      if (raw.marketingConsent === false) {
+        await withdrawMarketingConsent(tenant.tenantId, trackingCode);
+      }
+      if (!requiresTurnstile(raw.source)) {
+        return NextResponse.json({ ok: true, ignored: "UNAVAILABLE" });
+      }
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "UNAVAILABLE",
+          message: PUBLIC_UNAVAILABLE_MESSAGE,
+        },
+        { status: 403 },
+      );
     }
 
     const snapshot = normalizeSnapshot(raw.snapshot);
