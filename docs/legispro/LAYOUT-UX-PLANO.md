@@ -41,7 +41,7 @@ caixa branca por cima de modais e do cabeçalho.
 | `HelpHint` (já existia, `components/guia`) | Guia Inteligente: `plano.limites`, `plano.extras`, `plano.upgrade`                                   |
 
 Copiar o número do processo usa o `ProcessNumberCopy` que já existia em
-`components/identificacao` (PR #103). Não há segunda versão dele.
+`components/painel/identificacao` (PR #103). Não há segunda versão dele.
 
 Onde são usados: `UpgradeExtrasPagina` (indicadores, cartões, comparação, diálogo, ajuda),
 `UserManager` e `ProcessoForm` (aviso de limite), `ProcessosList` e `ProcessoDetail`
