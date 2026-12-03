@@ -17,8 +17,8 @@
  * - nenhuma contratação registrada, e a ponte JÁ trouxe o escritório ativo
  *   sem contratação (teste) ANTES desta confirmação: é a primeira contratação
  *   depois do teste, reinicia uma única vez;
- * - nenhuma contratação registrada e a confirmação é anterior ao que o
- *   LegisPro viu (ou nunca o viu em teste): assinatura antiga recebendo o
+ * - nenhuma contratação registrada e a confirmação é anterior à PRIMEIRA vez
+ *   que o LegisPro viu o escritório assim (ou nunca o viu): assinatura antiga recebendo o
  *   campo pela primeira vez, ou escritório que já nasceu contratado — só
  *   registra, nada é reiniciado;
  * - mesmo `id`: nada (renovação, duplicado, reprocessado, simultâneo);
@@ -123,8 +123,10 @@ export async function registerHiring(
 }
 
 /**
- * Anota que a ponte trouxe o escritório com acesso ativo e SEM contratação
- * (teste). Só enquanto não há contratação registrada. Ver `registerHiring`.
+ * Anota a PRIMEIRA vez que a ponte trouxe o escritório com acesso ativo e SEM
+ * contratação (teste). Guarda a primeira, não a última: um envio atrasado que
+ * chegue entre o pagamento e o `hiring` não pode empurrar a data para depois da
+ * confirmação e impedir um reinício legítimo. Ver `registerHiring`.
  */
 export async function noteAccessWithoutHiring(
   prisma: PrismaClient,
@@ -136,7 +138,7 @@ export async function noteAccessWithoutHiring(
     skipDuplicates: true,
   });
   await prisma.tenantLearningState.updateMany({
-    where: { tenantId, lastHiringId: null },
+    where: { tenantId, lastHiringId: null, observedWithoutHiringAt: null },
     data: { observedWithoutHiringAt: now },
   });
 }

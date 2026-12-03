@@ -110,6 +110,30 @@ describe("provision × acesso (048.6)", () => {
     });
   });
 
+  it("envio atrasado (STALE) não muda acesso, contratação nem orientações", async () => {
+    mocks.provisionTenant.mockResolvedValueOnce({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: false,
+      stale: true,
+      ownerCreated: false,
+      ownerUserId: null,
+    });
+    const res = await call({
+      access: "suspended_refund",
+      modules: ["processos", "sij"],
+      hiring: {
+        id: "assinatura-0002",
+        confirmedAt: "2026-09-01T12:00:00.000Z",
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ignored: "STALE" });
+    expect(mocks.updateMany).not.toHaveBeenCalled();
+    expect(mocks.createLearning).not.toHaveBeenCalled();
+    expect(mocks.deleteProgress).not.toHaveBeenCalled();
+  });
+
   it("active libera o acesso bloqueado, sem reiniciar o aprendizado", async () => {
     const res = await call({ access: "active" });
     expect(res.status).toBe(200);

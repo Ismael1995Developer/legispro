@@ -25,7 +25,7 @@ nunca vira ilimitado).
 | ---------------- | ----------------- | ------------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
 | Usuários         | `users`           | usuários           | vínculo ativo com usuário não `INACTIVE` (convite e suspenso ocupam vaga) | `createUser`, reativação em `updateUser` (`assertUserSeat`)                                                             |
 | Processos ativos | `activeProcesses` | processos          | processos fora de `arquivado`/`finalizado`                                | `createProcess`, desarquivar, contrato assinado, importação                                                             |
-| Armazenamento    | `storageGb`       | bytes (GB × 1024³) | conteúdo de modelos e documentos gerados (`octet_length`)                 | `createTemplate`, `updateTemplate` (só o acréscimo), `duplicateTemplate`, `generateDocument` (`withStorageReservation`) |
+| Armazenamento    | `storageGb`       | bytes (GB × 1024³) | modelos e documentos gerados, com o snapshot (`octet_length`)             | `createTemplate`, `updateTemplate` (só o acréscimo), `duplicateTemplate`, `generateDocument` (`withStorageReservation`) |
 | OABs no DJEN     | `djenOabs`        | OABs               | `MonitoredOab.djenEnabled`                                                | ligar DJEN, cadastro em lote                                                                                            |
 | OABs no SIJ      | `sijOabs`         | OABs               | `sijStatus` em `REQUESTED`, `REGISTERED`, `ACTIVE`                        | pedido de ativação                                                                                                      |
 | Retroativo SIJ   | `sijRetroMonths`  | meses              | n/a (teto do pedido)                                                      | pedido de ativação                                                                                                      |
@@ -70,7 +70,12 @@ servidor**, em duas camadas (`src/lib/modules/read-only.ts`):
 
 Preservado em somente leitura: consulta e exportação; contratação e regularização
 (`/api/painel/plano`); segurança da conta (`/api/painel/perfil`: senha, maioridade);
-pedido de suporte; preferências do Guia; "lida" das notificações; login/logout.
+pedido de suporte; preferências pessoais de tela e do Guia; avisos lidos; resposta de
+pesquisa; login/logout. Upload de imagem (só exige login) usa
+`assertActiveTenantWritable`.
+
+Fora do modo, de propósito: agendamento e rastreio do **site público** (quem grava é o
+visitante, não o escritório), rotas da plataforma (segredo de máquina) e tarefas agendadas.
 Nada é apagado; sair do modo é a ponte voltar a mandar `normal`.
 
 Limite conhecido: em fora de requisição (script, job) não há método a conferir; jobs
@@ -101,7 +106,8 @@ mesma transação, sob a trava da cota (sem corrida).
 - **Fora de ordem:** `syncedAt` mais antigo que o gravado é ignorado (HTTP 200,
   `ignored: "STALE"`). Ponte antiga, sem `syncedAt`, continua aceita. `syncedAt` é a
   **revisão** do estado comercial (a LeadForge só a avança quando o estado muda e a
-  numera sob trava, junto da leitura do estado), não o horário do reenvio.
+  numera sob trava, junto da leitura do estado), não o horário do reenvio. No `provision`,
+  o envio atrasado também não aplica `access`, `hiring` nem reapresenta orientações.
 - **Idempotência:** mesmo conteúdo não regrava nem audita de novo; extras repetidos não
   somam (o limite vem calculado pela LeadForge, não incrementado no LegisPro).
 - **Concorrência:** gravações do mesmo escritório se serializam por trava.

@@ -144,7 +144,10 @@ export async function POST(
     // Feature-048.6: acesso decidido pela LeadForge (campo opcional; valor
     // desconhecido ou ausente não muda nada).
     const access = parseAccess(body?.access);
-    if (access && result.status === "PROVISIONED") {
+    // A5.6: envio atrasado (mais antigo que o gravado) não muda acesso,
+    // contratação nem orientações: só o estado mais novo vale.
+    const fresh = result.status === "PROVISIONED" && !result.stale;
+    if (access && fresh && result.status === "PROVISIONED") {
       // Guia Inteligente: só `hiring` (contratação confirmada: id estável e momento da confirmação,
       // opcional) pode reiniciar o aprendizado; a mudança de acesso, não.
       await applyAccessAndRegisterHiring(
@@ -154,7 +157,7 @@ export async function POST(
         body?.hiring,
       );
     }
-    if (result.status === "PROVISIONED" && modulesBefore) {
+    if (fresh && result.status === "PROVISIONED" && modulesBefore) {
       const had = new Set<string>(modulesBefore ?? []);
       const gained = [...new Set(["essencial", ...modules])].filter(
         (m) => !had.has(m),
@@ -199,6 +202,7 @@ export async function POST(
       tenantCreated: result.tenantCreated,
       ownerCreated: result.ownerCreated,
       ownerEmailSent,
+      ...(result.stale ? { ignored: "STALE" } : {}),
     });
   } catch (error) {
     console.error("[platform/provision] erro:", error);
