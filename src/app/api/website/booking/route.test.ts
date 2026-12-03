@@ -19,7 +19,7 @@ vi.mock("@/lib/crm/lead-repository", () => ({
   linkLeadConversion: vi.fn().mockResolvedValue(undefined),
 }));
 
-const TENANT = { tenantId: "t1", tenantSlug: "t1" };
+const TENANT = { tenantId: "t1", tenantSlug: "t1", readOnly: false };
 vi.mock("@/lib/tenant/public-resolution", async () => {
   const actual = await vi.importActual<
     typeof import("@/lib/tenant/public-resolution")
@@ -36,6 +36,7 @@ vi.mock("nodemailer", () => ({
 }));
 
 const { POST } = await import("./route");
+const { resolvePublicTenant } = await import("@/lib/tenant/public-resolution");
 
 const REAL_LAWYER = {
   id: 7,
@@ -92,6 +93,24 @@ describe("POST /api/website/booking", () => {
   afterEach(() => {
     vi.useRealTimers();
     process.env = { ...ORIGINAL_ENV };
+  });
+
+  it("escritório em somente leitura: recusa com mensagem ao visitante, sem gravar nem enviar e-mail", async () => {
+    vi.mocked(resolvePublicTenant).mockResolvedValueOnce({
+      ...TENANT,
+      readOnly: true,
+    });
+    const res = await POST(makeRequest(validPayload()));
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      success: false,
+      error: "BOOKING_UNAVAILABLE",
+    });
+    expect(body.message).toMatch(/entre em contato diretamente/i);
+    expect(body.message).not.toMatch(/plano|pagamento|assinatura/i);
+    expect(prismaMock.booking.create).not.toHaveBeenCalled();
+    expect(sendMailMock).not.toHaveBeenCalled();
   });
 
   it("resolve o advogado pelo id no banco e usa o e-mail REAL como destinatário — payload não pode injetar outro e-mail", async () => {

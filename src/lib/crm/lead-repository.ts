@@ -97,6 +97,17 @@ function classifyCurrentTouch(touch: TrackTouch | undefined) {
 }
 
 /** Persiste um lead a partir de um snapshot de comportamento (+ dados declarados). */
+/** Retira o consentimento de marketing de um contato que já existe. */
+export async function withdrawMarketingConsent(
+  tenantId: string,
+  trackingCode: string,
+): Promise<void> {
+  await prisma.lead.updateMany({
+    where: { tenantId, trackingCode },
+    data: { marketingConsent: false },
+  });
+}
+
 export async function ingestLead(input: {
   request: TrackRequest;
   isBot: boolean;

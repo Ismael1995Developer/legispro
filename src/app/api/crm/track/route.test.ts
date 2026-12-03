@@ -11,7 +11,11 @@ import { NextRequest } from "next/server";
 const ingestLead = vi.hoisted(() =>
   vi.fn().mockResolvedValue({ temperature: "cold", score: 1 }),
 );
-vi.mock("@/lib/crm/lead-repository", () => ({ ingestLead }));
+const withdrawMarketingConsent = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/crm/lead-repository", () => ({
+  ingestLead,
+  withdrawMarketingConsent,
+}));
 
 vi.mock("@/lib/crm/bot-guard", () => ({
   assessTrackRequest: vi.fn(() => ({
@@ -29,11 +33,12 @@ vi.mock("@/lib/tenant/public-resolution", async () => {
     ...actual,
     resolvePublicTenant: vi
       .fn()
-      .mockResolvedValue({ tenantId: "t1", tenantSlug: "t1" }),
+      .mockResolvedValue({ tenantId: "t1", tenantSlug: "t1", readOnly: false }),
   };
 });
 
 const { POST } = await import("./route");
+const { resolvePublicTenant } = await import("@/lib/tenant/public-resolution");
 
 // IP diferente por pedido: a rota tem rate limit em memória (40/min por IP).
 let ipCounter = 0;
@@ -69,6 +74,42 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
+});
+
+describe("POST /api/crm/track — escritório em somente leitura (A5.6)", () => {
+  beforeEach(() => {
+    withdrawMarketingConsent.mockClear();
+    vi.mocked(resolvePublicTenant).mockResolvedValueOnce({
+      tenantId: "t1",
+      tenantSlug: "t1",
+      readOnly: true,
+    });
+  });
+
+  it("navegação: responde bem e não grava contato", async () => {
+    const res = await POST(makeRequest({ source: "passive" }));
+    expect(res.status).toBe(200);
+    expect(ingestLead).not.toHaveBeenCalled();
+    expect(withdrawMarketingConsent).not.toHaveBeenCalled();
+  });
+
+  it("formulário: 403 com mensagem ao visitante, sem falar de plano", async () => {
+    const res = await POST(makeRequest({ source: "form" }));
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.message).toMatch(/entre em contato diretamente/i);
+    expect(body.message).not.toMatch(/plano|pagamento|assinatura/i);
+    expect(ingestLead).not.toHaveBeenCalled();
+  });
+
+  it("retirar o consentimento de marketing continua valendo", async () => {
+    await POST(makeRequest({ source: "passive", marketingConsent: false }));
+    expect(withdrawMarketingConsent).toHaveBeenCalledWith(
+      "t1",
+      "codigo-de-teste",
+    );
+    expect(ingestLead).not.toHaveBeenCalled();
+  });
 });
 
 describe("POST /api/crm/track — Turnstile", () => {
