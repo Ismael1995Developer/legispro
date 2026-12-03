@@ -74,8 +74,15 @@ pedido de suporte; preferências pessoais de tela e do Guia; avisos lidos; respo
 pesquisa; login/logout. Upload de imagem (só exige login) usa
 `assertActiveTenantWritable`.
 
-Fora do modo, de propósito: agendamento e rastreio do **site público** (quem grava é o
-visitante, não o escritório), rotas da plataforma (segredo de máquina) e tarefas agendadas.
+**Site público:** em somente leitura, `POST /api/website/booking` responde 403 com uma
+mensagem ao visitante que não fala de plano nem de pagamento; a disponibilidade volta sem
+horários; `/api/crm/track` não cria nem enriquece contato (só aceita retirar o consentimento
+de marketing). Agendamentos e contatos existentes ficam como estão. O estado vem de
+`resolvePublicTenant().readOnly`.
+
+Fora do modo, de propósito: rotas da plataforma (segredo de máquina) e tarefas agendadas.
+Publicações dos tribunais e lembretes continuam chegando, para ninguém perder prazo, e as
+recorrências financeiras já cadastradas continuam.
 Nada é apagado; sair do modo é a ponte voltar a mandar `normal`.
 
 Limite conhecido: em fora de requisição (script, job) não há método a conferir; jobs

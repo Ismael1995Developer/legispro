@@ -15,6 +15,7 @@
  */
 import { prisma } from "@/lib/prisma";
 import type { NextRequest } from "next/server";
+import { commercialModeOf } from "@/lib/modules/read-only";
 
 export class PublicTenantResolutionError extends Error {
   status = 404;
@@ -26,7 +27,16 @@ export class PublicTenantResolutionError extends Error {
 export interface PublicTenant {
   tenantId: string;
   tenantSlug: string;
+  /** A5.6: escritório em somente leitura não recebe registro novo pelo site. */
+  readOnly: boolean;
 }
+
+/**
+ * Texto para o visitante quando o escritório está em somente leitura. Não fala
+ * de plano nem de pagamento: isso é assunto do escritório.
+ */
+export const PUBLIC_UNAVAILABLE_MESSAGE =
+  "No momento este escritório não está recebendo solicitações pelo site. Por favor, entre em contato diretamente com o escritório.";
 
 interface TenantBranding {
   domains?: unknown;
@@ -78,7 +88,7 @@ export async function resolvePublicTenantByHost(
 
   const tenants = await prisma.tenant.findMany({
     where: { status: "ACTIVE" },
-    select: { id: true, slug: true, branding: true },
+    select: { id: true, slug: true, branding: true, entitlements: true },
   });
 
   const matches = tenants.filter((t) => {
@@ -105,7 +115,11 @@ export async function resolvePublicTenantByHost(
   }
 
   const match = matches[0];
-  return { tenantId: match.id, tenantSlug: match.slug };
+  return {
+    tenantId: match.id,
+    tenantSlug: match.slug,
+    readOnly: commercialModeOf(match.entitlements) === "read_only",
+  };
 }
 
 /** Atalho para as rotas: extrai o host da requisição e resolve o tenant. */

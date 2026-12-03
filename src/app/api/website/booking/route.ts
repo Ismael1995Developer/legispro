@@ -14,6 +14,7 @@ import {
   getBookedSlots,
 } from "@/lib/booking/availability";
 import {
+  PUBLIC_UNAVAILABLE_MESSAGE,
   resolvePublicTenant,
   PublicTenantResolutionError,
 } from "@/lib/tenant/public-resolution";
@@ -101,6 +102,18 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, message: "Muitas solicitações. Tente mais tarde." },
         { status: 429 },
+      );
+    }
+
+    // A5.6: em somente leitura não entra agendamento novo. Os existentes ficam.
+    if (tenant.readOnly) {
+      return NextResponse.json(
+        {
+          success: false,
+          message: PUBLIC_UNAVAILABLE_MESSAGE,
+          error: "BOOKING_UNAVAILABLE",
+        },
+        { status: 403 },
       );
     }
 
