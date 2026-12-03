@@ -4,9 +4,20 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   provisionTenant: vi.fn(),
   updateMany: vi.fn(),
+  findTenant: vi.fn(),
+  deleteProgress: vi.fn(),
+  createLearning: vi.fn(),
+  updateLearning: vi.fn(),
 }));
 vi.mock("@/lib/prisma", () => ({
-  prisma: { tenant: { updateMany: mocks.updateMany } },
+  prisma: {
+    tenant: { updateMany: mocks.updateMany, findUnique: mocks.findTenant },
+    learningProgress: { deleteMany: mocks.deleteProgress },
+    tenantLearningState: {
+      createMany: mocks.createLearning,
+      updateMany: mocks.updateLearning,
+    },
+  },
 }));
 vi.mock("@/config/env", () => ({
   env: { SITE_URL: "https://legispro.exemplo.test" },
@@ -47,6 +58,16 @@ function call(extra: Record<string, unknown>) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.updateMany.mockReset();
+  mocks.updateMany.mockResolvedValue({ count: 0 });
+  mocks.findTenant.mockReset();
+  mocks.findTenant.mockResolvedValue({
+    entitlements: { modules: ["essencial"] },
+  });
+  mocks.deleteProgress.mockReset();
+  mocks.deleteProgress.mockResolvedValue({ count: 0 });
+  mocks.createLearning.mockReset();
+  mocks.updateLearning.mockReset();
   process.env.LEGISPRO_PLATFORM_SECRET = SECRET;
   mocks.provisionTenant.mockResolvedValue({
     status: "PROVISIONED",
@@ -71,12 +92,50 @@ describe("provision × acesso (048.6)", () => {
     });
   });
 
-  it("active libera o que a LeadForge tinha bloqueado", async () => {
-    await call({ access: "active" });
+  it("active libera o acesso bloqueado, sem reiniciar o aprendizado", async () => {
+    const res = await call({ access: "active" });
+    expect(res.status).toBe(200);
     expect(mocks.updateMany).toHaveBeenCalledWith({
       where: { id: "t1" },
       data: { accessBlock: null },
     });
+    expect(mocks.createLearning).not.toHaveBeenCalled();
+    expect(mocks.updateLearning).not.toHaveBeenCalled();
+  });
+
+  it("Guia: só a contratação identificada (id + confirmação) mexe no aprendizado", async () => {
+    mocks.createLearning.mockResolvedValue({ count: 0 });
+    mocks.updateLearning
+      .mockResolvedValueOnce({ count: 0 })
+      .mockResolvedValueOnce({ count: 1 });
+    const res = await call({
+      access: "active",
+      hiring: {
+        id: "assinatura-0002",
+        confirmedAt: "2026-09-01T12:00:00.000Z",
+      },
+    });
+    expect(res.status).toBe(200);
+    expect(mocks.updateLearning).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          tenantId: "t1",
+          lastHiringId: { not: "assinatura-0002" },
+        }),
+        data: expect.objectContaining({ epoch: { increment: 1 } }),
+      }),
+    );
+  });
+
+  it("Guia: 'hiring' malformado, campo antigo ou acesso bloqueado é ignorado", async () => {
+    await call({ access: "active", hiring: { id: "x" } });
+    await call({ access: "active", hiringId: "contrato-2026-0002" });
+    await call({
+      access: "awaiting_payment",
+      hiring: { id: "assinatura-0002", confirmedAt: "2026-09-01T12:00:00Z" },
+    });
+    expect(mocks.createLearning).not.toHaveBeenCalled();
+    expect(mocks.updateLearning).not.toHaveBeenCalled();
   });
 
   it("sem o campo (LeadForge antiga) ou com valor estranho, nada muda", async () => {
@@ -84,5 +143,30 @@ describe("provision × acesso (048.6)", () => {
     await call({ access: "SUSPENDED" });
     await call({ access: { x: 1 } });
     expect(mocks.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("upgrade: módulo novo reapresenta as orientações dele; sem módulo novo, nada", async () => {
+    await call({ modules: ["processos", "sij"] });
+    expect(mocks.deleteProgress).toHaveBeenCalledWith({
+      where: {
+        tenantId: "t1",
+        guideKey: {
+          in: ["oab.distribuicao", "monitoramento.processos-identificados"],
+        },
+      },
+    });
+    mocks.deleteProgress.mockClear();
+    mocks.findTenant.mockResolvedValue({
+      entitlements: { modules: ["essencial", "processos", "sij"] },
+    });
+    await call({ modules: ["processos", "sij"] }); // reenvio
+    await call({ modules: ["processos"] }); // downgrade
+    expect(mocks.deleteProgress).not.toHaveBeenCalled();
+  });
+
+  it("escritório novo (sem registro anterior) não apaga nada", async () => {
+    mocks.findTenant.mockResolvedValue(null);
+    await call({ modules: ["processos", "sij"] });
+    expect(mocks.deleteProgress).not.toHaveBeenCalled();
   });
 });

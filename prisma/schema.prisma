@@ -134,6 +134,10 @@ model Tenant {
   /// Etapa 3C (A5): notificações jurídicas e preferências por pessoa.
   legalNotifications           LegalNotification[]
   legalNotificationPreferences LegalNotificationPreference[]
+  /// Guia Inteligente: ciclo de aprendizado, preferências e progresso.
+  learningState                TenantLearningState?
+  learningPreferences          LearningPreference[]
+  learningProgress             LearningProgress[]
 
   // Back-relations dos 25 models TENANT DIRETO (ver
   // docs/legispro/MODELO_DE_DADOS_ATUAL.md) — todas nullable/opcionais até
@@ -448,6 +452,8 @@ model User {
   // Etapa 3C (A5): notificações jurídicas desta pessoa e o que ela quer receber.
   legalNotifications           LegalNotification[]
   legalNotificationPreferences LegalNotificationPreference[]
+  learningPreferences          LearningPreference[]
+  learningProgress             LearningProgress[]
   createdProcessValues         ProcessValue[]                @relation("ProcessValueCreatedBy")
 
   @@index([status])
@@ -3416,4 +3422,55 @@ model PlatformCommand {
   createdAt DateTime @default(now())
 
   @@index([createdAt])
+}
+
+/// Guia Inteligente — aprendizado contextual (SEM relação com termos
+/// obrigatórios nem consentimentos legais: aqueles têm registro próprio e
+/// nunca passam por aqui). Ciclo do escritório: o progresso só vale quando o
+/// `epoch` gravado é o atual. Reiniciar (nova contratação confirmada) é subir
+/// o ciclo — nada é apagado e vale para todas as pessoas de uma vez.
+model TenantLearningState {
+  tenantId    String   @id
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  epoch       Int      @default(0)
+  /// Motivo e momento do último reinício (ex.: "hiring_confirmed").
+  resetReason String?
+  resetAt     DateTime?
+  /// Última contratação confirmada informada pela LeadForge (identificador
+  /// estável e o momento da confirmação). O ciclo só sobe quando chega uma
+  /// contratação DIFERENTE e MAIS RECENTE; evento atrasado é ignorado.
+  lastHiringId String?
+  lastHiringAt DateTime?
+  updatedAt   DateTime @updatedAt
+}
+
+/// Preferência pessoal: ativar ou desativar as orientações automáticas.
+/// Sem linha = ativado. A ajuda manual (ícone) nunca depende disto.
+model LearningPreference {
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled   Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@id([tenantId, userId])
+  @@index([userId])
+}
+
+/// "Entendi" de uma orientação: por escritório, pessoa, identificador e versão.
+/// Subir a versão da orientação a reapresenta; subir o ciclo do escritório
+/// reapresenta todas.
+model LearningProgress {
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId       Int
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guideKey     String
+  guideVersion Int
+  epoch        Int      @default(0)
+  understoodAt DateTime @default(now())
+
+  @@id([tenantId, userId, guideKey, guideVersion])
+  @@index([userId])
 }

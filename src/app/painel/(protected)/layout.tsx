@@ -8,6 +8,7 @@ import { RESOURCE_MODULE } from "@/lib/modules/catalog";
 import { isResourceEnabled } from "@/lib/modules/entitlements";
 import PanelShell from "@/components/painel/PanelShell";
 import PresencePulse from "@/components/painel/PresencePulse";
+import GuideProvider from "@/components/guia/GuideProvider";
 import { EscopoAdiamentoProvider } from "@/components/painel/onboarding/EscopoAdiamento";
 import type { EscopoAdiamento } from "@/lib/onboarding/adiamento";
 
@@ -87,7 +88,13 @@ export default async function PanelLayout({
         {supportTenantName ? (
           <SupportBanner tenantName={supportTenantName} mode={supportMode} />
         ) : null}
-        {children}
+        {/* Guia Inteligente: em suporte/demonstração (somente leitura) o
+            balão não abre sozinho e nada é gravado; a ajuda manual segue. */}
+        {supportTenantName ? (
+          children
+        ) : (
+          <GuideProvider>{children}</GuideProvider>
+        )}
       </PanelShell>
     </EscopoAdiamentoProvider>
   );

@@ -51,6 +51,7 @@ import {
   type ProcessPriority,
 } from "@/lib/processos/types";
 import { BRAZILIAN_STATES, getCitiesByState } from "@/data/br-locations";
+import HelpHint from "@/components/guia/HelpHint";
 
 interface FormValues {
   processNumber: string;
@@ -697,6 +698,13 @@ export default function ProcessoForm({
             ))}
           </Select>
         </Field>
+        <div className="sm:col-span-2">
+          <HelpHint guide="responsabilidade.cadastro">
+            <span className="text-sm font-medium text-gray-700">
+              Como funcionam departamento e responsável
+            </span>
+          </HelpHint>
+        </div>
         <Field
           label="Departamento responsável"
           error={errors.departmentId?.message}

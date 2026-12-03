@@ -35,6 +35,7 @@ import {
   PUBLICATION_CATEGORY_LABELS,
 } from "@/lib/publicacoes/classify";
 import { ResumoPublicacaoIA } from "@/components/painel/ia/IaAssistente";
+import HelpHint from "@/components/guia/HelpHint";
 
 type Tab = "ABERTAS" | "NOVA" | "VINCULADA" | "TRATADA" | "DESCARTADA";
 
@@ -205,9 +206,12 @@ export default function CaixaPublicacoes({
     <section className="overflow-hidden rounded-xl border border-gray-200 bg-white">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 px-4 py-3">
         <div>
-          <h2 className="text-sm font-semibold text-gray-900">
-            {TERMOS.monitoramento}: comunicações recebidas
-          </h2>
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-sm font-semibold text-gray-900">
+              {TERMOS.monitoramento}: comunicações recebidas
+            </h2>
+            <HelpHint guide="monitoramento.processos-identificados" />
+          </div>
           <p className="mt-0.5 text-xs text-gray-500">
             Publicações e intimações recebidas pelo monitoramento contratado.
             Vincule ao processo, trate ou descarte — sugestões de etapa só valem
