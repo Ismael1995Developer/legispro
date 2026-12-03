@@ -6,7 +6,7 @@
 
 import { prisma } from "@/lib/prisma";
 import type { GeneratedDocument, Prisma } from "@prisma/client";
-import { assertStorageRoom, utf8Bytes } from "@/lib/modules/quotas";
+import { utf8Bytes, withStorageReservation } from "@/lib/modules/quotas";
 import { buildContext, replaceVariables } from "./render";
 import type {
   DocumentType,
@@ -189,21 +189,25 @@ export async function generateDocument(
   const merged = input.values ? { ...context, ...input.values } : context;
   const content = replaceVariables(template.content, merged);
   const title = input.title?.trim() || `${template.name} — ${client.name}`;
-  await assertStorageRoom(tenantId, utf8Bytes(content));
 
-  const created = await prisma.generatedDocument.create({
-    data: {
-      title,
-      type: template.type,
-      content,
-      data: merged as Prisma.InputJsonValue,
-      templateId: template.id,
-      clientId: client.id,
-      processId: process?.id ?? null,
-      createdById: userId ?? null,
-    },
-    include: relInclude,
-  });
+  const created = await withStorageReservation(
+    tenantId,
+    utf8Bytes(content),
+    (tx) =>
+      tx.generatedDocument.create({
+        data: {
+          title,
+          type: template.type,
+          content,
+          data: merged as Prisma.InputJsonValue,
+          templateId: template.id,
+          clientId: client.id,
+          processId: process?.id ?? null,
+          createdById: userId ?? null,
+        },
+        include: relInclude,
+      }),
+  );
 
   return toDocDTO(created);
 }

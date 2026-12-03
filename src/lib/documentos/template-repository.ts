@@ -6,7 +6,7 @@
 
 import { prisma } from "@/lib/prisma";
 import type { DocumentTemplate, Prisma } from "@prisma/client";
-import { assertStorageRoom, utf8Bytes } from "@/lib/modules/quotas";
+import { utf8Bytes, withStorageReservation } from "@/lib/modules/quotas";
 import { extractVariableKeys } from "./variables";
 import type {
   DocumentType,
@@ -83,20 +83,24 @@ export async function createTemplate(
   tenantId: string,
   userId?: number,
 ): Promise<TemplateDTO> {
-  await assertStorageRoom(tenantId, utf8Bytes(input.content));
-  const t = await prisma.documentTemplate.create({
-    data: {
-      name: input.name,
-      type: input.type,
-      area: input.area ?? null,
-      content: input.content,
-      variables: extractVariableKeys(input.content),
-      category: input.category ?? null,
-      isActive: input.isActive ?? true,
-      tenantId,
-      createdById: userId ?? null,
-    },
-  });
+  const t = await withStorageReservation(
+    tenantId,
+    utf8Bytes(input.content),
+    (tx) =>
+      tx.documentTemplate.create({
+        data: {
+          name: input.name,
+          type: input.type,
+          area: input.area ?? null,
+          content: input.content,
+          variables: extractVariableKeys(input.content),
+          category: input.category ?? null,
+          isActive: input.isActive ?? true,
+          tenantId,
+          createdById: userId ?? null,
+        },
+      }),
+  );
   return toTemplateDTO(t);
 }
 
@@ -119,10 +123,14 @@ export async function updateTemplate(
   if (input.category !== undefined) data.category = input.category ?? null;
   if (input.isActive !== undefined) data.isActive = input.isActive;
   if (input.content !== undefined) {
-    const extra = utf8Bytes(input.content) - utf8Bytes(owned.content);
-    await assertStorageRoom(tenantId, extra);
     data.content = input.content;
     data.variables = extractVariableKeys(input.content);
+    const extra = utf8Bytes(input.content) - utf8Bytes(owned.content);
+    // Cresceu: confere e grava sob a trava (A5.6). Encolheu: libera espaço.
+    const t = await withStorageReservation(tenantId, extra, (tx) =>
+      tx.documentTemplate.update({ where: { id }, data }),
+    );
+    return toTemplateDTO(t);
   }
 
   const t = await prisma.documentTemplate.update({ where: { id }, data });
@@ -145,20 +153,24 @@ export async function duplicateTemplate(
   const original = await prisma.documentTemplate.findFirstOrThrow({
     where: { id, tenantId },
   });
-  await assertStorageRoom(tenantId, utf8Bytes(original.content));
-  const t = await prisma.documentTemplate.create({
-    data: {
-      name: newName,
-      type: original.type,
-      area: original.area,
-      content: original.content,
-      variables: original.variables,
-      category: original.category,
-      isActive: original.isActive,
-      tenantId,
-      createdById: userId ?? null,
-    },
-  });
+  const t = await withStorageReservation(
+    tenantId,
+    utf8Bytes(original.content),
+    (tx) =>
+      tx.documentTemplate.create({
+        data: {
+          name: newName,
+          type: original.type,
+          area: original.area,
+          content: original.content,
+          variables: original.variables,
+          category: original.category,
+          isActive: original.isActive,
+          tenantId,
+          createdById: userId ?? null,
+        },
+      }),
+  );
   return toTemplateDTO(t);
 }
 

@@ -22,6 +22,7 @@ import {
   normalizeModuleList,
   parseEntitlements,
 } from "@/lib/modules/entitlements";
+import { parseSyncedAt } from "@/lib/modules/bridge-sync";
 import { parseAccess } from "@/lib/platform/access-block";
 import { applyAccessAndRegisterHiring } from "@/lib/aprendizado/hiring";
 import { presentGuidesForNewModules } from "@/lib/aprendizado/repository";
@@ -130,6 +131,7 @@ export async function POST(
       modules,
       owner: { name: ownerName, email: ownerEmail, ...ownerAdult },
       limits,
+      syncedAt: parseSyncedAt(body?.syncedAt),
     });
     if (result.status === "OWNER_EMAIL_CONFLICT") {
       return NextResponse.json(

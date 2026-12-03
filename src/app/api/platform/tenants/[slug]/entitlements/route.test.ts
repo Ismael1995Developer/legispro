@@ -1,7 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const prismaMock = vi.hoisted(() => ({ tenant: { updateMany: vi.fn() } }));
+const prismaMock = vi.hoisted(() => {
+  const mock = {
+    tenant: { findUnique: vi.fn(), update: vi.fn() },
+    auditLog: { create: vi.fn() },
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
+  };
+  mock.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) =>
+    fn(mock),
+  );
+  return mock;
+});
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
 import { PUT } from "./route";
@@ -31,13 +42,17 @@ describe("PUT /api/platform/tenants/:slug/entitlements", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.LEGISPRO_PLATFORM_SECRET = SECRET;
-    prismaMock.tenant.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.tenant.findUnique.mockResolvedValue({
+      id: "t-a",
+      entitlements: null,
+    });
+    prismaMock.tenant.update.mockResolvedValue({});
   });
 
   it("503 quando o segredo da ponte não está configurado", async () => {
     delete process.env.LEGISPRO_PLATFORM_SECRET;
     expect((await call({ modules: [] })).status).toBe(503);
-    expect(prismaMock.tenant.updateMany).not.toHaveBeenCalled();
+    expect(prismaMock.tenant.update).not.toHaveBeenCalled();
   });
 
   it("401 sem o header ou com segredo errado", async () => {
@@ -45,7 +60,7 @@ describe("PUT /api/platform/tenants/:slug/entitlements", () => {
     expect((await call({ modules: [] }, { secret: "errado" })).status).toBe(
       401,
     );
-    expect(prismaMock.tenant.updateMany).not.toHaveBeenCalled();
+    expect(prismaMock.tenant.update).not.toHaveBeenCalled();
   });
 
   it("400 para módulo desconhecido, corpo inválido ou slug inválido", async () => {
@@ -53,24 +68,30 @@ describe("PUT /api/platform/tenants/:slug/entitlements", () => {
     expect((await call({ modules: "processos" })).status).toBe(400);
     expect((await call("não é json")).status).toBe(400);
     expect((await call({ modules: [] }, { slug: "../x" })).status).toBe(400);
-    expect(prismaMock.tenant.updateMany).not.toHaveBeenCalled();
+    expect(prismaMock.tenant.update).not.toHaveBeenCalled();
   });
 
   it("404 quando o escritório não existe", async () => {
-    prismaMock.tenant.updateMany.mockResolvedValue({ count: 0 });
+    prismaMock.tenant.findUnique.mockResolvedValue(null);
     expect((await call({ modules: ["processos"] })).status).toBe(404);
   });
 
-  it("grava os módulos, sempre com o essencial, filtrando só pelo slug", async () => {
+  it("grava os módulos, sempre com o essencial, resolvendo o escritório só pelo slug", async () => {
     const res = await call({ modules: ["honorarios", "honorarios"] });
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({
       ok: true,
       modules: ["essencial", "honorarios"],
     });
-    expect(prismaMock.tenant.updateMany).toHaveBeenCalledWith({
+    expect(prismaMock.tenant.findUnique).toHaveBeenCalledWith({
       where: { slug: "escritorio-a" },
+      select: { id: true },
+    });
+    expect(prismaMock.tenant.update).toHaveBeenCalledWith({
+      where: { id: "t-a" },
       data: { entitlements: { modules: ["essencial", "honorarios"] } },
     });
+    // plano novo (antes: nenhum) é auditado
+    expect(prismaMock.auditLog.create).toHaveBeenCalledTimes(1);
   });
 });

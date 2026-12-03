@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { planQuota, withinQuota, type PlanQuotaKey } from "./entitlements";
+import { limitReachedMessage } from "./limit-messages";
 
 /** Estouro de cota do plano pago. A borda HTTP responde 403. */
 export class QuotaError extends Error {
@@ -88,9 +89,7 @@ export async function assertUserSeat(
     },
   });
   if (!withinQuota(limit, used)) {
-    throw new QuotaError(
-      "O plano não inclui mais usuários. Contrate um usuário adicional para continuar.",
-    );
+    throw new QuotaError(limitReachedMessage("users"));
   }
 }
 
@@ -117,18 +116,23 @@ export async function assertActiveProcessSlot(
     where: { tenantId, status: { notIn: INACTIVE_PROCESS } },
   })) as number;
   if (!withinQuota(limit, used)) {
-    throw new QuotaError(
-      "O plano não inclui mais processos ativos. Contrate monitoramento adicional para continuar.",
-    );
+    throw new QuotaError(limitReachedMessage("activeProcesses"));
   }
 }
+
+export const BYTES_PER_GB = 1024 * 1024 * 1024;
 
 /**
  * Bytes já gravados em modelos e documentos do escritório. A cota `storageGb`
  * da ponte é o teto; o que não foi calculado não entra como ilimitado.
+ * Com `db` = transação travada, a leitura enxerga o que a própria transação
+ * já gravou e respeita a ordem da trava.
  */
-export async function usedStorageBytes(tenantId: string): Promise<number> {
-  const rows = await prisma.$queryRaw<{ bytes: bigint | number }[]>`
+export async function usedStorageBytes(
+  tenantId: string,
+  db: Db = prisma,
+): Promise<number> {
+  const rows = await db.$queryRaw<{ bytes: bigint | number }[]>`
     SELECT (
       COALESCE((
         SELECT SUM(octet_length("content"))
@@ -148,22 +152,45 @@ export async function usedStorageBytes(tenantId: string): Promise<number> {
   return typeof bytes === "bigint" ? Number(bytes) : bytes;
 }
 
-/** Recusa a gravação quando `extraBytes` estoura `limits.storageGb`. */
+/**
+ * Recusa a gravação quando `extraBytes` estoura `limits.storageGb`.
+ * `extraBytes <= 0` (liberar espaço) nunca é recusado, mesmo acima da cota.
+ * `capBytes` só existe para teste: troca o teto derivado de `storageGb`.
+ */
 export async function assertStorageRoom(
   tenantId: string,
   extraBytes: number,
+  db: Db = prisma,
+  capBytes?: number,
 ): Promise<void> {
   const incoming = Math.floor(extraBytes);
   if (incoming <= 0) return;
-  const limitGb = await storedQuota(tenantId, "storageGb");
-  if (limitGb === null) return;
-  const cap = limitGb * 1024 * 1024 * 1024;
-  const used = await usedStorageBytes(tenantId);
-  if (!withinQuota(cap, used, incoming)) {
-    throw new QuotaError(
-      "O armazenamento do plano está esgotado. Contrate espaço adicional para continuar.",
-    );
+  let cap = capBytes;
+  if (cap === undefined) {
+    const limitGb = await storedQuota(tenantId, "storageGb", db);
+    if (limitGb === null) return;
+    cap = limitGb * BYTES_PER_GB;
   }
+  const used = await usedStorageBytes(tenantId, db);
+  if (!withinQuota(cap, used, incoming)) {
+    throw new QuotaError(limitReachedMessage("storage"));
+  }
+}
+
+/**
+ * Confere o espaço e grava na MESMA transação, sob a trava da cota do
+ * escritório: uploads simultâneos não leem o mesmo uso antigo (A5.6).
+ */
+export async function withStorageReservation<T>(
+  tenantId: string,
+  extraBytes: number,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  capBytes?: number,
+): Promise<T> {
+  return withQuotaLock(prisma, tenantId, "storageGb", async (tx) => {
+    await assertStorageRoom(tenantId, extraBytes, tx, capBytes);
+    return fn(tx);
+  });
 }
 
 /** Bytes UTF-8 de um texto que vai para o banco. */
