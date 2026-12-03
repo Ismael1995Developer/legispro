@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { Loader2, Plus, ClipboardList } from "lucide-react";
 import { AREA_LABELS } from "@/lib/processos/labels";
 import { formatBRL } from "@/lib/financeiro/labels";
@@ -115,8 +116,13 @@ export default function AtendimentosList() {
                 </Link>
                 <p className="text-xs text-gray-400 truncate">
                   {a.summary ?? "Sem resumo"}
-                  {a.processNumber ? ` · ${a.processNumber}` : ""}
                 </p>
+                {a.processNumber ? (
+                  <ProcessNumberCopy
+                    number={a.processNumber}
+                    numberClassName="text-xs text-gray-500"
+                  />
+                ) : null}
               </div>
               <div className="text-right shrink-0">
                 <p className="text-xs text-gray-600">{fmtDate(a.createdAt)}</p>

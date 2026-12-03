@@ -18,6 +18,7 @@ import { formatDateBR, formatInstantDateBR } from "@/lib/datas";
 import { TERMOS } from "@/lib/ui/termos-juridicos";
 import type { DiscoveryDTO, DiscoveryStatus } from "@/lib/processos/discovery";
 import { ProcessLinker } from "./CaixaPublicacoes";
+import { ProcessIdentity } from "@/components/painel/identificacao/ProcessIdentity";
 
 interface ListResponse {
   items: DiscoveryDTO[];
@@ -204,9 +205,12 @@ function DiscoveryItem({
     <li className="px-4 py-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="font-medium text-gray-900">
-            {item.processNumberMasked}
-          </p>
+          {/* Descoberto só pelo CNJ das comunicações: sem processo, sem cliente. */}
+          <ProcessIdentity
+            clientName={null}
+            processNumber={item.processNumber}
+            numberClassName="text-sm text-gray-700"
+          />
           <p className="text-xs text-gray-600">
             {[
               item.tribunal

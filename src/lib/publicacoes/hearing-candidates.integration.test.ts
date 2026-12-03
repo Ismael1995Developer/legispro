@@ -376,6 +376,35 @@ describe.skipIf(!isLocalDb)(
       expect((await list(A, { scopeWhere: dept([999999]) })).total).toBe(0);
     });
 
+    it("cliente: nome só com clients:VIEW no escopo; restrito não vaza o nome", async () => {
+      const ctxAll = { userId: owner, departmentPeerIds: [owner] };
+      const all = await list(A, {
+        clientGrant: { scope: "ALL", ctx: ctxAll },
+      });
+      expect(all.items[0]).toMatchObject({
+        clientName: "Cliente A",
+        clientAccess: "ok",
+      });
+      // Cliente sem responsável fora do escopo SELF de outra pessoa.
+      const self = await list(A, {
+        clientGrant: {
+          scope: "SELF",
+          ctx: { userId: other, departmentPeerIds: [other] },
+        },
+      });
+      expect(self.items.length).toBeGreaterThan(0);
+      for (const c of self.items) {
+        expect(c.clientAccess).toBe("restricted");
+        expect(c.clientName).toBeNull();
+      }
+      // Sem permissão de clientes: restrito para todos.
+      const none = await list(A, { clientGrant: null });
+      expect(none.items.every((c) => c.clientAccess === "restricted")).toBe(
+        true,
+      );
+      expect(JSON.stringify(none)).not.toContain("Cliente A");
+    });
+
     it("a caixa mostra a indicação mesmo em comunicação de outra categoria", async () => {
       const dto = await getPublication(ids.recurso, A);
       expect(dto?.category).toBe("RECURSO");

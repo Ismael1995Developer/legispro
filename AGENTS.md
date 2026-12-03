@@ -3,6 +3,8 @@
 As regras permanentes de engenharia e de repositório público estão em `CLAUDE.md`.
 Leia esse arquivo antes de alterar código, documentação ou Git.
 
+Para telas e componentes, vale também a seção "Telas, componentes, acessibilidade e segurança" do `CLAUDE.md`: reutilize `ProcessIdentity` e `ProcessNumberCopy`, respeite o RBAC no servidor, mantenha teclado e área de toque de 44 px e não crie registro a partir de texto sem confirmação humana.
+
 ## Repositório público
 
 O GitHub deste projeto é público. Antes de qualquer commit ou push:

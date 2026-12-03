@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
+import { dashboardAccessFor } from "@/lib/dashboard/access";
 import {
   hearingCandidateScope,
   listHearingCandidates,
@@ -38,8 +39,11 @@ export async function GET(req: NextRequest) {
       { scope: processes.scope, ctx: processes.scopeCtx },
       { scope: hearings.scope, ctx: hearings.scopeCtx },
     );
+    // Nome do cliente só com `clients:VIEW` (e no escopo dele).
+    const access = await dashboardAccessFor(processes.user);
     const result = await listHearingCandidates(processes.tenant.tenantId, {
       scopeWhere: scopeWhere ?? undefined,
+      clientGrant: access.clients,
       processId: parsed.data.processId,
       limit: parsed.data.limit ?? 50,
     });
