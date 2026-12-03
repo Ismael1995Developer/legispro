@@ -1,14 +1,23 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { planQuota, withinQuota, type PlanQuotaKey } from "./entitlements";
-import { limitReachedMessage } from "./limit-messages";
+import { limitReachedMessage, type LimitResource } from "./limit-messages";
 
-/** Estouro de cota do plano pago. A borda HTTP responde 403. */
+/**
+ * Estouro de cota do plano pago. A borda HTTP responde 403 e, pelo `payload`
+ * (ver `handleApiError`), devolve `code` e `resource`: a tela mostra o aviso de
+ * limite com o caminho de contratação em vez de só repetir o texto.
+ */
 export class QuotaError extends Error {
   status = 403;
-  constructor(message: string) {
+  payload: { code: "QUOTA_EXCEEDED"; resource: LimitResource };
+  constructor(
+    message: string,
+    public resource: LimitResource,
+  ) {
     super(message);
     this.name = "QuotaError";
+    this.payload = { code: "QUOTA_EXCEEDED", resource };
   }
 }
 
@@ -89,7 +98,7 @@ export async function assertUserSeat(
     },
   });
   if (!withinQuota(limit, used)) {
-    throw new QuotaError(limitReachedMessage("users"));
+    throw new QuotaError(limitReachedMessage("users"), "users");
   }
 }
 
@@ -116,7 +125,10 @@ export async function assertActiveProcessSlot(
     where: { tenantId, status: { notIn: INACTIVE_PROCESS } },
   })) as number;
   if (!withinQuota(limit, used)) {
-    throw new QuotaError(limitReachedMessage("activeProcesses"));
+    throw new QuotaError(
+      limitReachedMessage("activeProcesses"),
+      "activeProcesses",
+    );
   }
 }
 
@@ -188,7 +200,7 @@ export async function assertStorageRoom(
   }
   const used = await usedStorageBytes(tenantId, db);
   if (!withinQuota(cap, used, incoming)) {
-    throw new QuotaError(limitReachedMessage("storage"));
+    throw new QuotaError(limitReachedMessage("storage"), "storage");
   }
 }
 

@@ -23,6 +23,7 @@ export const GUIDE_AREAS = {
   oab: "Distribuição por OAB",
   monitoramento: "Monitoramento jurídico",
   acoes: "Gestão de ações",
+  plano: "Plano, limites e extras",
 } as const;
 
 export type GuideArea = keyof typeof GUIDE_AREAS;
@@ -122,6 +123,36 @@ export const GUIDES: readonly GuideDefinition[] = [
     body: [
       "Cada ação está em uma etapa do fluxo da sua área. Arraste o cartão para outra etapa para avançar.",
       "Você só vê as ações que o seu acesso permite. Ação ligada a processo exige também acesso ao processo.",
+    ],
+  },
+  {
+    key: "plano.limites",
+    version: 1,
+    area: "plano",
+    title: "Limites do plano",
+    body: [
+      "Cada plano inclui uma quantidade de usuários, processos ativos, armazenamento e OABs. A barra mostra quanto já foi usado.",
+      "Ao chegar no limite, o sistema não apaga nada nem tira o acesso de ninguém: só impede de adicionar mais. Arquivar processos ou desativar usuários libera espaço.",
+    ],
+  },
+  {
+    key: "plano.extras",
+    version: 1,
+    area: "plano",
+    title: "Recursos extras",
+    body: [
+      "Um recurso extra soma ao que o plano já inclui, por exemplo mais um usuário ou mais espaço. O valor e a periodicidade vêm da LeadForge.",
+      "O extra só aparece como ativo depois da confirmação do pagamento. Se ele estiver marcado para começar na renovação, o limite aumenta nessa data.",
+    ],
+  },
+  {
+    key: "plano.upgrade",
+    version: 1,
+    area: "plano",
+    title: "Upgrade de plano",
+    body: [
+      "Na comparação você vê o que cada plano inclui. Ao escolher, uma confirmação mostra o valor antes de abrir o checkout, e nada é cobrado até você concluir lá.",
+      "Se o escritório tem isenção de cobrança, ela vale para o plano concedido. Mudar de plano exige nova autorização da equipe.",
     ],
   },
 ];

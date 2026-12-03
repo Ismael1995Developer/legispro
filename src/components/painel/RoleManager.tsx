@@ -170,6 +170,7 @@ export default function RoleManager() {
                       <button
                         onClick={() => setEditingId(r.id)}
                         title="Editar"
+                        aria-label={`Editar o cargo ${r.name}`}
                         className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-primary"
                       >
                         <Pencil className="h-4 w-4" />
@@ -178,6 +179,7 @@ export default function RoleManager() {
                         onClick={() => toggleActive(r)}
                         disabled={togglingId === r.id}
                         title={r.isActive ? "Desativar" : "Reativar"}
+                        aria-label={`${r.isActive ? "Desativar" : "Reativar"} o cargo ${r.name}`}
                         className="rounded-lg p-2 text-gray-400 hover:bg-gray-100 hover:text-amber-600 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         {togglingId === r.id ? (
@@ -191,6 +193,7 @@ export default function RoleManager() {
                           onClick={() => remove(r)}
                           disabled={deletingId === r.id}
                           title="Excluir definitivamente"
+                          aria-label={`Excluir definitivamente o cargo ${r.name}`}
                           className="rounded-lg p-2 text-gray-700 hover:bg-gray-100 hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           {deletingId === r.id ? (

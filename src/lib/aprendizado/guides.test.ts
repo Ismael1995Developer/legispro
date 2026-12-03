@@ -42,7 +42,7 @@ describe("catálogo de orientações", () => {
     }
   });
 
-  it("cobre as seis áreas da integração inicial", () => {
+  it("cobre as áreas da integração inicial e a do plano", () => {
     expect(new Set(GUIDES.map((g) => g.area))).toEqual(
       new Set([
         "permissoes",
@@ -51,6 +51,7 @@ describe("catálogo de orientações", () => {
         "oab",
         "monitoramento",
         "acoes",
+        "plano",
       ]),
     );
   });
@@ -97,7 +98,7 @@ describe("catálogo de orientações", () => {
         used.add(m[1]);
       }
     }
-    expect(used.size).toBeGreaterThanOrEqual(6);
+    expect(used.size).toBeGreaterThanOrEqual(9);
     for (const key of used) expect(known, key).toContain(key);
     // E cada orientação do catálogo está em alguma tela (sem texto órfão).
     for (const key of known) expect(used, key).toContain(key);
