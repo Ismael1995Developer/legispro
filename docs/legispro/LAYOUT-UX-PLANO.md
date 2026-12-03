@@ -38,8 +38,10 @@ caixa branca por cima de modais e do cabeçalho.
 | `PlanComparisonCard`                       | Plano na comparação; marca o atual; só plano acima tem botão                                         |
 | `UpgradeDialog`                            | Confirmação antes do checkout: item, valor, periodicidade, aviso de que nada vale antes do pagamento |
 | `LimitReachedNotice`                       | Aviso no fluxo da página quando o servidor recusa por cota; administrador vê o link de upgrade       |
-| `ProcessNumberCopy`                        | Copiar número do processo (CNJ) com retorno visível e para leitor de tela                            |
 | `HelpHint` (já existia, `components/guia`) | Guia Inteligente: `plano.limites`, `plano.extras`, `plano.upgrade`                                   |
+
+Copiar o número do processo usa o `ProcessNumberCopy` que já existia em
+`components/identificacao` (PR #103). Não há segunda versão dele.
 
 Onde são usados: `UpgradeExtrasPagina` (indicadores, cartões, comparação, diálogo, ajuda),
 `UserManager` e `ProcessoForm` (aviso de limite), `ProcessosList` e `ProcessoDetail`
@@ -73,3 +75,14 @@ Chromium real, dados sintéticos, larguras 320, 390, 768, 1366 e 1920, 18 telas.
 mede rolagem horizontal, botões fora da tela, sobreposição de título e cabeçalho, rolagem
 dupla, texto menor que 12 px e erros de console. Evidências antes/depois ficam fora do
 repositório.
+
+Diálogo de contratação conferido de novo no Chrome, em 1280 e 390 px: cabe na tela, recebe
+o foco, fecha com Esc e com "Agora não" e mostra preço e periodicidade vindos do catálogo.
+As páginas públicas (`/` e `/login`) abrem sem erro e sem rolagem horizontal.
+
+## Backlog separado (fora desta entrega)
+
+- Tipografia global: tamanhos e pesos de título variam entre telas.
+- Contraste: revisar textos secundários e selos sobre fundo claro.
+- Sequência dos modais: no primeiro acesso, a configuração inicial e o aviso seguinte abrem
+  um depois do outro e cobrem a página, inclusive a de contratação.
