@@ -39,6 +39,7 @@ import {
   assertActionAllowed,
   assertRequestAllowed,
   commercialModeOf,
+  TenantReadOnlyError,
 } from "@/lib/modules/read-only";
 import { scopeContextFor } from "@/lib/permissions/repository";
 import type { ScopeContext } from "@/lib/permissions/scope-filters";
@@ -131,6 +132,28 @@ export async function resolveTenantContext(
   // A5.6: somente leitura no servidor, para toda rota que resolve o escritório.
   if (tenant.readOnly) assertRequestAllowed(tenant, await requestWriteInfo());
   return tenant;
+}
+
+/**
+ * A5.6: para rota que só exige login e não usa o escritório (upload de imagem).
+ * Recusa se o escritório ativo está em somente leitura; quem não tem escritório
+ * (equipe da plataforma) segue.
+ */
+export async function assertActiveTenantWritable(
+  userId: number,
+): Promise<void> {
+  try {
+    await resolveTenantContext(userId);
+  } catch (error) {
+    if (
+      error instanceof AuthError &&
+      error.status === 403 &&
+      !(error instanceof TenantReadOnlyError)
+    ) {
+      return;
+    }
+    throw error;
+  }
 }
 
 /** Método/caminho repassados pelo middleware (que sempre os sobrescreve). */

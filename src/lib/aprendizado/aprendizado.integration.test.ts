@@ -1,13 +1,13 @@
 /**
  * Guia Inteligente contra PostgreSQL REAL (TEST_DATABASE_URL, banco
- * descartÃ¡vel; sem a variÃ¡vel a suÃ­te Ã© pulada).
+ * descartável; sem a variável a suíte é pulada).
  *
- * Cobre: persistÃªncia por escritÃ³rio + pessoa + identificador + versÃ£o,
- * isolamento entre escritÃ³rios e entre pessoas, Entendi idempotente,
- * orientaÃ§Ã£o desconhecida recusada, ativar/desativar, reinÃ­cio da prÃ³pria
- * pessoa, reinÃ­cio do escritÃ³rio por contrataÃ§Ã£o confirmada e as situaÃ§Ãµes que
- * NÃƒO reiniciam (renovaÃ§Ã£o, pagamento duplicado, falha de pagamento,
- * reprocessamento), inclusive sob concorrÃªncia.
+ * Cobre: persistência por escritório + pessoa + identificador + versão,
+ * isolamento entre escritórios e entre pessoas, Entendi idempotente,
+ * orientação desconhecida recusada, ativar/desativar, reinício da própria
+ * pessoa, reinício do escritório por contratação confirmada e as situações que
+ * NÃO reiniciam (renovação, pagamento duplicado, falha de pagamento,
+ * reprocessamento), inclusive sob concorrência.
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -46,7 +46,7 @@ import {
 import type { AccessValue } from "@/lib/platform/access-block";
 
 describe.skipIf(!isLocalDb)(
-  "Guia Inteligente â€” aprendizado (PostgreSQL)",
+  "Guia Inteligente — aprendizado (PostgreSQL)",
   DB_TEST_OPTIONS,
   () => {
     const s = randomUUID().slice(0, 8);
@@ -99,7 +99,7 @@ describe.skipIf(!isLocalDb)(
       await prisma.$disconnect();
     });
 
-    it("padrÃ£o: orientaÃ§Ãµes ligadas, nada entendido, ciclo 0", async () => {
+    it("padrão: orientações ligadas, nada entendido, ciclo 0", async () => {
       expect(await getLearning(A, u.ana)).toEqual({
         enabled: true,
         epoch: 0,
@@ -107,7 +107,7 @@ describe.skipIf(!isLocalDb)(
       });
     });
 
-    it("persiste o Entendi por escritÃ³rio, pessoa, identificador e versÃ£o", async () => {
+    it("persiste o Entendi por escritório, pessoa, identificador e versão", async () => {
       await markUnderstood(A, u.ana, KEY, 1);
       const rows = await prisma.learningProgress.findMany({
         where: { tenantId: A, userId: u.ana },
@@ -125,11 +125,11 @@ describe.skipIf(!isLocalDb)(
       ]);
     });
 
-    it("Entendi Ã© idempotente: repetir nÃ£o duplica nem muda o momento", async () => {
+    it("Entendi é idempotente: repetir não duplica nem muda o momento", async () => {
       const before = await prisma.learningProgress.findFirstOrThrow({
         where: { tenantId: A, userId: u.ana, guideKey: KEY },
       });
-      // Duplo clique: chamadas simultÃ¢neas nÃ£o falham nem duplicam.
+      // Duplo clique: chamadas simultâneas não falham nem duplicam.
       await Promise.all([
         markUnderstood(A, u.ana, KEY, 1),
         markUnderstood(A, u.ana, KEY, 1),
@@ -143,7 +143,7 @@ describe.skipIf(!isLocalDb)(
       expect(after[0].understoodAt).toEqual(before.understoodAt);
     });
 
-    it("duplo clique no primeiro Entendi: simultÃ¢neo, sem erro e uma linha sÃ³", async () => {
+    it("duplo clique no primeiro Entendi: simultâneo, sem erro e uma linha só", async () => {
       await Promise.all(
         Array.from({ length: 6 }, () =>
           markUnderstood(A, u.beto, "permissoes.escopos", 1),
@@ -163,16 +163,16 @@ describe.skipIf(!isLocalDb)(
       });
     });
 
-    it("isolamento: outra pessoa e outro escritÃ³rio nÃ£o veem esse progresso", async () => {
+    it("isolamento: outra pessoa e outro escritório não veem esse progresso", async () => {
       expect((await getLearning(A, u.beto)).understood).toEqual([]);
-      // Mesma pessoa, outro escritÃ³rio: progresso prÃ³prio.
+      // Mesma pessoa, outro escritório: progresso próprio.
       expect((await getLearning(B, u.multi)).understood).toEqual([]);
       await markUnderstood(B, u.multi, OTHER, 1);
       expect((await getLearning(B, u.multi)).understood).toEqual([
         guideId(OTHER, 1),
       ]);
       expect((await getLearning(A, u.multi)).understood).toEqual([]);
-      // A gravaÃ§Ã£o em B nÃ£o vazou para A.
+      // A gravação em B não vazou para A.
       expect(
         await prisma.learningProgress.count({
           where: { tenantId: A, guideKey: OTHER },
@@ -180,7 +180,7 @@ describe.skipIf(!isLocalDb)(
       ).toBe(0);
     });
 
-    it("recusa orientaÃ§Ã£o que nÃ£o existe no catÃ¡logo (chave ou versÃ£o)", async () => {
+    it("recusa orientação que não existe no catálogo (chave ou versão)", async () => {
       await expect(markUnderstood(A, u.ana, "nao.existe", 1)).rejects.toThrow(
         LearningError,
       );
@@ -197,7 +197,7 @@ describe.skipIf(!isLocalDb)(
       ).toBe(0);
     });
 
-    it("ativar e desativar Ã© por pessoa e escritÃ³rio", async () => {
+    it("ativar e desativar é por pessoa e escritório", async () => {
       await setEnabled(A, u.ana, false);
       expect((await getLearning(A, u.ana)).enabled).toBe(false);
       expect((await getLearning(A, u.beto)).enabled).toBe(true);
@@ -211,7 +211,7 @@ describe.skipIf(!isLocalDb)(
       expect((await getLearning(A, u.ana)).enabled).toBe(true);
     });
 
-    it("reiniciar a prÃ³pria pessoa apaga sÃ³ o progresso dela e religa as orientaÃ§Ãµes", async () => {
+    it("reiniciar a própria pessoa apaga só o progresso dela e religa as orientações", async () => {
       await markUnderstood(A, u.beto, KEY, 1);
       await setEnabled(A, u.ana, false);
       const result = await resetUserLearning(A, u.ana);
@@ -220,18 +220,18 @@ describe.skipIf(!isLocalDb)(
         enabled: true,
         understood: [],
       });
-      // Beto nÃ£o foi tocado; nem o progresso de Multi em B.
+      // Beto não foi tocado; nem o progresso de Multi em B.
       expect((await getLearning(A, u.beto)).understood).toEqual([
         guideId(KEY, 1),
       ]);
       expect((await getLearning(B, u.multi)).understood).toEqual([
         guideId(OTHER, 1),
       ]);
-      // Reiniciar de novo nÃ£o muda nada.
+      // Reiniciar de novo não muda nada.
       expect((await resetUserLearning(A, u.ana)).cleared).toBe(0);
     });
 
-    it("reinÃ­cio do escritÃ³rio: todos voltam ao comeÃ§o, a preferÃªncia fica, nada Ã© apagado", async () => {
+    it("reinício do escritório: todos voltam ao começo, a preferência fica, nada é apagado", async () => {
       await markUnderstood(A, u.ana, KEY, 1);
       await setEnabled(A, u.beto, false);
       expect(await bumpTenantEpoch(A, "teste")).toBe(1);
@@ -242,14 +242,14 @@ describe.skipIf(!isLocalDb)(
       expect(await getLearning(A, u.beto)).toMatchObject({
         epoch: 1,
         understood: [],
-        enabled: false, // quem desligou continua sem as orientaÃ§Ãµes
+        enabled: false, // quem desligou continua sem as orientações
       });
-      // O escritÃ³rio B nÃ£o foi reiniciado.
+      // O escritório B não foi reiniciado.
       expect(await getLearning(B, u.multi)).toMatchObject({
         epoch: 0,
         understood: [guideId(OTHER, 1)],
       });
-      // O registro antigo continua gravado (auditÃ¡vel), sÃ³ deixou de valer.
+      // O registro antigo continua gravado (auditável), só deixou de valer.
       expect(
         await prisma.learningProgress.count({
           where: { tenantId: A, userId: u.ana, epoch: 0 },
@@ -257,7 +257,7 @@ describe.skipIf(!isLocalDb)(
       ).toBe(1);
     });
 
-    it("depois do reinÃ­cio, o Entendi vale de novo no ciclo novo", async () => {
+    it("depois do reinício, o Entendi vale de novo no ciclo novo", async () => {
       await markUnderstood(A, u.ana, KEY, 1);
       expect((await getLearning(A, u.ana)).understood).toEqual([
         guideId(KEY, 1),
@@ -267,7 +267,7 @@ describe.skipIf(!isLocalDb)(
           where: { tenantId: A, userId: u.ana, guideKey: KEY },
         }),
       ).toMatchObject({ epoch: 1 });
-      // Ainda uma linha sÃ³ para esta chave+versÃ£o.
+      // Ainda uma linha só para esta chave+versão.
       expect(
         await prisma.learningProgress.count({
           where: { tenantId: A, userId: u.ana, guideKey: KEY },
@@ -278,7 +278,7 @@ describe.skipIf(!isLocalDb)(
 );
 
 describe.skipIf(!isLocalDb)(
-  "Guia Inteligente â€” reinÃ­cio por contrataÃ§Ã£o confirmada (PostgreSQL)",
+  "Guia Inteligente — reinício por contratação confirmada (PostgreSQL)",
   DB_TEST_OPTIONS,
   () => {
     const s = randomUUID().slice(0, 8);
@@ -315,7 +315,7 @@ describe.skipIf(!isLocalDb)(
       await prisma.$disconnect();
     });
 
-    // ContrataÃ§Ã£o confirmada: identificador estÃ¡vel + momento da confirmaÃ§Ã£o.
+    // Contratação confirmada: identificador estável + momento da confirmação.
     const hire = (id: string, confirmedAt: string) => ({ id, confirmedAt });
     const C1 = hire("assinatura-0001", "2026-03-01T12:00:00.000Z");
     const C2 = hire("assinatura-0002", "2026-09-01T12:00:00.000Z");
@@ -325,7 +325,7 @@ describe.skipIf(!isLocalDb)(
     const last = () =>
       prisma.tenantLearningState.findUnique({ where: { tenantId: T } });
 
-    it("sem 'hiring' nada reinicia, mesmo bloqueado â†’ ativo (regularizaÃ§Ã£o de pagamento)", async () => {
+    it("sem 'hiring' nada reinicia, mesmo bloqueado → ativo (regularização de pagamento)", async () => {
       await markUnderstood(T, userId, "acoes.quadro", 1);
       await send("awaiting_payment");
       expect(await block()).toBe("awaiting_payment");
@@ -337,7 +337,7 @@ describe.skipIf(!isLocalDb)(
       expect((await getLearning(T, userId)).understood).toHaveLength(1);
     });
 
-    it("'hiring' malformado, futuro distante ou com acesso bloqueado Ã© ignorado", async () => {
+    it("'hiring' malformado, futuro distante ou com acesso bloqueado é ignorado", async () => {
       const bad: unknown[] = [
         "texto",
         { id: "curto", confirmedAt: C1.confirmedAt },
@@ -352,7 +352,7 @@ describe.skipIf(!isLocalDb)(
       expect((await last())?.lastHiringId ?? null).toBeNull();
     });
 
-    it("assinatura antiga que recebe 'hiring' pela primeira vez (confirmada ANTES de o LegisPro vÃª-la em teste): sÃ³ registra, preserva o aprendizado", async () => {
+    it("assinatura antiga que recebe 'hiring' pela primeira vez (confirmada ANTES de o LegisPro vê-la em teste): só registra, preserva o aprendizado", async () => {
       expect(await send("active", C1)).toEqual({
         learningReset: false,
         outcome: "RECORDED",
@@ -361,17 +361,17 @@ describe.skipIf(!isLocalDb)(
       expect((await getLearning(T, userId)).understood).toHaveLength(1);
     });
 
-    it("renovaÃ§Ã£o, regularizaÃ§Ã£o, reenvio e pagamento duplicado (mesmo id): preservam", async () => {
+    it("renovação, regularização, reenvio e pagamento duplicado (mesmo id): preservam", async () => {
       for (let i = 0; i < 4; i++) {
         expect((await send("active", C1)).outcome).toBe("UNCHANGED");
       }
-      // Pagamento em atraso e depois regularizado: o id Ã© o mesmo.
+      // Pagamento em atraso e depois regularizado: o id é o mesmo.
       await send("awaiting_payment", C1);
       expect((await send("active", C1)).learningReset).toBe(false);
       expect(await epoch()).toBe(0);
     });
 
-    it("nova contrataÃ§Ã£o (outro id, confirmaÃ§Ã£o mais recente): reinicia uma vez e mantÃ©m a preferÃªncia", async () => {
+    it("nova contratação (outro id, confirmação mais recente): reinicia uma vez e mantém a preferência", async () => {
       await setEnabled(T, userId, false);
       expect(await send("active", C2)).toEqual({
         learningReset: true,
@@ -393,17 +393,17 @@ describe.skipIf(!isLocalDb)(
       await setEnabled(T, userId, true);
     });
 
-    it("evento fora de ordem (contrataÃ§Ã£o antiga chegando depois) Ã© ignorado", async () => {
+    it("evento fora de ordem (contratação antiga chegando depois) é ignorado", async () => {
       expect((await send("active", C1)).outcome).toBe("STALE");
       expect(await epoch()).toBe(1);
       expect((await last())!.lastHiringId).toBe(C2.id);
-      // Mesmo instante, id diferente: tambÃ©m nÃ£o reinicia (nÃ£o hÃ¡ ordem).
+      // Mesmo instante, id diferente: também não reinicia (não há ordem).
       const twin = hire("assinatura-gemea", C2.confirmedAt);
       expect((await send("active", twin)).outcome).toBe("STALE");
       expect(await epoch()).toBe(1);
     });
 
-    it("chamadas simultÃ¢neas da mesma nova contrataÃ§Ã£o reiniciam uma vez sÃ³", async () => {
+    it("chamadas simultâneas da mesma nova contratação reiniciam uma vez só", async () => {
       const results = await Promise.all(
         Array.from({ length: 8 }, () => send("active", C3)),
       );
@@ -411,7 +411,7 @@ describe.skipIf(!isLocalDb)(
       expect(await epoch()).toBe(2);
     });
 
-    it("escritÃ³rio anterior ao identificador: o primeiro id sÃ³ registra", async () => {
+    it("escritório anterior ao identificador: o primeiro id só registra", async () => {
       await prisma.tenantLearningState.update({
         where: { tenantId: T },
         data: { lastHiringId: null, lastHiringAt: null },
@@ -424,7 +424,7 @@ describe.skipIf(!isLocalDb)(
       expect(await epoch()).toBe(2);
     });
 
-    it("upgrade: mÃ³dulo novo reapresenta sÃ³ as orientaÃ§Ãµes que dependem dele", async () => {
+    it("upgrade: módulo novo reapresenta só as orientações que dependem dele", async () => {
       await markUnderstood(T, userId, "oab.distribuicao", 1);
       await markUnderstood(T, userId, "acoes.quadro", 1);
       const r = await presentGuidesForNewModules(T, ["sij"]);
@@ -437,7 +437,7 @@ describe.skipIf(!isLocalDb)(
       );
       expect(understood).not.toContain("oab.distribuicao");
       expect(understood).toContain("acoes.quadro");
-      // MÃ³dulo sem orientaÃ§Ã£o prÃ³pria: nada acontece. Repetir Ã© inofensivo.
+      // Módulo sem orientação própria: nada acontece. Repetir é inofensivo.
       expect(await presentGuidesForNewModules(T, ["honorarios"])).toEqual({
         guides: [],
         cleared: 0,
@@ -445,13 +445,13 @@ describe.skipIf(!isLocalDb)(
       expect((await presentGuidesForNewModules(T, ["sij"])).cleared).toBe(0);
     });
 
-    it("primeira contrataÃ§Ã£o DEPOIS do teste (confirmada apÃ³s o Ãºltimo envio sem hiring): reinicia uma Ãºnica vez; preferÃªncia preservada", async () => {
+    it("primeira contratação DEPOIS do teste (confirmada após a primeira vez visto sem hiring): reinicia uma única vez; preferência preservada", async () => {
       const T2 = `${T}-trial`;
       await prisma.tenant.create({ data: { id: T2, slug: T2, name: T2 } });
       try {
         await markUnderstood(T2, userId, "acoes.quadro", 1);
         await setEnabled(T2, userId, false);
-        // Teste: a ponte traz o escritÃ³rio ativo, sem contrataÃ§Ã£o, em 01/12.
+        // Teste: a ponte traz o escritório ativo, sem contratação, em 01/12.
         await noteAccessWithoutHiring(
           prisma,
           T2,
@@ -462,7 +462,13 @@ describe.skipIf(!isLocalDb)(
           T2,
           new Date("2026-12-02T10:00:00.000Z"),
         );
-        // Pagamento confirmado depois (02/12 15:00): primeira contrataÃ§Ã£o.
+        // Pagamento confirmado em 02/12 15:00; antes de o `hiring` chegar, ainda
+        // vem um envio sem ele (03/12): não pode impedir o reinício.
+        await noteAccessWithoutHiring(
+          prisma,
+          T2,
+          new Date("2026-12-03T10:00:00.000Z"),
+        );
         const first = hire("assinatura-trial-01", "2026-12-02T15:00:00.000Z");
         expect(
           await applyAccessAndRegisterHiring(prisma, T2, "active", first),
@@ -475,7 +481,7 @@ describe.skipIf(!isLocalDb)(
           understood: [],
           enabled: false,
         });
-        // Reenvio, renovaÃ§Ã£o e regularizaÃ§Ã£o (mesmo id): nada mais reinicia.
+        // Reenvio, renovação e regularização (mesmo id): nada mais reinicia.
         for (let i = 0; i < 3; i++) {
           expect(
             (await applyAccessAndRegisterHiring(prisma, T2, "active", first))
@@ -483,7 +489,7 @@ describe.skipIf(!isLocalDb)(
           ).toBe("UNCHANGED");
         }
         expect((await getLearning(T2, userId)).epoch).toBe(1);
-        // Envio SEM hiring depois da contrataÃ§Ã£o nÃ£o volta a marcar teste.
+        // Envio SEM hiring depois da contratação não volta a marcar teste.
         await applyAccessAndRegisterHiring(prisma, T2, "active", undefined);
         expect(
           (
@@ -491,7 +497,7 @@ describe.skipIf(!isLocalDb)(
               where: { tenantId: T2 },
             })
           ).observedWithoutHiringAt?.toISOString(),
-        ).toBe("2026-12-02T10:00:00.000Z");
+        ).toBe("2026-12-01T10:00:00.000Z");
       } finally {
         await prisma.learningProgress.deleteMany({ where: { tenantId: T2 } });
         await prisma.tenantLearningState.deleteMany({
@@ -501,7 +507,7 @@ describe.skipIf(!isLocalDb)(
       }
     });
 
-    it("escritÃ³rio que nunca foi visto em teste e jÃ¡ chega contratado: sÃ³ registra", async () => {
+    it("escritório que nunca foi visto em teste e já chega contratado: só registra", async () => {
       const T3 = `${T}-direto`;
       await prisma.tenant.create({ data: { id: T3, slug: T3, name: T3 } });
       try {
@@ -523,7 +529,7 @@ describe.skipIf(!isLocalDb)(
       }
     });
 
-    it("confirmaÃ§Ã£o ANTERIOR ao Ãºltimo envio sem hiring nÃ£o reinicia (assinatura antiga recÃ©m-vista)", async () => {
+    it("confirmação ANTERIOR à primeira vez visto sem hiring não reinicia (assinatura antiga recém-vista)", async () => {
       const T4 = `${T}-antiga`;
       await prisma.tenant.create({ data: { id: T4, slug: T4, name: T4 } });
       try {

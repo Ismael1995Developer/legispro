@@ -75,7 +75,10 @@ export async function regularizeLegacyTenant(
   const outcome = await db.$transaction((tx: Prisma.TransactionClient) =>
     applyBridgeEntitlements(tx, {
       tenantId: tenant.id,
-      next: { modules: ["essencial", ...modules], limits },
+      next: {
+        modules: Array.from(new Set<string>(["essencial", ...modules])),
+        limits,
+      },
       syncedAt: null,
       source: "regularizacao",
     }),

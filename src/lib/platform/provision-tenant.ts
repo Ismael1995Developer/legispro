@@ -63,6 +63,11 @@ export type ProvisionTenantResult =
       tenantId: string;
       tenantCreated: boolean;
       ownerCreated: boolean;
+      /**
+       * A5.6: o envio era mais antigo que o gravado e não mudou os direitos.
+       * Quem chama também não aplica acesso, contratação nem orientações dele.
+       */
+      stale: boolean;
       /** Só quando o titular foi criado agora (para emitir o link). */
       ownerUserId: number | null;
     }
@@ -130,16 +135,22 @@ export async function provisionTenant(
             source: "provision",
           }),
         )
-        .then(() => ({ id: existingTenant.id }))
-    : await prisma.tenant.create({
-        data: {
-          slug: input.slug,
-          name,
-          status: "ACTIVE",
-          entitlements,
-        },
-        select: { id: true },
-      });
+        .then((outcome) => ({
+          id: existingTenant.id,
+          stale: outcome === "stale",
+        }))
+    : {
+        stale: false,
+        ...(await prisma.tenant.create({
+          data: {
+            slug: input.slug,
+            name,
+            status: "ACTIVE",
+            entitlements,
+          },
+          select: { id: true },
+        })),
+      };
 
   await ensurePrimaryUnit(prisma, tenant.id, name);
   // A5.1A: todo escritório nasce com um departamento principal (idempotente).
@@ -165,6 +176,7 @@ export async function provisionTenant(
       status: "PROVISIONED",
       tenantId: tenant.id,
       tenantCreated: !existingTenant,
+      stale: tenant.stale,
       ownerCreated: false,
       ownerUserId: null,
     };
@@ -217,6 +229,7 @@ export async function provisionTenant(
     status: "PROVISIONED",
     tenantId: tenant.id,
     tenantCreated: !existingTenant,
+    stale: tenant.stale,
     ownerCreated: true,
     ownerUserId,
   };

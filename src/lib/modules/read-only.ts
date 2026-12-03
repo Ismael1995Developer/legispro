@@ -11,8 +11,8 @@
  *    VIEW/EXPORT numa rota de recurso; qualquer escrita HTTP fora das exceções);
  *  - PRESERVA: consulta e exportação dos dados, contratação/regularização da
  *    assinatura (`/api/painel/plano`), segurança da conta (`/api/painel/perfil`:
- *    senha, maioridade, 2FA), pedido de suporte, preferências do Guia e
- *    "lida" das notificações.
+ *    senha, maioridade), pedido de suporte, preferências pessoais de tela e do
+ *    Guia, avisos lidos e resposta de pesquisa.
  *
  * Nada é apagado; sair do modo é só a ponte voltar a mandar `normal`.
  * Duas camadas, ambas no servidor: (1) `requireTenantPermission` confere a
@@ -50,7 +50,7 @@ const READ_ACTIONS = new Set(["VIEW", "EXPORT"]);
 
 /**
  * Escritas HTTP que continuam permitidas: regularizar a assinatura, cuidar da
- * própria conta, pedir suporte, preferências do Guia e leitura de avisos.
+ * própria conta, pedir suporte, preferências pessoais e leitura de avisos.
  */
 export const READ_ONLY_WRITE_ALLOWLIST: readonly string[] = [
   "/api/painel/plano",
@@ -59,6 +59,11 @@ export const READ_ONLY_WRITE_ALLOWLIST: readonly string[] = [
   "/api/painel/aprendizado",
   "/api/painel/notificacoes",
   "/api/painel/presenca",
+  "/api/painel/comunicacao",
+  "/api/painel/pesquisa",
+  "/api/painel/acoes/preferencias",
+  "/api/painel/dashboard/preferencias",
+  "/api/painel/lembretes/marcar-visto",
   "/api/painel/vitals",
   "/api/auth/",
 ];

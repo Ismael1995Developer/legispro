@@ -45,9 +45,11 @@ vi.mock("next/headers", () => ({
   })),
 }));
 
-const { resolveTenantContext, requireTenantPermission } = await import(
-  "./context"
-);
+const {
+  resolveTenantContext,
+  requireTenantPermission,
+  assertActiveTenantWritable,
+} = await import("./context");
 
 function office(entitlements: unknown) {
   membershipMock.findMany.mockResolvedValue([
@@ -101,6 +103,29 @@ describe("somente leitura — resolveTenantContext (método HTTP do middleware)"
     await expect(resolveTenantContext(9)).resolves.toMatchObject({
       readOnly: false,
     });
+  });
+});
+
+describe("somente leitura — rota que só exige login (upload)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    headerBag.values.clear();
+    headerBag.values.set("x-lp-mutation", "1");
+    headerBag.values.set("x-lp-path", "/api/painel/upload");
+  });
+
+  it("recusa com o escritório em somente leitura", async () => {
+    office({ modules: ["essencial"], mode: "read_only" });
+    await expect(assertActiveTenantWritable(9)).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("passa com escritório normal e para quem não tem escritório", async () => {
+    office({ modules: ["essencial"] });
+    await expect(assertActiveTenantWritable(9)).resolves.toBeUndefined();
+    membershipMock.findMany.mockResolvedValue([]);
+    await expect(assertActiveTenantWritable(9)).resolves.toBeUndefined();
   });
 });
 
