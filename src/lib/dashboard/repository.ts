@@ -26,7 +26,15 @@ import {
   legalActionWhere,
   type DashboardAccess,
 } from "./access";
+import {
+  clientAccessOf,
+  visibleClientIds,
+} from "@/lib/processos/client-visibility";
 import { refreshGoogleShadowsIfStale } from "@/lib/agenda/google-pull";
+import {
+  hearingCandidateScope,
+  listHearingCandidates,
+} from "@/lib/publicacoes/hearing-candidates";
 
 /** Categorias de compromisso que não têm tabela própria (só AgendaEvent). */
 const COMPROMISSO_CATEGORIES = new Set(["REUNIAO", "PERICIA", "OUTRO"]);
@@ -186,7 +194,7 @@ export async function computeDashboardFinance(
 const processSelect = {
   select: {
     processNumber: true,
-    client: { select: { name: true } },
+    client: { select: { id: true, name: true } },
   },
 } satisfies Prisma.ProcessDefaultArgs;
 
@@ -236,6 +244,26 @@ export async function getDashboard(
   // Atualiza os eventos vindos do Google antes de contar (no máximo a cada
   // 5 min por escritório; nunca segura o Dashboard por mais de 4 s).
   await refreshGoogleShadowsIfStale(tenantId).catch(() => false);
+
+  // Audiências a confirmar (texto das comunicações já gravadas; só leitura).
+  const candidateScope = hearingCandidateScope(
+    access.processes,
+    access.hearings,
+  );
+  const noCandidates = { items: [], total: 0 };
+  const candidatesPromise =
+    candidateScope === null
+      ? Promise.resolve(noCandidates)
+      : listHearingCandidates(tenantId, {
+          scopeWhere: candidateScope,
+          clientGrant: access.clients,
+          now,
+          limit: 5,
+        }).catch((error) => {
+          // Lista auxiliar: uma falha aqui não derruba o Dashboard.
+          console.error("[dashboard] audiências a confirmar:", error);
+          return noCandidates;
+        });
 
   const [
     clientesAtivos,
@@ -472,6 +500,21 @@ export async function getDashboard(
     ),
   ]);
   const agenda = countAgendaEvents(agendaEvents, periods);
+  // Nome do cliente só com `clients:VIEW` no escopo da pessoa (uma consulta).
+  const visibleClients = await visibleClientIds(
+    tenantId,
+    [...prazos, ...audiencias].flatMap((row) =>
+      row.process.client ? [row.process.client.id] : [],
+    ),
+    access.clients,
+  );
+  const clientOf = (client: { id: number; name: string } | null) => ({
+    clientName:
+      clientAccessOf(client?.id, visibleClients) === "ok"
+        ? (client?.name ?? null)
+        : null,
+    clientAccess: clientAccessOf(client?.id, visibleClients),
+  });
 
   return {
     meta: {
@@ -508,7 +551,7 @@ export async function getDashboard(
         ),
         processId: deadline.processId,
         processNumber: deadline.process.processNumber,
-        clientName: deadline.process.client?.name ?? null,
+        ...clientOf(deadline.process.client),
         actionId: null,
         href: `/painel/processos/${deadline.processId}`,
       })),
@@ -520,6 +563,7 @@ export async function getDashboard(
         processId: event.processId,
         processNumber: event.process?.processNumber ?? null,
         clientName: event.client?.name ?? event.process?.client?.name ?? null,
+        clientAccess: "ok" as const,
         actionId: event.legalActionId,
         href: event.processId
           ? `/painel/processos/${event.processId}`
@@ -534,8 +578,9 @@ export async function getDashboard(
       type: hearing.type,
       processId: hearing.processId,
       processNumber: hearing.process.processNumber,
-      clientName: hearing.process.client?.name ?? null,
+      ...clientOf(hearing.process.client),
     })),
+    audienciasAConfirmar: await candidatesPromise,
     agendamentosRecentes: bookings.map((booking) => ({
       id: booking.id,
       clientName: booking.clientName,

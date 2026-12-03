@@ -1,6 +1,5 @@
 "use client";
 
-import ProcessNumberCopy from "@/components/plano/ProcessNumberCopy";
 import { useCallback, useEffect, useState } from "react";
 import ProcessoPublicacoes from "./publicacoes/ProcessoPublicacoes";
 import ProcessoValores from "./ProcessoValores";
@@ -25,6 +24,7 @@ import {
 import type { ProcessDetailDTO, ProcessDTO } from "@/lib/processos/types";
 import ProcessoDeadlines from "./ProcessoDeadlines";
 import ProcessoHearings from "./ProcessoHearings";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import AcordosList from "./AcordosList";
 import { TagBadge } from "./TagPicker";
 import ProcessoHonorarios from "./ProcessoHonorarios";
@@ -191,20 +191,9 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
         <div>
           <div className="flex items-center gap-2">
             <Scale className="w-5 h-5 text-primary" />
-            <h1
-              className={
-                p.processNumber
-                  ? "text-xl font-bold text-gray-900"
-                  : "text-xl font-bold text-rose-600"
-              }
-            >
-              {p.processNumber
-                ? formatCnj(p.processNumber)
-                : "Aguardando protocolo"}
+            <h1 className="text-xl font-bold text-gray-900">
+              {p.clientName || "Cliente não vinculado"}
             </h1>
-            {p.processNumber ? (
-              <ProcessNumberCopy number={formatCnj(p.processNumber)} iconOnly />
-            ) : null}
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-medium ${PROCESS_STATUS_CLASS[p.status] || "bg-gray-100 text-gray-600"}`}
             >
@@ -214,18 +203,25 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
               <TagBadge key={tag.id} tag={tag} />
             ))}
           </div>
-          <p className="text-sm text-gray-500 mt-1">
-            {AREA_LABELS[p.area] || p.area}
+          <p className="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-gray-500">
+            {p.processNumber ? (
+              <ProcessNumberCopy
+                number={p.processNumber}
+                numberClassName="font-medium text-gray-700"
+              />
+            ) : (
+              <span className="font-medium text-rose-600">
+                Aguardando protocolo
+              </span>
+            )}
+            <span>· {AREA_LABELS[p.area] || p.area}</span>
             {p.clientId ? (
-              <>
-                {" · "}
-                <Link
-                  href={`/painel/clientes/${p.clientId}`}
-                  className="text-primary-dark hover:underline"
-                >
-                  {p.clientName || `Cliente #${p.clientId}`}
-                </Link>
-              </>
+              <Link
+                href={`/painel/clientes/${p.clientId}`}
+                className="text-primary-dark hover:underline"
+              >
+                · Ver cliente
+              </Link>
             ) : null}
           </p>
         </div>

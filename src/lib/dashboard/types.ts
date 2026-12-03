@@ -1,4 +1,5 @@
 import type { DeadlineStatus } from "@/lib/processos/deadline-status";
+import type { HearingCandidateDTO } from "@/lib/publicacoes/hearing-candidates";
 
 export interface DashboardKpis {
   clientesAtivos: number;
@@ -26,6 +27,7 @@ export interface DashboardDeadlineItem {
   processId: number | null;
   processNumber: string | null;
   clientName: string | null;
+  clientAccess: "ok" | "restricted" | "unlinked";
   /** Preenchido quando o prazo nasceu de uma ação. */
   actionId: number | null;
   href: string;
@@ -38,6 +40,7 @@ export interface DashboardHearingItem {
   processId: number;
   processNumber: string | null;
   clientName: string | null;
+  clientAccess: "ok" | "restricted" | "unlinked";
 }
 
 export interface DashboardBookingItem {
@@ -103,6 +106,9 @@ export interface DashboardData {
   mes: DashboardMes;
   proximosPrazos: DashboardDeadlineItem[];
   proximasAudiencias: DashboardHearingItem[];
+  /** Audiências indicadas no texto das comunicações e ainda não registradas
+   * (aguardando confirmação). Não entram nos números de audiências. */
+  audienciasAConfirmar: { items: HearingCandidateDTO[]; total: number };
   agendamentosRecentes: DashboardBookingItem[];
   leadsQuentes: DashboardLeadItem[];
 }

@@ -13,6 +13,7 @@ import {
   Phone,
   Mail,
 } from "lucide-react";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import type { AgendaItem } from "@/lib/agenda/repository";
 
 const KIND_LABEL: Record<AgendaItem["kind"], string> = {
@@ -142,8 +143,13 @@ export function EventDetailModal({
 
           {item.processNumber && (
             <Field icon={Scale}>
-              Processo {item.processNumber}
-              {item.clientName ? ` · ${item.clientName}` : ""}
+              <span className="block font-medium">
+                {item.clientName || "Cliente não vinculado"}
+              </span>
+              <ProcessNumberCopy
+                number={item.processNumber}
+                numberClassName="text-xs text-gray-500"
+              />
             </Field>
           )}
 

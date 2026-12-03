@@ -1,4 +1,5 @@
 import { applyBridgeEntitlements } from "@/lib/modules/bridge-sync";
+import type { CommercialMode } from "@/lib/modules/read-only";
 import { randomBytes } from "node:crypto";
 import type { PrismaClient } from "@prisma/client";
 import bcrypt from "bcryptjs";
@@ -45,6 +46,8 @@ export interface ProvisionTenantInput {
    * antiga, vale como sempre valeu.
    */
   syncedAt?: Date | null;
+  /** A5.6: `read_only` quando a LeadForge decidiu somente leitura. */
+  mode?: CommercialMode;
   /** Cotas do plano: OABs, usuários, armazenamento e processos ativos. */
   limits?: {
     djenOabs?: number;
@@ -84,6 +87,7 @@ export async function provisionTenant(
     ...(input.limits && Object.keys(input.limits).length > 0
       ? { limits: input.limits }
       : {}),
+    ...(input.mode === "read_only" ? { mode: "read_only" as const } : {}),
     ...(input.syncedAt ? { sync: { at: input.syncedAt.toISOString() } } : {}),
   };
 
@@ -121,6 +125,7 @@ export async function provisionTenant(
           applyBridgeEntitlements(tx, {
             tenantId: existingTenant.id,
             next: { modules, limits: input.limits },
+            mode: input.mode,
             syncedAt: input.syncedAt ?? null,
             source: "provision",
           }),

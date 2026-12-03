@@ -36,12 +36,56 @@ Consulta centralizada (só leitura): `tenantLimitStatus(tenantId)` em
 `blocked` por recurso. As mensagens de limite atingido ficam em
 `src/lib/modules/limit-messages.ts`.
 
-### Escritório sem plano gravado (legado)
+### Escritório sem plano gravado (legado) e regularização
 
-`entitlements` nulo significa escritório anterior à ponte: sem teto de usuários,
-processos e armazenamento, DJEN no teto legado. **É decisão pendente do dono**, não
-regressão; o diagnóstico privado lista esses escritórios. JSON presente porém
-malformado, ou plano gravado sem a cota, **fecha** (cota 0).
+`entitlements` nulo significa escritório anterior à ponte. **Nulo não é ilimitado**:
+a política de regularização trata esse escritório como não regularizado.
+
+- Política `LEGISPRO_LEGACY_ENTITLEMENTS`: `open` (padrão atual: sem teto de usuários,
+  processos e armazenamento; DJEN no teto legado) ou `closed` (cota 0 em usuários,
+  processos ativos e armazenamento, DJEN só na OAB inclusa). Em `closed` os dados e a
+  consulta são preservados e **nada que aumente consumo** é aceito até a regularização.
+- O padrão continua `open` até o impacto ser validado. Para validar, rode (só leitura):
+  `npx tsx scripts/planos/diagnostico-legado.ts`. Ele lista cada escritório sem plano e
+  o consumo atual. Ligar `closed` é decisão operacional do dono, depois dessa lista.
+- Regularizar: `npx tsx scripts/planos/regularizar-legado.ts <arquivo.json>` (simula) e
+  `--aplicar` (grava). O arquivo, guardado fora do Git, traz os números que o dono
+  decidiu por escritório; o script não inventa nenhum, audita pela mesma rotina da
+  ponte e recusa quem já tem plano. Fora de banco local exige `--confirmar=<banco>`.
+- A ponte da LeadForge continua sendo a fonte: ao sincronizar, ela substitui qualquer
+  regularização manual.
+- JSON presente porém malformado, ou plano gravado sem a cota, **fecha** (cota 0).
+
+## Modo somente leitura (backend)
+
+A LeadForge manda `commercialMode: "read_only"` quando nenhum módulo do escritório pode
+gravar (carência vencida, assinatura encerrada). O LegisPro guarda `mode` em
+`Tenant.entitlements` (mesma gravação, auditoria e ordenação da ponte) e aplica **no
+servidor**, em duas camadas (`src/lib/modules/read-only.ts`):
+
+1. `requireTenantPermission`: ação diferente de `VIEW`/`EXPORT` → 403 `TENANT_READ_ONLY`.
+2. `resolveTenantContext`: o middleware repassa o método e o caminho (sempre
+   sobrescritos; o cliente não os controla). Escrita HTTP fora das exceções → 403, mesmo
+   em rotas que não usam `requireTenantPermission`.
+
+Preservado em somente leitura: consulta e exportação; contratação e regularização
+(`/api/painel/plano`); segurança da conta (`/api/painel/perfil`: senha, maioridade);
+pedido de suporte; preferências do Guia; "lida" das notificações; login/logout.
+Nada é apagado; sair do modo é a ponte voltar a mandar `normal`.
+
+Limite conhecido: em fora de requisição (script, job) não há método a conferir; jobs
+internos seguem as cotas, não o modo.
+
+## Armazenamento (auditoria do que é persistido)
+
+Conta como armazenamento do escritório: modelos de documento e documentos gerados
+(conteúdo **e** snapshot `data`), atribuídos pelo cliente do documento (com processo e
+modelo como reserva) e contados uma vez. **Fora da conta, de propósito:** planilhas de
+importação (`var/imports`, temporárias, ~24h), `public/uploads` (imagens do blog e fotos
+de perfil: da plataforma/pessoa, compartilhadas) e dados estruturados do banco. Hoje o
+sistema não guarda anexos de cliente/processo em disco; se passar a guardar, o tamanho
+entra em `usedStorageBytes` com o `tenantId` do dono. A reserva e a gravação ficam na
+mesma transação, sob a trava da cota (sem corrida).
 
 ## Consumo excedente (downgrade, extra vencido, plano que acabou)
 
@@ -55,7 +99,9 @@ malformado, ou plano gravado sem a cota, **fecha** (cota 0).
 ## Ponte
 
 - **Fora de ordem:** `syncedAt` mais antigo que o gravado é ignorado (HTTP 200,
-  `ignored: "STALE"`). Ponte antiga, sem `syncedAt`, continua aceita.
+  `ignored: "STALE"`). Ponte antiga, sem `syncedAt`, continua aceita. `syncedAt` é a
+  **revisão** do estado comercial (a LeadForge só a avança quando o estado muda e a
+  numera sob trava, junto da leitura do estado), não o horário do reenvio.
 - **Idempotência:** mesmo conteúdo não regrava nem audita de novo; extras repetidos não
   somam (o limite vem calculado pela LeadForge, não incrementado no LegisPro).
 - **Concorrência:** gravações do mesmo escritório se serializam por trava.
@@ -75,10 +121,3 @@ malformado, ou plano gravado sem a cota, **fecha** (cota 0).
   (`SCOPE_MISMATCH`). Mudar de plano não herda a isenção anterior: o Master concede de novo.
 - Concessão, troca, validade e revogação geram `SaasGrantEvent` e evento comercial
   (`saas.exemption_changed`) com o autor.
-
-## Limitação conhecida
-
-Em plano **somente leitura** (carência vencida) o LegisPro ainda não tem modo
-somente-leitura: a ponte deixa de enviar cota (cria bloqueado para usuários, processos e
-documentos), mas cadastros sem cota (clientes, prazos, agenda) seguem possíveis até
-existir o modo somente-leitura no LegisPro.

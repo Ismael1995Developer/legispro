@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { MUTATION_HEADER, PATH_HEADER } from "@/lib/modules/read-only";
 import {
   isPublicMarketingPath,
   PUBLIC_PAGE_CACHE,
@@ -77,7 +78,16 @@ export function middleware(request: NextRequest) {
       { status: 403 },
     );
   }
-  const response = NextResponse.next();
+  // A5.6: repassa à rota o método e o caminho (somente leitura no servidor).
+  // Sempre sobrescreve: um cabeçalho vindo do cliente nunca vale.
+  const forwarded = new Headers(request.headers);
+  forwarded.delete(MUTATION_HEADER);
+  forwarded.delete(PATH_HEADER);
+  if (!SAFE_METHODS.has(request.method)) {
+    forwarded.set(MUTATION_HEADER, "1");
+    forwarded.set(PATH_HEADER, request.nextUrl.pathname);
+  }
+  const response = NextResponse.next({ request: { headers: forwarded } });
 
   // Headers de segurança
   response.headers.set("X-DNS-Prefetch-Control", "on");

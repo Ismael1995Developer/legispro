@@ -1,5 +1,6 @@
 "use client";
 
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import PanelBreadcrumbs from "@/components/painel/PanelBreadcrumbs";
@@ -424,7 +425,14 @@ Motivo do cancelamento:`
               </dd>
             </div>
           )}
-          <Item label="Processo" value={entry.processNumber ?? null} />
+          <Item
+            label="Processo"
+            value={
+              entry.processNumber ? (
+                <ProcessNumberCopy number={entry.processNumber} />
+              ) : null
+            }
+          />
           <Item
             label="Categoria"
             value={
@@ -525,7 +533,7 @@ function Item({
   wide,
 }: {
   label: string;
-  value: string | null;
+  value: React.ReactNode | null;
   wide?: boolean;
 }) {
   if (!value) return null;

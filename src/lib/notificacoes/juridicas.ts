@@ -29,13 +29,18 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
-import { formatCnj } from "@/lib/processos/cnj";
 import {
   scopeContextFor,
   getEffectivePermissions,
 } from "@/lib/permissions/repository";
 import { can } from "@/lib/permissions/engine";
 import type { PermissionScope } from "@/lib/permissions/catalog";
+import {
+  clientAccessOf,
+  visibleClientIds,
+  type ClientAccess,
+  type ClientGrant,
+} from "@/lib/processos/client-visibility";
 import {
   isRecordInScope,
   isRoutedInScope,
@@ -239,9 +244,9 @@ export function notifyNewPublication(
     if (!(await processViewScope(member.userId, member.role))) return 0;
 
     const sigiloso = pub.category === "SIGILOSO";
-    const numero = process.processNumber
-      ? formatCnj(process.processNumber)
-      : null;
+    // O CNJ e o cliente não vão no texto: a tela os mostra a partir do
+    // processo (ver `attachIdentity`), com botão de copiar e sempre dentro do
+    // acesso atual de quem lê.
     return emit(
       db,
       {
@@ -249,12 +254,8 @@ export function notifyNewPublication(
         type: "PUBLICACAO_NOVA",
         sourceKey: `publication:${pub.id}`,
         title: sigiloso
-          ? numero
-            ? `Nova comunicação sigilosa no processo ${numero}`
-            : "Nova comunicação sigilosa em um processo seu"
-          : numero
-            ? `Nova publicação no processo ${numero}`
-            : "Nova publicação em um processo seu",
+          ? "Nova comunicação sigilosa em um processo seu"
+          : "Nova publicação em um processo seu",
         body: sigiloso
           ? `Disponibilizada em ${dateBr(pub.availableAt)}. O conteúdo não é exibido aqui; abra o processo.`
           : `Disponibilizada em ${dateBr(pub.availableAt)}. Abra o processo para conferir.`,
@@ -333,7 +334,6 @@ export function notifyDiscoveredProcesses(
         .filter((v) => isRoutedInScope(v.scope, record, v.ctx))
         .map((v) => v.userId);
       if (!recipients.length) continue;
-      const numero = formatCnj(d.processNumber);
       // Comunicação sigilosa não fornece tribunal nem classe.
       const tribunal = d.hasSigilosa ? null : d.tribunal;
       created += await emit(
@@ -343,7 +343,7 @@ export function notifyDiscoveredProcesses(
           type: "PROCESSO_IDENTIFICADO",
           sourceKey: `discovery:${d.id}`,
           title: "Novo processo identificado",
-          body: `O processo ${numero}${tribunal ? ` (${tribunal})` : ""} apareceu nas comunicações recebidas e ainda não está cadastrado. Revise em Processos identificados.`,
+          body: `Um processo${tribunal ? ` do ${tribunal}` : ""} apareceu nas comunicações recebidas e ainda não está cadastrado. Revise em Processos identificados.`,
           href: ATUALIZACOES_HREF,
           discoveryId: d.id,
           sensitive: d.hasSigilosa,
@@ -437,6 +437,13 @@ export interface LegalNotificationView {
   createdAt: string;
   readAt: string | null;
   archivedAt: string | null;
+  /** Identificação do processo, lida na hora e só de registro acessível. */
+  identity?: {
+    /** Nulo se não há cliente ou se a pessoa não pode vê-lo. */
+    clientName: string | null;
+    clientAccess: ClientAccess;
+    processNumber: string | null;
+  };
 }
 
 type Row = Prisma.LegalNotificationGetPayload<object>;
@@ -528,8 +535,101 @@ async function visibleRows(
   });
 }
 
-function toView(r: Row): LegalNotificationView {
+type Identity = NonNullable<LegalNotificationView["identity"]>;
+
+/** `clients:VIEW` da pessoa (ADMIN = tudo); `null` = sem acesso a clientes. */
+async function clientViewGrant(
+  viewer: LegalViewer,
+): Promise<ClientGrant | null> {
+  if (viewer.role === "ADMIN") {
+    return {
+      scope: "ALL",
+      ctx: { userId: viewer.userId, departmentPeerIds: [] },
+    };
+  }
+  const grant = can(
+    await getEffectivePermissions(viewer.userId),
+    "clients",
+    "VIEW",
+  );
+  if (!grant) return null;
   return {
+    scope: grant.scope,
+    ctx: await scopeContextFor(viewer.userId, grant.scope),
+  };
+}
+
+/**
+ * Cliente vinculado e CNJ de cada aviso, em 2 consultas para a página toda
+ * (sem N+1). Só recebe linhas já aprovadas por `visibleRows`, ou seja,
+ * dentro do escritório e do escopo atual da pessoa. Aviso de processo
+ * identificado ainda não tem cliente: a tela mostra "Cliente não vinculado".
+ */
+async function attachIdentity(
+  db: DbClient,
+  viewer: LegalViewer,
+  rows: Row[],
+): Promise<Map<string, Identity>> {
+  const out = new Map<string, Identity>();
+  const processIds = [
+    ...new Set(rows.map((r) => r.processId).filter((v) => v !== null)),
+  ] as number[];
+  const discoveryIds = [
+    ...new Set(rows.map((r) => r.discoveryId).filter((v) => v !== null)),
+  ] as number[];
+  const [processes, discoveries] = await Promise.all([
+    processIds.length
+      ? db.process.findMany({
+          where: { tenantId: viewer.tenantId, id: { in: processIds } },
+          select: {
+            id: true,
+            processNumber: true,
+            client: { select: { id: true, name: true } },
+          },
+        })
+      : [],
+    discoveryIds.length
+      ? db.processDiscovery.findMany({
+          where: { tenantId: viewer.tenantId, id: { in: discoveryIds } },
+          select: { id: true, processNumber: true },
+        })
+      : [],
+  ]);
+  // Nome do cliente só com `clients:VIEW` no escopo da pessoa: uma consulta.
+  const clientGrant = await clientViewGrant(viewer);
+  const visibleClients = await visibleClientIds(
+    viewer.tenantId,
+    processes.flatMap((p) => (p.client ? [p.client.id] : [])),
+    clientGrant,
+    db,
+  );
+  const byProcess = new Map(processes.map((p) => [p.id, p]));
+  const byDiscovery = new Map(discoveries.map((d) => [d.id, d]));
+  for (const r of rows) {
+    const p = r.processId !== null ? byProcess.get(r.processId) : undefined;
+    const d =
+      r.discoveryId !== null ? byDiscovery.get(r.discoveryId) : undefined;
+    if (p) {
+      const clientAccess = clientAccessOf(p.client?.id, visibleClients);
+      out.set(r.id, {
+        clientName: clientAccess === "ok" ? (p.client?.name ?? null) : null,
+        clientAccess,
+        processNumber: p.processNumber,
+      });
+    } else if (d) {
+      out.set(r.id, {
+        clientName: null,
+        clientAccess: "unlinked",
+        processNumber: d.processNumber,
+      });
+    }
+  }
+  return out;
+}
+
+function toView(r: Row, identity?: Identity): LegalNotificationView {
+  return {
+    ...(identity ? { identity } : {}),
     id: `${LOCAL_ID_PREFIX}${r.id}`,
     category: r.category as LegalCategory,
     critical: false,
@@ -562,7 +662,9 @@ export async function listLegalNotifications(
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: Math.min(SCAN_CAP, limit * 2),
   });
-  return (await visibleRows(db, viewer, rows)).slice(0, limit).map(toView);
+  const visible = (await visibleRows(db, viewer, rows)).slice(0, limit);
+  const identities = await attachIdentity(db, viewer, visible);
+  return visible.map((r) => toView(r, identities.get(r.id)));
 }
 
 export async function countUnreadLegal(

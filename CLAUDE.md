@@ -63,6 +63,20 @@ bastante código; abaixo de ~5k tokens, ler direto é mais rápido _e_ mais conf
 projeto. Reconstrução total ~30 min; incremental, segundos. `package-lock.json`,
 minificados e `src/generated/` ficam de fora de propósito.
 
+## Telas, componentes, acessibilidade e segurança
+
+Antes de criar algo em `src/components/`, procure o que já existe e reutilize. Duplicar é o caminho mais comum para telas que se comportam de formas diferentes.
+
+- **Processo e cliente:** use `ProcessIdentity` e `ProcessNumberCopy` (`src/components/painel/identificacao/`, com exemplos no README). O cliente vem em destaque, o CNJ é secundário e sempre copiável. Não formate nem renderize o CNJ à mão. Em `<select>` o CNJ fica só como texto.
+- **Três estados do cliente, nunca misturados:** nome visível, **Cliente não vinculado** e **Cliente com acesso restrito**. Cliente restrito não envia o nome para o navegador: o servidor decide (`src/lib/processos/client-visibility.ts`). Nunca deduza o cliente do nome das partes ou do texto de uma comunicação.
+- **Sem N+1:** traga o nome do cliente na mesma consulta do processo ou em uma consulta em lote para a página inteira.
+- **Aprendizado:** orientação nova usa `HelpHint` e o catálogo do Guia Inteligente (`docs/legispro/GUIA-INTELIGENTE.md`). Aprendizado nunca vale como aceite de termo ou consentimento.
+- **Permissões:** toda lista e todo número seguem o escopo do recurso (RBAC), no servidor, na própria consulta. Ver o processo não implica ver o cliente, o financeiro nem os documentos dele.
+- **Acessibilidade:** controle interativo é `button` ou `a`, com nome acessível, foco visível e uso por teclado (Tab, Enter, Espaço, Esc). Área de toque de 44 px (amplie a área clicável sem aumentar o ícone). Estado que muda (ex.: "Copiado") vai em `role="status"`. Não ponha botão dentro de botão. Controle dentro de card clicável ou arrastável não pode abrir o card nem iniciar arraste.
+- **Dado inferido de texto** (por exemplo, audiência indicada numa comunicação) aparece como **aguardando confirmação**, com fonte e trecho, e só vira registro quando uma pessoa confere e salva. Nunca crie audiência ou prazo sozinho e nunca invente dado ausente.
+- **Dados reais:** exemplos, testes e documentação usam dados fictícios. Não envie dado de cliente a serviço externo.
+- **Validação de tela:** mudança visível se confere no navegador (clique, teclado e celular), não só em teste de unidade.
+
 ## Repositório público
 
 O GitHub deste projeto é público. Antes de qualquer commit ou push:

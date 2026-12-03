@@ -6,7 +6,11 @@
 
 import { prisma } from "@/lib/prisma";
 import type { GeneratedDocument, Prisma } from "@prisma/client";
-import { utf8Bytes, withStorageReservation } from "@/lib/modules/quotas";
+import {
+  jsonBytes,
+  utf8Bytes,
+  withStorageReservation,
+} from "@/lib/modules/quotas";
 import { buildContext, replaceVariables } from "./render";
 import type {
   DocumentType,
@@ -192,7 +196,8 @@ export async function generateDocument(
 
   const created = await withStorageReservation(
     tenantId,
-    utf8Bytes(content),
+    // conteúdo + snapshot `data`: os dois ficam gravados e entram na cota
+    utf8Bytes(content) + jsonBytes(merged),
     (tx) =>
       tx.generatedDocument.create({
         data: {

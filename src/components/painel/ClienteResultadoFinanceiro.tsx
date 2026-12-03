@@ -1,10 +1,10 @@
 "use client";
 
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { useState } from "react";
 import Link from "next/link";
 import { ChevronDown, HandCoins } from "lucide-react";
 import { formatBRL } from "@/lib/financeiro/labels";
-import { formatCnj } from "@/lib/processos/cnj";
 import { cn } from "@/lib/utils";
 import type { ClientFinancialSummary } from "@/lib/financeiro/client-case-receipt";
 import { formatDateBR } from "@/lib/datas";
@@ -91,8 +91,9 @@ export default function ClienteResultadoFinanceiro({
                     <span className="text-sm text-gray-700">Recebimento</span>
                   )}
                   {receipt.processNumber && (
-                    <p className="truncate text-xs text-gray-400">
-                      Processo {formatCnj(receipt.processNumber)}
+                    <p className="flex items-center gap-1 text-xs text-gray-400">
+                      Processo{" "}
+                      <ProcessNumberCopy number={receipt.processNumber} />
                     </p>
                   )}
                 </div>

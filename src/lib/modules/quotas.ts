@@ -135,10 +135,24 @@ export async function assertActiveProcessSlot(
 export const BYTES_PER_GB = 1024 * 1024 * 1024;
 
 /**
- * Bytes já gravados em modelos e documentos do escritório. A cota `storageGb`
- * da ponte é o teto; o que não foi calculado não entra como ilimitado.
+ * Bytes persistidos que pertencem ao escritório (A5.6, auditoria do
+ * armazenamento real):
+ *
+ *  - modelos de documento (`DocumentTemplate.content`);
+ *  - documentos gerados (`GeneratedDocument.content` + o snapshot `data`),
+ *    atribuídos pelo CLIENTE (obrigatório em todo documento gerado), com o
+ *    processo ou o modelo como reserva, e contados UMA vez só.
+ *
+ * Fora da conta, de propósito: planilhas de importação em `var/imports`
+ * (temporárias, apagadas em ~24h), `public/uploads` (imagens do blog e fotos
+ * de perfil: pertencem à plataforma/pessoa, não a um escritório) e dados
+ * estruturados do banco (cadastros, prazos). Hoje o sistema não guarda
+ * anexos de cliente/processo em disco; se passar a guardar, o tamanho
+ * entra AQUI, com o `tenantId` do dono.
+ *
  * Com `db` = transação travada, a leitura enxerga o que a própria transação
- * já gravou e respeita a ordem da trava.
+ * já gravou e respeita a ordem da trava. A cota `storageGb` da ponte é o teto;
+ * o que não foi calculado não entra como ilimitado.
  */
 export async function usedStorageBytes(
   tenantId: string,
@@ -152,11 +166,12 @@ export async function usedStorageBytes(
         WHERE "tenantId" = ${tenantId}
       ), 0)
       + COALESCE((
-        SELECT SUM(octet_length(d."content"))
+        SELECT SUM(octet_length(d."content") + COALESCE(octet_length(d."data"::text), 0))
         FROM "GeneratedDocument" d
         LEFT JOIN "Client" c ON c."id" = d."clientId"
         LEFT JOIN "Process" p ON p."id" = d."processId"
-        WHERE c."tenantId" = ${tenantId} OR p."tenantId" = ${tenantId}
+        LEFT JOIN "DocumentTemplate" t ON t."id" = d."templateId"
+        WHERE COALESCE(c."tenantId", p."tenantId", t."tenantId") = ${tenantId}
       ), 0)
     ) AS bytes
   `;
@@ -208,4 +223,9 @@ export async function withStorageReservation<T>(
 /** Bytes UTF-8 de um texto que vai para o banco. */
 export function utf8Bytes(text: string): number {
   return Buffer.byteLength(text, "utf8");
+}
+
+/** Bytes UTF-8 de um valor JSON que vai para o banco (snapshot de documento). */
+export function jsonBytes(value: unknown): number {
+  return utf8Bytes(JSON.stringify(value ?? null));
 }

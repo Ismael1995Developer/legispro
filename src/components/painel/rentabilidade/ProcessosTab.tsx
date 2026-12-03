@@ -5,6 +5,7 @@ import { Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { formatCnj } from "@/lib/processos/cnj";
+import { ProcessNumberCopy } from "@/components/painel/identificacao/ProcessNumberCopy";
 import { AREA_LABELS, PROCESS_STATUS_LABELS } from "@/lib/processos/labels";
 import type { ProcessProfitabilityRow } from "@/lib/rentabilidade/types";
 import { apiErrorMessage, formatPercentOrNA } from "./format";
@@ -112,19 +113,25 @@ export default function ProcessosTab({ query }: { query: string }) {
                 rows.map((row) => (
                   <tr key={row.processId} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium">
-                      <button
-                        type="button"
-                        onClick={() => setOpenProcessId(row.processId)}
-                        className={`text-left hover:underline ${
-                          row.processNumber
-                            ? "text-primary-dark"
-                            : "text-rose-600"
-                        }`}
-                      >
-                        {row.processNumber
-                          ? formatCnj(row.processNumber)
-                          : "Aguardando protocolo"}
-                      </button>
+                      <span className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setOpenProcessId(row.processId)}
+                          className={`text-left hover:underline ${
+                            row.processNumber
+                              ? "text-primary-dark"
+                              : "text-rose-600"
+                          }`}
+                        >
+                          {row.processNumber
+                            ? formatCnj(row.processNumber)
+                            : "Aguardando protocolo"}
+                        </button>
+                        <ProcessNumberCopy
+                          number={row.processNumber}
+                          iconOnly
+                        />
+                      </span>
                     </td>
                     <td className="px-4 py-3">{row.clientName}</td>
                     <td className="px-4 py-3">

@@ -30,6 +30,8 @@ import { formatDateBR, formatDateTimeBR } from "@/lib/datas";
 import SijForaDoPlano from "@/components/painel/publicacoes/SijForaDoPlano";
 import { TERMOS } from "@/lib/ui/termos-juridicos";
 import type { PublicationDTO } from "@/lib/publicacoes/repository";
+import { ProcessIdentity } from "@/components/painel/identificacao/ProcessIdentity";
+import { hearingPrefillHref } from "@/lib/publicacoes/hearing-candidate-link";
 import {
   PUBLICATION_CATEGORIES,
   PUBLICATION_CATEGORY_LABELS,
@@ -480,15 +482,19 @@ function PublicationItem({
               </span>
             )}
           </div>
-          <p className="mt-1.5 text-sm font-medium text-gray-800">
+          {/* Cliente vinculado em destaque; CNJ como dado secundário. */}
+          <div className="mt-1.5">
+            <ProcessIdentity
+              clientName={publication.process?.client.name}
+              processNumber={publication.processNumber}
+              pendingLabel={null}
+              clientClassName="text-sm"
+            />
+          </div>
+          <p className="text-sm text-gray-800">
             {publication.tipoDocumento ??
               publication.tipoComunicacao ??
               "Publicação"}
-            <span className="font-normal text-gray-400">
-              {publication.processNumberMasked
-                ? ` · ${publication.processNumberMasked}`
-                : ""}
-            </span>
           </p>
           <p className="text-xs text-gray-400">
             Disponibilizada em {formatDateBR(publication.availableAt)}
@@ -502,10 +508,8 @@ function PublicationItem({
                 href={`/painel/processos/${publication.process.id}`}
                 className="font-medium text-primary-dark hover:underline"
               >
-                {publication.processNumberMasked ??
-                  `#${publication.process.id}`}
-              </Link>{" "}
-              · {publication.process.client.name}
+                Abrir processo
+              </Link>
             </p>
           )}
           {publication.text && (
@@ -570,24 +574,33 @@ function PublicationItem({
                 )}
               </>
             )}
-            {publication.process && publication.category === "AUDIENCIA" && (
+            {publication.process && publication.registeredHearingId && (
               <Link
-                href={`/painel/processos/${publication.process.id}?${new URLSearchParams(
-                  publication.hearingHint
-                    ? {
-                        novaAudiencia: publication.hearingHint.date,
-                        ...(publication.hearingHint.time
-                          ? { hora: publication.hearingHint.time }
-                          : {}),
-                      }
-                    : { novaAudiencia: "" },
-                )}`}
-                className="inline-flex items-center gap-1 font-medium text-primary-dark hover:underline"
-                title="Abre o formulário de audiência do processo — confira antes de salvar"
+                href={`/painel/processos/${publication.process.id}#audiencias`}
+                className="inline-flex items-center gap-1 font-medium text-emerald-700 hover:underline"
               >
-                <Plus className="h-3.5 w-3.5" /> Registrar audiência
+                <Check className="h-3.5 w-3.5" /> Audiência registrada
               </Link>
             )}
+            {publication.process &&
+              !publication.registeredHearingId &&
+              publication.category !== "SIGILOSO" &&
+              (publication.hearingHint ||
+                publication.category === "AUDIENCIA") && (
+                <Link
+                  href={hearingPrefillHref({
+                    processId: publication.process.id,
+                    publicationId: publication.id,
+                    date: publication.hearingHint?.date ?? null,
+                    time: publication.hearingHint?.time ?? null,
+                    type: publication.hearingHint?.type ?? null,
+                  })}
+                  className="inline-flex items-center gap-1 font-medium text-primary-dark hover:underline"
+                  title="Abre o formulário de audiência do processo — confira antes de salvar"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Registrar audiência
+                </Link>
+              )}
             {publication.status === "VINCULADA" && (
               <button
                 type="button"
