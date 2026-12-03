@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { djenOabLimit, planQuota } from "./entitlements";
 import {
@@ -149,5 +150,19 @@ describe("A5.6 — ponte e armazenamento", () => {
     expect(utf8Bytes("ação")).toBe(6);
     expect(jsonBytes({ a: "ç" })).toBe(Buffer.byteLength('{"a":"ç"}', "utf8"));
     expect(jsonBytes(undefined)).toBe(4);
+  });
+});
+
+describe("A5.6 — o middleware roda no Edge", () => {
+  it("importa só o arquivo de cabeçalhos, nunca a autenticação (node:crypto quebra o bundle do Edge)", () => {
+    const middleware = readFileSync("src/middleware.ts", "utf8");
+    expect(middleware).not.toMatch(/from "@\/lib\/auth"/);
+    expect(middleware).not.toMatch(/from "@\/lib\/modules\/read-only"/);
+    expect(middleware).toMatch(/from "@\/lib\/modules\/read-only-headers"/);
+    const headers = readFileSync(
+      "src/lib/modules/read-only-headers.ts",
+      "utf8",
+    );
+    expect(headers).not.toMatch(/^import /m);
   });
 });

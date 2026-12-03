@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { MUTATION_HEADER, PATH_HEADER } from "@/lib/modules/read-only";
+import { MUTATION_HEADER, PATH_HEADER } from "@/lib/modules/read-only-headers";
 import {
   isPublicMarketingPath,
   PUBLIC_PAGE_CACHE,
