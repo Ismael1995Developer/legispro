@@ -197,7 +197,7 @@ export default function PanelNav({
         return (
           <div key={section.label}>
             <p
-              className={`px-3 mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-legis-mist/80 ${
+              className={`px-3 mb-1.5 text-xs font-semibold uppercase tracking-wider text-legis-mist/80 ${
                 collapsed ? "lg:sr-only" : ""
               }`}
             >

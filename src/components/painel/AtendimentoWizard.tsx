@@ -370,8 +370,9 @@ export default function AtendimentoWizard() {
         <ArrowLeft className="w-4 h-4" /> Atendimentos
       </Link>
 
-      {/* Stepper */}
-      <ol className="flex items-center gap-2 mb-6 text-xs">
+      {/* Stepper. flex-wrap: sem ele as etapas exigiam 490 px e, em 320 px,
+          o fim da tela sumia sob o overflow-x-clip do painel (hotfix). */}
+      <ol className="flex flex-wrap items-center gap-2 mb-6 text-xs">
         {STEPS.map((label, i) => (
           <li key={label} className="flex items-center gap-2">
             <span
@@ -388,7 +389,11 @@ export default function AtendimentoWizard() {
             <span className={i === step ? "text-gray-900" : "text-gray-400"}>
               {label}
             </span>
-            {i < STEPS.length - 1 && <span className="text-gray-300">—</span>}
+            {i < STEPS.length - 1 && (
+              <span aria-hidden="true" className="text-gray-300">
+                —
+              </span>
+            )}
           </li>
         ))}
       </ol>

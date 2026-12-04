@@ -189,7 +189,7 @@ export default function RecorrenciasList({
       ) : (
         <>
           {/* Desktop/tablet: tabela */}
-          <div className="hidden overflow-hidden rounded-xl border border-gray-200 bg-white md:block">
+          <div className="hidden overflow-x-auto rounded-xl border border-gray-200 bg-white md:block">
             <table className="w-full text-sm">
               <caption className="sr-only">Despesas recorrentes</caption>
               <thead className="bg-gray-50 text-left text-gray-500">

@@ -120,7 +120,7 @@ export default function ProcessosTab({ query }: { query: string }) {
                           className={`text-left hover:underline ${
                             row.processNumber
                               ? "text-primary-dark"
-                              : "text-rose-600"
+                              : "text-rose-700"
                           }`}
                         >
                           {row.processNumber

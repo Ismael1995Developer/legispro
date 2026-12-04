@@ -42,7 +42,7 @@ export const PRIORITY_LABELS: Record<string, string> = {
 export const PRIORITY_CLASS: Record<string, string> = {
   baixa: "text-gray-400",
   normal: "text-gray-600",
-  alta: "text-amber-600",
+  alta: "text-amber-700",
   urgente: "text-red-600",
 };
 
