@@ -17,9 +17,14 @@ describe("globals.css — mitigações FQ-003/004/005", () => {
     expect(css).toMatch(/data-surface="dark"/);
   });
 
-  it("FQ-005: shell do painel recupera min-height de viewport", () => {
-    expect(css).toMatch(/\[data-panel-shell\]\.flex\.flex-col/);
-    expect(css).toMatch(/min-height:\s*100dvh\s*!important/);
-    expect(css).toMatch(/\[data-panel-shell\]\s*\.min-h-0/);
+  it("FQ-005: shell do painel tem altura de viewport sem regra de isenção", () => {
+    // Hotfix de layout: a regra legada `.flex.flex-col { height:auto
+    // !important }` saiu; o shell não precisa mais ser isento dela.
+    const shell = readFileSync(
+      join(process.cwd(), "src/components/painel/PanelShell.tsx"),
+      "utf8",
+    );
+    expect(shell).toMatch(/data-panel-shell[\s\S]*min-h-\[100dvh\]/);
+    expect(css).not.toMatch(/(^|[\s,}])\.flex\.flex-col\s*\{/m);
   });
 });

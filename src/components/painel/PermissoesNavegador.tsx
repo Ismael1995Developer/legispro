@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   GEO_ASKED_KEY,
   NOTIFY_ASKED_KEY,
@@ -8,16 +8,38 @@ import {
   shouldRequestPermission,
   type BrowserPermissionState,
 } from "@/lib/browser/permissions";
+import { hasOtherOpenModal } from "./panel-shell-behavior";
 
 type Ask = { geo: boolean; notify: boolean };
 
 /**
  * No primeiro acesso pede localização e notificação. Se o usuário adiar ou
  * o navegador recusar, só volta a pedir depois de 12 horas.
+ *
+ * Hotfix de layout: espera a tela ficar livre. Se a configuração inicial do
+ * escritório (ou outro modal) estiver aberta, este pedido não abre por baixo
+ * dela; aparece quando ela fechar.
  */
 export default function PermissoesNavegador() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [note, setNote] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState(true);
+  const ownRef = useRef<HTMLDivElement>(null);
+
+  const waiting = ask !== null || note !== null;
+  useEffect(() => {
+    if (!waiting) return;
+    const check = () => setBlocked(hasOtherOpenModal(document, ownRef.current));
+    check();
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["aria-modal"],
+    });
+    return () => observer.disconnect();
+  }, [waiting]);
 
   useEffect(() => {
     let active = true;
@@ -86,9 +108,13 @@ export default function PermissoesNavegador() {
 
   const pending = ask.geo || ask.notify;
   if (!pending && !note) return null;
+  if (blocked) return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-gray-900/30 p-4 sm:items-center">
+    <div
+      ref={ownRef}
+      className="fixed inset-0 z-40 flex items-end justify-center bg-gray-900/30 p-4 sm:items-center"
+    >
       <section
         role="dialog"
         aria-modal="true"

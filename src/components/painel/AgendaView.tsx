@@ -289,7 +289,13 @@ function MonthGrid({
   });
 
   return (
-    <div className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+    // data-compact-touch: o mínimo global de 44 px por botão (celular) fazia
+    // 7 colunas passarem de 320 px e cortava o sábado. A célula já tem 76 px
+    // de altura e a largura da coluna inteira (hotfix de layout).
+    <div
+      data-compact-touch
+      className="bg-white border border-gray-200 rounded-xl overflow-hidden"
+    >
       <div className="grid grid-cols-7 border-b border-gray-100 bg-gray-50">
         {WEEKDAYS.map((w) => (
           <div
@@ -325,7 +331,10 @@ function MonthGrid({
                       ? "bg-primary text-white"
                       : inMonth
                         ? "text-gray-700"
-                        : "text-gray-300"
+                        : // Dia de outro mês: mais claro, mas legível. O
+                          // cinza-300 (1,44:1) ficava escondido por uma
+                          // regra global removida no hotfix de layout.
+                          "text-gray-500"
                   }`}
                 >
                   {d.getDate()}

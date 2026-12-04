@@ -16,6 +16,7 @@
 
 import { BrDateInput } from "@/components/ui/BrDateInput";
 import { Select } from "@/components/ui/Select";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
   MONTHS_PT,
   type PeriodFilterState,
@@ -52,24 +53,16 @@ export default function PeriodFilter({
 
   return (
     <div className={cn("flex flex-wrap items-center gap-2", className)}>
-      <div className="flex overflow-hidden rounded-lg border border-gray-200">
-        {KIND_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onChange({ ...value, kind: option.value })}
-            className={cn(
-              "px-3 py-1.5 text-sm font-medium transition-colors",
-              value.kind === option.value
-                ? "bg-brand-primary text-white"
-                : "bg-white text-gray-600 hover:bg-gray-50",
-            )}
-            aria-pressed={value.kind === option.value}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+      {/* Hotfix de layout: o seletor era `flex overflow-hidden` sem quebra e
+          cortava "Personalizado" em 320 px. Usa o SegmentedControl comum;
+          abaixo de `sm` vira grade 2×2 e nada fica fora da caixa. */}
+      <SegmentedControl
+        ariaLabel="Tipo de período"
+        className="grid w-full grid-cols-2 sm:inline-flex sm:w-auto"
+        options={KIND_OPTIONS}
+        value={value.kind}
+        onChange={(kind) => onChange({ ...value, kind })}
+      />
 
       {value.kind === "month" && (
         <Select

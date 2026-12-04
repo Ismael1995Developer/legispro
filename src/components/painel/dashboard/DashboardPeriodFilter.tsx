@@ -1,7 +1,7 @@
 "use client";
 
 import { Select } from "@/components/ui/Select";
-import { cn } from "@/lib/utils";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import type { DashboardPeriodInput } from "@/lib/dashboard/period";
 
 export const MONTHS_PT = [
@@ -66,24 +66,15 @@ export default function DashboardPeriodFilter({
       className="flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-white p-3"
       aria-label="Filtro global de período"
     >
-      <div className="flex overflow-hidden rounded-lg border border-gray-200">
-        {KIND_OPTIONS.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            onClick={() => onChange({ ...value, kind: option.value })}
-            className={cn(
-              "px-3 py-1.5 text-sm font-medium transition-colors",
-              value.kind === option.value
-                ? "bg-primary text-white"
-                : "bg-white text-gray-600 hover:bg-gray-50",
-            )}
-            aria-pressed={value.kind === option.value}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
+      {/* Hotfix de layout: mesmo SegmentedControl do PeriodFilter, em vez de
+          um `flex overflow-hidden` que corta opção em tela estreita. */}
+      <SegmentedControl
+        ariaLabel="Tipo de período"
+        className="grid w-full grid-cols-3 sm:inline-flex sm:w-auto"
+        options={KIND_OPTIONS}
+        value={value.kind}
+        onChange={(kind) => onChange({ ...value, kind })}
+      />
 
       {value.kind === "month" && (
         <Select

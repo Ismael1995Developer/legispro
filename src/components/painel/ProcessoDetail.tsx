@@ -210,7 +210,7 @@ export default function ProcessoDetail({ processId }: { processId: number }) {
                 numberClassName="font-medium text-gray-700"
               />
             ) : (
-              <span className="font-medium text-rose-600">
+              <span className="font-medium text-rose-700">
                 Aguardando protocolo
               </span>
             )}

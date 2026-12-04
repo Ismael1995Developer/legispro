@@ -739,9 +739,9 @@ img {
     color: #4b5563 !important; /* Melhor contraste para textos pequenos */
   }
 
-  .text-xs.font-semibold {
-    color: #374151 !important; /* Melhor contraste para textos semibold pequenos */
-  }
+  /* Hotfix de layout — removida `.text-xs.font-semibold { color: #374151
+     !important }`: pintava de cinza-escuro todo rótulo pequeno em negrito,
+     inclusive sobre azul-marinho (selo ativo, botão primário). */
 
   /* Correção específica para botões de cookies */
   button[aria-label*="Gerenciar Cookies"],
@@ -827,12 +827,10 @@ img {
   /* Não usar [class*="bg-red"] aqui: isso também casa com hover:bg-red-50
      e bg-red-50, e deixava botão de contorno com letra branca no fundo claro. */
 
-  /* Melhorar contraste em spans coloridos */
-  .inline-flex.items-center.px-1\.5.py-0\.5 {
-    background-color: rgba(0, 0, 0, 0.15) !important;
-    color: #111827 !important;
-    text-shadow: 0 1px 3px rgba(255, 255, 255, 0.9) !important;
-  }
+  /* Hotfix de layout — removida a regra que trocava fundo e cor de todo
+     `.inline-flex.items-center.px-1.5.py-0.5` (selo) por cinza + texto
+     quase preto `!important`: apagava a cor do selo e o texto branco dos
+     selos escuros. A cor do selo é a da classe. */
 
   /* Melhorar contraste em textos sobre fundos claros */
   .text-gray-400 {
@@ -843,10 +841,10 @@ img {
     color: #4b5563 !important;
   }
 
-  /* Garantir contraste mínimo em progresso */
-  .font-medium.text-xs {
-    color: #1f2937 !important;
-  }
+  /* Hotfix de layout — removida `.font-medium.text-xs { color: #1f2937
+     !important }`: com especificidade maior que `.text-white`, deixava o dia
+     de hoje da Agenda e o filtro ativo de Atualizações com texto escuro
+     sobre azul-marinho (contraste 1,05:1). */
 
   .text-red-600 {
     @apply text-red-700; /* Melhor contraste que #dc2626 */
@@ -1096,48 +1094,14 @@ img {
    `[data-panel-header]` do PanelShell e tem layout próprio. Não reintroduzir
    regras globais em tags semânticas (`header`, `nav`, `footer`): use classe. */
 
-/* Remover altura mínima forçada */
-.min-h-screen {
-  min-height: auto;
-}
-
-/* Garantir que o container principal não sobreponha o header */
-.container {
-  margin-top: 0 !important;
-  padding-top: 2rem !important;
-}
-
-/* Remover espaçamentos extras do footer */
-footer {
-  margin-bottom: 0 !important;
-  padding-bottom: 0 !important;
-}
-
-footer,
-footer * {
-  color: #f9fafb !important;
-}
-
-footer a {
-  color: #f9fafb !important;
-}
-
-footer .text-primary,
-footer .text-primary-dark,
-footer .text-gray-600,
-footer .text-gray-700,
-footer .text-gray-800,
-footer .text-gray-900,
-footer .text-gray-500,
-footer .text-gray-400 {
-  color: #f9fafb !important;
-}
-
-/* Garantir que não há espaçamentos extras abaixo do DeveloperBanner */
-footer > div:last-child {
-  margin-bottom: 0 !important;
-  padding-bottom: 0 !important;
-}
+/* Hotfix de layout — removidas, por serem do site institucional e atingirem o
+   painel inteiro:
+   - `.min-h-screen { min-height: auto }`: anulava o utilitário (pop-up de
+     lembrete e página 404 deixavam de centralizar);
+   - `.container { margin-top/padding-top !important }`: sem uso no projeto;
+   - `footer`, `footer *` com texto branco `!important`: qualquer `<footer>`
+     (rodapé de diálogo ou cartão) ficaria branco sobre branco.
+   Mesma regra da A5.7: nada de estilo global em tag semântica. */
 
 /* Remover espaçamentos extras do DeveloperBanner */
 .bg-gradient-to-r.from-gray-800.to-gray-900 {
@@ -1165,25 +1129,13 @@ html {
   height: auto !important;
 }
 
-/* Remover espaços extras do container principal.
-   FQ-005: a regra legada mata min-h-[100dvh] do shell — isentar
-   data-panel-shell / data-preserve-flex-height e filhos diretos de scroll. */
-.flex.flex-col {
-  min-height: auto !important;
-  height: auto !important;
-}
-
-[data-panel-shell].flex.flex-col,
-[data-preserve-flex-height].flex.flex-col {
-  min-height: 100dvh !important;
-  min-height: 100vh !important;
-  height: auto !important;
-}
-
-[data-panel-shell] .min-h-0,
-[data-preserve-flex-height] .min-h-0 {
-  min-height: 0 !important;
-}
+/* Hotfix de layout — removida a regra legada `.flex.flex-col { height: auto
+   !important; min-height: auto !important }`. Ela anulava `h-full`,
+   `min-h-*` e `h-[...]` em toda coluna flex do painel: cartões da mesma
+   grade com alturas diferentes, gavetas e diálogos sem área de rolagem
+   própria, e o quadro de Ações tinha de usar `[flex-direction:column]` para
+   escapar. As alturas voltam a ser as do utilitário Tailwind. O shell do
+   painel tem `min-h-[100dvh]` na própria classe. */
 
 /* A5.1C — tela de quadro (Kanban de Ações, `data-board-viewport`): o shell
    fica com a altura da janela e só a área de conteúdo rola. Sem isso o
@@ -1226,45 +1178,15 @@ html {
     sans-serif !important;
 }
 
-/* Normalizar font-weight para evitar bold excessivo */
-p,
-span,
-div,
-a,
-input,
-textarea,
-label {
-  font-weight: 400 !important;
-}
+/* Hotfix de layout — pesos de fonte. Removida a "normalização" legada que
+   forçava `font-weight: 400 !important` em p/span/div/a/label/button e
+   rebaixava `.font-semibold` para 500 e `.font-bold` para 600. O Lato só tem
+   100/300/400/700/900: o 500 forçado caía no Regular, então todo
+   `font-semibold` do painel saía como texto comum e botões perdiam o peso
+   pedido. O peso agora é o da classe Tailwind; sem classe, herda do `body`
+   (400). Título sem classe usa o 700 da regra de base acima. */
 
-/* Botões com font-weight normal */
-button {
-  font-weight: 400 !important;
-}
-
-/* Links com font-weight normal */
-a {
-  font-weight: 400 !important;
-}
-
-/* Apenas títulos e elementos específicos com font-weight maior */
-.font-semibold {
-  font-weight: 500 !important;
-}
-
-.font-bold {
-  font-weight: 600 !important;
-}
-
-/* Garantir que botões não tenham font-weight excessivo */
-.btn,
-.button,
-button[class*="bg-"],
-button[class*="border-"] {
-  font-weight: 400 !important;
-}
-
-/* Fontes específicas para títulos */
+/* Fontes específicas para títulos (só a família; o peso vem da classe) */
 h1,
 h2,
 h3,
@@ -1273,7 +1195,6 @@ h5,
 h6 {
   font-family:
     "Nunito", "Lato", ui-sans-serif, system-ui, sans-serif !important;
-  font-weight: 600 !important;
 }
 
 /* Fontes serif para elementos específicos */
@@ -1441,124 +1362,14 @@ img:not([alt]) {
   opacity: 0.9;
 }
 
-/* Garantir texto escuro APENAS em modais/popups com fundo branco */
-/* Usar seletores específicos para não afetar seções com fundo vermelho */
-.fixed.inset-0
-  .bg-white
-  *:not(.text-white):not([class*="text-white"]):not(button):not(a):not(
-    [class*="bg-primary"]
-  ):not([class*="bg-red"]):not([class*="bg-primary-dark"]),
-.bg-white.rounded-2xl
-  *:not(.text-white):not([class*="text-white"]):not(button):not(a):not(
-    [class*="bg-primary"]
-  ):not([class*="bg-red"]):not([class*="bg-primary-dark"]) {
-  color: #111827 !important; /* gray-900 */
-}
-
-/* Específico para modais - apenas elementos sem fundo vermelho */
-.fixed.inset-0
-  .bg-white
-  h1:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.fixed.inset-0
-  .bg-white
-  h2:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.fixed.inset-0
-  .bg-white
-  h3:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.fixed.inset-0
-  .bg-white
-  p:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.fixed.inset-0
-  .bg-white
-  label:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.fixed.inset-0
-  .bg-white
-  span:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  h1:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  h2:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  h3:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  p:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  label:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  span:not(.text-white):not([class*="bg-primary"]):not([class*="bg-red"]) {
-  color: #111827 !important;
-}
-
-/* Inputs em modais brancos */
-.fixed.inset-0 .bg-white input[type="text"],
-.fixed.inset-0 .bg-white input[type="email"],
-.fixed.inset-0 .bg-white input[type="number"],
-.fixed.inset-0 .bg-white input[type="date"],
-.fixed.inset-0 .bg-white input[type="tel"],
-.fixed.inset-0 .bg-white textarea,
-.bg-white.rounded-2xl input[type="text"],
-.bg-white.rounded-2xl input[type="email"],
-.bg-white.rounded-2xl input[type="number"],
-.bg-white.rounded-2xl input[type="date"],
-.bg-white.rounded-2xl input[type="tel"],
-.bg-white.rounded-2xl textarea {
-  color: #111827 !important;
-  background-color: #ffffff !important;
-}
-
-.fixed.inset-0 .bg-white input::placeholder,
-.fixed.inset-0 .bg-white textarea::placeholder,
-.bg-white.rounded-2xl input::placeholder,
-.bg-white.rounded-2xl textarea::placeholder {
-  color: #6b7280 !important; /* gray-500 */
-}
-
-/* Links em modais brancos */
-.fixed.inset-0
-  .bg-white
-  a:not(.text-white):not([class*="text-white"]):not(button):not(
-    [class*="bg-primary"]
-  ):not([class*="bg-red"]),
-.fixed.inset-0
-  .bg-white
-  label
-  a:not(.text-white):not([class*="text-white"]):not([class*="bg-primary"]):not(
-    [class*="bg-red"]
-  ),
-.bg-white.rounded-2xl
-  a:not(.text-white):not([class*="text-white"]):not(button):not(
-    [class*="bg-primary"]
-  ):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  label
-  a:not(.text-white):not([class*="text-white"]):not([class*="bg-primary"]):not(
-    [class*="bg-red"]
-  ) {
-  color: #111827 !important; /* gray-900 */
-}
-
-.fixed.inset-0
-  .bg-white
-  a:hover:not(.text-white):not([class*="text-white"]):not(
-    [class*="bg-primary"]
-  ):not([class*="bg-red"]),
-.fixed.inset-0
-  .bg-white
-  label
-  a:hover:not(.text-white):not([class*="text-white"]):not(
-    [class*="bg-primary"]
-  ):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  a:hover:not(.text-white):not([class*="text-white"]):not(
-    [class*="bg-primary"]
-  ):not([class*="bg-red"]),
-.bg-white.rounded-2xl
-  label
-  a:hover:not(.text-white):not([class*="text-white"]):not(
-    [class*="bg-primary"]
-  ):not([class*="bg-red"]) {
-  color: #374151 !important; /* gray-700 */
-}
+/* Hotfix de layout — removidas as regras que pintavam de cinza-900, com
+   `!important`, todo texto, link e campo dentro de `.fixed.inset-0 .bg-white`
+   e de `.bg-white.rounded-2xl`. Elas apagavam a cor que o componente pede
+   (asterisco de obrigatório, selo "Convidado", aviso informativo, texto
+   auxiliar) e escureciam título sobre faixa azul dentro de modal. Também
+   deixavam campo desabilitado com cara de editável. O motivo original (texto
+   herdado branco de `bg-black`) não existe mais: as sobreposições usam
+   `bg-black/40`, que não casa com `[class~="bg-black"]`. */
 
 /* Texto branco só no preenchimento sólido. Seletores de atributo
    ([class*="bg-red-"]) também casavam hover:bg-red-50 e deixavam
@@ -1573,7 +1384,7 @@ img:not([alt]) {
 
 /* Caixa com borda vermelha/rosa: fundo vermelho forte, borda branca,
    texto branco. A classe repetida sobe a especificidade acima das regras
-   de modal que pintam o texto de cinza. Campo de formulário não entra. */
+   de cor dos utilitários. Campo de formulário não entra. */
 html body .border-red-100.border-red-100.bg-red-50.bg-red-50.bg-red-50,
 html body .border-red-200.border-red-200.bg-red-50.bg-red-50.bg-red-50,
 html body .border-red-200.border-red-200.bg-white.bg-white.bg-white,

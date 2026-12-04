@@ -245,7 +245,7 @@ function CalendarField({
           id={popoverId}
           role="dialog"
           aria-label="Escolher data"
-          className="absolute left-0 top-full z-50 mt-1 rounded-xl border border-gray-200 bg-white shadow-lg"
+          className="absolute left-0 top-full z-20 mt-1 rounded-xl border border-gray-200 bg-white shadow-lg"
         >
           <DateCalendar
             value={value}

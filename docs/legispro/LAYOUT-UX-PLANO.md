@@ -16,6 +16,69 @@ caixa branca por cima de modais e do cabeçalho.
 - Regra de ouro: **não estilizar tags semânticas (`header`, `nav`, `footer`) no CSS
   global**; use classe. O cabeçalho do painel é o `[data-panel-header]` do `PanelShell`.
 
+## Hotfix de layout estrutural
+
+O cabeçalho sobreposto (Financeiro, Configurações, Marketplace, Suporte...) é a regra
+`header:not([data-panel-header])` acima: com ela, o `<header>` de título da página fica
+`sticky` com `z-index: 50` e, ao rolar, pinta por cima do cabeçalho do painel (`z-30`).
+Reproduzido injetando a regra no build atual; sem ela, nada se sobrepõe. Uma instalação
+que ainda mostre o defeito está numa versão anterior à A5.7. O hotfix não repete essa
+correção; ele remove as outras regras globais do mesmo tipo e fixa os padrões abaixo.
+
+### Regras globais removidas de `globals.css`
+
+| Regra legada                                                           | Efeito no painel                                                                        |
+| ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `p, span, div, a, label, button { font-weight: 400 !important }`       | apagava o peso pedido pela classe                                                       |
+| `.font-semibold { 500 !important }`, `.font-bold { 600 !important }`   | o Lato não tem 500: todo `font-semibold` saía Regular                                   |
+| `h1…h6 { font-weight: 600 !important }`                                | título não aceitava outro peso (a família Nunito continua)                              |
+| `.flex.flex-col { height/min-height: auto !important }`                | anulava `h-full`/`min-h-*` em toda coluna flex; o Kanban precisava de gambiarra         |
+| `.min-h-screen { min-height: auto }`                                   | pop-up de lembrete e página 404 não centralizavam                                       |
+| `footer, footer * { color: #f9fafb !important }` e afins               | qualquer `<footer>` sairia branco sobre branco                                          |
+| `.font-medium.text-xs`, `.text-xs.font-semibold` com cor `!important`  | texto escuro sobre azul-marinho (dia de hoje na Agenda, filtro ativo), contraste 1,05:1 |
+| `.inline-flex.items-center.px-1.5.py-0.5` com fundo e cor `!important` | trocava a cor de selos                                                                  |
+
+`globals.contract.test.ts` e `globals.frontend-quality.test.ts` impedem a volta: nada de
+regra em tag semântica, de `font-weight !important` em tag ou utilitário de peso, de regra
+que anule altura de coluna flex ou de override de `min-h-screen`/`h-full`.
+
+**Ficou de propósito:** `p { margin-bottom: 1em }` e `h1…h6 { margin-bottom: .5em }`.
+As telas foram desenhadas com essa margem; tirar mudaria o espaçamento de tudo sem
+corrigir defeito medido (só 2 desalinhamentos em Usuários). Está no backlog.
+
+### Camadas (z-index)
+
+| Camada                | Valor             | Quem                                                                            |
+| --------------------- | ----------------- | ------------------------------------------------------------------------------- |
+| Conteúdo sticky       | `z-10`            | `thead` sticky, elementos da página                                             |
+| Popover do conteúdo   | `z-20`            | `HelpHint`, calendário do `BrDateInput`, listas de busca                        |
+| Cabeçalho do painel   | `z-30`            | `[data-panel-header]` (sticky). Menus dele usam `z-50` _dentro_ do cabeçalho    |
+| Fundo do menu móvel   | `z-40`            | `PanelShell`; pedido de permissões do navegador                                 |
+| Menu lateral e modais | `z-50`            | `#panel-sidebar`, gavetas e diálogos `fixed inset-0`, menus flutuantes (portal) |
+| Avisos e confirmação  | `z-[55]`–`z-[60]` | anúncios, `ConfirmDialog`, pop-up de lembrete (abrem sobre outro modal)         |
+
+Conteúdo de página (`absolute`/`sticky`) nunca usa `z-30` ou mais: empata ou passa o
+cabeçalho e pinta por cima dele ao rolar. Sobreposição de tela inteira com z próprio usa
+mais que `z-30`. `layout-camadas.contract.test.ts` confere as duas regras e a ordem do
+`PanelShell`.
+
+### Um modal por vez
+
+Pedido que pode esperar não abre por baixo de outro modal. `hasOtherOpenModal`
+(`panel-shell-behavior.ts`) diz se há outro `aria-modal="true"` aberto; o pedido de
+permissões do navegador espera a configuração inicial do escritório fechar.
+
+### Componentes reutilizados
+
+- Seletor de período (`PeriodFilter`, `DashboardPeriodFilter`): `SegmentedControl` de
+  `components/ui`, em grade abaixo de `sm`. Antes era `flex overflow-hidden` e cortava
+  "Personalizado" em 320 px.
+- Área densa de toque (calendário da Agenda, cabeçalho, menu lateral): `data-compact-touch`
+  desliga o mínimo global de 44 px por botão no celular, que fazia 7 colunas passarem de
+  320 px.
+- Linha de etapas ou chips: `flex-wrap`. O `overflow-x-clip` do shell esconde, sem
+  rolagem, o que passar da largura (o assistente de atendimento exigia 490 px).
+
 ## Padrões de layout
 
 - Página do painel: bloco de título (`<div>` com seta de voltar + `h1`), seções em cartões
@@ -80,9 +143,36 @@ Diálogo de contratação conferido de novo no Chrome, em 1280 e 390 px: cabe na
 o foco, fecha com Esc e com "Agora não" e mostra preço e periodicidade vindos do catálogo.
 As páginas públicas (`/` e `/login`) abrem sem erro e sem rolagem horizontal.
 
+### Validação do hotfix de layout estrutural
+
+Mesmo robô, ampliado: 43 rotas do painel em 320, 390, 768, 1024, 1366 e 1920 px a 100%,
+mais 390, 1366 e 1920 px a 80% e 125% de zoom (516 medições por rodada). Também a gaveta
+móvel (abrir, Esc, redimensionar para desktop e voltar), redimensionamento contínuo da
+janela, modais reais e as páginas públicas. O robô passou a medir o estouro escondido pelo
+`overflow-x-clip` do shell, cortes, peso de fonte diferente do pedido pela classe,
+contraste e diálogos empilhados.
+
+| Indicador                                  | `main` | hotfix |
+| ------------------------------------------ | ------ | ------ |
+| Sobreposição do cabeçalho (topo e rolando) | 0      | 0      |
+| Botões fora da tela                        | 3      | 0      |
+| Peso de fonte diferente da classe          | 14 891 | 259    |
+| Diálogos empilhados no primeiro acesso     | 2      | 1      |
+| Cores apagadas dentro de modais            | 3 a 12 | 0      |
+| Erros de console                           | 0      | 0      |
+
+Os 259 de peso são o link ativo do menu (`font-medium` e `font-semibold` juntos), correto.
+O único corte que sobra é a rolagem horizontal intencional do quadro de Ações.
+
+A sobreposição relatada no servidor foi reproduzida injetando no build atual a regra
+`header:not([data-panel-header]) { position: sticky !important; z-index: 50 !important }`,
+que a A5.7 removeu e que o CSS em produção ainda tinha: o título das páginas
+(Financeiro, Configurações, Suporte) gruda por cima do cabeçalho do painel ao rolar. Sem a
+regra, nada se sobrepõe. Para a correção chegar ao servidor, falta implantar a imagem.
+
 ## Backlog separado (fora desta entrega)
 
-- Tipografia global: tamanhos e pesos de título variam entre telas.
-- Contraste: revisar textos secundários e selos sobre fundo claro.
-- Sequência dos modais: no primeiro acesso, a configuração inicial e o aviso seguinte abrem
-  um depois do outro e cobrem a página, inclusive a de contratação.
+- Margem global de `p` e `h1`–`h6` em `globals.css`: medido só 2 desalinhamentos
+  (Usuários). Remover pede revisão das páginas públicas.
+- Textos de 10 e 11 px em contadores e selos densos (7 no painel).
+- Landing: selo "dados de exemplo" com contraste 4,12:1, a tratar na branch da landing.

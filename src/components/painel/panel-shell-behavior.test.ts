@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   PANEL_LG_MIN_PX,
+  hasOtherOpenModal,
   isPanelDesktopViewport,
   lockBodyScroll,
   restoreBodyOverflow,
@@ -35,5 +36,32 @@ describe("panel-shell-behavior (FQ-001)", () => {
     vi.stubGlobal("document", { body });
     restoreBodyOverflow("");
     expect(body.style.overflow).toBe("");
+  });
+});
+
+describe("hasOtherOpenModal (hotfix de layout: um modal por vez)", () => {
+  const modal = (name: string) => ({ name }) as unknown as Element;
+  const root = (...items: Element[]) => ({
+    querySelectorAll: (selector: string) => {
+      expect(selector).toBe('[aria-modal="true"]');
+      return items as unknown as NodeListOf<Element>;
+    },
+  });
+
+  it("tela livre: nenhum modal aberto", () => {
+    expect(hasOtherOpenModal(root())).toBe(false);
+  });
+
+  it("outro modal aberto (ex.: configuração inicial) bloqueia", () => {
+    expect(hasOtherOpenModal(root(modal("onboarding")))).toBe(true);
+  });
+
+  it("o próprio diálogo não conta", () => {
+    const own = modal("permissoes");
+    const container = { contains: (node: Element) => node === own };
+    expect(hasOtherOpenModal(root(own), container)).toBe(false);
+    expect(hasOtherOpenModal(root(own, modal("lembrete")), container)).toBe(
+      true,
+    );
   });
 });
