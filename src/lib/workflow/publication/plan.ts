@@ -149,11 +149,7 @@ export type StoredDefinition = Pick<
 >;
 
 export type DivergentField =
-  | "definition"
-  | "checksum"
-  | "engineVersion"
-  | "area"
-  | "name";
+  "definition" | "checksum" | "engineVersion" | "area" | "name";
 
 export interface RowSummary {
   id: number;

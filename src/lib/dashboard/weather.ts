@@ -4,14 +4,7 @@
  */
 
 export type WeatherIcon =
-  | "sun"
-  | "cloud-sun"
-  | "cloud"
-  | "fog"
-  | "drizzle"
-  | "rain"
-  | "snow"
-  | "storm";
+  "sun" | "cloud-sun" | "cloud" | "fog" | "drizzle" | "rain" | "snow" | "storm";
 
 export interface WeatherDay {
   label: string;

@@ -1,8 +1,10 @@
 import React from "react";
 import { MaskedInput, MaskedInputProps, masks } from "./MaskedInput";
 
-interface MaskedInputRHFProps
-  extends Omit<MaskedInputProps, "value" | "onChange" | "onBlur"> {
+interface MaskedInputRHFProps extends Omit<
+  MaskedInputProps,
+  "value" | "onChange" | "onBlur"
+> {
   // Props específicas do React Hook Form
   name?: string;
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;

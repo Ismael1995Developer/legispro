@@ -144,12 +144,7 @@ export const MATCHED_BY_LABELS: Record<MatchedBy, string> = {
 };
 
 export type FieldValueType =
-  | "string"
-  | "int"
-  | "money"
-  | "date"
-  | "boolean"
-  | "enum";
+  "string" | "int" | "money" | "date" | "boolean" | "enum";
 
 export interface LabeledOption {
   value: string;

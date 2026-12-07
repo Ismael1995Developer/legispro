@@ -43,11 +43,7 @@ export const FONTE_PUBLICACOES_JUDICIAIS =
 
 /** Situação do monitoramento jurídico de uma OAB (`MonitoredOab.sijStatus`). */
 export type SituacaoMonitoramento =
-  | "NONE"
-  | "REQUESTED"
-  | "REGISTERED"
-  | "ACTIVE"
-  | "SUSPENDED";
+  "NONE" | "REQUESTED" | "REGISTERED" | "ACTIVE" | "SUSPENDED";
 
 /**
  * Rótulo da situação do monitoramento. Só ACTIVE diz "monitorada": antes da

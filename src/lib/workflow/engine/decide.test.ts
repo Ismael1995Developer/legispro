@@ -1105,23 +1105,26 @@ describe("decide — lifecycle SUSPEND/RESUME", () => {
 
   it("patch/efeitos de lifecycle só se declarados — no nó e visita atuais", () => {
     const json = structuredClone(TEST_FIXTURE_DEFINITION_JSON);
-    Object.assign(json.globalTransitions.find((g) => g.key === "SUSPENDER")!, {
-      context: [
-        {
-          op: "SET",
-          path: "suspensao.motivo",
-          value: { $fact: "$signal.payload.motivo" },
-        },
-      ],
-      effects: [
-        {
-          kind: "CREATE_REMINDER",
-          key: "revisar-suspensao",
-          title: "Revisar suspensão",
-          params: { daysAfter: 90 },
-        },
-      ],
-    });
+    Object.assign(
+      json.globalTransitions.find((g) => g.key === "SUSPENDER")!,
+      {
+        context: [
+          {
+            op: "SET",
+            path: "suspensao.motivo",
+            value: { $fact: "$signal.payload.motivo" },
+          },
+        ],
+        effects: [
+          {
+            kind: "CREATE_REMINDER",
+            key: "revisar-suspensao",
+            title: "Revisar suspensão",
+            params: { daysAfter: 90 },
+          },
+        ],
+      },
+    );
     const def = compileWorkflowDefinition({
       ...TEST_FIXTURE_DEFINITION,
       definition: json,

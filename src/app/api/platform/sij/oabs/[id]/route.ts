@@ -66,9 +66,8 @@ export async function POST(
     const outcome = await applyPlatformOabAction(id, parsed.data);
     let redistribution: { status: string; delivered: number } | null = null;
     if (outcome.activated) {
-      const { redistributeSijForTenant } = await import(
-        "@/lib/sij/central-sync"
-      );
+      const { redistributeSijForTenant } =
+        await import("@/lib/sij/central-sync");
       const result = await redistributeSijForTenant({
         tenantId: outcome.tenantId,
         trigger: "MANUAL",

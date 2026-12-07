@@ -13,11 +13,7 @@ export const CLIENT_TYPES: ClientType[] = ["PF", "PJ"];
 export type Gender = "M" | "F" | "O";
 
 export type MaritalStatus =
-  | "solteiro"
-  | "casado"
-  | "divorciado"
-  | "viuvo"
-  | "uniao_estavel";
+  "solteiro" | "casado" | "divorciado" | "viuvo" | "uniao_estavel";
 
 export const MARITAL_STATUSES: MaritalStatus[] = [
   "solteiro",
@@ -28,11 +24,10 @@ export const MARITAL_STATUSES: MaritalStatus[] = [
 ];
 
 /** Registro de cliente serializado para a UI (datas em ISO string). */
-export interface ClientDTO
-  extends Omit<
-    Client,
-    "createdAt" | "updatedAt" | "lgpdConsentAt" | "marketingConsentAt"
-  > {
+export interface ClientDTO extends Omit<
+  Client,
+  "createdAt" | "updatedAt" | "lgpdConsentAt" | "marketingConsentAt"
+> {
   createdAt: string;
   updatedAt: string;
   lgpdConsentAt: string | null;

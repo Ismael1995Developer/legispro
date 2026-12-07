@@ -11,8 +11,7 @@ import { resolveValue, type FactScope } from "./conditions";
 import { WorkflowDefinitionError } from "./errors";
 
 export type AppliedContextOp =
-  | { op: "SET"; path: string; value: JsonValue }
-  | { op: "UNSET"; path: string };
+  { op: "SET"; path: string; value: JsonValue } | { op: "UNSET"; path: string };
 
 export interface ContextPatchResult {
   context: JsonObject;

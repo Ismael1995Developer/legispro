@@ -77,10 +77,7 @@ export interface FeeSource {
 }
 
 export type LawyerOrigin =
-  | "selecionado"
-  | "processo"
-  | "cliente"
-  | "escritorio";
+  "selecionado" | "processo" | "cliente" | "escritorio";
 
 export interface LawyerSource {
   name: string;
@@ -101,12 +98,7 @@ export interface VariableSources {
 }
 
 export type AutoSource =
-  | "cliente"
-  | "processo"
-  | "honorarios"
-  | "advogado"
-  | "escritorio"
-  | "sistema";
+  "cliente" | "processo" | "honorarios" | "advogado" | "escritorio" | "sistema";
 
 export interface AutoValue {
   value: string;

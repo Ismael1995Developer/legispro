@@ -5,12 +5,7 @@
 
 /** Tipo de campo de uma pergunta de checklist. */
 export type ChecklistFieldType =
-  | "text"
-  | "textarea"
-  | "boolean"
-  | "select"
-  | "date"
-  | "number";
+  "text" | "textarea" | "boolean" | "select" | "date" | "number";
 
 /** Pergunta de um checklist de atendimento (definida por área, fixa no código). */
 export interface ChecklistQuestion {

@@ -39,8 +39,7 @@ function handlerFor(
   effect: RequestedEffect,
 ): EffectHandler<EffectKind> {
   const handler = context.handlers[effect.kind] as
-    | EffectHandler<EffectKind>
-    | undefined;
+    EffectHandler<EffectKind> | undefined;
   if (!handler) {
     throw new WorkflowRuntimeError(
       "EFFECT_HANDLER_MISSING",

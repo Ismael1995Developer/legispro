@@ -59,9 +59,8 @@ export async function POST(request: NextRequest) {
   // ACTIVE. A resposta tem só números (nada de escritório, OAB ou conteúdo).
   if (isCentralSijSyncEnabled()) {
     try {
-      const { getSijAccounts, runCentralSijSync } = await import(
-        "@/lib/sij/central-sync"
-      );
+      const { getSijAccounts, runCentralSijSync } =
+        await import("@/lib/sij/central-sync");
       const accounts = [];
       for (const account of getSijAccounts()) {
         const result = await runCentralSijSync({ trigger: "CRON", account });

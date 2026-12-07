@@ -63,8 +63,7 @@ interface RowDTO {
   matchedBy: string | null;
   errorMessage: string | null;
   fieldChanges:
-    | { field: string; label: string; before: unknown; after: unknown }[]
-    | null;
+    { field: string; label: string; before: unknown; after: unknown }[] | null;
 }
 
 type Step = "upload" | "mapear" | "preview" | "resultado";

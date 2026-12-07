@@ -111,9 +111,8 @@ export async function POST(
           });
           let delivered: number | null = null;
           if (out.activatedNow) {
-            const { redistributeSijForTenant } = await import(
-              "@/lib/sij/central-sync"
-            );
+            const { redistributeSijForTenant } =
+              await import("@/lib/sij/central-sync");
             const redistribution = await redistributeSijForTenant({
               tenantId: out.tenantId,
               accountKey: body.accountKey as string | undefined,

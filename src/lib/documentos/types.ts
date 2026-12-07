@@ -31,12 +31,7 @@ export type DocumentArea = (typeof DOCUMENT_AREAS)[number];
 
 /** Categoria de uma variável (de onde o valor vem). */
 export type VariableCategory =
-  | "cliente"
-  | "processo"
-  | "honorarios"
-  | "advogado"
-  | "escritorio"
-  | "sistema";
+  "cliente" | "processo" | "honorarios" | "advogado" | "escritorio" | "sistema";
 
 /**
  * Obrigatoriedade de uma variável quando ela aparece no modelo:
@@ -46,10 +41,7 @@ export type VariableCategory =
  *   física / jurídica (CPF e CNPJ), opcional no outro caso.
  */
 export type VariableRequirement =
-  | "required"
-  | "optional"
-  | "required_pf"
-  | "required_pj";
+  "required" | "optional" | "required_pf" | "required_pj";
 
 /** Definição de uma variável disponível para os modelos. */
 export interface DocumentVariable {

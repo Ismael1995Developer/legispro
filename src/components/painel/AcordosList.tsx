@@ -594,14 +594,14 @@ export default function AcordosList({
 
   const hasActiveFilters = Boolean(
     q ||
-      status ||
-      from ||
-      to ||
-      createdFrom ||
-      createdTo ||
-      responsibleId ||
-      (!clientId && selectedClient) ||
-      sortValue !== DEFAULT_SORT_VALUE,
+    status ||
+    from ||
+    to ||
+    createdFrom ||
+    createdTo ||
+    responsibleId ||
+    (!clientId && selectedClient) ||
+    sortValue !== DEFAULT_SORT_VALUE,
   );
 
   const totalPages = data

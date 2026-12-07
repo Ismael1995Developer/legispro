@@ -31,9 +31,8 @@ const session = vi.hoisted(() => ({ userId: 0, tenantId: "" }));
 vi.mock("@/lib/tenant/context", () => ({
   requireTenantPermission: vi.fn(async (resource: string, action: string) => {
     const { prisma } = await import("@/lib/prisma");
-    const { getEffectivePermissions } = await import(
-      "@/lib/permissions/repository"
-    );
+    const { getEffectivePermissions } =
+      await import("@/lib/permissions/repository");
     const { can } = await import("@/lib/permissions/engine");
     const user = await prisma.user.findUniqueOrThrow({
       where: { id: session.userId },

@@ -158,8 +158,7 @@ export function signGoogleOAuthState(
 }
 
 export type GoogleOAuthStateResult =
-  | { ok: true; tenantId: string; userId: number }
-  | { ok: false };
+  { ok: true; tenantId: string; userId: number } | { ok: false };
 
 export function verifyGoogleOAuthState(
   state: string | null,
