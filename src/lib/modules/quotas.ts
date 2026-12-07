@@ -141,7 +141,10 @@ export const BYTES_PER_GB = 1024 * 1024 * 1024;
  *  - modelos de documento (`DocumentTemplate.content`);
  *  - documentos gerados (`GeneratedDocument.content` + o snapshot `data`),
  *    atribuídos pelo CLIENTE (obrigatório em todo documento gerado), com o
- *    processo ou o modelo como reserva, e contados UMA vez só.
+ *    processo ou o modelo como reserva, e contados UMA vez só;
+ *  - logotipo e identidade visual dos documentos (`Setting`
+ *    `documentos.logo` e `documentos.identidade-visual`), gravados no banco
+ *    do escritório.
  *
  * Fora da conta, de propósito: planilhas de importação em `var/imports`
  * (temporárias, apagadas em ~24h), `public/uploads` (imagens do blog e fotos
@@ -172,6 +175,12 @@ export async function usedStorageBytes(
         LEFT JOIN "Process" p ON p."id" = d."processId"
         LEFT JOIN "DocumentTemplate" t ON t."id" = d."templateId"
         WHERE COALESCE(c."tenantId", p."tenantId", t."tenantId") = ${tenantId}
+      ), 0)
+      + COALESCE((
+        SELECT SUM(octet_length("value"))
+        FROM "Setting"
+        WHERE "tenantId" = ${tenantId}
+          AND "key" IN ('documentos.logo', 'documentos.identidade-visual')
       ), 0)
     ) AS bytes
   `;

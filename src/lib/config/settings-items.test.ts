@@ -17,6 +17,7 @@ describe("itens de Configurações", () => {
       "Gestão de parceiros",
       "Áreas de atuação",
       "Tipos de documento",
+      "Documentos e identidade visual",
       "Tags de processos",
       "Etapas das ações",
       "Fluxos por área",
