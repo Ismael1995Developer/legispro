@@ -17,6 +17,11 @@ import {
 import { getEffectivePermissions } from "@/lib/permissions/repository";
 import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
 import { resolvePermissionIds } from "@/lib/permissions/resolve";
+import {
+  deriveLegacyRole,
+  membershipRbacData,
+  syncMembershipRbac,
+} from "@/lib/permissions/membership-rbac";
 import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
 import type { CreateUserInput, UpdateUserInput } from "./validation";
 import {
@@ -133,17 +138,6 @@ async function loadTargetRole(id: number): Promise<string | null> {
     select: { role: true },
   });
   return row?.role ?? null;
-}
-
-/** Deriva o `role` legado a partir do NOME do cargo novo — cargos
- * customizados (fora dos 8 semeados) caem no nível menos privilegiado
- * (AUTHOR); `requireStaff()` já foi ampliado para não depender só disso. */
-function deriveLegacyRole(
-  jobRoleName: string | null,
-): "ADMIN" | "LAWYER" | "AUTHOR" {
-  if (jobRoleName === "Administrador") return "ADMIN";
-  if (jobRoleName === "Advogado") return "LAWYER";
-  return "AUTHOR";
 }
 
 function generateTempPassword(): string {
@@ -305,6 +299,8 @@ async function syncUserPermissionOverrides(
   desired: CreateUserInput["permissions"],
   actorId: number,
   tx: Prisma.TransactionClient,
+  /** PR 1A: vínculo do escritório em que a edição foi feita (escrita dupla). */
+  membershipId: string,
 ): Promise<void> {
   if (desired.length === 0) return;
 
@@ -354,6 +350,7 @@ async function syncUserPermissionOverrides(
         effect: "ALLOW",
         scope: item.scope,
         grantedById: actorId,
+        membershipId,
       });
     } else if (
       item.granted &&
@@ -368,6 +365,7 @@ async function syncUserPermissionOverrides(
         effect: "ALLOW",
         scope: item.scope,
         grantedById: actorId,
+        membershipId,
       });
     } else if (!item.granted && templateGrants2) {
       rows.push({
@@ -376,6 +374,7 @@ async function syncUserPermissionOverrides(
         effect: "DENY",
         scope: null,
         grantedById: actorId,
+        membershipId,
       });
     }
     // !item.granted && !templateGrants2 → já é negado por padrão, sem override.
@@ -455,8 +454,21 @@ export async function createUser(
     // MEMBRO do tenant de quem o criou; sem isso, o usuário novo não
     // conseguiria acessar nada tenant-aware (nenhum `requireTenantPermission`
     // resolveria um tenant ativo para ele).
-    await tx.tenantMembership.create({
-      data: { tenantId, userId: user.id, role: "member", active: true },
+    // PR 1A: o vínculo nasce com o RBAC deste escritório (escrita dupla).
+    const membership = await tx.tenantMembership.create({
+      data: {
+        tenantId,
+        userId: user.id,
+        role: "member",
+        active: true,
+        ...membershipRbacData({
+          roleId: input.jobRoleId ?? null,
+          legacyRole,
+          primaryDepartmentId: input.primaryDepartmentId ?? null,
+          managerUserId: input.managerId ?? null,
+        }),
+      },
+      select: { id: true },
     });
 
     if (input.additionalDepartmentIds.length > 0) {
@@ -474,6 +486,7 @@ export async function createUser(
       input.permissions,
       actorId,
       tx,
+      membership.id,
     );
     // BUG-022: audit dentro da MESMA transação — antes rodava depois dela
     // fechar; uma falha aqui não deve deixar o usuário criado sem trilha.
@@ -651,6 +664,15 @@ export async function updateUser(
       },
     });
 
+    // PR 1A: escrita dupla no vínculo deste escritório. Editar aqui é a
+    // revisão autorizada de um vínculo em REVIEW.
+    const membershipId = await syncMembershipRbac(tx, tenantId, id, {
+      roleId: input.jobRoleId ?? null,
+      legacyRole,
+      primaryDepartmentId: input.primaryDepartmentId ?? null,
+      managerUserId: input.managerId ?? null,
+    });
+
     await tx.userDepartment.deleteMany({ where: { userId: id } });
     if (input.additionalDepartmentIds.length > 0) {
       await tx.userDepartment.createMany({
@@ -667,6 +689,7 @@ export async function updateUser(
       input.permissions,
       actorId,
       tx,
+      membershipId,
     );
     // BUG-022: audit dentro da MESMA transação (antes rodava depois dela).
     await recordAudit(
@@ -961,6 +984,13 @@ export async function removeUserFromTenant(
       throw new UserRepositoryError("Usuário não encontrado.", 404);
     }
     await tx.tenantMembership.delete({ where: { id: membership.id } });
+    // PR 1A: quem tinha esta pessoa como gestor NESTE escritório fica sem
+    // gestor aqui (os outros escritórios não mudam). Os overrides do vínculo
+    // removido saem junto (FK em cascata).
+    await tx.tenantMembership.updateMany({
+      where: { tenantId, managerUserId: id },
+      data: { managerUserId: null },
+    });
     await recordAudit(
       {
         actorId,

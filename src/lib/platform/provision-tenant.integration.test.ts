@@ -88,6 +88,16 @@ describe.skipIf(!isLocalDb)(
           where: { tenantId: result.tenantId, name: "Administrador" },
         }),
       ).toBe(1);
+      // PR 1A: o vínculo do titular nasce com o RBAC DESTE escritório.
+      expect(membership).toMatchObject({
+        legacyRole: "ADMIN",
+        rbacStatus: "ACTIVE",
+        roleId: user!.roleId,
+      });
+      const role = await prisma.role.findUniqueOrThrow({
+        where: { id: membership!.roleId! },
+      });
+      expect(role.tenantId).toBe(result.tenantId);
     });
 
     it("repetir é idempotente: não duplica, não troca a senha e atualiza os módulos", async () => {

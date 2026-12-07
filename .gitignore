@@ -255,6 +255,7 @@ scripts/organizacao/*
 !scripts/organizacao/backfill-departamentos.ts
 # A5.1B: backfill da distribuição por OAB (docs/legispro/DISTRIBUICAO-OAB.md).
 !scripts/organizacao/backfill-distribuicao.ts
+!scripts/organizacao/backfill-rbac-vinculos.ts
 # A5.6: diagnóstico e regularização dos escritórios sem plano gravado
 # (docs/legispro/LIMITES-PLANOS-COTAS.md). Só leitura / com trava de banco.
 !scripts/planos/

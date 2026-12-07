@@ -11,6 +11,7 @@ import {
 } from "@/lib/config/options-repository";
 import type { ModuleKey } from "@/lib/modules/catalog";
 import { ensurePrimaryDepartment } from "@/lib/organizacao/departamentos";
+import { membershipRbacData } from "@/lib/permissions/membership-rbac";
 
 /**
  * Feature-024 — provisão de escritório (tenant) pela ponte com o LeadForge.
@@ -213,6 +214,13 @@ export async function provisionTenant(
           userId: user.id,
           role: "owner",
           active: true,
+          // PR 1A: RBAC deste escritório no vínculo (escrita dupla).
+          ...membershipRbacData({
+            roleId: role.id,
+            legacyRole: "ADMIN",
+            primaryDepartmentId: null,
+            managerUserId: null,
+          }),
         },
       });
       return user.id;
