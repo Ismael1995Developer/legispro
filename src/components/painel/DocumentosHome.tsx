@@ -13,7 +13,7 @@ import {
   Download,
   FileText,
 } from "lucide-react";
-import { downloadDocumentPdf } from "@/lib/documentos/pdf";
+import { downloadGeneratedDocument } from "./documentos/document-identity-client";
 import {
   DOCUMENT_TYPE_LABELS,
   DOCUMENT_TYPE_BADGE,
@@ -229,7 +229,7 @@ export default function DocumentosHome() {
                 </div>
                 <div className="flex items-center gap-1">
                   <button
-                    onClick={() => void downloadDocumentPdf(d.title, d.content)}
+                    onClick={() => void downloadGeneratedDocument(d)}
                     className="p-2 text-gray-400 hover:text-primary"
                     title="Baixar PDF"
                   >

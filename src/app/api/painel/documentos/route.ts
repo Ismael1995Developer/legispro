@@ -7,6 +7,7 @@ import {
   generateDocument,
 } from "@/lib/documentos/document-repository";
 import { generateDocumentSchema } from "@/lib/documentos/validation";
+import { documentScopeGrants } from "@/lib/documentos/scope-grants";
 import { DOCUMENT_TYPES, type DocumentType } from "@/lib/documentos/types";
 
 export const runtime = "nodejs";
@@ -40,14 +41,20 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** POST /api/painel/documentos — gera um documento a partir de um modelo. */
+/**
+ * POST /api/painel/documentos — emite um documento a partir de um modelo.
+ * Cliente e processo precisam estar no escopo de quem emite (as mesmas
+ * permissões das telas de cliente e processo); faltando variável
+ * obrigatória, 422 com `missingRequired`. Somente leitura: recusado em
+ * `requireTenantPermission` (ação CREATE).
+ */
 export async function POST(req: NextRequest) {
   try {
     const { user, tenant } = await requireTenantPermission(
       "documents",
       "CREATE",
     );
-    const body = await req.json();
+    const body = await req.json().catch(() => null);
 
     const parsed = generateDocumentSchema.safeParse(body);
     if (!parsed.success) {
@@ -57,11 +64,15 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const document = await generateDocument(
-      parsed.data,
-      tenant.tenantId,
-      user.id,
-    );
+    const grants = await documentScopeGrants({
+      client: true,
+      process: Boolean(parsed.data.processId),
+    });
+    const document = await generateDocument(parsed.data, {
+      tenantId: tenant.tenantId,
+      userId: user.id,
+      ...grants,
+    });
     return NextResponse.json({ document }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

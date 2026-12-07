@@ -1,211 +1,155 @@
 /**
- * Geração de PDF no navegador (jsPDF) a partir do conteúdo de texto já
- * resolvido. Usa o papel timbrado oficial (logo no topo + rodapé com contato)
- * como fundo de página A4; o texto é renderizado na área central, paginando.
- * Se o timbrado não carregar, cai num cabeçalho de texto simples (fallback).
+ * PDF do documento (jsPDF). Desenha a diagramação de `layout.ts` — a mesma
+ * que a prévia mostra — em A4, com texto real (pesquisável e copiável).
  *
- * Aceita `DocumentFormatOptions` para personalizar fonte, tamanho, espaçamento
- * e alinhamento — controlados pelo bloco DocumentFormatControls.
+ * Roda no navegador (download) e no Node (testes que geram PDFs reais).
+ * Não usa nenhuma imagem do LegisPro: só o logotipo do escritório, quando
+ * houver e estiver ligado; sem ele, o documento sai limpo.
  */
+import { GState, jsPDF } from "jspdf";
+import {
+  layoutDocument,
+  pageElements,
+  type DocumentLayout,
+  type LayoutInput,
+  type TextMeasurer,
+} from "./layout";
+import type { LogoAsset } from "./logo-image";
 
-import { jsPDF } from "jspdf";
-import { OFFICE } from "./office";
-import { DEFAULT_FORMAT, type DocumentFormatOptions } from "./format-options";
+/** `getStringUnitWidth` aceita `kerning`, que a tipagem do jsPDF omite. */
+type UnitWidth = (text: string, options: { kerning: object }) => number;
 
-/** Papel timbrado A4 (cabeçalho + rodapé da marca) em public/. */
-const LETTERHEAD_URL = "/brand/logo.png";
-
-let cachedLetterhead: string | null = null;
-
-/** Carrega o timbrado como dataURL (cacheado). Null se falhar. */
-async function loadLetterhead(): Promise<string | null> {
-  if (cachedLetterhead) return cachedLetterhead;
-  if (typeof window === "undefined") return null;
-  try {
-    const res = await fetch(LETTERHEAD_URL);
-    if (!res.ok) return null;
-    const blob = await res.blob();
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result as string);
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-    cachedLetterhead = dataUrl;
-    return dataUrl;
-  } catch {
-    return null;
-  }
+/**
+ * Medidor de texto com a métrica das fontes padrão do PDF.
+ *
+ * SEM kerning de propósito: `getTextWidth` desconta o kerning ("AT", "TA"),
+ * mas `doc.text` desenha sem ele. Medindo com kerning, "CONTRATANTE:" saía
+ * ~3 pt mais estreito que o desenhado e colava na palavra seguinte.
+ */
+export function createPdfMeasurer(doc: jsPDF = newPdf()): TextMeasurer {
+  const cache = new Map<string, number>();
+  const unitWidth = (doc.getStringUnitWidth as unknown as UnitWidth).bind(doc);
+  return {
+    width(text, font, style, size) {
+      const key = `${font}|${style}|${size}|${text}`;
+      const hit = cache.get(key);
+      if (hit !== undefined) return hit;
+      doc.setFont(font, style);
+      doc.setFontSize(size);
+      const w = unitWidth(text, { kerning: {} }) * size;
+      cache.set(key, w);
+      return w;
+    },
+  };
 }
 
-function sanitize(text: string): string {
-  return text.replace(/\r\n/g, "\n").replace(/\t/g, "    ");
+function newPdf(compress = true): jsPDF {
+  return new jsPDF({ unit: "pt", format: "a4", compress });
 }
 
-/** Gera o PDF e dispara o download. Retorna o nome do arquivo. */
-export async function downloadDocumentPdf(
-  title: string,
-  content: string,
-  format: DocumentFormatOptions = DEFAULT_FORMAT,
-): Promise<string> {
-  const doc = new jsPDF({ unit: "pt", format: "a4" });
+export interface DocumentPdfInput extends Omit<LayoutInput, "logo"> {
+  /** Título do arquivo/metadado (não é impresso: o modelo traz o seu). */
+  title: string;
+  logo: LogoAsset | null;
+}
 
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const pageHeight = doc.internal.pageSize.getHeight();
+export function layoutForPdf(
+  input: DocumentPdfInput,
+  measurer: TextMeasurer = createPdfMeasurer(),
+): DocumentLayout {
+  return layoutDocument(
+    {
+      ...input,
+      logo: input.logo
+        ? { width: input.logo.width, height: input.logo.height }
+        : null,
+    },
+    measurer,
+  );
+}
 
-  const letterhead = await loadLetterhead();
+/**
+ * Monta o PDF inteiro. Não salva nem baixa. `compress: false` só para teste
+ * (deixa o texto legível no arquivo).
+ */
+export function buildDocumentPdf(
+  input: DocumentPdfInput,
+  options: { compress?: boolean } = {},
+): {
+  doc: jsPDF;
+  layout: DocumentLayout;
+} {
+  const doc = newPdf(options.compress ?? true);
+  const layout = layoutForPdf(input, createPdfMeasurer(doc));
+  renderLayout(doc, layout, input.logo);
+  doc.setProperties({ title: input.title, creator: "LegisPro" });
+  doc.setLanguage("pt-BR");
+  return { doc, layout };
+}
 
-  const margin = format.sideMargin;
-  const topMargin = letterhead ? 130 : 56;
-  const bottomMargin = letterhead ? 90 : 56;
-  const maxWidth = pageWidth - margin * 2;
-  const bodyLineHeight = format.bodyFontSize * format.lineHeight;
-  const titleLineHeight = format.titleFontSize * 1.4;
-  const paragraphGap = bodyLineHeight * (1 + format.paragraphSpacing);
-
-  const paintBackground = () => {
-    if (letterhead) {
-      doc.addImage(
-        letterhead,
-        "PNG",
-        0,
-        0,
-        pageWidth,
-        pageHeight,
-        "letterhead",
-        "FAST",
-      );
-    }
-  };
-
-  paintBackground();
-  let y = topMargin;
-
-  // Cabeçalho de texto apenas quando NÃO há timbrado (fallback).
-  if (!letterhead) {
-    doc.setFont(format.fontFamily, "bold");
-    doc.setFontSize(12);
-    doc.text(OFFICE.name, pageWidth / 2, y, { align: "center" });
-    y += 14;
-    doc.setFont(format.fontFamily, "normal");
-    doc.setFontSize(9);
-    doc.setTextColor(110);
-    doc.text(`${OFFICE.oab}  •  ${OFFICE.cityState}`, pageWidth / 2, y, {
-      align: "center",
-    });
-    y += 8;
-    doc.setDrawColor(210);
-    doc.line(margin, y, pageWidth - margin, y);
-    y += 28;
-  }
-
-  // Título do documento
-  doc.setTextColor(20);
-  doc.setFont(format.fontFamily, format.boldTitle ? "bold" : "normal");
-  doc.setFontSize(format.titleFontSize);
-  for (const line of doc.splitTextToSize(title, maxWidth) as string[]) {
-    doc.text(line, pageWidth / 2, y, { align: "center" });
-    y += titleLineHeight;
-  }
-  y += bodyLineHeight * 0.75;
-
-  // Corpo — preserva parágrafos (linhas em branco) e quebra por largura
-  doc.setFont(format.fontFamily, "normal");
-  doc.setFontSize(format.bodyFontSize);
-  doc.setTextColor(20);
-
-  const drawLine = (line: string, isFirstOfPara: boolean) => {
-    if (y > pageHeight - bottomMargin) {
-      doc.addPage();
-      paintBackground();
-      y = topMargin;
-    }
-
-    if (format.textAlign === "center") {
-      doc.text(line, pageWidth / 2, y, { align: "center" });
-    } else if (format.textAlign === "justify") {
-      // Última linha do parágrafo não é justificada (regra tipográfica).
-      doc.text(line, margin, y);
-    } else {
-      const x = margin + (isFirstOfPara ? format.firstLineIndent : 0);
-      doc.text(line, x, y);
-    }
-    y += bodyLineHeight;
-  };
-
-  const drawJustifiedLine = (line: string, isLast: boolean, indent: number) => {
-    if (y > pageHeight - bottomMargin) {
-      doc.addPage();
-      paintBackground();
-      y = topMargin;
-    }
-    if (isLast || !line.includes(" ")) {
-      doc.text(line, margin + indent, y);
-    } else {
-      // Justificação manual: distribui o espaço restante entre as palavras.
-      const words = line.split(/\s+/).filter(Boolean);
-      if (words.length < 2) {
-        doc.text(line, margin + indent, y);
-      } else {
-        const usable = maxWidth - indent;
-        const textW = doc.getTextWidth(words.join(" "));
-        const extra = usable - textW;
-        const gap = extra / (words.length - 1);
-        let x = margin + indent;
-        for (let i = 0; i < words.length; i++) {
-          doc.text(words[i], x, y);
-          x += doc.getTextWidth(words[i]) + doc.getTextWidth(" ") + gap;
+function renderLayout(
+  doc: jsPDF,
+  layout: DocumentLayout,
+  logo: LogoAsset | null,
+) {
+  const imageFormat = logo?.mime === "image/jpeg" ? "JPEG" : "PNG";
+  layout.pages.forEach((page, index) => {
+    if (index > 0) doc.addPage("a4", "portrait");
+    for (const el of pageElements(page)) {
+      if (el.kind === "image") {
+        if (!logo) continue;
+        if (el.opacity < 1) {
+          doc.saveGraphicsState();
+          doc.setGState(new GState({ opacity: el.opacity }));
         }
-      }
-    }
-    y += bodyLineHeight;
-  };
-
-  const paragraphs = sanitize(content).split("\n");
-  for (const para of paragraphs) {
-    if (para.trim() === "") {
-      y += paragraphGap - bodyLineHeight;
-      continue;
-    }
-    // Primeira linha pode ter recuo; calcula largura útil reduzida.
-    const indent = format.firstLineIndent;
-    const firstWidth = maxWidth - indent;
-
-    if (format.textAlign === "justify") {
-      // Quebra a primeira linha com largura reduzida e o resto cheio.
-      const firstLines = doc.splitTextToSize(para, firstWidth) as string[];
-      if (firstLines.length === 1) {
-        drawJustifiedLine(firstLines[0], true, indent);
-      } else {
-        drawJustifiedLine(firstLines[0], false, indent);
-        const rest = para.slice(firstLines[0].length).trimStart();
-        const restLines = doc.splitTextToSize(rest, maxWidth) as string[];
-        for (let i = 0; i < restLines.length; i++) {
-          drawJustifiedLine(restLines[i], i === restLines.length - 1, 0);
+        try {
+          doc.addImage(
+            logo.dataUrl,
+            imageFormat,
+            el.x,
+            el.y,
+            el.width,
+            el.height,
+            "office-logo",
+            "MEDIUM",
+          );
+        } catch {
+          // Imagem gravada que não decodifica (o envio já confere isso):
+          // o documento sai sem ela em vez de não sair.
         }
-      }
-    } else {
-      const lines = doc.splitTextToSize(para, maxWidth) as string[];
-      for (let i = 0; i < lines.length; i++) {
-        drawLine(lines[i], i === 0);
+        if (el.opacity < 1) doc.restoreGraphicsState();
+      } else if (el.kind === "rule") {
+        doc.setDrawColor(el.gray);
+        doc.setLineWidth(el.thickness);
+        doc.line(el.x1, el.y1, el.x2, el.y2);
+      } else {
+        doc.setFont(el.font, el.style);
+        doc.setFontSize(el.size);
+        if (el.warning) doc.setTextColor(185, 28, 28);
+        else doc.setTextColor(el.gray);
+        doc.text(el.text, el.x, el.y);
       }
     }
-    y += paragraphGap - bodyLineHeight;
-  }
-
-  const filename = `${slugify(title)}.pdf`;
-  doc.save(filename);
-  return filename;
+  });
 }
 
-function slugify(text: string): string {
-  return (
-    text
+/** Nome de arquivo seguro a partir do título. */
+export function pdfFilename(title: string): string {
+  const slug =
+    title
       .normalize("NFD")
       .replace(/[̀-ͯ]/g, "")
       .replace(/[^a-zA-Z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
       .toLowerCase()
-      .slice(0, 60) || "documento"
-  );
+      .slice(0, 60) || "documento";
+  return `${slug}.pdf`;
+}
+
+/** Gera o PDF e dispara o download (navegador). Devolve o nome do arquivo. */
+export function downloadDocumentPdf(input: DocumentPdfInput): string {
+  const { doc } = buildDocumentPdf(input);
+  const filename = pdfFilename(input.title);
+  doc.save(filename);
+  return filename;
 }

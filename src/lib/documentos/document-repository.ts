@@ -1,7 +1,8 @@
 /**
  * Repositório de documentos gerados (GeneratedDocument) — PostgreSQL/Prisma.
- * `generateDocument` resolve o conteúdo do modelo com os dados do cliente/
- * processo e persiste o resultado (conteúdo final + snapshot dos valores).
+ * `generateDocument` resolve o conteúdo do modelo pelo resolvedor central e
+ * persiste o resultado (conteúdo final + snapshot dos valores e da
+ * diagramação). O conteúdo gravado nunca é reescrito depois.
  */
 
 import { prisma } from "@/lib/prisma";
@@ -11,7 +12,17 @@ import {
   utf8Bytes,
   withStorageReservation,
 } from "@/lib/modules/quotas";
-import { buildContext, replaceVariables } from "./render";
+import { normalizeBranding } from "./branding";
+import { readDocumentIdentity } from "./branding-repository";
+import {
+  collectAutoValues,
+  renderResolvedContent,
+  resolveDocumentVariables,
+} from "./document-variable-resolver";
+import { normalizeFormat } from "./format-options";
+import { identityFields, type OfficeIdentity } from "./identidade";
+import { LAYOUT_SNAPSHOT_KEY, readLayoutSnapshot } from "./snapshot";
+import { loadVariableSources, type ScopeGrant } from "./variable-sources";
 import type {
   DocumentType,
   GeneratedDocDTO,
@@ -48,6 +59,7 @@ function toDocDTO(d: DocWithRels): GeneratedDocDTO {
     processId: d.processId,
     clientName: d.client?.name ?? null,
     processNumber: d.process?.processNumber ?? null,
+    layout: readLayoutSnapshot(d.data),
     createdAt: d.createdAt.toISOString(),
     updatedAt: d.updatedAt.toISOString(),
   };
@@ -145,76 +157,111 @@ export async function getGeneratedDocOwner(
 }
 
 /**
- * Gera (e persiste) um documento: carrega modelo + cliente (+ processo),
- * substitui as variáveis e grava o conteúdo final.
- */
-/** Fase 1.2O: template/cliente/processo precisam pertencer ao MESMO tenant —
- * FK sozinha garante só que existem, nunca que são do mesmo escritório.
+ * Gera (e persiste) um documento: carrega modelo + cliente (+ processo,
+ * honorários e advogado(a)), resolve as variáveis pelo resolvedor central e
+ * grava o conteúdo final + snapshot (valores usados e diagramação).
  *
- * DECOUPLE-DOC-01 (docs/legispro/decoupling/KARINE_SITE_INVENTORY.md,
- * achado #3) — `tenantId` era opcional aqui só "na prática" nunca chamado
- * sem tenant (o único call site real, api/painel/documentos/route.ts,
- * sempre resolve um tenant via requireTenantPermission antes). Isso não
- * chegou a ser um vazamento cross-tenant ativo, mas era exatamente o tipo
- * de fragilidade latente que essa fase pede para endurecer: um `tenantId:
- * string` (não opcional) faz o TypeScript recusar, em tempo de compilação,
- * qualquer chamada futura sem tenant — em vez de silenciosamente cair no
- * ramo `{ id }` que exporia linhas com `tenantId: null` (ex.: os
- * DocumentTemplate globais semeados por scripts/init-db.js). */
+ * Fase 1.2O: modelo/cliente/processo precisam pertencer ao MESMO tenant.
+ * DECOUPLE-DOC-01: `tenantId` é obrigatório (nunca cai num `{ id }` sem
+ * tenant). Gerador profissional: cliente e processo também precisam estar no
+ * ESCOPO de quem emite, e a emissão é recusada (422) enquanto faltar
+ * variável obrigatória — nada é inventado para completar o documento.
+ */
+export interface GenerateDocumentContext {
+  tenantId: string;
+  userId?: number;
+  clients: ScopeGrant | null;
+  processes: ScopeGrant | null;
+  now?: Date;
+}
+
 export async function generateDocument(
   input: GenerateDocumentInput,
-  tenantId: string,
-  userId?: number,
+  ctx: GenerateDocumentContext,
 ): Promise<GeneratedDocDTO> {
+  const { tenantId } = ctx;
   const template = await prisma.documentTemplate.findFirst({
     where: { id: input.templateId, tenantId },
   });
   if (!template) throw httpError("Modelo não encontrado.", 404);
 
-  const client = await prisma.client.findFirst({
-    where: { id: input.clientId, tenantId },
+  const identity = await readDocumentIdentity(tenantId);
+  const office = identityFields(identity.resolved);
+  const loaded = await loadVariableSources({
+    tenantId,
+    clientId: input.clientId,
+    processId: input.processId ?? null,
+    lawyerId: input.lawyerId ?? null,
+    office,
+    clients: ctx.clients,
+    processes: ctx.processes,
   });
-  if (!client) throw httpError("Cliente não encontrado.", 404);
 
-  let process = null;
-  if (input.processId) {
-    process = await prisma.process.findFirst({
-      where: { id: input.processId, tenantId },
-    });
-    if (!process) throw httpError("Processo não encontrado.", 404);
-    if (process.clientId !== client.id) {
-      throw httpError("O processo não pertence ao cliente.", 400);
-    }
+  const resolution = resolveDocumentVariables({
+    content: template.content,
+    auto: collectAutoValues(loaded.sources, ctx.now),
+    manual: input.values,
+    clientType: loaded.clientType,
+  });
+  if (!resolution.canEmit) {
+    throw Object.assign(
+      httpError(
+        "Faltam dados obrigatórios para emitir o documento. Complete os campos indicados.",
+        422,
+      ),
+      { payload: { missingRequired: resolution.missingRequired } },
+    );
   }
 
-  const context = buildContext(client, process);
-  // Valores manuais (campos sem origem em Cliente/Processo, ex.: honorários)
-  // sobrescrevem o contexto automático.
-  const merged = input.values ? { ...context, ...input.values } : context;
-  const content = replaceVariables(template.content, merged);
-  const title = input.title?.trim() || `${template.name} — ${client.name}`;
+  const content = renderResolvedContent(template.content, resolution, "final");
+  const title =
+    input.title?.trim() || `${template.name} — ${loaded.clientName}`;
+  const layout = {
+    branding: input.branding
+      ? normalizeBranding(input.branding, identity.branding)
+      : identity.branding,
+    format: normalizeFormat(input.format),
+    // O timbrado mostra quem assina este documento (o valor revisado no
+    // gerador, se houve; senão o(a) advogado(a) resolvido(a)).
+    identity: headerIdentity(office, resolution.values, loaded.sources.lawyer),
+  };
+  const data = { ...resolution.values, [LAYOUT_SNAPSHOT_KEY]: layout };
 
   const created = await withStorageReservation(
     tenantId,
     // conteúdo + snapshot `data`: os dois ficam gravados e entram na cota
-    utf8Bytes(content) + jsonBytes(merged),
+    utf8Bytes(content) + jsonBytes(data),
     (tx) =>
       tx.generatedDocument.create({
         data: {
           title,
           type: template.type,
           content,
-          data: merged as Prisma.InputJsonValue,
+          // Objetos tipados (sem índice de string) → JSON do Prisma.
+          data: data as unknown as Prisma.InputJsonValue,
           templateId: template.id,
-          clientId: client.id,
-          processId: process?.id ?? null,
-          createdById: userId ?? null,
+          clientId: input.clientId,
+          processId: loaded.processId,
+          createdById: ctx.userId ?? null,
         },
         include: relInclude,
       }),
   );
 
   return toDocDTO(created);
+}
+
+/** Nome e OAB do timbrado: sempre do mesmo par (nunca um de cada fonte). */
+function headerIdentity(
+  office: OfficeIdentity,
+  values: Record<string, string>,
+  lawyer: { name: string; oab: string } | null,
+): OfficeIdentity {
+  if (values.nome_advogado && values.oab) {
+    return { ...office, lawyerName: values.nome_advogado, oab: values.oab };
+  }
+  if (lawyer) return { ...office, lawyerName: lawyer.name, oab: lawyer.oab };
+  return office;
 }
 
 export async function deleteGeneratedDoc(

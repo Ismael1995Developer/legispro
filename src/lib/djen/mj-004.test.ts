@@ -15,9 +15,8 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 vi.mock("@/lib/integracoes/settings", () => ({
   getSettings: vi.fn(async () => ({})),
 }));
-vi.mock("@/lib/documentos/office", () => ({
-  OFFICE: { oab: "OAB/RS 137.760" },
-}));
+// O antigo `src/lib/documentos/office.ts` (OFFICE_* do ambiente) foi
+// removido: nem DJEN nem documentos leem OAB/identidade do ambiente.
 
 import { fetchPublicacoes, getDjenOabs } from "./client";
 

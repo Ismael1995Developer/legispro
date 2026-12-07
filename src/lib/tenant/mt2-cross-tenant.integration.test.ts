@@ -263,7 +263,14 @@ describe.skipIf(!isParaleloDb)(
         await expect(
           generateDocument(
             { templateId: templateB.id, clientId: clientB.id } as never,
-            KARINE_TENANT_ID,
+            {
+              tenantId: KARINE_TENANT_ID,
+              clients: {
+                scope: "ALL",
+                scopeCtx: { userId: 1, departmentPeerIds: [1] },
+              },
+              processes: null,
+            },
           ),
         ).rejects.toMatchObject({ status: 404 });
       });

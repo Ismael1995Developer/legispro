@@ -22,6 +22,7 @@ import {
   MessageCircle,
   Plug,
   Scale,
+  Stamp,
   Tag,
   Wallet,
   type LucideIcon,
@@ -101,6 +102,14 @@ export const SETTINGS_ITEMS: readonly SettingsItem[] = [
     icone: FileText,
     tom: "violet",
     kind: "secao",
+  },
+  // Logotipo, timbrado, rodapé, marca-d'água e margens dos documentos.
+  {
+    slug: "identidade-documentos",
+    titulo: "Documentos e identidade visual",
+    icone: Stamp,
+    tom: "teal",
+    kind: "pagina",
   },
   {
     slug: "tags",
