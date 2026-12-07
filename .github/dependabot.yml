@@ -27,3 +27,8 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: deepmerge-ts
         update-types: ["version-update:semver-major"]
+      # O TypeScript 7 não tem a API JavaScript usada pelo typescript-eslint e
+      # pelo type-check do `next build` (lint e build quebram, PR #110). O 6.x
+      # segue liberado: é a ponte com a API. Volta quando o ecossistema suportar.
+      - dependency-name: typescript
+        versions: [">=7"]
