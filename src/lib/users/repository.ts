@@ -574,17 +574,16 @@ export async function updateUser(
     input.status === "ACTIVE" &&
     Boolean(
       jobRole &&
-        (await prisma.rolePermission.findFirst({
-          where: {
-            roleId: jobRole.id,
-            permission: { resource: "users", action: "MANAGE" },
-          },
-        })),
+      (await prisma.rolePermission.findFirst({
+        where: {
+          roleId: jobRole.id,
+          permission: { resource: "users", action: "MANAGE" },
+        },
+      })),
     );
   if (wasActiveManager && !willBeActiveManager) {
-    const { countActiveUsersManagers } = await import(
-      "@/lib/permissions/repository"
-    );
+    const { countActiveUsersManagers } =
+      await import("@/lib/permissions/repository");
     const remaining = await countActiveUsersManagers(tenantId, id);
     if (remaining < 1) {
       throw new UserRepositoryError(
@@ -924,9 +923,8 @@ export async function removeUserFromTenant(
         },
       })) !== null;
     if (managesUsers) {
-      const { countActiveUsersManagers } = await import(
-        "@/lib/permissions/repository"
-      );
+      const { countActiveUsersManagers } =
+        await import("@/lib/permissions/repository");
       if ((await countActiveUsersManagers(tenantId, id)) < 1) {
         throw new UserRepositoryError(
           "Não é possível remover o último usuário com permissão de gerenciar usuários neste escritório.",

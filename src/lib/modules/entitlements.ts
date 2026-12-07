@@ -110,8 +110,7 @@ export function sijPlanLimits(raw: unknown): {
   const limits =
     raw && typeof raw === "object" && !Array.isArray(raw)
       ? ((raw as { limits?: unknown }).limits as
-          | Record<string, unknown>
-          | undefined)
+          Record<string, unknown> | undefined)
       : undefined;
   const pick = (key: string, min: number, max: number, fallback: number) => {
     const value = limits?.[key];

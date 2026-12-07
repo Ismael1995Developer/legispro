@@ -52,9 +52,8 @@ vi.mock("@/lib/comunicacao/leadforge", async (importOriginal) => {
 
 const { PrismaClient } = await import("@prisma/client");
 const { GET, POST } = await import("@/app/api/painel/comunicacao/route");
-const { GET: RECIBOS } = await import(
-  "@/app/api/platform/comunicacao/recibos/route"
-);
+const { GET: RECIBOS } =
+  await import("@/app/api/platform/comunicacao/recibos/route");
 
 const dbUrl = process.env.DATABASE_URL ?? "";
 

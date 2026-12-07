@@ -7,11 +7,7 @@
 export type LeadTemperature = "cold" | "warm" | "hot";
 
 export type LeadStatus =
-  | "NOVO"
-  | "EM_CONTATO"
-  | "QUALIFICADO"
-  | "GANHO"
-  | "PERDIDO";
+  "NOVO" | "EM_CONTATO" | "QUALIFICADO" | "GANHO" | "PERDIDO";
 
 export const LEAD_STATUSES: LeadStatus[] = [
   "NOVO",

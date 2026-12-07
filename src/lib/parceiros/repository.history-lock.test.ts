@@ -28,9 +28,8 @@ vi.mock("@/lib/processos/fee-repository", () => ({
   computeSuccumbencyBase: vi.fn().mockResolvedValue(0),
 }));
 
-const { deletePartnerLawyer, updatePartnerLawyer } = await import(
-  "./repository"
-);
+const { deletePartnerLawyer, updatePartnerLawyer } =
+  await import("./repository");
 
 const existing = {
   id: 4,

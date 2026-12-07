@@ -17,8 +17,7 @@ declare module "gray-matter" {
     parser?: (input: string) => any;
     eval?: boolean;
     excerpt?:
-      | boolean
-      | ((file: GrayMatterFile, options: GrayMatterOption) => string);
+      boolean | ((file: GrayMatterFile, options: GrayMatterOption) => string);
     excerpt_separator?: string;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     engines?: { [key: string]: (input: string) => any };

@@ -23,11 +23,7 @@ const RETRY_BASE_MS = 500;
 export const SIJ_MAX_PAGE_SIZE = 1000;
 
 export type SijErrorCode =
-  | "AUTH"
-  | "BAD_REQUEST"
-  | "RATE_LIMIT"
-  | "UPSTREAM"
-  | "PARSE";
+  "AUTH" | "BAD_REQUEST" | "RATE_LIMIT" | "UPSTREAM" | "PARSE";
 
 export class SijApiError extends Error {
   constructor(

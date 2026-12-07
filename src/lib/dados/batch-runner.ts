@@ -120,8 +120,7 @@ export async function runValidation(
         matchedBy: result.matchedBy,
         errorMessage: result.errorMessage,
         fieldChanges: (result.fieldChanges ?? undefined) as
-          | Prisma.InputJsonValue
-          | undefined,
+          Prisma.InputJsonValue | undefined,
         rawData: result.rawData as Prisma.InputJsonValue,
       });
 
@@ -262,8 +261,7 @@ export async function runExecution(
         matchedBy: result.matchedBy,
         errorMessage: result.errorMessage,
         fieldChanges: (result.fieldChanges ?? undefined) as
-          | Prisma.InputJsonValue
-          | undefined,
+          Prisma.InputJsonValue | undefined,
       },
     });
   }

@@ -27,10 +27,7 @@ export type DocumentArea = (typeof DOCUMENT_AREAS)[number];
 
 /** Categoria de uma variável (de onde o valor vem). */
 export type VariableCategory =
-  | "cliente"
-  | "processo"
-  | "escritorio"
-  | "sistema";
+  "cliente" | "processo" | "escritorio" | "sistema";
 
 /** Definição de uma variável disponível para os modelos. */
 export interface DocumentVariable {

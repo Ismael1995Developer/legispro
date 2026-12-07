@@ -685,9 +685,9 @@ export async function confirmActivation(
     );
   } catch (error) {
     // OAB já ativa por outro caminho (rota A2): o pedido se fecha mesmo assim.
-    if (
-      !(error instanceof MonitoredOabError && error.code === "ALREADY_ACTIVE")
-    ) {
+    if (!(
+      error instanceof MonitoredOabError && error.code === "ALREADY_ACTIVE"
+    )) {
       throw error;
     }
   }
@@ -888,12 +888,10 @@ export async function reconcileVendorDeactivations(
       created++;
     } catch (error) {
       // Já existe desativação aberta para a OAB (índice parcial): nada a fazer.
-      if (
-        !(
-          error instanceof Prisma.PrismaClientKnownRequestError &&
-          error.code === "P2002"
-        )
-      ) {
+      if (!(
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      )) {
         throw error;
       }
     }

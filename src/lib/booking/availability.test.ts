@@ -4,9 +4,8 @@ import { dateKeyInSaoPaulo, addDaysToDateKey } from "@/lib/dashboard/date";
 const booking = vi.hoisted(() => ({ findMany: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { booking } }));
 
-const { getBookedSlots, isDateAvailable, ALL_TIME_SLOTS } = await import(
-  "./availability"
-);
+const { getBookedSlots, isDateAvailable, ALL_TIME_SLOTS } =
+  await import("./availability");
 
 describe("isDateAvailable — BUG-012/BUG-017", () => {
   it("rejeita formato inválido", () => {

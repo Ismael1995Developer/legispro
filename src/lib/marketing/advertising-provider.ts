@@ -10,11 +10,7 @@
  */
 
 export type AdvertisingSyncStatus =
-  | "SUCCESS"
-  | "PARTIAL"
-  | "FAILED"
-  | "RATE_LIMITED"
-  | "AUTH_ERROR";
+  "SUCCESS" | "PARTIAL" | "FAILED" | "RATE_LIMITED" | "AUTH_ERROR";
 
 export interface ProviderSyncResult {
   status: AdvertisingSyncStatus;

@@ -16,9 +16,8 @@ const settingMock = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: { setting: settingMock } }));
 
-const { getSetting, getSettings, setSetting, deleteSetting } = await import(
-  "./settings"
-);
+const { getSetting, getSettings, setSetting, deleteSetting } =
+  await import("./settings");
 
 describe("settings — isolamento por tenant", () => {
   beforeEach(() => vi.clearAllMocks());

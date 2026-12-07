@@ -101,10 +101,7 @@ export interface AgendaEventItem {
 }
 
 export type AgendaItem =
-  | ProcessAgendaItem
-  | GoogleAgendaItem
-  | BookingAgendaItem
-  | AgendaEventItem;
+  ProcessAgendaItem | GoogleAgendaItem | BookingAgendaItem | AgendaEventItem;
 
 /** Combina "YYYY-MM-DD" + "HH:MM" num ISO no fuso do Brasil (-03:00). */
 function bookingIso(dateYmd: string, timeHm: string): string {
@@ -247,8 +244,7 @@ export async function getAgenda(
       allDay: false,
       endDate: null,
       modality: (b.consultationType === "online" ? "online" : "presencial") as
-        | "online"
-        | "presencial",
+        "online" | "presencial",
       phone: b.clientPhone ?? null,
       email: b.clientEmail ?? null,
       priority: bookingUrgencyToPriority(b.urgency),

@@ -24,9 +24,8 @@ export async function POST() {
     // na área de preparação para as OABs ATIVAS deste escritório, SEM nova
     // chamada ao fornecedor. A resposta mantém o formato que a tela lê.
     if (isCentralSijSyncEnabled()) {
-      const { redistributeSijForTenant } = await import(
-        "@/lib/sij/central-sync"
-      );
+      const { redistributeSijForTenant } =
+        await import("@/lib/sij/central-sync");
       const central = await redistributeSijForTenant({
         tenantId: tenant.tenantId,
         actorId: user.id,

@@ -26,9 +26,8 @@ vi.mock("@/lib/email/mailer", async (importOriginal) => ({
   getMailer: () => ({ transporter: { sendMail }, from: "teste@legispro" }),
 }));
 
-const { createAgendaEvent, updateAgendaEvent } = await import(
-  "@/lib/agenda/agenda-event-repository"
-);
+const { createAgendaEvent, updateAgendaEvent } =
+  await import("@/lib/agenda/agenda-event-repository");
 const { sweepDueReminders } = await import("@/lib/agenda/reminder-repository");
 const { createAgreement } = await import("@/lib/acordos/repository");
 const { createUser } = await import("@/lib/users/repository");

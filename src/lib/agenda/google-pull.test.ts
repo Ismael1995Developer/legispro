@@ -2,12 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type Read = { events: { id: string }[]; complete: boolean };
 const readUpcoming = vi.hoisted(() =>
-  vi.fn(
-    async (_tenantId: string): Promise<Read> => ({
-      events: [],
-      complete: true,
-    }),
-  ),
+  vi.fn(async (_tenantId: string): Promise<Read> => ({
+    events: [],
+    complete: true,
+  })),
 );
 const agendaFindMany = vi.hoisted(() =>
   vi.fn(async (_args: unknown) => [] as unknown[]),

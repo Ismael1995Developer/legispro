@@ -57,20 +57,19 @@ export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 /** Lançamento serializado (datas ISO) + status derivado e joins úteis.
  * `amount`/`paidAmount` são Decimal no banco (evita erro de arredondamento)
  * mas viram `number` aqui — a conversão acontece no repositório. */
-export interface EntryDTO
-  extends Omit<
-    FinancialEntry,
-    | "dueDate"
-    | "paidAt"
-    | "canceledAt"
-    | "createdAt"
-    | "updatedAt"
-    | "amount"
-    | "paidAmount"
-    | "canceledPaidAt"
-    | "canceledPaidAmount"
-    | "competenceMonth"
-  > {
+export interface EntryDTO extends Omit<
+  FinancialEntry,
+  | "dueDate"
+  | "paidAt"
+  | "canceledAt"
+  | "createdAt"
+  | "updatedAt"
+  | "amount"
+  | "paidAmount"
+  | "canceledPaidAt"
+  | "canceledPaidAmount"
+  | "competenceMonth"
+> {
   /** Mês de competência "MM-AAAA" — `null` = mês do vencimento. */
   competenceMonth: string | null;
   amount: number;

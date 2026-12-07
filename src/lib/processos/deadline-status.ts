@@ -7,11 +7,7 @@
 import { dateKeyInSaoPaulo } from "@/lib/dashboard/date";
 
 export type DeadlineStatus =
-  | "concluido"
-  | "vencido"
-  | "urgente"
-  | "proximo"
-  | "no_prazo";
+  "concluido" | "vencido" | "urgente" | "proximo" | "no_prazo";
 
 /**
  * Diferença em dias inteiros (to - from), comparando a data CIVIL em

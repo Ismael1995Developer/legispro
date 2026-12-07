@@ -10,9 +10,7 @@ import { getAdapter } from "./adapters";
 import type { EntityKind } from "./types";
 
 export type RollbackRowStatus =
-  | "REVERTED"
-  | "SKIPPED_HAS_DEPENDENTS"
-  | "SKIPPED_ERROR";
+  "REVERTED" | "SKIPPED_HAS_DEPENDENTS" | "SKIPPED_ERROR";
 
 export interface RollbackRowResult {
   rowNumber: number;

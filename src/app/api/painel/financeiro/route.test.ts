@@ -183,9 +183,8 @@ describe("GET/POST /api/painel/financeiro — entrada estrita (item 10)", () => 
   });
 
   it("409 de confirmação chega ao cliente com os avisos", async () => {
-    const { ConfirmationRequiredError } = await import(
-      "@/lib/financeiro/confirmations"
-    );
+    const { ConfirmationRequiredError } =
+      await import("@/lib/financeiro/confirmations");
     repoMock.createEntries.mockRejectedValue(
       new ConfirmationRequiredError([
         { code: "DUPLICATE_PLAN", message: "Parcelamento parecido." },

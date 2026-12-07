@@ -63,8 +63,10 @@ export interface AdversePartyRefDTO {
 
 /** `claimValue` é Decimal no banco; vira `number | null` aqui — a conversão
  * acontece no repositório. */
-export interface ProcessDTO
-  extends Omit<Process, "createdAt" | "updatedAt" | "claimValue"> {
+export interface ProcessDTO extends Omit<
+  Process,
+  "createdAt" | "updatedAt" | "claimValue"
+> {
   claimValue: number | null;
   createdAt: string;
   updatedAt: string;
@@ -76,11 +78,10 @@ export interface ProcessDTO
   tags?: TagRefDTO[];
 }
 
-export interface DeadlineDTO
-  extends Omit<
-    Deadline,
-    "dueDate" | "completedAt" | "createdAt" | "updatedAt"
-  > {
+export interface DeadlineDTO extends Omit<
+  Deadline,
+  "dueDate" | "completedAt" | "createdAt" | "updatedAt"
+> {
   dueDate: string;
   completedAt: string | null;
   createdAt: string;
@@ -90,8 +91,10 @@ export interface DeadlineDTO
   responsibleName?: string | null;
 }
 
-export interface HearingDTO
-  extends Omit<Hearing, "date" | "createdAt" | "updatedAt"> {
+export interface HearingDTO extends Omit<
+  Hearing,
+  "date" | "createdAt" | "updatedAt"
+> {
   date: string;
   createdAt: string;
   updatedAt: string;
