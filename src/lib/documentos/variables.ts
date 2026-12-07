@@ -1,8 +1,11 @@
 /**
  * Catálogo de variáveis disponíveis para os modelos de documento.
- * Portado do `erp-juridico` (`lib/document-variables.ts`) e adaptado ao schema
- * do site (Client/Process) + dados do escritório (single-office). As variáveis
- * são escritas no conteúdo como `{{chave}}` e resolvidas em `render.ts`.
+ * As variáveis são escritas no conteúdo como `{{chave}}` e resolvidas pelo
+ * resolvedor central (`document-variable-resolver.ts`), no servidor e na
+ * prévia. Cada uma diz se é obrigatória ou opcional (ver
+ * `VariableRequirement`); chave fora do catálogo (modelo personalizado) é
+ * tratada como obrigatória e de preenchimento manual.
+ * Catálogo documentado em docs/legispro/DOCUMENTOS-GERADOR.md.
  */
 
 import type { DocumentVariable, VariableCategory } from "./types";
@@ -15,6 +18,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Nome completo (PF) ou razão social (PJ)",
     category: "cliente",
     example: "João da Silva",
+    requirement: "required",
   },
   {
     key: "cpf",
@@ -22,6 +26,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "CPF do cliente (PF)",
     category: "cliente",
     example: "123.456.789-00",
+    requirement: "required_pf",
   },
   {
     key: "cnpj",
@@ -29,6 +34,16 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "CNPJ do cliente (PJ)",
     category: "cliente",
     example: "12.345.678/0001-90",
+    requirement: "required_pj",
+  },
+  {
+    key: "documento_cliente",
+    label: "CPF/CNPJ do cliente",
+    description:
+      "CPF (pessoa física) ou CNPJ (pessoa jurídica), conforme o cadastro",
+    category: "cliente",
+    example: "123.456.789-00",
+    requirement: "required",
   },
   {
     key: "rg",
@@ -36,6 +51,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "RG do cliente",
     category: "cliente",
     example: "1234567890",
+    requirement: "optional",
   },
   {
     key: "nacionalidade",
@@ -43,6 +59,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Nacionalidade do cliente",
     category: "cliente",
     example: "Brasileira",
+    requirement: "optional",
   },
   {
     key: "estado_civil",
@@ -50,6 +67,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Estado civil do cliente",
     category: "cliente",
     example: "Casado(a)",
+    requirement: "optional",
   },
   {
     key: "profissao",
@@ -57,6 +75,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Profissão do cliente",
     category: "cliente",
     example: "Comerciante",
+    requirement: "optional",
   },
   {
     key: "endereco_cliente",
@@ -64,6 +83,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Endereço completo do cliente",
     category: "cliente",
     example: "Rua Exemplo, 123 - Centro, Caxias do Sul - RS",
+    requirement: "required",
   },
   {
     key: "telefone_cliente",
@@ -71,6 +91,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Telefone/WhatsApp de contato do cliente",
     category: "cliente",
     example: "(54) 99999-9999",
+    requirement: "optional",
   },
   {
     key: "email_cliente",
@@ -78,6 +99,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "E-mail de contato do cliente",
     category: "cliente",
     example: "cliente@email.com",
+    requirement: "optional",
   },
   {
     key: "renda_mensal",
@@ -85,6 +107,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Renda mensal declarada (para hipossuficiência)",
     category: "cliente",
     example: "R$ 1.800,00",
+    requirement: "optional",
   },
 
   // ---- Processo ----
@@ -94,6 +117,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Número CNJ do processo",
     category: "processo",
     example: "0000123-45.2026.8.21.0010",
+    requirement: "required",
   },
   {
     key: "tipo_acao",
@@ -101,6 +125,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Área jurídica do processo",
     category: "processo",
     example: "Trabalhista",
+    requirement: "required",
   },
   {
     key: "vara",
@@ -108,6 +133,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Vara responsável pelo processo",
     category: "processo",
     example: "1ª Vara do Trabalho",
+    requirement: "required",
   },
   {
     key: "comarca",
@@ -115,6 +141,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Comarca do processo",
     category: "processo",
     example: "Caxias do Sul",
+    requirement: "required",
   },
   {
     key: "valor_causa",
@@ -122,6 +149,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Valor da causa do processo",
     category: "processo",
     example: "R$ 50.000,00",
+    requirement: "required",
   },
   {
     key: "parte_contraria",
@@ -129,6 +157,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Parte contrária no processo",
     category: "processo",
     example: "Empresa XYZ Ltda.",
+    requirement: "required",
   },
   {
     key: "objeto_servico",
@@ -137,20 +166,26 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
       "Descrição da demanda/serviço contratado (preenchimento manual)",
     category: "processo",
     example: "reclamatória trabalhista para reconhecimento de vínculo",
+    requirement: "required",
+    manualOnly: true,
   },
   {
     key: "valor_honorarios",
     label: "Valor dos honorários",
-    description: "Valor dos honorários contratados (preenchimento manual)",
-    category: "processo",
+    description:
+      "Honorários contratuais do processo (quando há um único, fixo ou percentual); senão, preenchimento manual",
+    category: "honorarios",
     example: "R$ 3.000,00 (três mil reais)",
+    requirement: "required",
   },
   {
     key: "forma_pagamento",
     label: "Forma de pagamento",
-    description: "Condições/parcelamento dos honorários (preenchimento manual)",
-    category: "processo",
+    description:
+      "Condições/parcelamento dos honorários (à vista vem do cadastro; parcelado, preenchimento manual)",
+    category: "honorarios",
     example: "em 3 parcelas mensais de R$ 1.000,00",
+    requirement: "required",
   },
 
   // ---- Escritório / advogada ----
@@ -160,20 +195,25 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Razão social do escritório",
     category: "escritorio",
     example: "Nome do Escritório de Advocacia",
+    requirement: "required",
   },
   {
     key: "nome_advogado",
-    label: "Nome da advogada",
-    description: "Advogada responsável",
-    category: "escritorio",
+    label: "Nome do(a) advogado(a)",
+    description:
+      "Escolhido(a) no gerador; senão, responsável pelo processo, pelo cliente ou o padrão do escritório",
+    category: "advogado",
     example: "Nome do(a) advogado(a) responsável",
+    requirement: "required",
   },
   {
     key: "oab",
     label: "OAB",
-    description: "Inscrição na OAB",
-    category: "escritorio",
+    description:
+      "Inscrição na OAB do(a) mesmo(a) advogado(a) de {{nome_advogado}}",
+    category: "advogado",
     example: "OAB/UF 000.000",
+    requirement: "required",
   },
   {
     key: "cnpj_escritorio",
@@ -181,6 +221,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "CNPJ do escritório",
     category: "escritorio",
     example: "00.000.000/0001-00",
+    requirement: "optional",
   },
   {
     key: "endereco_escritorio",
@@ -188,6 +229,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Endereço completo do escritório",
     category: "escritorio",
     example: "Endereço completo do escritório",
+    requirement: "required",
   },
   {
     key: "telefone_escritorio",
@@ -195,6 +237,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Telefone de contato do escritório",
     category: "escritorio",
     example: "(00) 00000-0000",
+    requirement: "optional",
   },
   {
     key: "email_escritorio",
@@ -202,13 +245,16 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "E-mail de contato do escritório",
     category: "escritorio",
     example: "contato@escritorio.com.br",
+    requirement: "optional",
   },
   {
     key: "cidade_foro",
     label: "Cidade/UF do foro",
-    description: "Cidade e UF do foro de eleição (usado em fechos/assinaturas)",
+    description:
+      "Cidade e UF do escritório, usadas como foro de eleição — revise se o foro for outro",
     category: "escritorio",
     example: "Cidade - UF",
+    requirement: "required",
   },
 
   // ---- Sistema ----
@@ -218,6 +264,7 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Data de hoje (DD/MM/AAAA)",
     category: "sistema",
     example: "18/06/2026",
+    requirement: "required",
   },
   {
     key: "data_extenso",
@@ -225,13 +272,16 @@ export const DOCUMENT_VARIABLES: DocumentVariable[] = [
     description: "Data de hoje por extenso",
     category: "sistema",
     example: "18 de junho de 2026",
+    requirement: "required",
   },
   {
     key: "local_data",
     label: "Local e data",
-    description: "Cidade e data por extenso (para fecho/assinatura)",
+    description:
+      "Cidade do escritório e data por extenso (para fecho/assinatura)",
     category: "sistema",
     example: "Caxias do Sul, 18 de junho de 2026",
+    requirement: "required",
   },
 ];
 
@@ -246,6 +296,8 @@ export function getVariablesByCategory(
 export const VARIABLE_CATEGORY_ORDER: VariableCategory[] = [
   "cliente",
   "processo",
+  "honorarios",
+  "advogado",
   "escritorio",
   "sistema",
 ];
@@ -253,8 +305,10 @@ export const VARIABLE_CATEGORY_ORDER: VariableCategory[] = [
 export const VARIABLE_CATEGORY_LABELS: Record<VariableCategory, string> = {
   cliente: "Cliente",
   processo: "Processo",
+  honorarios: "Contrato e honorários",
+  advogado: "Advogado(a)",
   escritorio: "Escritório",
-  sistema: "Sistema",
+  sistema: "Datas",
 };
 
 /** Busca a definição de uma variável pela chave. */

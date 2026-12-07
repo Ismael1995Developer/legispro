@@ -4,6 +4,10 @@
  * cliente/processo/escritório.
  */
 
+import type { DocumentBranding } from "./branding";
+import type { DocumentFormatOptions } from "./format-options";
+import type { OfficeIdentity } from "./identidade";
+
 /** Finalidade do documento. */
 export const DOCUMENT_TYPES = [
   "contrato",
@@ -27,7 +31,17 @@ export type DocumentArea = (typeof DOCUMENT_AREAS)[number];
 
 /** Categoria de uma variável (de onde o valor vem). */
 export type VariableCategory =
-  "cliente" | "processo" | "escritorio" | "sistema";
+  "cliente" | "processo" | "honorarios" | "advogado" | "escritorio" | "sistema";
+
+/**
+ * Obrigatoriedade de uma variável quando ela aparece no modelo:
+ * - `required`: sem valor, o documento não pode ser emitido;
+ * - `optional`: sem valor, sai uma linha em branco para preencher à mão;
+ * - `required_pf` / `required_pj`: obrigatória só para cliente pessoa
+ *   física / jurídica (CPF e CNPJ), opcional no outro caso.
+ */
+export type VariableRequirement =
+  "required" | "optional" | "required_pf" | "required_pj";
 
 /** Definição de uma variável disponível para os modelos. */
 export interface DocumentVariable {
@@ -36,6 +50,9 @@ export interface DocumentVariable {
   description: string;
   category: VariableCategory;
   example: string;
+  requirement: VariableRequirement;
+  /** Sem origem em cadastro: sempre preenchida no gerador. */
+  manualOnly?: boolean;
 }
 
 /* ---------- DTOs de modelos (DocumentTemplate) ---------- */
@@ -70,6 +87,13 @@ export interface TemplateListResult {
 
 /* ---------- DTOs de documentos gerados (GeneratedDocument) ---------- */
 
+/** Diagramação gravada na emissão (ver `snapshot.ts`). */
+export interface GeneratedDocLayoutDTO {
+  branding: DocumentBranding;
+  format: DocumentFormatOptions;
+  identity: OfficeIdentity;
+}
+
 export interface GeneratedDocDTO {
   id: number;
   title: string;
@@ -80,6 +104,8 @@ export interface GeneratedDocDTO {
   processId: number | null;
   clientName: string | null;
   processNumber: string | null;
+  /** `null` em documentos anteriores ao snapshot de diagramação. */
+  layout: GeneratedDocLayoutDTO | null;
   createdAt: string;
   updatedAt: string;
 }
