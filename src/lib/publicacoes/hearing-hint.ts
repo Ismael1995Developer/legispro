@@ -23,10 +23,7 @@ export interface HearingHint {
 
 /** Tipos que o formulário de audiência aceita (`HEARING_TYPES`). */
 export type HearingTypeHint =
-  | "Conciliação"
-  | "Instrução"
-  | "UNA"
-  | "Julgamento";
+  "Conciliação" | "Instrução" | "UNA" | "Julgamento";
 
 export interface HearingMention extends HearingHint {
   /** Tipo escrito no texto entre "audiência" e a data; nulo se não houver. */

@@ -61,8 +61,7 @@ function parseStoredUuid(raw: string, now: number): StoredUuid | null {
 
   try {
     const parsed = JSON.parse(trimmedRaw) as
-      | (Partial<StoredUuid> & { value?: unknown })
-      | null;
+      (Partial<StoredUuid> & { value?: unknown }) | null;
 
     if (!parsed || typeof parsed !== "object") return null;
 

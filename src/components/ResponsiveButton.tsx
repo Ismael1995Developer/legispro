@@ -2,8 +2,7 @@ import React from "react";
 import { useDevice } from "@/hooks/useDevice";
 import { cn } from "@/lib/utils";
 
-interface ResponsiveButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+interface ResponsiveButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: "primary" | "secondary" | "outline" | "ghost";
   size?: "sm" | "md" | "lg" | "xl";
   fullWidth?: boolean;
@@ -62,8 +61,10 @@ export function ResponsiveButton({
 }
 
 // Componente de botão com ícone responsivo
-interface ResponsiveIconButtonProps
-  extends Omit<ResponsiveButtonProps, "children"> {
+interface ResponsiveIconButtonProps extends Omit<
+  ResponsiveButtonProps,
+  "children"
+> {
   icon: React.ReactNode;
   label: string;
   showLabel?: boolean;

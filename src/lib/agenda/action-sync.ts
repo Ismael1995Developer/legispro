@@ -272,9 +272,8 @@ export async function applyAgendaEventToAction(
           "Não foi possível identificar quem concluiu esta tarefa.",
         );
       }
-      const { completeWorkflowTask } = await import(
-        "@/lib/casos/complete-task"
-      );
+      const { completeWorkflowTask } =
+        await import("@/lib/casos/complete-task");
       await completeWorkflowTask(db, {
         tenantId,
         actionId: action.id,

@@ -10,10 +10,7 @@ export const GEO_ASKED_KEY = "legispro.geo.askedAt";
 export const NOTIFY_ASKED_KEY = "legispro.notify.askedAt";
 
 export type BrowserPermissionState =
-  | "granted"
-  | "denied"
-  | "prompt"
-  | "unsupported";
+  "granted" | "denied" | "prompt" | "unsupported";
 
 export function shouldRequestPermission(input: {
   state: BrowserPermissionState;

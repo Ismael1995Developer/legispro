@@ -17,10 +17,7 @@ import {
 } from "./reminder-logic";
 
 export type ReminderParentType =
-  | "deadline"
-  | "hearing"
-  | "booking"
-  | "agendaEvent";
+  "deadline" | "hearing" | "booking" | "agendaEvent";
 
 function parentWhere(type: ReminderParentType, id: number) {
   switch (type) {

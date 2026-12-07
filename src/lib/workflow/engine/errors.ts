@@ -68,9 +68,7 @@ export class WorkflowSignalNotAcceptedError extends WorkflowError {
 }
 
 export type DecisionOptionErrorCode =
-  | "DECISION_NOT_CURRENT"
-  | "UNKNOWN_OPTION"
-  | "OTHER_TEXT_REQUIRED";
+  "DECISION_NOT_CURRENT" | "UNKNOWN_OPTION" | "OTHER_TEXT_REQUIRED";
 
 export class WorkflowDecisionOptionError extends WorkflowError {
   constructor(

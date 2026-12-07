@@ -22,9 +22,7 @@ export function normalizeForMatch(value: string): string {
 }
 
 export type PublicationContentKind =
-  | "PUBLICACAO"
-  | "INTIMACAO"
-  | "MOVIMENTACAO";
+  "PUBLICACAO" | "INTIMACAO" | "MOVIMENTACAO";
 
 /** Tipo de conteúdo a partir do `tipoComunicacao`. */
 export function contentKind(tipo: string): PublicationContentKind {

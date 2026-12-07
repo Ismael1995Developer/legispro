@@ -25,12 +25,10 @@ const {
   LEGACY_SESSION_MAX_LIFETIME_S,
 } = await import("./session-token");
 const { getPurposeKey } = await import("@/lib/jwt-secret");
-const { signToken, verifyToken, getSession, getCurrentUser } = await import(
-  "@/lib/auth"
-);
-const { signGoogleOAuthState, verifyGoogleOAuthState } = await import(
-  "@/lib/integracoes/google"
-);
+const { signToken, verifyToken, getSession, getCurrentUser } =
+  await import("@/lib/auth");
+const { signGoogleOAuthState, verifyGoogleOAuthState } =
+  await import("@/lib/integracoes/google");
 const { readSupportClaim } = await import("@/lib/platform/support-session");
 
 const SESSION = { userId: 7, email: "admin@a.test", role: "ADMIN" };

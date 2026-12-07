@@ -265,9 +265,9 @@ async function fetchPeriodEntries(
   // DIRETO) — não depende deste relacionamento.
   const hasProcessFilter = Boolean(
     filters.area ||
-      filters.responsibleId ||
-      filters.processId ||
-      filters.clientId,
+    filters.responsibleId ||
+    filters.processId ||
+    filters.clientId,
   );
   const process = hasProcessFilter
     ? processFilter(filters, tenantId)

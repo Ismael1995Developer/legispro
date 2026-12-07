@@ -95,8 +95,7 @@ export function issuesToFieldErrors(
 }
 
 type Validated<T> =
-  | { ok: true; data: T }
-  | { ok: false; errors: RecurrenceFieldErrors };
+  { ok: true; data: T } | { ok: false; errors: RecurrenceFieldErrors };
 
 /** Validação da criação com o schema da API. v1: sempre despesa. */
 export function validateCreate(

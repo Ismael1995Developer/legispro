@@ -31,8 +31,7 @@ export const BLOCKED_DATABASE_URL =
   "postgresql://blocked:blocked@127.0.0.1:9/no_test_database_configured";
 
 export type TestDatabaseCheck =
-  | { ok: true; url: string; database: string }
-  | { ok: false; reason: string };
+  { ok: true; url: string; database: string } | { ok: false; reason: string };
 
 /** Valida uma URL candidata a banco de teste. Não conecta. */
 export function checkTestDatabaseUrl(

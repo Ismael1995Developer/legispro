@@ -322,8 +322,7 @@ export default function AcoesKanban({
       return;
     }
     const action = event.active.data.current?.action as
-      | LegalActionDTO
-      | undefined;
+      LegalActionDTO | undefined;
     if (action) void moveAction(action, over.id);
   }
 

@@ -140,8 +140,7 @@ export async function createAttendance(
       area: input.area,
       summary: input.summary ?? null,
       answers: (input.answers ?? undefined) as
-        | Prisma.InputJsonValue
-        | undefined,
+        Prisma.InputJsonValue | undefined,
       estimatedValue: input.estimatedValue ?? null,
       notes: input.notes ?? null,
       processId: input.processId ?? null,

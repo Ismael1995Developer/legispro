@@ -572,8 +572,7 @@ export const agreementAdapter: EntityAdapter<
       installmentAmount!,
       firstDueDate!,
       (resolveLabeledCell(row.frequency, FREQUENCY_OPTIONS) as
-        | AgreementFrequency
-        | undefined) ?? "monthly",
+        AgreementFrequency | undefined) ?? "monthly",
     );
 
     const candidate = {

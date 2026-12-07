@@ -145,10 +145,7 @@ export function imageSize(
 }
 
 export type LogoDimensionProblem =
-  | "too-small"
-  | "too-large"
-  | "too-many-pixels"
-  | "aspect";
+  "too-small" | "too-large" | "too-many-pixels" | "aspect";
 
 /** Confere as dimensões. `null` = ok. */
 export function checkLogoDimensions(size: {

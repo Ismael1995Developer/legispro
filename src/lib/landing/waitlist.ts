@@ -59,8 +59,7 @@ export interface WaitlistSignup {
 }
 
 export type WaitlistSignupResult =
-  | { ok: true }
-  | { ok: false; status: number; error: string };
+  { ok: true } | { ok: false; status: number; error: string };
 
 /** Encaminha o cadastro já validado. Nunca lança. */
 export async function submitWaitlistSignup(

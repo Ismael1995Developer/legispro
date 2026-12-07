@@ -27,9 +27,7 @@ export interface AgreementPartnerInput {
   includeSuccumbency?: boolean;
   /** Percentual (nunca `fixo`); omitido = o do vínculo ou o padrão. */
   participationType?:
-    | "percentual_contratual"
-    | "percentual_sucumbencia"
-    | "percentual_ambos";
+    "percentual_contratual" | "percentual_sucumbencia" | "percentual_ambos";
 }
 
 const NEW_LINK_TYPE = "percentual_contratual";

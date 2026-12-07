@@ -618,8 +618,8 @@ export default function AcordoForm({
                         row.discountAmount;
                       const customized = Boolean(
                         row.adjustmentAmount ||
-                          row.discountAmount ||
-                          row.customNote,
+                        row.discountAmount ||
+                        row.customNote,
                       );
                       return (
                         <tr

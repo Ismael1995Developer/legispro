@@ -136,9 +136,9 @@ export async function completeMonitoringOnboarding(
           db,
         );
       } catch (error) {
-        if (
-          !(error instanceof MonitoredOabError && error.code === "OAB_LIMIT")
-        ) {
+        if (!(
+          error instanceof MonitoredOabError && error.code === "OAB_LIMIT"
+        )) {
           throw error;
         }
         offers.push({

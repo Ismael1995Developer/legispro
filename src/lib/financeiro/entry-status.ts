@@ -6,11 +6,7 @@
 import { dateOnlyKey, saoPauloDateKey, startOfDateOnlyDay } from "@/lib/datas";
 
 export type EntryStatus =
-  | "pago"
-  | "parcial"
-  | "vencido"
-  | "pendente"
-  | "cancelado";
+  "pago" | "parcial" | "vencido" | "pendente" | "cancelado";
 
 type Money = number | { toString(): string } | null | undefined;
 

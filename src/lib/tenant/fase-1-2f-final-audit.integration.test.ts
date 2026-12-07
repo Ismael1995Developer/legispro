@@ -46,27 +46,20 @@ const {
   updateUser,
   UserRepositoryError,
 } = await import("@/lib/users/repository");
-const { listRoles, getRole, updateRole, RoleError } = await import(
-  "@/lib/roles/repository"
-);
-const { listDepartments, getDepartment } = await import(
-  "@/lib/departments/repository"
-);
-const { listOptions, createOption } = await import(
-  "@/lib/config/options-repository"
-);
-const { countActiveUsersManagers } = await import(
-  "@/lib/permissions/repository"
-);
-const { purgeOldLeads, purgeOldLeadsAllTenants } = await import(
-  "@/lib/crm/retention"
-);
-const { syncDeadline, removeDeadlineEvent } = await import(
-  "@/lib/agenda/google-sync"
-);
-const { createImportBatch, getImportBatch, listHistory } = await import(
-  "@/lib/dados/repository"
-);
+const { listRoles, getRole, updateRole, RoleError } =
+  await import("@/lib/roles/repository");
+const { listDepartments, getDepartment } =
+  await import("@/lib/departments/repository");
+const { listOptions, createOption } =
+  await import("@/lib/config/options-repository");
+const { countActiveUsersManagers } =
+  await import("@/lib/permissions/repository");
+const { purgeOldLeads, purgeOldLeadsAllTenants } =
+  await import("@/lib/crm/retention");
+const { syncDeadline, removeDeadlineEvent } =
+  await import("@/lib/agenda/google-sync");
+const { createImportBatch, getImportBatch, listHistory } =
+  await import("@/lib/dados/repository");
 const { requireBatchForEntity } = await import("@/lib/dados/route-helpers");
 
 const dbUrl = process.env.DATABASE_URL ?? "";

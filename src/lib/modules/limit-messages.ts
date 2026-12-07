@@ -4,11 +4,7 @@
  */
 
 export type LimitResource =
-  | "users"
-  | "activeProcesses"
-  | "storage"
-  | "djenOabs"
-  | "sijOabs";
+  "users" | "activeProcesses" | "storage" | "djenOabs" | "sijOabs";
 
 /** Mensagem de limite atingido, com o caminho de contratação. */
 export function limitReachedMessage(resource: LimitResource): string {
