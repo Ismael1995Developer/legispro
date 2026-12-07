@@ -133,16 +133,8 @@ export default function DocumentFormatControls({
             />
           </div>
 
-          {/* Margens e indentação */}
+          {/* Indentação (margens ficam na identidade visual do documento) */}
           <div className="grid grid-cols-2 gap-3">
-            <NumberField
-              label="Margem lateral (pt)"
-              min={24}
-              max={120}
-              step={2}
-              value={value.sideMargin}
-              onChange={(v) => set("sideMargin", v)}
-            />
             <NumberField
               label="Recuo 1ª linha (pt)"
               min={0}

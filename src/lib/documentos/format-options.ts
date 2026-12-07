@@ -4,7 +4,8 @@
  * pode ser plugado em outros geradores de PDF do painel.
  *
  * Persistido em localStorage (`lf_doc_format`) para lembrar a preferência
- * do usuário entre sessões.
+ * do usuário entre sessões, e gravado no snapshot de cada documento gerado
+ * (o PDF baixado depois sai com a mesma formatação).
  */
 
 export type PdfFontFamily = "helvetica" | "times" | "courier";
@@ -21,8 +22,6 @@ export interface DocumentFormatOptions {
   lineHeight: number;
   /** Espaço extra entre parágrafos, em "linhas" (0 = uma linha em branco). */
   paragraphSpacing: number;
-  /** Margem lateral (pt). */
-  sideMargin: number;
   /** Alinhamento do corpo. */
   textAlign: TextAlign;
   /** Indentação da primeira linha do parágrafo (pt). */
@@ -37,7 +36,6 @@ export const DEFAULT_FORMAT: DocumentFormatOptions = {
   titleFontSize: 13,
   lineHeight: 1.45,
   paragraphSpacing: 0.5,
-  sideMargin: 64,
   textAlign: "justify",
   firstLineIndent: 0,
   boldTitle: true,
@@ -62,11 +60,42 @@ export function loadFormatOptions(): DocumentFormatOptions {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_FORMAT;
-    const parsed = JSON.parse(raw) as Partial<DocumentFormatOptions>;
-    return { ...DEFAULT_FORMAT, ...parsed };
+    return normalizeFormat(JSON.parse(raw));
   } catch {
     return DEFAULT_FORMAT;
   }
+}
+
+const clamp = (v: unknown, min: number, max: number, fallback: number) =>
+  typeof v === "number" && Number.isFinite(v)
+    ? Math.min(max, Math.max(min, v))
+    : fallback;
+
+/**
+ * Valor de localStorage, de snapshot ou de requisição → opções válidas.
+ * Campo ausente ou fora da faixa volta ao padrão (a margem lateral antiga,
+ * `sideMargin`, é ignorada: margens agora são da identidade visual).
+ */
+export function normalizeFormat(value: unknown): DocumentFormatOptions {
+  const v =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const d = DEFAULT_FORMAT;
+  return {
+    fontFamily: FONT_OPTIONS.some((o) => o.value === v.fontFamily)
+      ? (v.fontFamily as PdfFontFamily)
+      : d.fontFamily,
+    bodyFontSize: clamp(v.bodyFontSize, 8, 18, d.bodyFontSize),
+    titleFontSize: clamp(v.titleFontSize, 10, 28, d.titleFontSize),
+    lineHeight: clamp(v.lineHeight, 1, 2.5, d.lineHeight),
+    paragraphSpacing: clamp(v.paragraphSpacing, 0, 3, d.paragraphSpacing),
+    textAlign: ALIGN_OPTIONS.some((o) => o.value === v.textAlign)
+      ? (v.textAlign as TextAlign)
+      : d.textAlign,
+    firstLineIndent: clamp(v.firstLineIndent, 0, 60, d.firstLineIndent),
+    boldTitle: typeof v.boldTitle === "boolean" ? v.boldTitle : d.boldTitle,
+  };
 }
 
 export function saveFormatOptions(opts: DocumentFormatOptions): void {

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { FileSignature } from "lucide-react";
-import { downloadDocumentPdf } from "@/lib/documentos/pdf";
+import { downloadGeneratedDocument } from "./documentos/document-identity-client";
 import {
   DOCUMENT_TYPE_LABELS,
   DOCUMENT_TYPE_BADGE,
@@ -58,7 +58,7 @@ export default function ClienteDocumentos({
               className="flex items-center justify-between gap-2 py-2"
             >
               <button
-                onClick={() => void downloadDocumentPdf(d.title, d.content)}
+                onClick={() => void downloadGeneratedDocument(d)}
                 className="text-sm text-primary-dark hover:underline truncate text-left"
                 title="Baixar PDF"
               >
