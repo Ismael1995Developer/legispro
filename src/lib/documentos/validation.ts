@@ -58,8 +58,13 @@ export const generateDocumentSchema = z.object({
   /** Valores revisados/completados no gerador. Sobrescrevem o cadastro
    * só neste documento (o cadastro não muda). */
   values: z.record(z.string(), z.string().max(2000)).optional(),
-  /** Advogado(a) que assina (membro do escritório com OAB). */
-  lawyerId: optId,
+  /** Advogado(a) que assina: chave de `listLawyerOptions`
+   * (`usuario:<id>` ou `oab:<id>`), conferida de novo no servidor. */
+  lawyerKey: z
+    .string()
+    .trim()
+    .regex(/^(usuario|oab):\d{1,10}$/, "Advogado(a) inválido(a).")
+    .optional(),
   /** Identidade visual deste documento (parte do padrão do escritório). */
   branding: documentBrandingSchema.optional(),
   /** Formatação tipográfica deste documento (normalizada no repositório). */

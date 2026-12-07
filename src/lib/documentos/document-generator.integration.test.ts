@@ -19,9 +19,10 @@ import {
   saveOfficeIdentity,
   saveOfficeLogo,
 } from "./branding-repository";
-import { generateDocument } from "./document-repository";
+import { generateDocument, getGeneratedDoc } from "./document-repository";
 import { LOGO_SETTING_KEY } from "./logo-image";
 import { readLayoutSnapshot } from "./snapshot";
+import { listLawyerOptions } from "./variable-sources";
 import { normalizeBranding } from "./branding";
 
 describe.skipIf(!isSafeTestDatabase(process.env.DATABASE_URL))(
@@ -37,6 +38,7 @@ describe.skipIf(!isSafeTestDatabase(process.env.DATABASE_URL))(
     let clientA: { id: number };
     let clientB: { id: number };
     let templateA: { id: number };
+    const extraUsers: number[] = [];
 
     const plan = (storageGb: number) => ({
       modules: ["essencial"],
@@ -111,8 +113,11 @@ describe.skipIf(!isSafeTestDatabase(process.env.DATABASE_URL))(
       await prisma.auditLog.deleteMany({ where: { tenantId } });
       await prisma.auditLog.deleteMany({ where: { actorId: actor.id } });
       await prisma.department.deleteMany({ where: { tenantId } });
+      await prisma.monitoredOab.deleteMany({ where: { tenantId } });
       await prisma.tenant.deleteMany({ where: { id: tenantId } });
-      await prisma.user.deleteMany({ where: { id: actor.id } });
+      await prisma.user.deleteMany({
+        where: { id: { in: [actor.id, ...extraUsers] } },
+      });
       await prisma.$disconnect();
     });
 
@@ -212,6 +217,176 @@ describe.skipIf(!isSafeTestDatabase(process.env.DATABASE_URL))(
       expect(snap?.identity.name).toBe("Escritório Exemplo Advocacia");
       // O logotipo não é copiado para cada documento.
       expect(JSON.stringify(row.data)).not.toMatch(/base64|iVBOR/);
+    });
+
+    describe("escritório com vários profissionais", () => {
+      const lawyer = (name: string, n: string) =>
+        prisma.user.create({
+          data: {
+            name,
+            email: `oab-${n}-${suffix}@example.test`,
+            passwordHash: "x",
+            oabState: "SP",
+            oabNumber: n,
+          },
+          select: { id: true },
+        });
+      const member = (tenantId: string, userId: number, active = true) =>
+        prisma.tenantMembership.create({ data: { tenantId, userId, active } });
+      const emit = (lawyerKey: string) =>
+        generateDocument(
+          {
+            templateId: templateA.id,
+            clientId: clientA.id,
+            lawyerKey,
+            values: { objeto_servico: "a prestação de serviço fictício" },
+          },
+          {
+            tenantId: T_A,
+            userId: actor.id,
+            clients: allScope(actor.id),
+            processes: null,
+          },
+        );
+
+      let first: { id: number };
+      let second: { id: number };
+      let otherOffice: { id: number };
+      let inactive: { id: number };
+      let registered: { id: number };
+      let unnamed: { id: number };
+      let registeredOtherOffice: { id: number };
+      let registeredInactive: { id: number };
+
+      beforeAll(async () => {
+        first = await lawyer("Dra. Primeira Exemplo", "222222");
+        second = await lawyer("Dr. Segundo Exemplo", "333333");
+        otherOffice = await lawyer("Dra. Outro Escritório", "444444");
+        inactive = await lawyer("Dr. Inativo Exemplo", "555555");
+        extraUsers.push(first.id, second.id, otherOffice.id, inactive.id);
+        await member(T_A, first.id);
+        await member(T_A, second.id);
+        await member(T_B, otherOffice.id);
+        await member(T_A, inactive.id, false);
+        // OABs cadastradas em Configurações → OABs e publicações.
+        const oab = (
+          tenantId: string,
+          number: string,
+          label: string | null,
+          userId: number | null = null,
+        ) =>
+          prisma.monitoredOab.create({
+            data: {
+              tenantId,
+              uf: "SP",
+              number,
+              label,
+              userId,
+              source: "MANUAL",
+            },
+            select: { id: true },
+          });
+        registered = await oab(T_A, "666666", "Dra. Cadastrada Exemplo");
+        unnamed = await oab(T_A, "777777", null);
+        registeredOtherOffice = await oab(T_B, "888888", "Dr. Alheio Exemplo");
+        registeredInactive = await oab(T_A, "999999", null, inactive.id);
+      });
+
+      it("lista quem pode assinar: membros com OAB e OABs cadastradas com nome", async () => {
+        const options = await listLawyerOptions(T_A);
+        const byOab = new Map(options.map((o) => [o.oab, o]));
+        expect(byOab.get("OAB/SP 222.222")?.name).toBe("Dra. Primeira Exemplo");
+        expect(byOab.get("OAB/SP 333.333")?.name).toBe("Dr. Segundo Exemplo");
+        expect(byOab.get("OAB/SP 666.666")).toMatchObject({
+          key: `oab:${registered.id}`,
+          name: "Dra. Cadastrada Exemplo",
+          userId: null,
+        });
+        // Sem nome, de outro escritório ou de membro inativo: fora.
+        for (const n of [
+          "777.777",
+          "888.888",
+          "999.999",
+          "555.555",
+          "444.444",
+        ]) {
+          expect(byOab.has(`OAB/SP ${n}`), n).toBe(false);
+        }
+      });
+
+      it("emite com o(a) escolhido(a): nome e OAB do mesmo cadastro, também no timbrado", async () => {
+        const doc = await emit(`usuario:${second.id}`);
+        expect(doc.content).toContain("Dr. Segundo Exemplo — OAB/SP 333.333");
+        expect(doc.content).not.toContain("Dra. Primeira Exemplo");
+        expect(doc.layout?.identity.lawyerName).toBe("Dr. Segundo Exemplo");
+        expect(doc.layout?.identity.oab).toBe("OAB/SP 333.333");
+
+        const other = await emit(`usuario:${first.id}`);
+        expect(other.content).toContain(
+          "Dra. Primeira Exemplo — OAB/SP 222.222",
+        );
+
+        const fromRegistry = await emit(`oab:${registered.id}`);
+        expect(fromRegistry.content).toContain(
+          "Dra. Cadastrada Exemplo — OAB/SP 666.666",
+        );
+        expect(fromRegistry.layout?.identity.oab).toBe("OAB/SP 666.666");
+      });
+
+      it("advogado(a) de outro escritório ou inativo(a): 400 e nada é gravado", async () => {
+        const before = await prisma.generatedDocument.count({
+          where: { clientId: clientA.id },
+        });
+        for (const key of [
+          `usuario:${otherOffice.id}`,
+          `usuario:${inactive.id}`,
+          `oab:${unnamed.id}`,
+          `oab:${registeredOtherOffice.id}`,
+          `oab:${registeredInactive.id}`,
+        ]) {
+          const err = await emit(key).catch((e) => e);
+          expect(err.status, key).toBe(400);
+        }
+        expect(
+          await prisma.generatedDocument.count({
+            where: { clientId: clientA.id },
+          }),
+        ).toBe(before);
+      });
+    });
+
+    it("documento histórico (sem snapshot) não é alterado por mudança de identidade", async () => {
+      const legacyContent =
+        "DECLARAÇÃO\n\nTexto emitido antes do gerador novo — Cliente Fictício A.";
+      const legacyData = { nome_cliente: "Cliente Fictício A" };
+      const legacy = await prisma.generatedDocument.create({
+        data: {
+          title: "Documento antigo",
+          type: "declaracao",
+          content: legacyContent,
+          data: legacyData,
+          clientId: clientA.id,
+        },
+      });
+
+      await saveOfficeIdentity(T_A, actor.id, {
+        name: "Escritório Renomeado",
+        lawyerName: "Dra. Exemplo",
+        oab: "OAB/SP 111.111",
+      });
+      await saveOfficeLogo(T_A, actor.id, makePng(600, 200));
+
+      const row = await prisma.generatedDocument.findUniqueOrThrow({
+        where: { id: legacy.id },
+      });
+      expect(row.content).toBe(legacyContent);
+      expect(row.data).toEqual(legacyData);
+      expect(row.updatedAt.getTime()).toBe(legacy.updatedAt.getTime());
+
+      const dto = await getGeneratedDoc(legacy.id, T_A);
+      expect(dto?.content).toBe(legacyContent);
+      // Sem snapshot: o padrão atual do escritório só DESENHA o PDF.
+      expect(dto?.layout).toBeNull();
     });
 
     it("cliente de outro escritório: 404 (nunca vaza que existe)", async () => {

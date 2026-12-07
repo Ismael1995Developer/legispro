@@ -17,7 +17,7 @@ const optionalId = (value: string | null): number | null => {
 };
 
 /**
- * GET /api/painel/documentos/variaveis?clientId&processId&lawyerId — valores
+ * GET /api/painel/documentos/variaveis?clientId&processId&lawyerKey — valores
  * já cadastrados (e autorizados) para as variáveis, com a origem de cada um,
  * e a lista de advogados(as) que podem assinar. A prévia cruza isso com o
  * modelo e com o que a pessoa completou usando o MESMO resolvedor do
@@ -30,7 +30,8 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const clientId = optionalId(searchParams.get("clientId"));
     const processId = optionalId(searchParams.get("processId"));
-    const lawyerId = optionalId(searchParams.get("lawyerId"));
+    // Chave fora do formato → 400 em `loadVariableSources` (não existe).
+    const lawyerKey = searchParams.get("lawyerKey") || null;
 
     const grants = await documentScopeGrants({
       client: clientId !== null,
@@ -41,7 +42,7 @@ export async function GET(req: NextRequest) {
       tenantId: tenant.tenantId,
       clientId,
       processId,
-      lawyerId,
+      lawyerKey,
       office: identityFields(identity.resolved),
       ...grants,
     });

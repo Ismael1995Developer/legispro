@@ -104,7 +104,7 @@ export default function DocumentGenerator({
   const [clientResults, setClientResults] = useState<ClientOption[]>([]);
   const [processes, setProcesses] = useState<ProcessOption[]>([]);
   const [processId, setProcessId] = useState("");
-  const [lawyerId, setLawyerId] = useState("");
+  const [lawyerKey, setLawyerKey] = useState("");
 
   const [autoData, setAutoData] = useState<AutoData | null>(null);
   const [autoError, setAutoError] = useState<string | null>(null);
@@ -200,7 +200,7 @@ export default function DocumentGenerator({
     const params = new URLSearchParams();
     if (clientId) params.set("clientId", String(clientId));
     if (processId) params.set("processId", processId);
-    if (lawyerId) params.set("lawyerId", lawyerId);
+    if (lawyerKey) params.set("lawyerKey", lawyerKey);
     let alive = true;
     setAutoError(null);
     fetch(`/api/painel/documentos/variaveis?${params}`)
@@ -214,7 +214,7 @@ export default function DocumentGenerator({
     return () => {
       alive = false;
     };
-  }, [clientId, processId, lawyerId]);
+  }, [clientId, processId, lawyerKey]);
 
   const resolution = useMemo(() => {
     if (!template) return null;
@@ -313,7 +313,7 @@ export default function DocumentGenerator({
           templateId,
           clientId,
           processId: processId || undefined,
-          lawyerId: lawyerId || undefined,
+          lawyerKey: lawyerKey || undefined,
           values: Object.keys(values).length ? values : undefined,
           branding: effectiveBranding ?? undefined,
           format,
@@ -483,12 +483,12 @@ export default function DocumentGenerator({
           </label>
           <Select
             id="gerador-advogado"
-            value={lawyerId}
-            onChange={(e) => setLawyerId(e.target.value)}
+            value={lawyerKey}
+            onChange={(e) => setLawyerKey(e.target.value)}
             placeholder="Automático (responsável ou padrão do escritório)"
           >
             {(autoData?.lawyers ?? []).map((l) => (
-              <option key={l.id} value={l.id}>
+              <option key={l.key} value={l.key}>
                 {l.name} · {l.oab}
               </option>
             ))}

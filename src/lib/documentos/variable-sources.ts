@@ -7,7 +7,8 @@
  * - processo: no escopo de `processes:VIEW` e do MESMO cliente;
  * - honorários: só com processo autorizado (mesma permissão da tela de
  *   honorários, `processes:VIEW`);
- * - advogado(a): só quem é membro ativo do escritório e tem OAB.
+ * - advogado(a): OAB cadastrada no escritório ou membro ativo com OAB
+ *   (ver `listLawyerOptions`).
  *
  * Registro de outro escritório vira 404 (nunca 403): não confirma que o id
  * existe (MULTITENANCY_SECURITY.md).
@@ -38,47 +39,78 @@ export interface ScopeGrant {
 }
 
 export interface LawyerOption {
-  id: number;
+  /**
+   * `usuario:<id>` (OAB no perfil de um membro) ou `oab:<id>` (OAB
+   * cadastrada em Configurações → OABs e publicações). Nome e OAB de uma
+   * opção vêm sempre do MESMO cadastro.
+   */
+  key: string;
+  /** Membro do escritório por trás da opção, quando houver. */
+  userId: number | null;
   name: string;
   oab: string;
 }
 
 /**
- * Advogados(as) do escritório que podem assinar: membros ativos com OAB
- * (do próprio perfil ou de uma OAB cadastrada vinculada à pessoa).
+ * Advogados(as) que podem assinar pelo escritório:
+ *
+ * - OABs cadastradas no escritório (Configurações → OABs e publicações):
+ *   com o nome do membro vinculado ou, sem vínculo, com o nome informado no
+ *   cadastro. OAB vinculada a quem não é mais membro ativo fica de fora; sem
+ *   nome, também (nunca uma OAB sem a pessoa).
+ * - Membros ativos com OAB no próprio perfil, se essa OAB ainda não apareceu.
+ *
+ * Um escritório com vários profissionais escolhe quem assina no gerador.
  */
 export async function listLawyerOptions(
   tenantId: string,
 ): Promise<LawyerOption[]> {
-  const members = await prisma.tenantMembership.findMany({
-    where: { tenantId, active: true, user: { active: true } },
-    select: {
-      user: {
-        select: {
-          id: true,
-          name: true,
-          oabNumber: true,
-          oabState: true,
-          monitoredOabs: {
-            where: { tenantId },
-            orderBy: { id: "asc" },
-            take: 1,
-            select: { uf: true, number: true },
-          },
+  const [members, registered] = await Promise.all([
+    prisma.tenantMembership.findMany({
+      where: { tenantId, active: true, user: { active: true } },
+      select: {
+        user: {
+          select: { id: true, name: true, oabNumber: true, oabState: true },
         },
       },
-    },
-  });
+    }),
+    prisma.monitoredOab.findMany({
+      where: { tenantId },
+      orderBy: { id: "asc" },
+      select: { id: true, uf: true, number: true, label: true, userId: true },
+    }),
+  ]);
+  const activeNames = new Map(
+    members.map(({ user }) => [user.id, user.name.trim()]),
+  );
+
   const options: LawyerOption[] = [];
+  const seen = new Set<string>();
+  const add = (option: LawyerOption) => {
+    if (!option.oab || !option.name || seen.has(option.oab)) return;
+    seen.add(option.oab);
+    options.push(option);
+  };
+
+  for (const row of registered) {
+    if (row.userId !== null && !activeNames.has(row.userId)) continue;
+    add({
+      key: `oab:${row.id}`,
+      userId: row.userId,
+      name:
+        row.userId !== null
+          ? (activeNames.get(row.userId) ?? "")
+          : (row.label ?? "").trim(),
+      oab: formatOab(row.uf, row.number),
+    });
+  }
   for (const { user } of members) {
-    const oab =
-      formatOab(user.oabState, user.oabNumber) ||
-      (user.monitoredOabs[0]
-        ? formatOab(user.monitoredOabs[0].uf, user.monitoredOabs[0].number)
-        : "");
-    if (oab && user.name.trim()) {
-      options.push({ id: user.id, name: user.name.trim(), oab });
-    }
+    add({
+      key: `usuario:${user.id}`,
+      userId: user.id,
+      name: user.name.trim(),
+      oab: formatOab(user.oabState, user.oabNumber),
+    });
   }
   return options.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
@@ -88,7 +120,8 @@ export interface LoadSourcesInput {
   /** Sem cliente (prévia antes da escolha): só escritório, advogado e datas. */
   clientId: number | null;
   processId?: number | null;
-  lawyerId?: number | null;
+  /** Chave de `LawyerOption` escolhida no gerador. */
+  lawyerKey?: string | null;
   office: OfficeIdentity;
   /** `null` só quando não há cliente na requisição. */
   clients: ScopeGrant | null;
@@ -160,10 +193,11 @@ export async function loadVariableSources(
   }
 
   const lawyers = await listLawyerOptions(input.tenantId);
-  const byId = new Map(lawyers.map((l) => [l.id, l]));
+  const byUser = (userId: number | null | undefined) =>
+    userId ? lawyers.find((l) => l.userId === userId) : undefined;
   let lawyer: LawyerSource | null = null;
-  if (input.lawyerId) {
-    const chosen = byId.get(input.lawyerId);
+  if (input.lawyerKey) {
+    const chosen = lawyers.find((l) => l.key === input.lawyerKey);
     if (!chosen) {
       throw httpError(
         "Advogado(a) inválido(a): escolha alguém do escritório com OAB.",
@@ -172,12 +206,8 @@ export async function loadVariableSources(
     }
     lawyer = { name: chosen.name, oab: chosen.oab, origin: "selecionado" };
   } else {
-    const fromProcess = process?.responsibleLawyerId
-      ? byId.get(process.responsibleLawyerId)
-      : undefined;
-    const fromClient = client?.responsibleLawyerId
-      ? byId.get(client.responsibleLawyerId)
-      : undefined;
+    const fromProcess = byUser(process?.responsibleLawyerId);
+    const fromClient = byUser(client?.responsibleLawyerId);
     if (fromProcess) {
       lawyer = { ...pick(fromProcess), origin: "processo" };
     } else if (fromClient) {

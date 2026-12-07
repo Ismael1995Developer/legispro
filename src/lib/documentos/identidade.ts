@@ -163,10 +163,13 @@ export function resolveOfficeIdentity(
   const oab = fallbacks.primaryOab;
   if (oab) {
     // Nome e OAB só são deduzidos JUNTOS, do mesmo cadastro: nunca uma OAB
-    // deduzida ao lado de um nome digitado para outra pessoa (ou vice-versa).
-    if (!profile.oab && !profile.lawyerName) {
-      fill("oab", formatOab(oab.uf, oab.number), "oab");
-      fill("lawyerName", oab.label, "oab");
+    // deduzida ao lado de um nome digitado para outra pessoa (ou vice-versa),
+    // nem uma OAB cadastrada sem nome (OAB sem a pessoa).
+    const oabText = formatOab(oab.uf, oab.number);
+    const label = (oab.label ?? "").trim();
+    if (!profile.oab && !profile.lawyerName && oabText && label) {
+      fill("oab", oabText, "oab");
+      fill("lawyerName", label, "oab");
     }
   }
   const unitDoc = fallbacks.primaryUnitDocument;

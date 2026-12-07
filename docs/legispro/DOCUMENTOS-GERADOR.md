@@ -140,6 +140,24 @@ completa os campos à mão.
 O valor revisado no gerador vale **só para aquele documento**: o cadastro
 não muda.
 
+### Quem pode assinar
+
+O campo "Advogado(a) que assina" lista (`listLawyerOptions`):
+
+- as OABs cadastradas em **Configurações → OABs e publicações**, com o nome
+  do membro vinculado ou, sem vínculo, com o nome informado no cadastro;
+- os membros ativos com OAB no próprio perfil, se essa OAB ainda não
+  apareceu.
+
+Ficam de fora: OAB sem nome, OAB vinculada a quem não é mais membro ativo e
+qualquer cadastro de outro escritório. A escolha vai para a API como chave
+(`usuario:<id>` ou `oab:<id>`) e é conferida de novo no servidor. Chave fora
+da lista dá **400** e nada é gravado. Nome e OAB saem sempre do mesmo
+cadastro, no texto e no timbrado.
+
+Num escritório com vários profissionais, cadastre a OAB de cada um com o
+nome. Sem escolha no gerador, vale a ordem da tabela acima.
+
 ## Permissões e isolamento
 
 | Rota                                                 | Permissão                                            | Observação                                                                  |
@@ -163,6 +181,66 @@ Em modo somente leitura, as gravações (`EDIT`/`CREATE`) são recusadas por
 - O **logotipo não é copiado** para cada documento, para não multiplicar o
   uso da cota. Um documento antigo baixado depois da troca do logotipo sai
   com o logotipo novo.
+
+## Escritórios que usavam `OFFICE_*`
+
+Antes deste gerador, nome, advogado(a), OAB, CNPJ, endereço e contato do
+timbrado vinham de variáveis de ambiente do servidor (`OFFICE_NAME`,
+`OFFICE_OAB` etc., lidas por `src/lib/documentos/office.ts`). Era um único
+conjunto por instalação. Agora cada escritório tem o seu cadastro, e essas
+variáveis **não são mais lidas**.
+
+Os valores não são copiados automaticamente: copiar um dado global para um
+escritório poderia pôr os dados de um escritório nos documentos de outro.
+Quem usava `OFFICE_*` refaz o cadastro uma vez, pela tela.
+
+### Passo a passo
+
+1. **Antes de publicar a versão**, o operador anota os valores atuais de
+   `OFFICE_*` do servidor. Guarde em local privado, nunca em issue, PR ou
+   chat público.
+2. Depois de publicar, alguém com permissão `settings:EDIT` no escritório
+   abre **Configurações → Documentos e identidade visual**
+   (`/painel/configuracoes/identidade-documentos`) e preenche os campos:
+
+   | Variável antiga                 | Campo novo                                         |
+   | ------------------------------- | -------------------------------------------------- |
+   | `OFFICE_NAME`                   | Nome do escritório                                 |
+   | `OFFICE_LAWYER_NAME`            | Advogado(a) padrão (preencha junto com a OAB)      |
+   | `OFFICE_OAB`                    | OAB, no formato `OAB/SP 123.456`                   |
+   | `OFFICE_CNPJ`                   | CNPJ                                               |
+   | `OFFICE_ADDRESS`                | Endereço (sem cidade/UF)                           |
+   | `OFFICE_CITY` / `OFFICE_STATE`  | Cidade / UF                                        |
+   | `OFFICE_CITY_STATE`             | não existe mais: o texto é montado com Cidade + UF |
+   | `OFFICE_PHONE` / `OFFICE_EMAIL` | Telefone / E-mail                                  |
+
+3. Se o escritório tem **mais de um profissional**, cadastre a OAB de cada um,
+   com o nome, em **Configurações → OABs e publicações**. Assim cada um aparece
+   no gerador (ver "Quem pode assinar").
+4. Se quiser o logotipo no timbrado, envie-o na mesma tela (PNG ou JPG, até
+   1 MB). Sem logotipo, o documento sai limpo, sem imagem.
+5. Gere a **prévia** de um modelo com um cliente de teste e confira o
+   timbrado, o rodapé e as assinaturas antes de emitir.
+6. Com o cadastro conferido, o operador **remove** as `OFFICE_*` do ambiente.
+   Elas já não são lidas; tirá-las evita confusão.
+
+### Se nada for feito
+
+- O timbrado usa o que dá para deduzir do próprio escritório: o nome do
+  escritório, a primeira OAB cadastrada (com o nome dela) e o CNPJ da
+  unidade principal. A tela mostra a origem de cada valor.
+- O que não tiver origem fica vazio. Se um modelo exigir o dado (por exemplo
+  `{{oab}}`), a emissão fica bloqueada até alguém escolher ou completar o
+  valor. Nada é inventado.
+- Os documentos já emitidos não mudam (ver "Documentos já emitidos").
+
+### Não confundir
+
+- A constante `OFFICE_EMAIL` de `src/lib/email/mailer.ts` lê
+  `BOOKING_NOTIFY_EMAIL`, que é o destinatário das notificações de
+  agendamento. Ela não tem relação com documentos e continua valendo.
+- A OAB das publicações (DJEN) já vem de **Configurações → OABs e
+  publicações**, não de `OFFICE_OAB`.
 
 ## Defeito corrigido: logotipo gigante
 
@@ -198,6 +276,8 @@ Os dados do escritório vinham fixos de `office.ts`. Agora:
 - Rotas: `src/app/api/painel/documentos/identidade/route.test.ts`.
 - Integração com o banco de teste:
   - arquivo `document-generator.integration.test.ts`;
-  - cobre isolamento entre escritórios, cota com o logotipo, 422, snapshot e escopo.
+  - cobre isolamento entre escritórios, cota com o logotipo, 422, snapshot,
+    escopo, escolha entre vários profissionais (e recusa de quem não pode
+    assinar) e documento histórico intacto.
 - A conferência visual (PDFs renderizados em PNG) usa dados sintéticos e
   fica fora do repositório.

@@ -191,7 +191,7 @@ export async function generateDocument(
     tenantId,
     clientId: input.clientId,
     processId: input.processId ?? null,
-    lawyerId: input.lawyerId ?? null,
+    lawyerKey: input.lawyerKey ?? null,
     office,
     clients: ctx.clients,
     processes: ctx.processes,
