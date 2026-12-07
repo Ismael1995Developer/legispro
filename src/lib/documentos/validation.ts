@@ -5,6 +5,7 @@
  */
 
 import { z } from "zod";
+import { documentBrandingSchema } from "./branding";
 
 const emptyToUndef = (v: unknown): unknown =>
   typeof v === "string" && v.trim() === "" ? undefined : v;
@@ -54,9 +55,20 @@ export const generateDocumentSchema = z.object({
   processId: optId,
   /** Título opcional; se ausente, derivado do nome do modelo + cliente. */
   title: optStr(200),
-  /** Valores manuais para variáveis sem origem em Cliente/Processo
-   * (ex.: valor_honorarios). Sobrescrevem o contexto automático. */
-  values: z.record(z.string(), z.string()).optional(),
+  /** Valores revisados/completados no gerador. Sobrescrevem o cadastro
+   * só neste documento (o cadastro não muda). */
+  values: z.record(z.string(), z.string().max(2000)).optional(),
+  /** Advogado(a) que assina: chave de `listLawyerOptions`
+   * (`usuario:<id>` ou `oab:<id>`), conferida de novo no servidor. */
+  lawyerKey: z
+    .string()
+    .trim()
+    .regex(/^(usuario|oab):\d{1,10}$/, "Advogado(a) inválido(a).")
+    .optional(),
+  /** Identidade visual deste documento (parte do padrão do escritório). */
+  branding: documentBrandingSchema.optional(),
+  /** Formatação tipográfica deste documento (normalizada no repositório). */
+  format: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type TemplateCreateInput = z.infer<typeof createTemplateSchema>;
