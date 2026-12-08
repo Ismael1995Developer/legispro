@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireTenantPermission } from "@/lib/tenant/context";
+import { assertProcessInScope } from "@/lib/processos/process-repository";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { createPartnerPayout } from "@/lib/parceiros/repository";
 import { parseMoneyInput } from "@/lib/money";
@@ -27,9 +28,11 @@ const payoutSchema = z.object({
  * pagamento é registrado depois, no Financeiro. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const { user, tenant } = await requireTenantPermission("processes", "EDIT");
+    const access = await requireTenantPermission("processes", "EDIT");
+    const { user, tenant } = access;
     const values = await params;
     const processId = parsePositiveId(values.id, "Processo");
+    await assertProcessInScope(processId, access);
     const partnerId = parsePositiveId(values.partnerId, "Advogado parceiro");
     const parsed = payoutSchema.safeParse(await req.json());
     if (!parsed.success) {

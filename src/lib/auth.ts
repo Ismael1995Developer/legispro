@@ -1,7 +1,6 @@
 import { accessBlockForUser } from "@/lib/platform/access-block";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
-import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { signSessionJwt, verifySessionJwt } from "@/lib/auth/session-token";
 import { isPlatformAdmin } from "@/lib/platform/admins";
@@ -757,16 +756,8 @@ export class AuthError extends Error {
   }
 }
 
-/* ---------- Compat: autenticação via header Bearer (API legada) ---------- */
-
-export function getTokenFromRequest(request: NextRequest): string | null {
-  const authHeader = request.headers.get("authorization");
-  if (!authHeader || !authHeader.startsWith("Bearer ")) return null;
-  return authHeader.substring(7);
-}
-
-export function authenticateRequest(request: NextRequest): JWTPayload | null {
-  const token = getTokenFromRequest(request);
-  if (!token) return null;
-  return verifyToken(token);
-}
+// PR 1C: a autenticação por header `Authorization: Bearer <JWT de sessão>`
+// (`getTokenFromRequest`/`authenticateRequest`) foi removida. Não tinha
+// chamador e validava só a assinatura: sem revogação de sessão, sem vínculo
+// do escritório e sem troca de senha pendente. A sessão é só o cookie
+// (`getCurrentUser`). A LeadForge chama o LegisPro com `x-platform-secret`.

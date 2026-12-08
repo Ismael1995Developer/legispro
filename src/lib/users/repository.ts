@@ -778,7 +778,10 @@ export async function updateUser(
           ? { passwordHash: await hashPassword(input.password!) }
           : {}),
         // Suspender/desativar revoga sessões abertas imediatamente (Épico 04).
-        ...(statusChanged && input.status !== "ACTIVE"
+        // PR 1C: senha nova definida pelo administrador também revoga, como
+        // já faziam o reset (`resetUserPassword`) e a troca pela própria
+        // pessoa — senão quem já estava logado seguia com a senha antiga.
+        ...((statusChanged && input.status !== "ACTIVE") || passwordChanged
           ? { sessionsInvalidatedAt: new Date() }
           : {}),
       },
@@ -959,8 +962,16 @@ export async function revokeUserSessions(
       where: { id },
       data: { sessionsInvalidatedAt: new Date() },
     });
+    // PR 1C: grava o escritório que revogou — em conta compartilhada a
+    // revogação derruba a sessão nos outros escritórios também.
     await recordAudit(
-      { actorId, action: "SESSIONS_REVOKED", entityType: "User", entityId: id },
+      {
+        actorId,
+        tenantId,
+        action: "SESSIONS_REVOKED",
+        entityType: "User",
+        entityId: id,
+      },
       tx,
     );
   });

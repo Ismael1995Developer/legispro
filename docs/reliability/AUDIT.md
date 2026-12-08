@@ -88,7 +88,7 @@ Escopo: os dois mecanismos dos P0 e todos os seus equivalentes no código.
 | Sessão de suporte/demo                | Idem                                   | Idem                               |
 | `readSupportClaim`                    | Verificação própria, aberta            | Mesma verificação da sessão        |
 | State do OAuth Google                 | Mesmo segredo da sessão                | Chave derivada, `typ`, `aud`       |
-| `authenticateRequest` (Bearer)        | Sem chamador                           | Passa pela verificação nova        |
+| `authenticateRequest` (Bearer)        | Sem chamador                           | Removido no PR 1C do RBAC          |
 | Reset de senha (HMAC do código)       | Não é JWT                              | Sem mudança (SEC-011)              |
 | Cifra dos tokens Google               | Derivação scrypt                       | Sem mudança (SEC-011)              |
 

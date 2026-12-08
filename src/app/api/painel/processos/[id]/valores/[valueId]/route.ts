@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
+import { assertProcessInScope } from "@/lib/processos/process-repository";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import { updateProcessValue } from "@/lib/processos/value-repository";
 import { updateProcessValueSchema } from "@/lib/processos/value-validation";
@@ -13,8 +14,11 @@ type Params = { params: Promise<{ id: string; valueId: string }> };
  * processo), descartar, reabrir ou editar um valor. */
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { user, tenant } = await requireTenantPermission("processes", "EDIT");
+    const access = await requireTenantPermission("processes", "EDIT");
+    const { user, tenant } = access;
     const { id, valueId } = await params;
+    const processId = parsePositiveId(id, "Processo");
+    await assertProcessInScope(processId, access);
     const parsed = updateProcessValueSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(
@@ -23,7 +27,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       );
     }
     const value = await updateProcessValue(
-      parsePositiveId(id, "Processo"),
+      processId,
       parsePositiveId(valueId, "Valor"),
       parsed.data,
       tenant.tenantId,
