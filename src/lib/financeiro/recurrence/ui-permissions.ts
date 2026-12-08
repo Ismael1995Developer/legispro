@@ -7,7 +7,7 @@
 
 import { getCurrentUser } from "@/lib/auth";
 import { can } from "@/lib/permissions/engine";
-import { getEffectivePermissions } from "@/lib/permissions/repository";
+import { actorPermissions } from "@/lib/permissions/repository";
 import {
   NO_FINANCE_PERMISSIONS,
   type FinanceUiPermissions,
@@ -15,11 +15,11 @@ import {
 
 export async function getFinanceUiPermissions(): Promise<FinanceUiPermissions> {
   const user = await getCurrentUser();
-  if (!user) return NO_FINANCE_PERMISSIONS;
+  if (!user || !user.tenantId) return NO_FINANCE_PERMISSIONS;
   if (user.role === "ADMIN") {
     return { canView: true, canCreate: true, canEdit: true, canDelete: true };
   }
-  const permissions = await getEffectivePermissions(user.id);
+  const permissions = await actorPermissions(user);
   return {
     canView: Boolean(can(permissions, "finance", "VIEW")),
     canCreate: Boolean(can(permissions, "finance", "CREATE")),

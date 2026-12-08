@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { hashPassword } from "@/lib/auth";
 
 const user = vi.hoisted(() => ({
@@ -14,6 +14,8 @@ const leadNote = vi.hoisted(() => ({ count: vi.fn(), updateMany: vi.fn() }));
 // não é o foco (os testes de isolamento por tenant sobrescrevem para null).
 const tenantMembership = vi.hoisted(() => ({
   findFirst: vi.fn().mockResolvedValue({ id: "m1" }),
+  // PR 1B: vínculos geridos pela pessoa e espelho legado do `User`.
+  findMany: vi.fn().mockResolvedValue([]),
   count: vi.fn().mockResolvedValue(0),
   delete: vi.fn(),
   // PR 1A: gestor removido sai dos vínculos deste escritório.
@@ -23,16 +25,28 @@ const tenant = vi.hoisted(() => ({
   findUnique: vi.fn().mockResolvedValue({ entitlements: null }),
 }));
 // SEC-013 — departamentos do escritório e vínculos atuais do usuário.
-const department = vi.hoisted(() => ({ count: vi.fn() }));
+const department = vi.hoisted(() => ({
+  count: vi.fn(),
+  // PR 1B: quem sai do escritório deixa de gerir os departamentos dele.
+  updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+}));
 const userDepartment = vi.hoisted(() => ({
   findMany: vi.fn().mockResolvedValue([]),
+  deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
 }));
 const $executeRaw = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
-const $transaction = vi.hoisted(() =>
-  vi.fn(async (cb: (tx: unknown) => unknown) =>
-    cb({ user, role, post, leadNote, tenantMembership, $executeRaw }),
-  ),
-);
+const txClient = vi.hoisted(() => ({
+  user,
+  role,
+  post,
+  leadNote,
+  tenantMembership,
+  department,
+  userDepartment,
+  $executeRaw,
+}));
+const runTx = async (cb: (tx: unknown) => unknown) => cb(txClient);
+const $transaction = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     user,
@@ -51,24 +65,6 @@ vi.mock("@/lib/prisma", () => ({
 const recordAudit = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@/lib/audit", () => ({ recordAudit }));
 
-// Hotfix PR 1A: `updateUser` compara a grade enviada com as permissões
-// efetivas de hoje. Aqui ninguém tem permissão efetiva.
-vi.mock("@/lib/permissions/repository", () => ({
-  getEffectivePermissions: vi.fn().mockResolvedValue(new Map()),
-  countActiveUsersManagers: vi.fn().mockResolvedValue(1),
-}));
-
-/** O que `loadOfficeRbacView` lê do `User` (cadastro visto do escritório). */
-const officeView = (over: Record<string, unknown> = {}) => ({
-  roleId: null,
-  jobRole: null,
-  primaryDepartmentId: null,
-  primaryDepartment: null,
-  managerId: null,
-  additionalDepartments: [],
-  ...over,
-});
-
 import {
   changeOwnPassword,
   createUser,
@@ -77,9 +73,42 @@ import {
   resetUserPassword,
   revokeUserSessions,
   updateUser,
+  SharedAccountChangeError,
   UserHasOtherMembershipsError,
   UserRepositoryError,
 } from "./repository";
+
+// Filas de `mockResolvedValueOnce` não sobrevivem de um teste para o outro
+// (`clearAllMocks` não as limpa); cada teste começa do mesmo estado.
+beforeEach(() => {
+  user.findUnique.mockReset();
+  user.update.mockReset();
+  role.findFirst.mockReset().mockResolvedValue(null);
+  tenantMembership.findFirst.mockReset().mockResolvedValue({ id: "m1" });
+  tenantMembership.findMany.mockReset().mockResolvedValue([]);
+  tenantMembership.count.mockReset().mockResolvedValue(0);
+  $transaction.mockReset().mockImplementation(runTx);
+});
+afterEach(() => vi.clearAllMocks());
+
+/** PR 1B: o RBAC atual da pessoa é o do vínculo deste escritório. */
+function currentMembership(over: Record<string, unknown> = {}) {
+  return {
+    legacyRole: "AUTHOR",
+    rbacStatus: "ACTIVE",
+    roleId: null,
+    primaryDepartmentId: null,
+    managerUserId: null,
+    ...over,
+  };
+}
+
+/** Vínculo do alvo: 1) `assertUserInTenant`, 2) o papel/RBAC do vínculo. */
+function targetMembership(over: Record<string, unknown> = {}) {
+  tenantMembership.findFirst
+    .mockResolvedValueOnce({ id: "m1" })
+    .mockResolvedValueOnce(currentMembership(over));
+}
 
 describe("changeOwnPassword — BUG-009 (troca obrigatória de senha) / BUG-022 (audit atômico)", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -299,7 +328,7 @@ describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em adm
   });
 
   it("resetUserPassword: quem não é ADMIN não reseta a senha de um administrador", async () => {
-    user.findUnique.mockResolvedValueOnce({ role: "ADMIN" });
+    targetMembership({ legacyRole: "ADMIN" });
 
     await expect(
       resetUserPassword(5, 10, "t1", "AUTHOR"),
@@ -309,7 +338,7 @@ describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em adm
   });
 
   it("revokeUserSessions: quem não é ADMIN não revoga as sessões de um administrador", async () => {
-    user.findUnique.mockResolvedValueOnce({ role: "ADMIN" });
+    targetMembership({ legacyRole: "ADMIN" });
 
     await expect(
       revokeUserSessions(5, 10, "t1", "LAWYER"),
@@ -323,9 +352,8 @@ describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em adm
       name: "Titular",
       email: "t@x.com",
       status: "ACTIVE",
-      roleId: null,
-      role: "ADMIN",
     });
+    targetMembership({ legacyRole: "ADMIN" });
 
     await expect(deleteUser(3, 10, "t1", "AUTHOR")).rejects.toMatchObject({
       status: 403,
@@ -374,10 +402,9 @@ describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em adm
     user.findUnique.mockResolvedValueOnce({
       id: 5,
       email: "gestor@x.com",
-      role: "AUTHOR",
       status: "ACTIVE",
-      roleId: null,
     });
+    targetMembership({ legacyRole: "AUTHOR" });
     role.findFirst.mockResolvedValueOnce({ id: 7, name: "Administrador" });
 
     await expect(
@@ -396,10 +423,10 @@ describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em adm
     user.findUnique.mockResolvedValueOnce({
       id: 5,
       email: "titular@x.com",
-      role: "ADMIN",
       status: "ACTIVE",
-      roleId: null,
     });
+    // O papel que protege é o do VÍNCULO deste escritório.
+    targetMembership({ legacyRole: "ADMIN" });
 
     await expect(
       updateUser(
@@ -424,11 +451,7 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
   const existingUser = {
     id: 5,
     email: "colega@a.test",
-    role: "AUTHOR",
     status: "ACTIVE",
-    roleId: null,
-    managerId: null,
-    primaryDepartmentId: 3,
   };
 
   it("createUser recusa gestor sem vínculo com o escritório", async () => {
@@ -484,15 +507,9 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
   });
 
   it("updateUser recusa trocar o gestor por um usuário de outro escritório", async () => {
-    user.findUnique.mockResolvedValueOnce(existingUser).mockResolvedValueOnce(
-      officeView({
-        primaryDepartmentId: 3,
-        primaryDepartment: { tenantId: "tenant-a" },
-      }),
-    );
-    tenantMembership.findFirst
-      .mockResolvedValueOnce({ id: "m1" }) // o usuário editado é do escritório
-      .mockResolvedValueOnce(null); // o gestor novo não é
+    user.findUnique.mockResolvedValueOnce(existingUser);
+    targetMembership({ primaryDepartmentId: 3 }); // o editado é do escritório
+    tenantMembership.findFirst.mockResolvedValueOnce(null); // o gestor novo não é
 
     await expect(
       updateUser(
@@ -513,13 +530,9 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
   });
 
   it("updateUser não revalida o departamento que o usuário já tem (dado legado)", async () => {
-    user.findUnique.mockResolvedValueOnce(existingUser).mockResolvedValueOnce(
-      // DB-003: departamento legado, sem escritório.
-      officeView({
-        primaryDepartmentId: 3,
-        primaryDepartment: { tenantId: null },
-      }),
-    );
+    user.findUnique.mockResolvedValueOnce(existingUser);
+    // PR 1B: o departamento atual é o do vínculo deste escritório.
+    targetMembership({ primaryDepartmentId: 3 });
     // A transação não é o foco: interrompe logo depois da validação.
     $transaction.mockRejectedValueOnce(new Error("parou depois da validação"));
 
@@ -531,7 +544,6 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
           status: "ACTIVE",
           primaryDepartmentId: 3, // o mesmo de antes
           additionalDepartmentIds: [],
-          permissions: [],
         } as never,
         10,
         "ADMIN",
@@ -558,8 +570,6 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
       name: "Compartilhado",
       email: "c@x.com",
       status: "INACTIVE",
-      roleId: null,
-      role: "AUTHOR",
     });
     tenantMembership.count.mockResolvedValueOnce(1);
 
@@ -576,8 +586,6 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
       name: "Compartilhado",
       email: "c@x.com",
       status: "INACTIVE",
-      roleId: null,
-      role: "AUTHOR",
     });
     // Fora da tx: nenhum outro. Dentro da tx: apareceu outro escritório.
     tenantMembership.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
@@ -595,8 +603,6 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
         name: "Fulano",
         email: "fulano@x.com",
         status: "INACTIVE",
-        roleId: null,
-        role: "AUTHOR",
       })
       .mockResolvedValueOnce({ id: 7, status: "ACTIVE" });
     post.count.mockResolvedValueOnce(2);
@@ -621,13 +627,18 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
       name: "Compartilhado",
       email: "c@x.com",
       status: "ACTIVE",
-      roleId: null,
-      role: "AUTHOR",
     });
     tenantMembership.findFirst
       .mockResolvedValueOnce({ id: "m-assert" }) // assertUserInTenant
-      .mockResolvedValueOnce({ id: "m-t1", role: "member" }) // membership
+      .mockResolvedValueOnce({
+        id: "m-t1",
+        role: "member",
+        legacyRole: "AUTHOR",
+        roleId: null,
+      }) // membership
       .mockResolvedValueOnce({ id: "m-t1" }); // stillHere na tx
+    // Pessoa 8 tinha a removida como gestora neste escritório.
+    tenantMembership.findMany.mockResolvedValueOnce([{ userId: 8 }]);
     tenantMembership.delete.mockResolvedValueOnce({});
 
     await removeUserFromTenant(3, 10, "t1", "ADMIN");
@@ -640,6 +651,17 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
       where: { tenantId: "t1", managerUserId: 3 },
       data: { managerUserId: null },
     });
+    // PR 1B: e ela deixa de gerir os departamentos deste escritório.
+    expect(department.updateMany).toHaveBeenCalledWith({
+      where: { tenantId: "t1", managerId: 3 },
+      data: { managerId: null },
+    });
+    expect(userDepartment.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 3, department: { tenantId: "t1" } },
+    });
+    // Espelho legado (rollback) da removida e de quem perdeu o gestor.
+    const mirrored = user.update.mock.calls.map(([arg]) => arg.where.id);
+    expect(mirrored.sort()).toEqual([3, 8]);
     expect(user.delete).not.toHaveBeenCalled();
     expect(recordAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "USER_MEMBERSHIP_REMOVED" }),
@@ -653,12 +675,15 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
       name: "Titular",
       email: "t@x.com",
       status: "ACTIVE",
-      roleId: null,
-      role: "ADMIN",
     });
     tenantMembership.findFirst
       .mockResolvedValueOnce({ id: "m-assert" })
-      .mockResolvedValueOnce({ id: "m-owner", role: "owner" });
+      .mockResolvedValueOnce({
+        id: "m-owner",
+        role: "owner",
+        legacyRole: "ADMIN",
+        roleId: null,
+      });
     tenantMembership.count.mockResolvedValueOnce(0); // outros owners
 
     await expect(
@@ -668,18 +693,13 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
   });
 
   it("updateUser não altera status global quando há membership em outro escritório", async () => {
-    user.findUnique
-      .mockResolvedValueOnce({
-        id: 5,
-        email: "colega@a.test",
-        status: "ACTIVE",
-        role: "AUTHOR",
-        roleId: null,
-        managerId: null,
-        primaryDepartmentId: null,
-        bookable: false,
-      })
-      .mockResolvedValueOnce(officeView());
+    user.findUnique.mockResolvedValueOnce({
+      id: 5,
+      email: "colega@a.test",
+      status: "ACTIVE",
+      bookable: false,
+    });
+    targetMembership();
     tenantMembership.count.mockResolvedValueOnce(1);
 
     await expect(
@@ -698,5 +718,99 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
       ),
     ).rejects.toBeInstanceOf(UserHasOtherMembershipsError);
     expect($transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe("PR 1B — conta compartilhada e vínculo do escritório", () => {
+  const sharedUser = {
+    id: 5,
+    email: "colega@a.test",
+    status: "ACTIVE",
+    bookable: false,
+  };
+  const baseInput = {
+    email: "colega@a.test",
+    status: "ACTIVE",
+    additionalDepartmentIds: [],
+    password: "",
+    permissions: [],
+  };
+
+  it("updateUser recusa trocar o e-mail de conta com vínculo em outro escritório", async () => {
+    user.findUnique
+      .mockResolvedValueOnce(sharedUser)
+      .mockResolvedValueOnce(null); // e-mail novo livre
+    targetMembership();
+    tenantMembership.count.mockResolvedValueOnce(1);
+
+    await expect(
+      updateUser(
+        5,
+        { ...baseInput, email: "tomado@a.test" } as never,
+        10,
+        "ADMIN",
+        "t1",
+      ),
+    ).rejects.toBeInstanceOf(SharedAccountChangeError);
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("updateUser recusa trocar a senha de conta com vínculo em outro escritório", async () => {
+    user.findUnique.mockResolvedValueOnce(sharedUser);
+    targetMembership();
+    tenantMembership.count.mockResolvedValueOnce(1);
+
+    await expect(
+      updateUser(
+        5,
+        { ...baseInput, password: "senha-nova-123" } as never,
+        10,
+        "ADMIN",
+        "t1",
+      ),
+    ).rejects.toBeInstanceOf(SharedAccountChangeError);
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("resetUserPassword recusa conta com vínculo em outro escritório", async () => {
+    targetMembership();
+    tenantMembership.count.mockResolvedValueOnce(1);
+
+    await expect(
+      resetUserPassword(5, 10, "t1", "ADMIN"),
+    ).rejects.toBeInstanceOf(SharedAccountChangeError);
+    expect(user.update).not.toHaveBeenCalled();
+  });
+
+  it("revokeUserSessions continua valendo em conta compartilhada (só reduz acesso)", async () => {
+    targetMembership();
+    tenantMembership.count.mockResolvedValue(1);
+
+    await revokeUserSessions(5, 10, "t1", "ADMIN");
+
+    expect(user.update).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 5 } }),
+    );
+  });
+
+  it("updateUser recusa a pessoa como gestora de si mesma", async () => {
+    user.findUnique.mockResolvedValueOnce(sharedUser);
+    targetMembership();
+
+    await expect(
+      updateUser(5, { ...baseInput, managerId: 5 } as never, 10, "ADMIN", "t1"),
+    ).rejects.toMatchObject({ status: 400 });
+    expect($transaction).not.toHaveBeenCalled();
+  });
+
+  it("updateUser: o papel que protege o administrador é o do vínculo, não o global", async () => {
+    // No cadastro global a pessoa seria AUTHOR (espelho neutro de conta
+    // compartilhada); neste escritório ela é ADMIN.
+    user.findUnique.mockResolvedValueOnce({ ...sharedUser, role: "AUTHOR" });
+    targetMembership({ legacyRole: "ADMIN" });
+
+    await expect(
+      updateUser(5, baseInput as never, 10, "LAWYER", "t1"),
+    ).rejects.toMatchObject({ status: 403 });
   });
 });

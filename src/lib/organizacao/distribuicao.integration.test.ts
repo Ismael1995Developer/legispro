@@ -147,7 +147,18 @@ describe.skipIf(!isLocalDb)(
             roleId: opts.roleId ?? null,
             primaryDepartmentId: opts.dept ?? null,
             managerId: opts.managerId ?? null,
-            tenantMemberships: { create: { tenantId, active: true } },
+            // PR 1B: a autorização lê o vínculo (ACTIVE) deste escritório.
+            tenantMemberships: {
+              create: {
+                tenantId,
+                active: true,
+                rbacStatus: "ACTIVE",
+                legacyRole: opts.role ?? "LAWYER",
+                roleId: opts.roleId ?? null,
+                primaryDepartmentId: opts.dept ?? null,
+                managerUserId: opts.managerId ?? null,
+              },
+            },
           },
         })
       ).id;
@@ -215,7 +226,7 @@ describe.skipIf(!isLocalDb)(
       });
     const ctxOf = async (key: string, scope: PermissionScope) => ({
       scope,
-      ctx: await scopeContextFor(users[key], scope),
+      ctx: await scopeContextFor(users[key], scope, A),
     });
 
     beforeAll(async () => {
@@ -645,9 +656,7 @@ describe.skipIf(!isLocalDb)(
       await prisma.deadline.create({
         data: { processId: other.id, title: "alheio", dueDate: due },
       });
-      const operador = await prisma.user.findUniqueOrThrow({
-        where: { id: users.operador },
-      });
+      const operador = { id: users.operador, role: "LAWYER", tenantId: A };
       const access = await dashboardAccessFor(operador);
       const dash = await getDashboard(A, new Date(), access);
       // Prazos ALL, processos SELF: o prazo do processo alheio não aparece.
@@ -662,7 +671,11 @@ describe.skipIf(!isLocalDb)(
       const noAccess = await getDashboard(
         A,
         new Date(),
-        await dashboardAccessFor({ id: users.semAcesso, role: "AUTHOR" }),
+        await dashboardAccessFor({
+          id: users.semAcesso,
+          role: "AUTHOR",
+          tenantId: A,
+        }),
       );
       expect(noAccess.kpis.processosAtivos).toBe(0);
       expect(noAccess.proximosPrazos).toHaveLength(0);
@@ -677,12 +690,12 @@ describe.skipIf(!isLocalDb)(
       const other = await prisma.process.findFirstOrThrow({
         where: { tenantId: A, responsibleLawyerId: users.todos },
       });
-      const operador = { id: users.operador, role: "LAWYER" };
+      const operador = { id: users.operador, role: "LAWYER", tenantId: A };
       expect(await actionProcessVisible(operador, other.id, A)).toBe(false);
       expect(await actionProcessVisible(operador, null, A)).toBe(true);
       expect(
         await actionProcessVisible(
-          { id: users.todos, role: "LAWYER" },
+          { id: users.todos, role: "LAWYER", tenantId: A },
           other.id,
           A,
         ),
@@ -727,23 +740,35 @@ describe.skipIf(!isLocalDb)(
 
     it("exportação exige EXPORT; auditoria sem conteúdo sensível", async () => {
       expect(
-        await exportGrant({ id: users.operador, role: "LAWYER" }, "clients"),
+        await exportGrant(
+          { id: users.operador, role: "LAWYER", tenantId: A },
+          "clients",
+        ),
       ).toBe("ALL");
       expect(
-        await exportGrant({ id: users.operador, role: "LAWYER" }, "processes"),
+        await exportGrant(
+          { id: users.operador, role: "LAWYER", tenantId: A },
+          "processes",
+        ),
       ).toBeNull();
       expect(
-        await exportGrant({ id: users.todos, role: "LAWYER" }, "clients"),
+        await exportGrant(
+          { id: users.todos, role: "LAWYER", tenantId: A },
+          "clients",
+        ),
       ).toBeNull();
       expect(
-        await exportGrant({ id: users.admin, role: "ADMIN" }, "agreements"),
+        await exportGrant(
+          { id: users.admin, role: "ADMIN", tenantId: A },
+          "agreements",
+        ),
       ).toBe("ALL");
-      expect(await seesWholeBase({ id: users.todos, role: "LAWYER" })).toBe(
-        false,
-      );
-      expect(await seesWholeBase({ id: users.admin, role: "ADMIN" })).toBe(
-        true,
-      );
+      expect(
+        await seesWholeBase({ id: users.todos, role: "LAWYER", tenantId: A }),
+      ).toBe(false);
+      expect(
+        await seesWholeBase({ id: users.admin, role: "ADMIN", tenantId: A }),
+      ).toBe(true);
       expect(
         auditableFilters({
           q: "123.456.789-00",

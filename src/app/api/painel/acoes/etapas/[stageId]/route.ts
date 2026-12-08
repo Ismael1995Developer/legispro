@@ -19,7 +19,7 @@ type Params = { params: Promise<{ stageId: string }> };
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const parsed = updateLegalActionStageSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(
@@ -44,7 +44,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 export async function DELETE(req: NextRequest, { params }: Params) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const transferTo = new URL(req.url).searchParams.get("transferTo");
     const parsed = deleteLegalActionStageSchema.safeParse({
       transferToStageId: transferTo,

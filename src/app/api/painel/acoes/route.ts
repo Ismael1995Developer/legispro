@@ -30,7 +30,11 @@ export async function GET(req: NextRequest) {
         { status: 400 },
       );
     }
-    const ctx: ScopeContext = await scopeContextFor(user.id, scope);
+    const ctx: ScopeContext = await scopeContextFor(
+      user.id,
+      scope,
+      user.tenantId,
+    );
     // A5.1B: escopo da ação E do processo ligado a ela.
     const processes = await processGrantFor(user);
     // A5.1C: "Minhas ações" usa o id da sessão. É um filtro a mais, somado

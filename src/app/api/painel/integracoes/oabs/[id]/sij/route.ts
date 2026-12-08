@@ -25,7 +25,7 @@ export async function POST(
 ) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const id = parsePositiveId((await context.params).id, "OAB");
     const raw = await request.text();
     const parsed = bodySchema.safeParse(raw ? JSON.parse(raw) : {});

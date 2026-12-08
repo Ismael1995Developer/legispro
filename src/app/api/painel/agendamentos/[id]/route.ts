@@ -38,10 +38,10 @@ function formatDateBR(isoDate: string) {
 }
 
 async function buildScopeContext(
-  userId: number,
+  user: { id: number; tenantId: string | null },
   scope: string,
 ): Promise<ScopeContext> {
-  return await scopeContextFor(userId, scope);
+  return await scopeContextFor(user.id, scope, user.tenantId);
 }
 
 interface BookingRecord {
@@ -178,7 +178,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const ctx = await buildScopeContext(user.id, scope);
+    const ctx = await buildScopeContext(user, scope);
     if (!isOwnerInScope(scope, existing.lawyerId, ctx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este agendamento." },
@@ -306,7 +306,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const ctx = await buildScopeContext(user.id, scope);
+    const ctx = await buildScopeContext(user, scope);
     if (!isOwnerInScope(scope, existing.lawyerId, ctx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este agendamento." },

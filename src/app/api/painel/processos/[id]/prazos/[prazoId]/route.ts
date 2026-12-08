@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const scopeContext = await scopeContextFor(user.id, scope);
+    const scopeContext = await scopeContextFor(user.id, scope, user.tenantId);
     if (!isOwnerInScope(scope, existing.ownerId, scopeContext)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este prazo." },
@@ -99,7 +99,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const scopeContext = await scopeContextFor(user.id, scope);
+    const scopeContext = await scopeContextFor(user.id, scope, user.tenantId);
     if (!isOwnerInScope(scope, existing.ownerId, scopeContext)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este prazo." },

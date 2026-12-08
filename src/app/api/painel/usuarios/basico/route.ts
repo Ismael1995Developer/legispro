@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const user = await requireAuth();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const users = await prisma.user.findMany({
       where: {
         active: true,

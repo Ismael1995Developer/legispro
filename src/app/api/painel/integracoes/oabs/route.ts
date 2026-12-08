@@ -34,7 +34,7 @@ const createSchema = z
 export async function GET() {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     // Recuperação: chamado que ficou pendente (ponte fora do ar) é reenviado
     // quando o painel abre, além do cron.
     await retryTenantTickets(tenant.tenantId).catch(() => undefined);
@@ -51,7 +51,7 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const body = await request.json().catch(() => null);
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) {

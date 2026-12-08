@@ -256,6 +256,8 @@ scripts/organizacao/*
 # A5.1B: backfill da distribuição por OAB (docs/legispro/DISTRIBUICAO-OAB.md).
 !scripts/organizacao/backfill-distribuicao.ts
 !scripts/organizacao/backfill-rbac-vinculos.ts
+# PR 1B: espelho global do RBAC para rollback (docs/legispro/RBAC_POR_ESCRITORIO.md).
+!scripts/organizacao/espelho-rbac-legado.ts
 # A5.6: diagnóstico e regularização dos escritórios sem plano gravado
 # (docs/legispro/LIMITES-PLANOS-COTAS.md). Só leitura / com trava de banco.
 !scripts/planos/

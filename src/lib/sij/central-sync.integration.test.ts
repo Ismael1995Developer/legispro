@@ -258,7 +258,13 @@ describe.skipIf(!isLocalDb)(
             status: "ACTIVE",
             active: true,
             tenantMemberships: {
-              create: { tenantId: T.one, role: "admin", active: true },
+              create: {
+                tenantId: T.one,
+                role: "admin",
+                active: true,
+                rbacStatus: "ACTIVE",
+                legacyRole: "ADMIN",
+              },
             },
           },
         })
@@ -790,7 +796,14 @@ describe.skipIf(!isLocalDb)(
             oabState: "PR",
             oabNumber: "70001",
             tenantMemberships: {
-              create: { tenantId: T.fill, role: "member", active: true },
+              // PR 1B: advogada pelo vínculo deste escritório.
+              create: {
+                tenantId: T.fill,
+                role: "member",
+                active: true,
+                rbacStatus: "ACTIVE",
+                legacyRole: "LAWYER",
+              },
             },
           },
         })

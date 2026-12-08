@@ -35,7 +35,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: NextRequest) {
   try {
     const user = await requireImportAccess();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
 
     const tooLarge = rejectOversizedUpload(
       req,

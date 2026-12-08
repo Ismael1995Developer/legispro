@@ -3,8 +3,8 @@
  * REAL (TEST_DATABASE_URL, banco descartável; sem a variável a suíte é
  * pulada).
  *
- * A autorização ainda é a do PR 1A: permissões efetivas pelo `User` global
- * (cargo + overrides da pessoa). Cada teste compara permissões EFETIVAS, não
+ * Com o PR 1B a autorização é pelo vínculo (cargo + overrides do vínculo
+ * no escritório). Cada teste compara permissões EFETIVAS, não
  * só contagem de linhas. Dois escritórios (A e B), a mesma pessoa nos dois
  * com cargos diferentes, bloqueios DENY, edição, remoção de vínculo,
  * reativação e concorrência.
@@ -117,9 +117,10 @@ describe.skipIf(!isLocalDb)(
         where: { tenantId_userId: { tenantId, userId: ids[key] } },
       });
 
-    /** Permissões efetivas de hoje (PR 1A), serializadas para comparar. */
-    async function effective(key: string) {
-      const set = await getEffectivePermissions(ids[key]);
+    /** Permissões efetivas NO escritório (PR 1B: pelo vínculo), serializadas
+     * para comparar. Padrão: escritório A. */
+    async function effective(key: string, tenantId: string = A) {
+      const set = await getEffectivePermissions(ids[key], tenantId);
       return Object.fromEntries(
         [...set.entries()]
           .map(([k, g]) => [k, g.scope] as const)
@@ -287,8 +288,10 @@ describe.skipIf(!isLocalDb)(
         const before = await effective("dual");
         expect(before["clients:delete"]).toBeUndefined();
 
-        // A tela de B não mostra o cargo de A. Salvar sem mexer só grava o
-        // nome: o "sem cargo" da tela de B não vira o cargo global (de A).
+        const membershipA = await membershipOf(A, "dual");
+
+        // A tela de B não mostra o cargo de A. Salvar só o nome não toca no
+        // vínculo de A.
         const screenB = await sameAsScreen("dual", B);
         expect(screenB.jobRoleId).toBeNull();
         await updateUser(
@@ -299,30 +302,47 @@ describe.skipIf(!isLocalDb)(
           B,
         );
         expect(await effective("dual")).toEqual(before);
-        expect(
-          (await prisma.user.findUniqueOrThrow({ where: { id: ids.dual } }))
-            .roleId,
-        ).toBe(roleA);
+        expect(await membershipOf(A, "dual")).toMatchObject({
+          roleId: membershipA.roleId,
+          rbacStatus: membershipA.rbacStatus,
+        });
         expect(await overridesOf("dual")).toEqual([
           `${mA.id}:clients:DELETE:DENY`,
         ]);
 
-        // Mudar cargo ou permissão em B valeria em A → recusado, nada muda.
-        await expect(
-          updateUser(
-            ids.dual,
-            { ...screenB, jobRoleId: roleB },
-            ids.adminB,
-            "ADMIN",
-            B,
-          ),
-        ).rejects.toMatchObject({ status: 409 });
+        // PR 1B: o cargo em B é do vínculo de B — vale só em B.
+        await updateUser(
+          ids.dual,
+          {
+            ...screenB,
+            jobRoleId: roleB,
+            permissions: screenB.permissions.map((p) =>
+              p.resource === "clients" && p.action === "VIEW"
+                ? { ...p, granted: true, scope: "ALL" as never }
+                : p,
+            ),
+          },
+          ids.adminB,
+          "ADMIN",
+          B,
+        );
+        expect(await membershipOf(B, "dual")).toMatchObject({
+          roleId: roleB,
+        });
+        expect(await effective("dual")).toEqual(before);
+        expect(await membershipOf(A, "dual")).toMatchObject({
+          roleId: membershipA.roleId,
+        });
+
+        // Liberar em B o que A bloqueia: a vaga única (pessoa, permissão) é
+        // do bloqueio de A → recusado, nada muda.
+        const screenB2 = await sameAsScreen("dual", B);
         await expect(
           updateUser(
             ids.dual,
             {
-              ...screenB,
-              permissions: screenB.permissions.map((p) =>
+              ...screenB2,
+              permissions: screenB2.permissions.map((p) =>
                 p.resource === "clients" && p.action === "DELETE"
                   ? { ...p, granted: true, scope: "ALL" as never }
                   : p,
@@ -370,13 +390,14 @@ describe.skipIf(!isLocalDb)(
           ],
         });
         const before = await effective("dual2");
-        expect(before["processes:view"]).toBeUndefined();
+        // PR 1B: o bloqueio gravado no vínculo de B não vale em A.
+        expect(before["processes:view"]).toBe("ALL");
         expect(before["agreements:view"]).toBe("SELF");
 
         await removeUserFromTenant(ids.dual2, ids.adminB, B, "ADMIN");
 
-        // A continua exatamente igual: o DENY não sumiu (nada amplia) e a
-        // liberação de A segue no vínculo de A.
+        // A continua exatamente igual: o DENY de B fica desvinculado (não
+        // vale em escritório nenhum) e a liberação de A segue no vínculo de A.
         expect(await effective("dual2")).toEqual(before);
         expect(await overridesOf("dual2")).toEqual([
           "sem-vinculo:processes:VIEW:DENY",
@@ -410,9 +431,8 @@ describe.skipIf(!isLocalDb)(
         const before = await effective("saiu");
         await removeUserFromTenant(ids.saiu, ids.adminB, B, "ADMIN");
 
-        // ALLOW de B: fora da tabela de overrides (nenhuma leitura por
-        // pessoa o vê), guardado no histórico. DENY de B: desvinculado e
-        // ainda restringindo — a remoção não ampliou nada.
+        // ALLOW de B: fora da tabela de overrides, guardado no histórico.
+        // DENY de B: desvinculado. No PR 1B nenhum dos dois valia em A.
         const archived = await prisma.userPermissionOverrideArchive.findMany({
           where: { userId: ids.saiu },
         });
@@ -425,12 +445,9 @@ describe.skipIf(!isLocalDb)(
         expect(rows).toHaveLength(1);
         expect(rows[0]).toMatchObject({ effect: "DENY", membershipId: null });
         expect(rows[0].detachedAt).toBeInstanceOf(Date);
-        // Só reduz: a liberação de B deixa de valer; nada novo aparece e o
-        // bloqueio de B continua.
-        expect(before["agreements:view"]).toBe("ALL");
-        const { "agreements:view": _gone, ...rest } = before;
-        expect(await effective("saiu")).toEqual(rest);
-        expect((await effective("saiu"))["processes:view"]).toBeUndefined();
+        // A não muda: a liberação de B nunca valeu em A e nada aparece.
+        expect(before["agreements:view"]).toBeUndefined();
+        expect(await effective("saiu")).toEqual(before);
 
         // Um vínculo novo PENDING (C) passa pelo backfill e fica ACTIVE: a
         // exceção que era de B não pode ser ligada a C.
@@ -696,15 +713,9 @@ describe.skipIf(!isLocalDb)(
         const audit = await lastAudit("reat");
         expect(audit).toMatchObject({ tenantId: A, actorId: ids.adminA });
         expect(audit.changes).toMatchObject({
-          before: {
-            membership: {
-              rbacStatus: "REVIEW",
-              rbacReviewReason: "VINCULO_REATIVADO",
-            },
-          },
-          after: { membership: { rbacStatus: "ACTIVE" } },
+          before: { rbacStatus: "REVIEW" },
+          after: { rbacStatus: "ACTIVE" },
           membershipReviewed: true,
-          rbacWritten: true,
         });
       });
 
@@ -756,9 +767,9 @@ describe.skipIf(!isLocalDb)(
         ]);
       });
 
-      it("DENY desvinculado sai quando o único escritório libera, e a auditoria conta", async () => {
+      it("DENY desvinculado sai quando o escritório grava a mesma permissão, e a auditoria conta", async () => {
         await makeUser("solto", { roleId: roleA });
-        await link(A, "solto", { roleId: roleA });
+        const mA = await link(A, "solto", { roleId: roleA });
         const mB = await link(B, "solto");
         await prisma.userPermissionOverride.create({
           data: {
@@ -769,17 +780,30 @@ describe.skipIf(!isLocalDb)(
           },
         });
         await removeUserFromTenant(ids.solto, ids.adminB, B, "ADMIN");
-        expect((await effective("solto"))["processes:view"]).toBeUndefined();
+        // PR 1B: o DENY desvinculado não vale em escritório nenhum...
+        expect((await effective("solto"))["processes:view"]).toBe("ALL");
 
+        // ...mas ocupa a vaga (pessoa, permissão). A restringe processos a
+        // SELF: o DENY desvinculado sai e a exceção de A entra.
+        const screen = await sameAsScreen("solto", A);
         await updateUser(
           ids.solto,
-          toggled(await sameAsScreen("solto", A), "processes", "VIEW", true),
+          {
+            ...screen,
+            permissions: screen.permissions.map((p) =>
+              p.resource === "processes" && p.action === "VIEW"
+                ? { ...p, granted: true, scope: "SELF" as never }
+                : p,
+            ),
+          },
           ids.adminA,
           "ADMIN",
           A,
         );
-        expect((await effective("solto"))["processes:view"]).toBe("ALL");
-        expect(await overridesOf("solto")).toEqual([]);
+        expect((await effective("solto"))["processes:view"]).toBe("SELF");
+        expect(await overridesOf("solto")).toEqual([
+          `${mA.id}:processes:VIEW:ALLOW`,
+        ]);
         expect((await lastAudit("solto")).changes).toMatchObject({
           detachedOverridesRemoved: 1,
         });
@@ -787,7 +811,7 @@ describe.skipIf(!isLocalDb)(
     });
 
     describe("concorrência", () => {
-      it("vínculo criado em outro escritório durante a edição → RBAC recusado", async () => {
+      it("vínculo criado em outro escritório durante a edição → troca de e-mail recusada", async () => {
         await makeUser("conc", { roleId: roleA });
         await link(A, "conc", { roleId: roleA });
         let release!: () => void;
@@ -815,9 +839,12 @@ describe.skipIf(!isLocalDb)(
           { timeout: 30_000 },
         );
         await holding;
+        // PR 1B: e-mail é da conta (vale nos dois escritórios). A checagem
+        // fora da transação ainda vê um escritório só; a de dentro, já com a
+        // trava, vê o vínculo novo e recusa.
         const edit = updateUser(
           ids.conc,
-          { ...(await sameAsScreen("conc", A)), jobRoleId: null },
+          { ...(await sameAsScreen("conc", A)), email: email("conc-novo") },
           ids.adminA,
           "ADMIN",
           A,
@@ -828,8 +855,8 @@ describe.skipIf(!isLocalDb)(
         await expect(edit).rejects.toMatchObject({ status: 409 });
         expect(
           (await prisma.user.findUniqueOrThrow({ where: { id: ids.conc } }))
-            .roleId,
-        ).toBe(roleA);
+            .email,
+        ).toBe(email("conc"));
       });
 
       it("edições simultâneas em A e B (sem mudar RBAC) e remoção não se atropelam", async () => {

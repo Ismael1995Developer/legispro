@@ -95,7 +95,7 @@ Quem grava cargo, departamento ou gestor no `User` passa a gravar o vínculo do 
 - `platform/provision-tenant.ts` e `platform/bootstrap-master.ts`: o titular nasce com o cargo Administrador e `legacyRole = ADMIN` no vínculo.
 - Fora da escrita dupla, de propósito: `scripts/legispro-migration/*` e as seeds de desenvolvimento criam vínculos `PENDING`, que o backfill preenche.
 
-No PR 1A nada **lê** esses campos para autorizar: a autorização continua por pessoa (`User` + overrides que a leitura enxerga, seção 4.1).
+No PR 1A nada **lê** esses campos para autorizar. Limitação do PR 1A, corrigida no PR 1B: em conta compartilhada, salvar permissões num escritório substituía os overrides da pessoa inteira. Até o PR 1B, a autorização é por pessoa (`User` + overrides que a leitura enxerga, seção 4.1).
 
 ## 4.1 Vínculos removidos, reativados e conta compartilhada (hotfix do PR 1A)
 
@@ -103,7 +103,7 @@ Migration `20261208120000_membership_rbac_hotfix` (a `20261207120000_membership_
 
 - **Remover um vínculo** nunca apaga nem altera a exceção de outro escritório. O DENY do vínculo removido fica, **desvinculado** (FK `SET NULL` + `detachedAt` gravado por trigger), e continua restringindo: a remoção nunca amplia o acesso. O ALLOW do vínculo removido sai de `UserPermissionOverride` e vai para `UserPermissionOverrideArchive` (histórico; a aplicação não lê): nunca mais concede, nem para a imagem anterior num rollback.
 - **Desvincular é para sempre**: CHECK `detachedAt IS NULL OR (membershipId IS NULL AND effect = 'DENY')` e trigger que ignora qualquer tentativa de religar ou limpar a marca.
-- **Leitura de hoje** (`EFFECTIVE_OVERRIDE_WHERE`): DENY de qualquer situação; ALLOW só legado (sem vínculo) ou de vínculo **ativo**. ALLOW de vínculo inativo não concede.
+- **Leitura por pessoa (PR 1A)** (`isVisibleOverride`): DENY de qualquer situação; ALLOW só legado (sem vínculo) ou de vínculo **ativo**. ALLOW de vínculo inativo não concede.
 - **Reativar um vínculo** inativo (`active` false → true, por qualquer caminho) o deixa em `REVIEW` com o motivo `VINCULO_REATIVADO` (trigger). O RBAC de antes só volta com a edição de um administrador daquele escritório, que grava `ACTIVE` e registra na auditoria o `rbacStatus` do vínculo antes e depois (`membershipReviewed`).
 - **Edição de usuário** (`updateUser`):
   - tela e validação usam a visão **deste** escritório (`loadOfficeRbacView`): cargo, departamento principal, departamentos adicionais e gestor de outro escritório não aparecem e são recusados (400), mesmo que estejam no cadastro global. Departamento legado sem escritório (DB-003) segue a regra do SEC-013;
@@ -111,6 +111,15 @@ Migration `20261208120000_membership_rbac_hotfix` (a `20261207120000_membership_
   - conta só deste escritório: grava `User` e o vínculo ativo deste escritório; departamentos adicionais apagados só os deste escritório;
   - overrides: só as linhas deste vínculo e as legadas são escritas. Linha de outro vínculo (ativo ou inativo) nunca é alterada; se a edição pediria outro resultado para aquela permissão, 409 (`OverrideOfOtherOfficeError`) e nada é salvo. DENY desvinculado fica como está enquanto não conflita; se o único escritório da pessoa libera aquela permissão, ele sai (contado em `detachedOverridesRemoved` na auditoria);
   - a trava por pessoa (`lockUserMemberships`) é sempre tomada, e a checagem de conta compartilhada é refeita dentro da transação.
+
+**Com o PR 1B** (leitura pelo vínculo), o que muda nas regras acima:
+
+- o banco continua igual: remoção arquiva o ALLOW e desvincula o DENY; reativação volta em `REVIEW`. A leitura por pessoa (`isVisibleOverride`) fica só na auditoria;
+- overrides valem só pelo `membershipId` do vínculo `ACTIVE`: linha desvinculada ou legada não concede nem restringe em escritório nenhum;
+- `updateUser` grava só no vínculo deste escritório, então a visão pelo cadastro global (`loadOfficeRbacView`) e o 409 de conta compartilhada (`SharedAccountRbacError`) deixam de existir. Em conta compartilhada, e-mail, senha e status seguem bloqueados (`SharedAccountChangeError`);
+- DENY desvinculado que ocupa a vaga (`@@unique([userId, permissionId])`) de uma exceção que este escritório quer gravar sai e é contado em `detachedOverridesRemoved`; exceção de outro vínculo ou legada continua respondendo 409;
+- a auditoria da edição registra `rbacStatus` antes e depois e `membershipReviewed`.
+- `auditMembershipRbac` compara a leitura por pessoa (a do rollback para o PR 1A) com a leitura por vínculo.
 
 ## 5. Plano de PRs e ordem de deploy
 
@@ -122,9 +131,13 @@ Migration `20261208120000_membership_rbac_hotfix` (a `20261207120000_membership_
 - Escrita dupla nos pontos da seção 4.
 - Comportamento de autorização: **inalterado**.
 
-### PR 1B — autorização lida do vínculo
+### PR 1B — autorização lida do vínculo (implementado)
 
-Pré-requisito de deploy: PR 1A em produção, backfill aplicado e `INTEGRITY.ok = true`, com os vínculos em `REVIEW` revisados pela FORGE/titulares.
+Pré-requisitos de deploy, todos conferidos pela FORGE antes de publicar:
+
+1. PR 1A em produção, backfill aplicado e `INTEGRITY.ok = true` (zero `PENDING`), com os vínculos em `REVIEW` revisados pela FORGE/titulares.
+2. Cada Master da plataforma (`PLATFORM_ADMIN_USER_IDS`) com vínculo ativo, `ACTIVE` e `legacyRole = ADMIN` no escritório da plataforma. Sem isso, o painel da plataforma recusa o acesso (falha fechada).
+3. Espelho legado aplicado (seção 7) logo depois do deploy, para o rollback não depender do estado antigo do `User`.
 
 - `getEffectivePermissions(userId, tenantId)`: cargo e overrides do vínculo; vínculo `PENDING`/`REVIEW` não concede nada.
 - `requireTenantPermission`: resolve o escritório **antes** de calcular permissões; o atalho de `ADMIN` usa `TenantMembership.legacyRole`.
@@ -134,7 +147,11 @@ Pré-requisito de deploy: PR 1A em produção, backfill aplicado e `INTEGRITY.ok
 - `updateUser`: cargo, overrides, departamentos e gestor só no vínculo do escritório da edição (overrides apagados por `membershipId`, não por pessoa). Com isso, o 409 de conta compartilhada da seção 4.1 deixa de ser necessário. Overrides desvinculados e o histórico de ALLOW não valem por vínculo.
 - `requirePlatformAdmin`: allowlist + `ADMIN` no vínculo do escritório da plataforma.
 - Sessões existentes: `getCurrentUser` lê o banco a cada requisição, então nenhum token precisa ser reemitido. A troca de cargo, departamento ou vínculo vale na requisição seguinte.
-- Testes: dois escritórios, a mesma pessoa com cargos diferentes em cada um (permissões e escopo efetivos diferentes); `ADMIN` em A sem acesso administrativo em B; override de A sem efeito em B; edição em B sem efeito em A; `REVIEW` sem acesso; remoção do vínculo; troca de departamento mudando o escopo `DEPARTMENT`; gestor só no próprio escritório; sessões abertas; rotas HTTP com dados sintéticos (lista e detalhe de processos e clientes, usuários, cargos).
+- Escritório ativo da sessão (`tenant/active-membership.ts`): um vínculo ativo, é ele; dois ou mais, vale o cookie `active_tenant_id` só se apontar para um vínculo da pessoa; sem cookie válido, nenhum escritório (papel `AUTHOR`, nenhuma permissão). `resolveTenantContext` recusa com 409 se o escritório resolvido não for o da sessão.
+- Colegas de departamento e equipe só contam com vínculo ativo e `ACTIVE` no escritório: o departamento gravado num vínculo em `REVIEW`, ou o adicional de quem saiu, não amplia o escopo de ninguém. Remover o vínculo também tira a pessoa dos departamentos adicionais e da gestão de departamentos daquele escritório.
+- Gestor de departamento (`Department.managerId`) precisa ter vínculo ativo no escritório.
+- Conta compartilhada (2+ vínculos ativos): e-mail, senha, reset de senha e status são da conta e não mudam a partir de um escritório (409). Quem resolve é a própria pessoa (perfil, "esqueci a senha") ou o suporte. Revogar sessões continua permitido, porque só reduz acesso.
+- Testes: `src/lib/permissions/membership-authz.integration.test.ts` (PostgreSQL) cobre a mesma pessoa em dois escritórios com cargo, papel, departamento, gestor e override diferentes, com o cadastro global preenchido de propósito como administrador; `ADMIN` só no escritório do vínculo; override de A sem efeito em B; edição em B sem efeito em A; `PENDING`/`REVIEW` sem acesso; sessão ambígua sem escritório; troca de departamento mudando o escopo `DEPARTMENT`; gestor só no próprio escritório; conta compartilhada; espelho legado; revogação preservando o acesso em A.
 
 ### PR 1C — Bearer legado e rede de vínculos
 
@@ -143,7 +160,7 @@ Pré-requisito de deploy: PR 1A em produção, backfill aplicado e `INTEGRITY.ok
 
 ### Depois (PR separado, com a FORGE)
 
-Remover as colunas `User.roleId`, `primaryDepartmentId`, `managerId` e o uso de `User.role` só depois de um período com o PR 1B estável. Até lá elas seguem gravadas (escrita dupla), e voltar o PR 1B não perde dado.
+Remover as colunas `User.roleId`, `primaryDepartmentId`, `managerId` e o uso de `User.role` só depois de um período com o PR 1B estável. Até lá elas seguem gravadas como espelho (seção 7), e voltar o PR 1B não perde dado nem amplia acesso.
 
 ## 6. Componentes reutilizáveis
 
@@ -154,3 +171,34 @@ Remover as colunas `User.roleId`, `primaryDepartmentId`, `managerId` e o uso de 
 | `deriveLegacyRole`                                           | Papel legado a partir do nome do cargo (fonte única).                    |
 | `planMembershipRbacBackfill` / `applyMembershipRbacBackfill` | Backfill com plano separado da gravação, recortável por escritório.      |
 | `checkMembershipRbacIntegrity`                               | Conferência antes de subir o PR 1B (e depois, como diagnóstico).         |
+| `loadMembershipAuthz` / `getTenantAuthorization`             | RBAC efetivo da pessoa num escritório (PR 1B), já validado.              |
+| `tenantGrant` / `actorScope`                                 | Concessão de `resource:action` no escritório, com o `ADMIN` do vínculo.  |
+| `chooseActiveMembership`                                     | Escritório ativo da sessão; ambíguo nunca escolhe sozinho.               |
+| `legacyMirrorFor` / `mirrorLegacyUserRbac`                   | Espelho do vínculo no `User`, só para o rollback.                        |
+| `planLegacyMirror` / `applyLegacyMirror`                     | Plano e aplicação do espelho em lote (script da seção 7).                |
+
+## 7. Espelho legado e rollback do PR 1B
+
+O código do PR 1A autoriza pelos campos globais do `User`. Para que voltar ao PR 1A nunca amplie acesso, o PR 1B grava nesses campos um **espelho** do vínculo, na mesma transação de toda mudança de vínculo (`mirrorLegacyUserRbac`):
+
+| Vínculos ativos da pessoa    | `User.roleId`, `role`, `primaryDepartmentId`, `managerId`   |
+| ---------------------------- | ----------------------------------------------------------- |
+| Exatamente um, `ACTIVE`      | Cópia fiel do vínculo (o mesmo que o PR 1A gravaria).       |
+| Dois ou mais                 | Neutro: sem cargo, `AUTHOR`, sem departamento e sem gestor. |
+| Um, em `REVIEW` ou `PENDING` | Neutro.                                                     |
+| Nenhum                       | Neutro.                                                     |
+
+Em rollback, quem tem conta compartilhada ou vínculo restrito fica sem acesso RBAC até revisão, em vez de levar o cargo de um escritório para outro. Nada lê o espelho para autorizar no PR 1B.
+
+Antes de um rollback, e logo depois do deploy do PR 1B, alinhe o espelho em lote:
+
+```bash
+npx tsx scripts/organizacao/espelho-rbac-legado.ts                     # planeja, não grava
+npx tsx scripts/organizacao/espelho-rbac-legado.ts --aplicar           # grava (banco local)
+```
+
+Fora de banco local, gravar exige `--confirmar=<nome do banco>`, e a execução em produção é da FORGE. A saída tem só ids, códigos (`CONTA_COMPARTILHADA`, `VINCULO_RESTRITO`, `SEM_VINCULO`, `ESPELHO_DESATUALIZADO`) e contagens. Cada pessoa é regravada sob a mesma trava que a aplicação usa, recalculando na hora, então uma edição feita entre o plano e a gravação não é sobrescrita.
+
+Risco residual, contado no plano (evento `SHARED_OVERRIDES`): o PR 1A lê overrides por pessoa, sem escritório. Em rollback, o override que um escritório deu a uma conta compartilhada valeria nos outros. Com contagem maior que zero, a FORGE decide antes do rollback (por exemplo, revogar esses overrides). O script não apaga nada.
+
+Ordem do rollback: 1) rodar o espelho e conferir que o plano ficou vazio; 2) tratar `SHARED_OVERRIDES`; 3) voltar a imagem do PR 1A. Não há migration no PR 1B, então o banco não muda de forma.

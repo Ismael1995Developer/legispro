@@ -31,17 +31,22 @@ const session = vi.hoisted(() => ({ userId: 0, tenantId: "" }));
 vi.mock("@/lib/tenant/context", () => ({
   requireTenantPermission: vi.fn(async (resource: string, action: string) => {
     const { prisma } = await import("@/lib/prisma");
-    const { getEffectivePermissions } =
+    const { getEffectivePermissions, loadMembershipAuthz } =
       await import("@/lib/permissions/repository");
     const { can } = await import("@/lib/permissions/engine");
-    const user = await prisma.user.findUniqueOrThrow({
+    const row = await prisma.user.findUniqueOrThrow({
       where: { id: session.userId },
-      select: { id: true, role: true, kind: true },
+      select: { id: true, kind: true },
     });
+    // PR 1B: papel e permissões do vínculo no escritório da sessão.
+    const authz = await loadMembershipAuthz(row.id, session.tenantId);
+    if (!authz)
+      throw Object.assign(new Error("Acesso negado"), { status: 403 });
+    const user = { ...row, role: authz.legacyRole, tenantId: session.tenantId };
     let scope = "ALL";
     if (user.role !== "ADMIN") {
       const grant = can(
-        await getEffectivePermissions(user.id),
+        await getEffectivePermissions(user.id, session.tenantId),
         resource,
         action,
       );
@@ -173,8 +178,17 @@ describe.skipIf(!isLocalDb)(
             active: true,
             roleId: opts.roleId ?? null,
             primaryDepartmentId: opts.dept ?? null,
+            // PR 1B: cargo e departamento valem no primeiro escritório (são
+            // dele); o papel, em todos.
             tenantMemberships: {
-              create: tenantIds.map((tenantId) => ({ tenantId, active: true })),
+              create: tenantIds.map((tenantId, i) => ({
+                tenantId,
+                active: true,
+                rbacStatus: "ACTIVE",
+                legacyRole: opts.role ?? "LAWYER",
+                roleId: i === 0 ? (opts.roleId ?? null) : null,
+                primaryDepartmentId: i === 0 ? (opts.dept ?? null) : null,
+              })),
             },
           },
         })

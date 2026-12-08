@@ -38,7 +38,7 @@ const SOURCES = {
 
 function ctx(role: string) {
   return {
-    user: { id: 9, role },
+    user: { id: 9, role, tenantId: "t1" },
     scope: "ALL",
     tenant: { tenantId: "t1" },
     scopeCtx: { userId: 9, departmentPeerIds: [] },
@@ -104,7 +104,12 @@ describe("POST /api/painel/processos — cadastro pelo CNJ", () => {
     tenantMock.requireTenantPermission.mockResolvedValue(ctx("LAWYER"));
     authMock.hasPermission.mockResolvedValue({ allowed: false, scope: null });
     const res = await post({ ...base, linkCommunications: true });
-    expect(authMock.hasPermission).toHaveBeenCalledWith(9, "processes", "EDIT");
+    expect(authMock.hasPermission).toHaveBeenCalledWith(
+      9,
+      "t1",
+      "processes",
+      "EDIT",
+    );
     expect(lookupMock.linkReceivedCommunications).not.toHaveBeenCalled();
     expect((await res.json()).linkedCommunications).toBe(0);
   });

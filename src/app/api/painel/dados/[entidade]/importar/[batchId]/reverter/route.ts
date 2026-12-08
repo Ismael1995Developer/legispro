@@ -22,7 +22,7 @@ type Params = { params: Promise<{ entidade: string; batchId: string }> };
 export async function POST(_req: NextRequest, { params }: Params) {
   try {
     const user = await requireImportAccess();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
     const batchId = parseBatchId(batchIdParam);

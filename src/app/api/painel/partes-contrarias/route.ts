@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const user = await requireAuth();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const q = new URL(req.url).searchParams.get("q") ?? undefined;
     const parties = await listAdverseParties(tenant.tenantId, q);
     return NextResponse.json({ parties });
@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireAuth();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const parsed = createAdversePartySchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

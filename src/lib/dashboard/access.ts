@@ -12,8 +12,9 @@
 import type { Prisma } from "@prisma/client";
 import { can } from "@/lib/permissions/engine";
 import {
-  getEffectivePermissions,
+  actorPermissions,
   scopeContextFor,
+  type TenantActor,
 } from "@/lib/permissions/repository";
 import type { PermissionScope } from "@/lib/permissions/catalog";
 import {
@@ -65,12 +66,11 @@ function allAccess(userId: number): DashboardAccess {
 
 export const FULL_ACCESS: DashboardAccess = allAccess(0);
 
-export async function dashboardAccessFor(user: {
-  id: number;
-  role: string;
-}): Promise<DashboardAccess> {
-  if (user.role === "ADMIN") return allAccess(user.id);
-  const perms = await getEffectivePermissions(user.id);
+export async function dashboardAccessFor(
+  user: TenantActor,
+): Promise<DashboardAccess> {
+  if (user.tenantId && user.role === "ADMIN") return allAccess(user.id);
+  const perms = await actorPermissions(user);
   const contexts = new Map<PermissionScope, ScopeContext>();
   const out = {} as DashboardAccess;
   for (const resource of RESOURCES) {
@@ -80,7 +80,7 @@ export async function dashboardAccessFor(user: {
       continue;
     }
     if (!contexts.has(scope)) {
-      contexts.set(scope, await scopeContextFor(user.id, scope));
+      contexts.set(scope, await scopeContextFor(user.id, scope, user.tenantId));
     }
     out[resource] = { scope, ctx: contexts.get(scope)! };
   }

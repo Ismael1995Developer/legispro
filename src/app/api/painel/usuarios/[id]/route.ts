@@ -53,8 +53,8 @@ export async function PUT(req: NextRequest, { params }: Params) {
     // Épico 50 — não conceder a um usuário uma permissão que quem está
     // editando não possui.
     await assertCanGrantAll(
-      user.id,
-      user.role,
+      user,
+      tenant.tenantId,
       parsed.data.permissions.filter((g) => g.granted),
     );
 

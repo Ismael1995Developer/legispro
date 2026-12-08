@@ -49,7 +49,7 @@ async function session(): Promise<Session> {
   if (user.mustChangePassword || user.adultPending) {
     throw new AuthError("Conclua seu acesso antes de continuar.", 403);
   }
-  const tenant = await resolveTenantContext(user.id);
+  const tenant = await resolveTenantContext(user);
   return {
     viewer: {
       tenantId: tenant.tenantId,

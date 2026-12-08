@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     assertResourceEnabled(tenant.modules, "actions");
     const parsed = createLegalActionPipelineSchema.safeParse(await req.json());
     if (!parsed.success) {

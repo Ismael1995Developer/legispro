@@ -32,7 +32,7 @@ export async function POST(req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const scopeContext = await scopeContextFor(user.id, scope);
+    const scopeContext = await scopeContextFor(user.id, scope, user.tenantId);
     if (!isRecordInScope(scope, process, scopeContext)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este processo." },

@@ -13,7 +13,7 @@ type Params = { params: Promise<{ groupId: string }> };
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
     const user = await requireImportAccess();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const { groupId } = await params;
     const batches = await getGroupBatches(groupId, tenant.tenantId);
     if (batches.length === 0) {

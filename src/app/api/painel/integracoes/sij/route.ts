@@ -34,7 +34,7 @@ export const dynamic = "force-dynamic";
  */
 async function adminTenant(options: { requireSij: boolean }) {
   const user = await requireAdmin();
-  const tenant = await resolveTenantContext(user.id);
+  const tenant = await resolveTenantContext(user);
   assertResourceEnabled(tenant.modules, "processes");
   if (options.requireSij) assertResourceEnabled(tenant.modules, SIJ_RESOURCE);
   return { user, tenant };

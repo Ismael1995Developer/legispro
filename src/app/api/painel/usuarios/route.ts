@@ -35,8 +35,8 @@ export async function POST(req: NextRequest) {
     // Épico 50 — não conceder a um usuário uma permissão que quem está
     // criando não possui.
     await assertCanGrantAll(
-      user.id,
-      user.role,
+      user,
+      tenant.tenantId,
       parsed.data.permissions.filter((g) => g.granted),
     );
 

@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function GET(_req: NextRequest) {
   try {
     const user = await requireImportAccess();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const workbook = await buildFullTemplateWorkbook(
       ALL_ADAPTERS,
       tenant.tenantId,

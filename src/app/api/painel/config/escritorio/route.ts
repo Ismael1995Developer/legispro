@@ -18,7 +18,7 @@ export async function GET() {
     if (user.role !== "ADMIN") {
       return NextResponse.json({ pending: false, areas: [], payments: [] });
     }
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const view = await readOfficeSetup(tenant.tenantId);
     return NextResponse.json(view);
   } catch (error) {
@@ -34,7 +34,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const body = await req.json();
     await completeOfficeSetup(tenant.tenantId, body);
     return NextResponse.json({ ok: true });

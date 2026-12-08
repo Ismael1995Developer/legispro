@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const [commercial, notify] = await Promise.all([
       getSijCommercialView(tenant.tenantId),
       readNotifyPrefs(tenant.tenantId),
@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   let body: unknown = null;
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     body = await request.json().catch(() => null);
     const result = await completeMonitoringOnboarding(
       tenant.tenantId,

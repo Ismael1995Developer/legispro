@@ -27,7 +27,7 @@ export const dynamic = "force-dynamic";
 export async function POST(_req: NextRequest) {
   try {
     const user = await requireExportAccess();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     // A5.1A: a base completa é tudo do escritório — só para quem VÊ tudo
     // (administrador, ou clientes, processos e acordos com escopo "Todos").
     if (!(await seesWholeBase(user))) {

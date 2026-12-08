@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const state = signGoogleOAuthState(user, tenant.tenantId);
     const url = buildAuthUrl(state);
     if (!url) {

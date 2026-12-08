@@ -72,6 +72,7 @@ function detail(overrides: Partial<UserDetailDTO> = {}): UserDetailDTO {
     additionalDepartmentIds: [5, 4],
     managerId: null,
     managerName: null,
+    accessUnderReview: false,
     mustChangePassword: false,
     lastLoginAt: null,
     createdAt: "2026-01-01T00:00:00Z",

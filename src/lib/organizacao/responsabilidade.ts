@@ -22,7 +22,10 @@ import {
   type ScopeContext,
 } from "@/lib/permissions/scope-filters";
 import { can } from "@/lib/permissions/engine";
-import { getEffectivePermissions } from "@/lib/permissions/repository";
+import {
+  actorPermissions,
+  type TenantActor,
+} from "@/lib/permissions/repository";
 import {
   OrganizationError,
   assertDepartmentInTenant,
@@ -35,12 +38,12 @@ import {
 export const TRANSFER_BATCH_LIMIT = 200;
 
 /** Administrador, ou edição de clientes E processos com escopo "Todos". */
-export async function canTransferEverything(user: {
-  id: number;
-  role: string;
-}): Promise<boolean> {
+export async function canTransferEverything(
+  user: TenantActor,
+): Promise<boolean> {
+  if (!user.tenantId) return false;
   if (user.role === "ADMIN") return true;
-  const perms = await getEffectivePermissions(user.id);
+  const perms = await actorPermissions(user);
   return (
     can(perms, "clients", "EDIT")?.scope === "ALL" &&
     can(perms, "processes", "EDIT")?.scope === "ALL"

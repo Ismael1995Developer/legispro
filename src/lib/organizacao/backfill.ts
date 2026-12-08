@@ -37,9 +37,10 @@ async function fill(
   const responsavel = await db.$executeRaw`
     UPDATE ${t} r SET "departmentId" = d."id", "departmentSource" = 'RESPONSAVEL',
       "updatedAt" = now()
-    FROM "User" u JOIN "Department" d ON d."id" = u."primaryDepartmentId"
+    FROM "TenantMembership" m JOIN "Department" d ON d."id" = m."primaryDepartmentId"
     WHERE r."tenantId" = ${tenantId} AND r."departmentId" IS NULL
-      AND r."responsibleLawyerId" = u."id"
+      AND r."responsibleLawyerId" = m."userId"
+      AND m."tenantId" = ${tenantId} AND m."rbacStatus" = 'ACTIVE'
       AND d."tenantId" = ${tenantId} AND d."isActive"`;
   const principal = await db.$executeRaw`
     UPDATE ${t} r SET "departmentId" = ${primaryId}, "departmentSource" = 'PRINCIPAL',

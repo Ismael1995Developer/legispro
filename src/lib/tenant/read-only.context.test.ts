@@ -12,7 +12,7 @@ const authMock = vi.hoisted(() => {
   }
   return {
     requireAuth: vi.fn(),
-    requirePermission: vi.fn(),
+    authorizeInTenant: vi.fn(),
     AuthError: FakeAuthError,
   };
 });
@@ -66,10 +66,8 @@ describe("somente leitura — resolveTenantContext (método HTTP do middleware)"
   beforeEach(() => {
     vi.clearAllMocks();
     headerBag.values.clear();
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 9 },
-      scope: "ALL",
-    });
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "t1" });
+    authMock.authorizeInTenant.mockResolvedValue("ALL");
   });
 
   it("consulta (GET) em somente leitura passa e expõe readOnly", async () => {
@@ -133,10 +131,8 @@ describe("somente leitura — requireTenantPermission (ação RBAC)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     headerBag.values.clear();
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 9 },
-      scope: "ALL",
-    });
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "t1" });
+    authMock.authorizeInTenant.mockResolvedValue("ALL");
   });
 
   it("VIEW e EXPORT passam; CREATE/EDIT/DELETE/MANAGE são recusados", async () => {

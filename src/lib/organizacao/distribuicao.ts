@@ -19,8 +19,7 @@
 
 import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
-import { can } from "@/lib/permissions/engine";
-import { getEffectivePermissions } from "@/lib/permissions/repository";
+import { tenantGrant } from "@/lib/permissions/repository";
 import type { NormalizedOab } from "@/lib/sij/oab";
 import { recordAudit } from "@/lib/audit";
 import {
@@ -88,15 +87,13 @@ export async function loadTenantOabRoutes(
           active: true,
           user: { status: { notIn: ["INACTIVE", "SUSPENDED"] } },
         },
-        select: { user: { select: { role: true } } },
+        select: { id: true },
       });
+      // PR 1B: papel e permissões do vínculo NESTE escritório.
       eligible.set(
         userId,
         !!member &&
-          (member.user.role === "ADMIN" ||
-            Boolean(
-              can(await getEffectivePermissions(userId), "processes", "VIEW"),
-            )),
+          !!(await tenantGrant(userId, tenantId, "processes", "VIEW")),
       );
     }
     return eligible.get(userId)!;

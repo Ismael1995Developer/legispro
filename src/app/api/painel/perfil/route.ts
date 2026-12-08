@@ -11,7 +11,6 @@ const userSelect = {
   id: true,
   name: true,
   email: true,
-  role: true,
   bio: true,
   avatar: true,
 } as const;
@@ -24,7 +23,8 @@ export async function GET() {
       where: { id: auth.id },
       select: userSelect,
     });
-    return NextResponse.json({ user });
+    // PR 1B: papel no escritório ativo (vínculo), não o `User.role` global.
+    return NextResponse.json({ user: user && { ...user, role: auth.role } });
   } catch (error) {
     return handleApiError(error);
   }
@@ -68,7 +68,8 @@ export async function PATCH(req: NextRequest) {
       data,
       select: userSelect,
     });
-    return NextResponse.json({ user });
+    // PR 1B: papel no escritório ativo (vínculo), não o `User.role` global.
+    return NextResponse.json({ user: user && { ...user, role: auth.role } });
   } catch (error) {
     return handleApiError(error);
   }

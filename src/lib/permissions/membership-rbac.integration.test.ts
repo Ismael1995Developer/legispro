@@ -442,41 +442,38 @@ describe.skipIf(!isLocalDb)(
       expect(overrides.every((o) => o.membershipId === m.id)).toBe(true);
     });
 
-    it("conta compartilhada: mudar o cargo em B valeria em A → 409, nada muda", async () => {
-      // Hotfix: no PR 1A o cargo do `User` global vale em todos os
-      // escritórios. Antes, esta edição em B trocava o cargo que A usa.
-      const [beforeA, beforeB, beforeUser] = await Promise.all([
-        membership(A, ids.compartilhado),
-        membership(B, ids.compartilhado),
-        prisma.user.findUniqueOrThrow({ where: { id: ids.compartilhado } }),
-      ]);
-      await expect(
-        updateUser(
-          ids.compartilhado,
-          {
-            name: "compartilhado",
-            email: email("compartilhado"),
-            jobRoleId: roleB,
-            primaryDepartmentId: deptB,
-            additionalDepartmentIds: [],
-            status: "ACTIVE",
-            permissions: [],
-          },
-          ids.adminB,
-          "ADMIN",
-          B,
-        ),
-      ).rejects.toMatchObject({ status: 409 });
-      expect(await membership(A, ids.compartilhado)).toEqual(beforeA);
-      expect(await membership(B, ids.compartilhado)).toEqual(beforeB);
-      expect(
-        await prisma.user.findUniqueOrThrow({
-          where: { id: ids.compartilhado },
-        }),
-      ).toMatchObject({
-        roleId: beforeUser.roleId,
-        role: beforeUser.role,
-        primaryDepartmentId: beforeUser.primaryDepartmentId,
+    it("editar no escritório B revisa só o vínculo de B; o de A não muda", async () => {
+      const beforeA = await membership(A, ids.compartilhado);
+      await updateUser(
+        ids.compartilhado,
+        {
+          name: "compartilhado",
+          email: email("compartilhado"),
+          jobRoleId: roleB,
+          primaryDepartmentId: deptB,
+          additionalDepartmentIds: [],
+          status: "ACTIVE",
+          permissions: [],
+        },
+        ids.adminB,
+        "ADMIN",
+        B,
+      );
+      expect(await membership(B, ids.compartilhado)).toMatchObject({
+        rbacStatus: "ACTIVE",
+        rbacReviewReason: null,
+        roleId: roleB,
+        legacyRole: "AUTHOR",
+        primaryDepartmentId: deptB,
+      });
+      // Por vínculo, A continua com o cargo de A. (No `User` global o cargo
+      // foi trocado — é o comportamento antigo que o PR 1B deixa de ler.)
+      const afterA = await membership(A, ids.compartilhado);
+      expect(afterA).toMatchObject({
+        roleId: beforeA.roleId,
+        legacyRole: beforeA.legacyRole,
+        rbacStatus: beforeA.rbacStatus,
+        primaryDepartmentId: beforeA.primaryDepartmentId,
       });
     });
 

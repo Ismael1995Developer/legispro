@@ -24,10 +24,10 @@ export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
 
 async function buildScopeContext(
-  userId: number,
+  user: { id: number; tenantId: string | null },
   scope: string,
 ): Promise<ScopeContext> {
-  return await scopeContextFor(userId, scope);
+  return await scopeContextFor(user.id, scope, user.tenantId);
 }
 
 export async function GET(_req: NextRequest, { params }: Params) {
@@ -46,7 +46,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const ctx = await buildScopeContext(user.id, scope);
+    const ctx = await buildScopeContext(user, scope);
     if (
       !isOwnerInScope(scope, action.responsibleId, ctx) ||
       !(await actionProcessVisible(user, action.processId, tenant.tenantId))
@@ -77,7 +77,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
         { status: 404 },
       );
     }
-    const ctx = await buildScopeContext(user.id, scope);
+    const ctx = await buildScopeContext(user, scope);
     if (
       !isOwnerInScope(scope, existing.responsibleId, ctx) ||
       !(await actionProcessVisible(user, existing.processId, tenant.tenantId))
@@ -110,7 +110,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     await deleteLegalAction(
       parsePositiveId((await params).id, "Ação"),
       tenant.tenantId,

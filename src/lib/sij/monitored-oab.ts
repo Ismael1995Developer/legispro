@@ -793,8 +793,15 @@ export async function backfillMonitoredOabs(
     db.user.findMany({
       where: {
         status: "ACTIVE",
-        role: { in: ["ADMIN", "LAWYER"] },
-        tenantMemberships: { some: { tenantId, active: true } },
+        // PR 1B: advogado ou administrador NESTE escritório (papel do vínculo).
+        tenantMemberships: {
+          some: {
+            tenantId,
+            active: true,
+            rbacStatus: "ACTIVE",
+            legacyRole: { in: ["ADMIN", "LAWYER"] },
+          },
+        },
       },
       select: { id: true, name: true, oabNumber: true, oabState: true },
     }),

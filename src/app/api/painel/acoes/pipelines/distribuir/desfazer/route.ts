@@ -14,7 +14,7 @@ const schema = z.object({ batchId: z.string().uuid() });
 /** Admin humano do escritório, com o módulo de Processos no plano. */
 async function adminTenant() {
   const user = await requireAdmin();
-  const tenant = await resolveTenantContext(user.id);
+  const tenant = await resolveTenantContext(user);
   assertResourceEnabled(tenant.modules, "actions");
   return { user, tenant };
 }

@@ -24,7 +24,8 @@ export class RoleError extends Error {
 
 const include = {
   permissions: { include: { permission: true } },
-  _count: { select: { users: true } },
+  // PR 1B: quem tem o cargo é o VÍNCULO (deste escritório), não o `User`.
+  _count: { select: { memberships: { where: { active: true } } } },
 } satisfies Prisma.RoleInclude;
 
 type RoleWithRelations = Prisma.RoleGetPayload<{ include: typeof include }>;
@@ -36,7 +37,7 @@ function toDTO(row: RoleWithRelations): RoleDTO {
     description: row.description,
     isSystem: row.isSystem,
     isActive: row.isActive,
-    userCount: row._count.users,
+    userCount: row._count.memberships,
     permissions: row.permissions.map((p) => ({
       resource: p.permission.resource,
       action: p.permission.action,
@@ -50,7 +51,9 @@ function toDTO(row: RoleWithRelations): RoleDTO {
 export async function listRoles(tenantId: string): Promise<RoleSummaryDTO[]> {
   const rows = await prisma.role.findMany({
     where: { tenantId },
-    include: { _count: { select: { users: true } } },
+    include: {
+      _count: { select: { memberships: { where: { active: true } } } },
+    },
     orderBy: [{ isSystem: "desc" }, { name: "asc" }],
   });
   return rows.map((r) => ({
@@ -58,7 +61,7 @@ export async function listRoles(tenantId: string): Promise<RoleSummaryDTO[]> {
     name: r.name,
     isActive: r.isActive,
     isSystem: r.isSystem,
-    userCount: r._count.users,
+    userCount: r._count.memberships,
   }));
 }
 
@@ -264,7 +267,8 @@ export async function deleteRole(
 ): Promise<void> {
   const role = await prisma.role.findFirst({
     where: { id, tenantId },
-    include: { _count: { select: { users: true } } },
+    // Inclui vínculos inativos: a FK é SetNull e o cargo sumiria deles calado.
+    include: { _count: { select: { memberships: true } } },
   });
   if (!role) throw new RoleError("Cargo não encontrado.", 404);
   if (role.isSystem) {
@@ -273,9 +277,9 @@ export async function deleteRole(
       400,
     );
   }
-  if (role._count.users > 0) {
+  if (role._count.memberships > 0) {
     throw new RoleError(
-      `Este cargo tem ${role._count.users} usuário(s). Reatribua-os a outro cargo antes de excluir.`,
+      `Este cargo tem ${role._count.memberships} usuário(s). Reatribua-os a outro cargo antes de excluir.`,
       409,
     );
   }

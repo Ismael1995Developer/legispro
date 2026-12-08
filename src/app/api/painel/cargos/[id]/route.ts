@@ -41,7 +41,7 @@ export async function PUT(req: NextRequest, { params }: Params) {
       );
     }
 
-    await assertCanGrantAll(user.id, user.role, parsed.data.permissions);
+    await assertCanGrantAll(user, tenant.tenantId, parsed.data.permissions);
 
     const role = await updateRole(numId, parsed.data, user.id, tenant.tenantId);
     return NextResponse.json({ role });

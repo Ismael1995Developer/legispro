@@ -17,8 +17,12 @@ import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
 import { runInTransaction } from "@/lib/db-transaction";
 import { recordAudit } from "@/lib/audit";
-import { can } from "@/lib/permissions/engine";
-import { getEffectivePermissions } from "@/lib/permissions/repository";
+import {
+  membershipAuthzSelect,
+  membershipGrant,
+  tenantGrant,
+  toMembershipAuthz,
+} from "@/lib/permissions/repository";
 
 export class OrganizationError extends Error {
   constructor(
@@ -212,22 +216,26 @@ export async function suggestDepartmentId(
   tenantId: string,
   userId: number,
 ): Promise<number> {
-  const user = await db.user.findUnique({
-    where: { id: userId },
+  // PR 1B: departamentos da pessoa NESTE escritório (vínculo `ACTIVE`).
+  const membership = await db.tenantMembership.findFirst({
+    where: { tenantId, userId, active: true, rbacStatus: "ACTIVE" },
     select: {
       primaryDepartment: {
         select: { id: true, tenantId: true, isActive: true },
       },
-      additionalDepartments: {
+    },
+  });
+  const additional = membership
+    ? await db.userDepartment.findMany({
+        where: { userId, department: { tenantId } },
         select: {
           department: { select: { id: true, tenantId: true, isActive: true } },
         },
-      },
-    },
-  });
+      })
+    : [];
   const candidates = [
-    user?.primaryDepartment,
-    ...(user?.additionalDepartments.map((d) => d.department) ?? []),
+    membership?.primaryDepartment,
+    ...additional.map((d) => d.department),
   ];
   const own = candidates.find(
     (d) => d && d.tenantId === tenantId && d.isActive,
@@ -287,37 +295,41 @@ export async function listEligibleResponsibles(
   resource: ResponsibilityResource,
   db: DbClient = prisma,
 ): Promise<EligibleResponsible[]> {
+  // PR 1B: papel, permissões e departamentos do VÍNCULO deste escritório.
   const members = await db.tenantMembership.findMany({
     where: {
       tenantId,
       active: true,
+      rbacStatus: "ACTIVE",
       user: { status: { notIn: ["INACTIVE", "SUSPENDED"] } },
     },
     select: {
+      ...membershipAuthzSelect,
       user: {
         select: {
           id: true,
           name: true,
-          role: true,
-          primaryDepartmentId: true,
-          additionalDepartments: { select: { departmentId: true } },
+          additionalDepartments: {
+            where: { department: { tenantId } },
+            select: { departmentId: true },
+          },
         },
       },
     },
     orderBy: { user: { name: "asc" } },
   });
   const out: EligibleResponsible[] = [];
-  for (const { user } of members) {
-    const allowed =
-      user.role === "ADMIN" ||
-      Boolean(can(await getEffectivePermissions(user.id), resource, "VIEW"));
-    if (!allowed) continue;
+  for (const row of members) {
+    const authz = toMembershipAuthz(row);
+    if (!(await membershipGrant(authz, resource, "VIEW"))) continue;
     out.push({
-      id: user.id,
-      name: user.name,
+      id: row.user.id,
+      name: row.user.name,
       departmentIds: [
-        ...(user.primaryDepartmentId ? [user.primaryDepartmentId] : []),
-        ...user.additionalDepartments.map((d) => d.departmentId),
+        ...new Set([
+          ...(authz.primaryDepartmentId ? [authz.primaryDepartmentId] : []),
+          ...row.user.additionalDepartments.map((d) => d.departmentId),
+        ]),
       ],
     });
   }
@@ -339,12 +351,11 @@ export async function assertEligibleResponsible(
       active: true,
       user: { status: { notIn: ["INACTIVE", "SUSPENDED"] } },
     },
-    select: { user: { select: { role: true } } },
+    select: { id: true },
   });
+  // PR 1B: papel e permissões do vínculo NESTE escritório.
   const allowed =
-    !!member &&
-    (member.user.role === "ADMIN" ||
-      Boolean(can(await getEffectivePermissions(userId), resource, "VIEW")));
+    !!member && !!(await tenantGrant(userId, tenantId, resource, "VIEW"));
   if (!allowed) {
     throw new OrganizationError(
       "O responsável selecionado não pertence a este escritório ou não tem acesso a este cadastro.",

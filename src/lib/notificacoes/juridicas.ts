@@ -34,6 +34,7 @@ import {
   getEffectivePermissions,
 } from "@/lib/permissions/repository";
 import { can } from "@/lib/permissions/engine";
+import { effectiveLegacyRole } from "@/lib/permissions/membership-rbac";
 import type { PermissionScope } from "@/lib/permissions/catalog";
 import {
   clientAccessOf,
@@ -97,10 +98,17 @@ export function isFresh(availableAt: Date | null, now: Date): boolean {
  * Sempre fresco do banco, como `requirePermission`. */
 export async function processViewScope(
   userId: number,
+  tenantId: string,
   role: string,
 ): Promise<PermissionScope | null> {
+  // PR 1B: `role` é o papel do vínculo NESTE escritório (ver `activeMembers`
+  // e `LegalViewer`), e as permissões também são as do vínculo.
   if (role === "ADMIN") return "ALL";
-  const grant = can(await getEffectivePermissions(userId), "processes", "VIEW");
+  const grant = can(
+    await getEffectivePermissions(userId, tenantId),
+    "processes",
+    "VIEW",
+  );
   return grant?.scope ?? null;
 }
 
@@ -122,9 +130,13 @@ async function activeMembers(
       ...(only ? { userId: { in: only } } : {}),
       user: { status: { notIn: ["INACTIVE", "SUSPENDED"] } },
     },
-    select: { userId: true, user: { select: { role: true } } },
+    // PR 1B: papel do vínculo deste escritório (fora de `ACTIVE` = AUTHOR).
+    select: { userId: true, legacyRole: true, rbacStatus: true },
   });
-  return rows.map((r) => ({ userId: r.userId, role: r.user.role }));
+  return rows.map((r) => ({
+    userId: r.userId,
+    role: effectiveLegacyRole(r),
+  }));
 }
 
 async function tenantHasProcesses(
@@ -241,7 +253,8 @@ export function notifyNewPublication(
     if (!member) return 0;
     // O responsável está no próprio escopo (SELF/ASSIGNED/DEPARTMENT/ALL):
     // basta ter `processes:VIEW`.
-    if (!(await processViewScope(member.userId, member.role))) return 0;
+    if (!(await processViewScope(member.userId, pub.tenantId, member.role)))
+      return 0;
 
     const sigiloso = pub.category === "SIGILOSO";
     // O CNJ e o cliente não vão no texto: a tela os mostra a partir do
@@ -311,12 +324,12 @@ export function notifyDiscoveredProcesses(
       ctx: ScopeContext;
     }> = [];
     for (const m of members) {
-      const scope = await processViewScope(m.userId, m.role);
+      const scope = await processViewScope(m.userId, tenantId, m.role);
       if (scope) {
         viewers.push({
           userId: m.userId,
           scope,
-          ctx: await scopeContextFor(m.userId, scope),
+          ctx: await scopeContextFor(m.userId, scope, tenantId),
         });
       }
     }
@@ -463,9 +476,13 @@ async function visibleRows(
   const needsProcessAccess = rows.some((r) => r.category !== "MONITORAMENTO");
   const scope =
     processesOn && needsProcessAccess
-      ? await processViewScope(viewer.userId, viewer.role)
+      ? await processViewScope(viewer.userId, viewer.tenantId, viewer.role)
       : null;
-  const ctx = await scopeContextFor(viewer.userId, scope ?? "SELF");
+  const ctx = await scopeContextFor(
+    viewer.userId,
+    scope ?? "SELF",
+    viewer.tenantId,
+  );
   const ids = (pick: (r: Row) => number | null) => [
     ...new Set(rows.map(pick).filter((v): v is number => v !== null)),
   ];
@@ -548,14 +565,14 @@ async function clientViewGrant(
     };
   }
   const grant = can(
-    await getEffectivePermissions(viewer.userId),
+    await getEffectivePermissions(viewer.userId, viewer.tenantId),
     "clients",
     "VIEW",
   );
   if (!grant) return null;
   return {
     scope: grant.scope,
-    ctx: await scopeContextFor(viewer.userId, grant.scope),
+    ctx: await scopeContextFor(viewer.userId, grant.scope, viewer.tenantId),
   };
 }
 

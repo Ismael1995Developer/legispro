@@ -37,20 +37,16 @@ const userRow = () => ({
   id: 1,
   name: "Fulano",
   email: "u@x.test",
-  role: "ADMIN",
   bio: null,
   avatar: null,
   active: true,
   status: "ACTIVE",
-  roleId: null,
-  managerId: null,
-  primaryDepartmentId: null,
   mustChangePassword: false,
   sessionsInvalidatedAt: state.invalidatedAt,
   kind: "HUMAN",
   adultDeclaredAt: new Date("2026-01-01T00:00:00Z"),
-  jobRole: null,
-  primaryDepartment: null,
+  // PR 1B: o papel vem do vínculo; sem vínculo, a sessão vale sem escritório.
+  tenantMemberships: [],
 });
 vi.mock("@/lib/prisma", () => ({
   prisma: { user: { findUnique: vi.fn(async () => userRow()) } },
@@ -58,7 +54,8 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/platform/access-block", () => ({
   accessBlockForUser: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("@/lib/permissions/repository", () => ({
+vi.mock("@/lib/permissions/repository", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/permissions/repository")>()),
   getEffectivePermissions: vi.fn(),
   countActiveUsersManagers: vi.fn(),
 }));

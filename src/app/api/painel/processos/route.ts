@@ -135,7 +135,8 @@ export async function POST(req: NextRequest) {
       extras.data.linkCommunications &&
       process.processNumber &&
       (user.role === "ADMIN" ||
-        (await hasPermission(user.id, "processes", "EDIT")).allowed)
+        (await hasPermission(user.id, tenant.tenantId, "processes", "EDIT"))
+          .allowed)
     ) {
       try {
         linkedCommunications = await linkReceivedCommunications(
