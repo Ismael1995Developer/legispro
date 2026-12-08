@@ -60,6 +60,9 @@ RUN npm run build:bootstrap
 # Feature-047.5: escritório de demonstração dos afiliados (mesmo esquema,
 # rodado à mão uma vez — ver scripts/provision-demo-tenant.ts).
 RUN npm run build:demo-tenant
+# Hotfix PR 1A: backfill do RBAC por vínculo, rodado com `docker exec` no
+# container já em execução (simulação por padrão; ver DEPLOYMENT_VPS.md).
+RUN npm run build:rbac-backfill
 
 # Imagem de produção, copiar todos os arquivos e executar next
 FROM base AS runner
@@ -107,6 +110,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/prisma ./prisma
 # `src/`/`scripts/` inteira, só o artefato já compilado (ver DELIVERY-3).
 COPY --from=builder --chown=nextjs:nodejs /app/dist/bootstrap-platform-master.cjs ./dist/bootstrap-platform-master.cjs
 COPY --from=builder --chown=nextjs:nodejs /app/dist/provision-demo-tenant.cjs ./dist/provision-demo-tenant.cjs
+COPY --from=builder --chown=nextjs:nodejs /app/dist/backfill-rbac-vinculos.cjs ./dist/backfill-rbac-vinculos.cjs
 # Entrypoint mínimo (monta DATABASE_URL a partir de secret file, nunca
 # migra/semeia/faz bootstrap sozinho — ver o próprio arquivo)
 COPY --from=builder --chown=nextjs:nodejs /app/docker-entrypoint-legispro.sh ./docker-entrypoint-legispro.sh

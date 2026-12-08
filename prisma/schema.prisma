@@ -580,12 +580,43 @@ model UserPermissionOverride {
   grantedBy    User?             @relation("OverrideGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
   /// PR 1A: escritório do override (vínculo). Nulo = linha anterior ao
   /// backfill, ou de vínculo ambíguo — no PR 1B só vale com vínculo.
+  /// Hotfix: remover o vínculo nunca apaga exceção que, no cadastro global,
+  /// ainda vale em outro escritório. O DENY fica DESVINCULADO aqui (SET NULL
+  /// + `detachedAt`); o ALLOW vai para `UserPermissionOverrideArchive`
+  /// (triggers da migration 20261208120000_membership_rbac_hotfix).
   membershipId String?
-  membership   TenantMembership? @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  membership   TenantMembership? @relation(fields: [membershipId], references: [id], onDelete: SetNull)
+  /// Hotfix: quando a linha perdeu o vínculo (gravado por trigger). Só DENY
+  /// fica desvinculado (CHECK no banco); nunca volta a um vínculo. Continua
+  /// restringindo, para a remoção nunca ampliar o acesso.
+  detachedAt   DateTime?
 
   @@unique([userId, permissionId])
   @@unique([membershipId, permissionId])
   @@index([userId])
+}
+
+/// Hotfix PR 1A: exceção ALLOW de um vínculo removido. Sai de
+/// `UserPermissionOverride` — nenhuma leitura por pessoa a enxerga, nem a da
+/// imagem anterior num rollback — e fica aqui só como histórico. Gravada por
+/// trigger do banco; a aplicação não lê nem escreve. Sem FK: sobrevive à
+/// exclusão do cargo/permissão e guarda só ids.
+model UserPermissionOverrideArchive {
+  id           Int      @id @default(autoincrement())
+  overrideId   Int
+  userId       Int
+  permissionId Int
+  effect       String
+  scope        String?
+  reason       String?
+  grantedById  Int?
+  grantedAt    DateTime
+  membershipId String
+  tenantId     String
+  archivedAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([tenantId])
 }
 
 /// Departamento (Épico 14/15) — não hardcodado em componentes; CRUD próprio.

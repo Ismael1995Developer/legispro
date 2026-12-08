@@ -10,6 +10,7 @@ import {
   type EffectivePermissionSet,
 } from "./engine";
 import type { ScopeContext } from "./scope-filters";
+import { EFFECTIVE_OVERRIDE_WHERE } from "./membership-rbac";
 
 /** Permissões efetivas de um usuário (template do cargo + overrides). */
 export async function getEffectivePermissions(
@@ -31,7 +32,7 @@ export async function getEffectivePermissions(
         })
       : Promise.resolve([]),
     prisma.userPermissionOverride.findMany({
-      where: { userId },
+      where: { userId, ...EFFECTIVE_OVERRIDE_WHERE },
       select: {
         effect: true,
         scope: true,
@@ -191,6 +192,7 @@ async function countActiveUsersWithEffectivePermission(
     where: {
       userId: { in: users.map((u) => u.id) },
       permission: { resource, action },
+      ...EFFECTIVE_OVERRIDE_WHERE,
     },
     select: { userId: true, effect: true },
   });

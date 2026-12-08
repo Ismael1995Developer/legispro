@@ -210,6 +210,9 @@ describe.skipIf(!isLocalDb)(
       await prisma.userPermissionOverride.deleteMany({
         where: { userId: { in: userIds } },
       });
+      await prisma.userPermissionOverrideArchive.deleteMany({
+        where: { userId: { in: userIds } },
+      });
       await prisma.userDepartment.deleteMany({
         where: { userId: { in: userIds } },
       });
@@ -439,42 +442,45 @@ describe.skipIf(!isLocalDb)(
       expect(overrides.every((o) => o.membershipId === m.id)).toBe(true);
     });
 
-    it("editar no escritório B revisa só o vínculo de B; o de A não muda", async () => {
-      const beforeA = await membership(A, ids.compartilhado);
-      await updateUser(
-        ids.compartilhado,
-        {
-          name: "compartilhado",
-          email: email("compartilhado"),
-          jobRoleId: roleB,
-          primaryDepartmentId: deptB,
-          additionalDepartmentIds: [],
-          status: "ACTIVE",
-          permissions: [],
-        },
-        ids.adminB,
-        "ADMIN",
-        B,
-      );
-      expect(await membership(B, ids.compartilhado)).toMatchObject({
-        rbacStatus: "ACTIVE",
-        rbacReviewReason: null,
-        roleId: roleB,
-        legacyRole: "AUTHOR",
-        primaryDepartmentId: deptB,
-      });
-      // Por vínculo, A continua com o cargo de A. (No `User` global o cargo
-      // foi trocado — é o comportamento antigo que o PR 1B deixa de ler.)
-      const afterA = await membership(A, ids.compartilhado);
-      expect(afterA).toMatchObject({
-        roleId: beforeA.roleId,
-        legacyRole: beforeA.legacyRole,
-        rbacStatus: beforeA.rbacStatus,
-        primaryDepartmentId: beforeA.primaryDepartmentId,
+    it("conta compartilhada: mudar o cargo em B valeria em A → 409, nada muda", async () => {
+      // Hotfix: no PR 1A o cargo do `User` global vale em todos os
+      // escritórios. Antes, esta edição em B trocava o cargo que A usa.
+      const [beforeA, beforeB, beforeUser] = await Promise.all([
+        membership(A, ids.compartilhado),
+        membership(B, ids.compartilhado),
+        prisma.user.findUniqueOrThrow({ where: { id: ids.compartilhado } }),
+      ]);
+      await expect(
+        updateUser(
+          ids.compartilhado,
+          {
+            name: "compartilhado",
+            email: email("compartilhado"),
+            jobRoleId: roleB,
+            primaryDepartmentId: deptB,
+            additionalDepartmentIds: [],
+            status: "ACTIVE",
+            permissions: [],
+          },
+          ids.adminB,
+          "ADMIN",
+          B,
+        ),
+      ).rejects.toMatchObject({ status: 409 });
+      expect(await membership(A, ids.compartilhado)).toEqual(beforeA);
+      expect(await membership(B, ids.compartilhado)).toEqual(beforeB);
+      expect(
+        await prisma.user.findUniqueOrThrow({
+          where: { id: ids.compartilhado },
+        }),
+      ).toMatchObject({
+        roleId: beforeUser.roleId,
+        role: beforeUser.role,
+        primaryDepartmentId: beforeUser.primaryDepartmentId,
       });
     });
 
-    it("remover o vínculo do gestor tira o gestor de quem ele chefiava NESTE escritório e leva os overrides dele", async () => {
+    it("remover o vínculo do gestor tira o gestor de quem ele chefiava NESTE escritório e arquiva o ALLOW dele", async () => {
       const gestorA = await membership(A, ids.gestor);
       await prisma.userPermissionOverride.create({
         data: {
@@ -501,6 +507,18 @@ describe.skipIf(!isLocalDb)(
       expect(
         await prisma.userPermissionOverride.count({
           where: { membershipId: gestorA.id },
+        }),
+      ).toBe(0);
+      // Hotfix: o ALLOW não é apagado — vai para o histórico e nunca mais
+      // concede.
+      expect(
+        await prisma.userPermissionOverrideArchive.count({
+          where: { membershipId: gestorA.id, tenantId: A },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.userPermissionOverride.count({
+          where: { userId: ids.gestor, permissionId: permClientsView },
         }),
       ).toBe(0);
     });

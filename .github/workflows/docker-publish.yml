@@ -159,6 +159,13 @@ jobs:
           fi
           echo "Falhou como esperado (env vars ausentes) — bundle carrega e roda corretamente."
 
+          echo "=== Backfill RBAC por vínculo (dist/backfill-rbac-vinculos.cjs) carrega e falha de forma limpa sem DATABASE_URL ==="
+          if docker run --rm --entrypoint node "$IMAGE" dist/backfill-rbac-vinculos.cjs; then
+            echo "Esperava exit code != 0 (sem DATABASE_URL), mas saiu 0 — bug real, abortando publish." >&2
+            exit 1
+          fi
+          echo "Falhou como esperado (sem DATABASE_URL)."
+
       # Só chega aqui se os testes acima passaram — nenhum rebuild, só
       # publica a imagem que já foi carregada e testada localmente.
       - name: Publicar imagem do SHA no Docker Hub (PRIVADO)
