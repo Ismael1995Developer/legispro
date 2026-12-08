@@ -84,14 +84,19 @@ export function toMembershipAuthz(row: MembershipAuthzRow): MembershipAuthz {
   };
 }
 
-/** RBAC da pessoa no escritório; `null` sem vínculo ativo nele. */
+/**
+ * RBAC da pessoa no escritório; `null` sem vínculo ativo nele ou com o
+ * escritório fora de `ACTIVE` (suspenso ou cancelado). PR 1C: o filtro do
+ * status fica aqui, na fonte de todas as permissões efetivas, e não só na
+ * sessão (`getCurrentUser`), para valer também em quem calcula fora dela.
+ */
 export async function loadMembershipAuthz(
   userId: number,
   tenantId: string | null,
 ): Promise<MembershipAuthz | null> {
   if (!tenantId) return null;
   const row = await prisma.tenantMembership.findFirst({
-    where: { userId, tenantId, active: true },
+    where: { userId, tenantId, active: true, tenant: { status: "ACTIVE" } },
     select: membershipAuthzSelect,
   });
   return row ? toMembershipAuthz(row) : null;

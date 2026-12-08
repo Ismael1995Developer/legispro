@@ -113,6 +113,8 @@ describe("getEffectivePermissions — PR 1B (por vínculo)", () => {
       userId: 7,
       tenantId: "t1",
       active: true,
+      // PR 1C: escritório suspenso/cancelado não dá permissão efetiva.
+      tenant: { status: "ACTIVE" },
     });
     const [overrideArgs] = prismaMock.userPermissionOverride.findMany.mock
       .calls[0] as [{ where: Record<string, unknown> }];
