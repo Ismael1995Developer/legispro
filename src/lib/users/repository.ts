@@ -19,6 +19,7 @@ import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
 import { resolvePermissionIds } from "@/lib/permissions/resolve";
 import {
   deriveLegacyRole,
+  isVisibleOverride,
   membershipRbacData,
   syncMembershipRbac,
 } from "@/lib/permissions/membership-rbac";
@@ -233,7 +234,6 @@ export async function getUserDetail(
       manager: { select: { name: true } },
       primaryDepartmentId: true,
       primaryDepartment: { select: { name: true } },
-      additionalDepartments: { select: { departmentId: true } },
       jobRole: { select: { id: true, name: true } },
       mustChangePassword: true,
       lastLoginAt: true,
@@ -244,9 +244,13 @@ export async function getUserDetail(
   });
   if (!user) return null;
 
-  const [effective, pendingItems] = await Promise.all([
+  // Hotfix PR 1A: cargo, departamentos e gestor só aparecem quando são deste
+  // escritório — a tela devolve o que mostra, e a edição recusa dado de
+  // outro escritório.
+  const [effective, pendingItems, view] = await Promise.all([
     getEffectivePermissions(id),
     getPendingItemsSummary(id),
+    loadOfficeRbacView(id, tenantId),
   ]);
 
   const permissions: UserDetailDTO["permissions"] = {};
@@ -270,15 +274,16 @@ export async function getUserDetail(
     status: user.status,
     bookable: user.bookable,
     adminNotes: user.adminNotes,
-    jobRoleId: user.jobRole?.id ?? null,
-    jobRoleName: user.jobRole?.name ?? null,
-    primaryDepartmentId: user.primaryDepartmentId,
-    primaryDepartmentName: user.primaryDepartment?.name ?? null,
-    additionalDepartmentIds: user.additionalDepartments.map(
-      (d) => d.departmentId,
-    ),
-    managerId: user.managerId,
-    managerName: user.manager?.name ?? null,
+    jobRoleId: view?.jobRoleId ?? null,
+    jobRoleName: view?.jobRoleId != null ? (user.jobRole?.name ?? null) : null,
+    primaryDepartmentId: view?.primaryDepartmentId ?? null,
+    primaryDepartmentName:
+      view?.primaryDepartmentId != null
+        ? (user.primaryDepartment?.name ?? null)
+        : null,
+    additionalDepartmentIds: view?.additionalDepartmentIds ?? [],
+    managerId: view?.managerId ?? null,
+    managerName: view?.managerId != null ? (user.manager?.name ?? null) : null,
     mustChangePassword: user.mustChangePassword,
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
     createdAt: user.createdAt.toISOString(),
@@ -289,22 +294,83 @@ export async function getUserDetail(
   };
 }
 
-/** Sincroniza `UserPermissionOverride` a partir do estado DESEJADO completo
- * (Épico 25/27): só cria override onde o desejado diverge do template do
- * cargo — nunca grava "ruído" idêntico ao template (isso é o que faz
- * `hasCustomizations` funcionar como indicador confiável, Épico 29). */
+type OverrideRow = { effect: "ALLOW" | "DENY"; scope: string | null };
+
+/** Linha de override que o estado desejado pede para UMA permissão (Épico
+ * 25/27): só onde diverge do template do cargo — nunca "ruído" idêntico ao
+ * template (é o que faz `hasCustomizations` ser um indicador confiável). */
+function desiredOverride(
+  item: CreateUserInput["permissions"][number],
+  templateScope: string | undefined,
+): OverrideRow | null {
+  const templateGrants = templateScope !== undefined;
+  if (item.granted && !templateGrants) {
+    return { effect: "ALLOW", scope: item.scope };
+  }
+  if (item.granted && templateGrants && templateScope !== item.scope) {
+    // Mesma permissão, escopo diferente do template — ainda é uma
+    // personalização (ex.: cargo dá DEPARTMENT, admin restringe a SELF).
+    return { effect: "ALLOW", scope: item.scope };
+  }
+  if (!item.granted && templateGrants) {
+    return { effect: "DENY", scope: null };
+  }
+  // !item.granted && !templateGrants → já é negado por padrão, sem override.
+  return null;
+}
+
+/** Desfecho de uma permissão para a leitura de hoje: negada ou concedida
+ * com um escopo. `row` é a linha que a leitura enxerga (ou nenhuma). */
+function overrideOutcome(
+  row: OverrideRow | null,
+  templateScope: string | undefined,
+): string {
+  if (row?.effect === "DENY") return "deny";
+  if (row?.effect === "ALLOW") return `allow:${row.scope ?? "ALL"}`;
+  return templateScope !== undefined ? `allow:${templateScope}` : "deny";
+}
+
+/**
+ * Hotfix PR 1A — a edição num escritório mexeria numa regra de permissão
+ * gravada por OUTRO escritório (a mesma pessoa só tem uma linha por
+ * permissão). Nada é salvo.
+ */
+export class OverrideOfOtherOfficeError extends UserRepositoryError {
+  constructor() {
+    super(
+      "Esta pessoa tem uma regra de permissão definida por outro escritório que conflita com esta alteração. Nada foi salvo.",
+      409,
+    );
+  }
+}
+
+/**
+ * Sincroniza `UserPermissionOverride` a partir do estado DESEJADO completo.
+ *
+ * Hotfix PR 1A — só escreve nas linhas deste escritório: as do vínculo
+ * `membershipId` e as legadas ainda sem vínculo (anteriores ao backfill).
+ * - Linha de OUTRO vínculo (ativo ou inativo) nunca é apagada nem alterada
+ *   daqui. Se o desejado já é o que ela produz, fica como está; se não,
+ *   `OverrideOfOtherOfficeError` (409) e nada é salvo.
+ * - Linha desvinculada (vínculo removido, `detachedAt`) nunca volta a ser
+ *   ligada: fica como histórico enquanto não muda o resultado; se o desejado
+ *   pede outra coisa para aquela permissão, sai (contada na auditoria) e dá
+ *   lugar a uma linha nova deste vínculo.
+ * Antes, `deleteMany({ userId })` apagava as regras de todos os escritórios
+ * e recriava tudo neste vínculo.
+ */
 async function syncUserPermissionOverrides(
   userId: number,
   jobRoleId: number | null,
   desired: CreateUserInput["permissions"],
   actorId: number,
   tx: Prisma.TransactionClient,
-  /** PR 1A: vínculo do escritório em que a edição foi feita (escrita dupla). */
+  /** Vínculo do escritório em que a edição foi feita. */
   membershipId: string,
-): Promise<void> {
-  if (desired.length === 0) return;
+): Promise<{ detachedRemoved: number }> {
+  if (desired.length === 0) return { detachedRemoved: 0 };
 
-  const [templateGrants, resolvedIds] = await Promise.all([
+  const [templateGrants, resolvedIds, existing] = await Promise.all([
     jobRoleId
       ? tx.rolePermission.findMany({
           where: { roleId: jobRoleId },
@@ -318,6 +384,18 @@ async function syncUserPermissionOverrides(
     // `syncPermissions` de Cargos): sem isso, permissão marcada para o
     // usuário era descartada em silêncio quando o seed não tinha rodado.
     resolvePermissionIds(desired, tx),
+    tx.userPermissionOverride.findMany({
+      where: { userId },
+      select: {
+        id: true,
+        permissionId: true,
+        effect: true,
+        scope: true,
+        membershipId: true,
+        detachedAt: true,
+        membership: { select: { active: true } },
+      },
+    }),
   ]);
   const templateByKey = new Map(
     templateGrants.map((g) => [
@@ -331,58 +409,105 @@ async function syncUserPermissionOverrides(
       return [permissionKey(resource, action), id];
     }),
   );
+  const rowByPermission = new Map(existing.map((r) => [r.permissionId, r]));
+  const isOwn = (row: (typeof existing)[number]) =>
+    row.membershipId === membershipId ||
+    (row.membershipId === null && row.detachedAt === null);
 
-  await tx.userPermissionOverride.deleteMany({ where: { userId } });
+  const deletes: number[] = [];
+  const updates: { id: number; row: OverrideRow }[] = [];
+  const creates: Prisma.UserPermissionOverrideCreateManyInput[] = [];
+  const handled = new Set<number>();
+  let detachedRemoved = 0;
 
-  const rows: Prisma.UserPermissionOverrideCreateManyInput[] = [];
   for (const item of desired) {
     const key = permissionKey(item.resource, item.action);
     const permissionId = permissionIdByKey.get(key);
     if (!permissionId) continue;
+    handled.add(permissionId);
 
     const templateScope = templateByKey.get(key);
-    const templateGrants2 = templateScope !== undefined;
+    const want = desiredOverride(item, templateScope);
+    const create = (row: OverrideRow) =>
+      creates.push({
+        userId,
+        permissionId,
+        effect: row.effect,
+        scope: row.scope,
+        grantedById: actorId,
+        membershipId,
+      });
+    const current = rowByPermission.get(permissionId);
 
-    if (item.granted && !templateGrants2) {
-      rows.push({
-        userId,
-        permissionId,
-        effect: "ALLOW",
-        scope: item.scope,
-        grantedById: actorId,
-        membershipId,
-      });
-    } else if (
-      item.granted &&
-      templateGrants2 &&
-      templateScope !== item.scope
-    ) {
-      // Mesma permissão, escopo diferente do template — ainda é uma
-      // personalização (ex.: cargo dá DEPARTMENT, admin restringe a SELF).
-      rows.push({
-        userId,
-        permissionId,
-        effect: "ALLOW",
-        scope: item.scope,
-        grantedById: actorId,
-        membershipId,
-      });
-    } else if (!item.granted && templateGrants2) {
-      rows.push({
-        userId,
-        permissionId,
-        effect: "DENY",
-        scope: null,
-        grantedById: actorId,
-        membershipId,
-      });
+    if (!current) {
+      if (want) create(want);
+      continue;
     }
-    // !item.granted && !templateGrants2 → já é negado por padrão, sem override.
+    if (isOwn(current)) {
+      if (!want) deletes.push(current.id);
+      else if (
+        current.effect !== want.effect ||
+        current.scope !== want.scope ||
+        current.membershipId !== membershipId
+      ) {
+        updates.push({ id: current.id, row: want });
+      }
+      continue;
+    }
+
+    const visible = isVisibleOverride({
+      effect: current.effect,
+      detachedAt: current.detachedAt,
+      membershipId: current.membershipId,
+      membershipActive: current.membership?.active ?? null,
+    });
+    const sameResult =
+      overrideOutcome(
+        visible
+          ? {
+              effect: current.effect as OverrideRow["effect"],
+              scope: current.scope,
+            }
+          : null,
+        templateScope,
+      ) === overrideOutcome(want, templateScope);
+
+    if (current.detachedAt !== null) {
+      if (!want && sameResult) continue;
+      deletes.push(current.id);
+      detachedRemoved += 1;
+      if (want) create(want);
+      continue;
+    }
+    // Regra de outro vínculo: nunca é escrita daqui.
+    if (!sameResult) throw new OverrideOfOtherOfficeError();
   }
 
-  if (rows.length > 0) {
-    await tx.userPermissionOverride.createMany({ data: rows });
+  // Permissões fora do desejado: só as linhas deste escritório saem.
+  for (const row of existing) {
+    if (!handled.has(row.permissionId) && isOwn(row)) deletes.push(row.id);
   }
+
+  if (deletes.length > 0) {
+    await tx.userPermissionOverride.deleteMany({
+      where: { id: { in: deletes }, userId },
+    });
+  }
+  for (const { id, row } of updates) {
+    await tx.userPermissionOverride.update({
+      where: { id },
+      data: {
+        effect: row.effect,
+        scope: row.scope,
+        grantedById: actorId,
+        membershipId,
+      },
+    });
+  }
+  if (creates.length > 0) {
+    await tx.userPermissionOverride.createMany({ data: creates });
+  }
+  return { detachedRemoved };
 }
 
 export async function createUser(
@@ -510,6 +635,114 @@ export async function createUser(
   return { userId, tempPassword: usesTempPassword ? rawPassword : null };
 }
 
+/**
+ * Hotfix PR 1A — a conta também está ativa em outro escritório e, até a
+ * autorização por escritório, cargo, departamentos, gestor e permissões da
+ * pessoa valem em todos eles. Mudar isso daqui mudaria o acesso dela no
+ * outro escritório.
+ */
+export class SharedAccountRbacError extends UserRepositoryError {
+  constructor(public otherTenantCount: number) {
+    super(
+      "Este usuário também pertence a outro escritório, onde o cargo, os departamentos, o gestor e as permissões dele também valem. Para não alterar o acesso dele lá, essas mudanças estão bloqueadas por enquanto. Nome, e-mail, telefone, senha e observações podem ser editados.",
+      409,
+    );
+  }
+}
+
+/** O RBAC da pessoa como ESTE escritório pode vê-lo e editá-lo. */
+interface OfficeRbacView {
+  jobRoleId: number | null;
+  primaryDepartmentId: number | null;
+  managerId: number | null;
+  /** Só departamentos deste escritório, em ordem crescente. */
+  additionalDepartmentIds: number[];
+}
+
+/**
+ * Hotfix PR 1A — o cadastro (global) da pessoa visto de um escritório: cargo,
+ * departamentos e gestor só aparecem quando são DESTE escritório. Antes, a
+ * tela e a edição de B recebiam o cargo, o departamento e o gestor de A, e
+ * salvar sem mexer gravava esses dados de A no vínculo de B.
+ */
+async function loadOfficeRbacView(
+  userId: number,
+  tenantId: string,
+): Promise<OfficeRbacView | null> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: {
+      roleId: true,
+      jobRole: { select: { tenantId: true } },
+      primaryDepartmentId: true,
+      primaryDepartment: { select: { tenantId: true } },
+      managerId: true,
+      additionalDepartments: {
+        where: { department: { tenantId } },
+        select: { departmentId: true },
+      },
+    },
+  });
+  if (!user) return null;
+  const managerHere =
+    user.managerId !== null &&
+    (await prisma.tenantMembership.count({
+      where: { userId: user.managerId, tenantId, active: true },
+    })) > 0;
+  return {
+    jobRoleId: user.jobRole?.tenantId === tenantId ? user.roleId : null,
+    // Departamento legado sem escritório (DB-003) não é "de outro
+    // escritório": continua aparecendo, como no SEC-013. A conferência de
+    // integridade o aponta antes do PR 1B.
+    primaryDepartmentId:
+      user.primaryDepartment &&
+      (user.primaryDepartment.tenantId === tenantId ||
+        user.primaryDepartment.tenantId === null)
+        ? user.primaryDepartmentId
+        : null,
+    managerId: managerHere ? user.managerId : null,
+    additionalDepartmentIds: user.additionalDepartments
+      .map((d) => d.departmentId)
+      .sort((a, b) => a - b),
+  };
+}
+
+function sameIds(a: readonly number[], b: readonly number[]): boolean {
+  const x = [...new Set(a)].sort((m, n) => m - n);
+  const y = [...new Set(b)].sort((m, n) => m - n);
+  return x.length === y.length && x.every((v, i) => v === y[i]);
+}
+
+/** A grade enviada difere das permissões efetivas de hoje? */
+async function permissionsDiffer(
+  userId: number,
+  desired: UpdateUserInput["permissions"],
+): Promise<boolean> {
+  const effective = await getEffectivePermissions(userId);
+  return desired.some((item) => {
+    const grant = effective.get(permissionKey(item.resource, item.action));
+    if (Boolean(grant) !== item.granted) return true;
+    return item.granted && grant!.scope !== item.scope;
+  });
+}
+
+/**
+ * Hotfix PR 1A — regras da edição:
+ * - O que é comparado e validado é a visão DESTE escritório
+ *   (`loadOfficeRbacView`): gestor, departamentos e cargo de outro escritório
+ *   nunca são aceitos, mesmo que já estejam no cadastro global.
+ * - Conta ativa em outro escritório: mudar cargo, departamentos, gestor,
+ *   permissões ou status → 409. Sem essas mudanças, só nome, e-mail,
+ *   telefone, senha, observações e agendável são gravados; o RBAC global e os
+ *   vínculos ficam como estão.
+ * - Conta só deste escritório: grava o RBAC no `User` e no vínculo ATIVO
+ *   deste escritório (escrita dupla). Departamentos adicionais e overrides de
+ *   outros escritórios não são tocados. Esta edição é a revisão autorizada:
+ *   um vínculo em `REVIEW` (inclusive reativado) volta a `ACTIVE` aqui, e a
+ *   auditoria registra o status do vínculo antes e depois.
+ * - A trava por pessoa (`lockUserMemberships`) é sempre tomada e a checagem
+ *   de conta compartilhada é refeita dentro da transação.
+ */
 export async function updateUser(
   id: number,
   input: UpdateUserInput,
@@ -550,34 +783,56 @@ export async function updateUser(
   if (input.jobRoleId && !jobRole) {
     throw new UserRepositoryError("Cargo não encontrado.", 400);
   }
-  if (isSelf && jobRole?.name !== "Administrador" && actorRole === "ADMIN") {
+  const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
+  assertActorCanManageRole(actorRole, legacyRole);
+
+  const view = await loadOfficeRbacView(id, tenantId);
+  if (!view) throw new UserRepositoryError("Usuário não encontrado.", 404);
+  const rbacChanged =
+    (input.jobRoleId ?? null) !== view.jobRoleId ||
+    (input.primaryDepartmentId ?? null) !== view.primaryDepartmentId ||
+    (input.managerId ?? null) !== view.managerId ||
+    !sameIds(input.additionalDepartmentIds, view.additionalDepartmentIds) ||
+    (await permissionsDiffer(id, input.permissions));
+
+  if (
+    isSelf &&
+    rbacChanged &&
+    jobRole?.name !== "Administrador" &&
+    actorRole === "ADMIN"
+  ) {
     throw new UserRepositoryError(
       "Você não pode rebaixar o seu próprio cargo.",
       400,
     );
   }
-  const legacyRole = deriveLegacyRole(jobRole?.name ?? null);
-  assertActorCanManageRole(actorRole, legacyRole);
 
-  const currentDepartments = await prisma.userDepartment.findMany({
-    where: { userId: id },
-    select: { departmentId: true },
-  });
   await assertUserRelationsInTenant(tenantId, input, {
-    managerId: existing.managerId,
+    managerId: view.managerId,
     departmentIds: [
-      ...(existing.primaryDepartmentId != null
-        ? [existing.primaryDepartmentId]
-        : []),
-      ...currentDepartments.map((d) => d.departmentId),
+      ...(view.primaryDepartmentId != null ? [view.primaryDepartmentId] : []),
+      ...view.additionalDepartmentIds,
     ],
   });
 
+  const statusChanged = existing.status !== input.status;
+  // Status do User é global; em conta compartilhada, cargo, departamentos,
+  // gestor e permissões também (até a autorização por escritório).
+  const otherOffices = await countOtherActiveMemberships(id, tenantId);
+  if (otherOffices > 0 && statusChanged) {
+    throw new UserHasOtherMembershipsError(otherOffices);
+  }
+  if (otherOffices > 0 && rbacChanged) {
+    throw new SharedAccountRbacError(otherOffices);
+  }
+
+  // Gestor ativo deste escritório (cargo DESTE escritório com users:MANAGE).
   const wasActiveManager =
     existing.status === "ACTIVE" &&
     (await prisma.role.findFirst({
       where: {
         id: existing.roleId ?? -1,
+        tenantId,
         permissions: {
           some: { permission: { resource: "users", action: "MANAGE" } },
         },
@@ -613,17 +868,9 @@ export async function updateUser(
       400,
     );
   }
-
-  const statusChanged = existing.status !== input.status;
-
-  // Status do User é global. Em conta compartilhada, desativar aqui derruba
-  // o acesso nos outros escritórios — aí o caminho é remover o vínculo.
-  if (statusChanged) {
-    const otherOffices = await countOtherActiveMemberships(id, tenantId);
-    if (otherOffices > 0) {
-      throw new UserHasOtherMembershipsError(otherOffices);
-    }
-  }
+  const passwordHash = passwordChanged
+    ? await hashPassword(input.password!)
+    : null;
 
   // BUG-002: quem estava desativado (sem vaga) volta a ocupar vaga.
   const reoccupiesSeat =
@@ -631,11 +878,27 @@ export async function updateUser(
     !SEAT_FREE_USER_STATUSES.includes(input.status);
 
   await prisma.$transaction(async (tx) => {
-    if (statusChanged) {
-      await lockUserMemberships(tx, id);
-      const others = await countOtherActiveMemberships(id, tenantId, tx);
-      if (others > 0) throw new UserHasOtherMembershipsError(others);
+    // Remoção, exclusão e edição da mesma pessoa não competem.
+    await lockUserMemberships(tx, id);
+    const membership = await tx.tenantMembership.findFirst({
+      where: { userId: id, tenantId, active: true },
+      select: {
+        id: true,
+        rbacStatus: true,
+        rbacReviewReason: true,
+        roleId: true,
+      },
+    });
+    if (!membership) {
+      throw new UserRepositoryError("Usuário não encontrado.", 404);
     }
+    const others = await countOtherActiveMemberships(id, tenantId, tx);
+    if (others > 0 && statusChanged) {
+      throw new UserHasOtherMembershipsError(others);
+    }
+    if (others > 0 && rbacChanged) throw new SharedAccountRbacError(others);
+    const writeRbac = others === 0;
+
     if (reoccupiesSeat) {
       await lockTenantQuota(tx, tenantId, "users");
       await assertUserSeat(tenantId, tx);
@@ -646,17 +909,19 @@ export async function updateUser(
         name: input.name,
         email: input.email.toLowerCase(),
         phone: input.phone ?? null,
-        role: legacyRole,
-        active: input.status === "ACTIVE",
-        status: input.status,
-        roleId: input.jobRoleId ?? null,
-        primaryDepartmentId: input.primaryDepartmentId ?? null,
-        managerId: input.managerId ?? null,
         bookable: input.bookable ?? existing.bookable,
         adminNotes: input.adminNotes ?? null,
-        ...(passwordChanged
-          ? { passwordHash: await hashPassword(input.password!) }
+        ...(writeRbac
+          ? {
+              role: legacyRole,
+              active: input.status === "ACTIVE",
+              status: input.status,
+              roleId: input.jobRoleId ?? null,
+              primaryDepartmentId: input.primaryDepartmentId ?? null,
+              managerId: input.managerId ?? null,
+            }
           : {}),
+        ...(passwordHash ? { passwordHash } : {}),
         // Suspender/desativar revoga sessões abertas imediatamente (Épico 04).
         ...(statusChanged && input.status !== "ACTIVE"
           ? { sessionsInvalidatedAt: new Date() }
@@ -664,37 +929,56 @@ export async function updateUser(
       },
     });
 
-    // PR 1A: escrita dupla no vínculo deste escritório. Editar aqui é a
-    // revisão autorizada de um vínculo em REVIEW.
-    const membershipId = await syncMembershipRbac(tx, tenantId, id, {
-      roleId: input.jobRoleId ?? null,
-      legacyRole,
-      primaryDepartmentId: input.primaryDepartmentId ?? null,
-      managerUserId: input.managerId ?? null,
-    });
+    let membershipAfter = membership;
+    let detachedOverridesRemoved = 0;
+    if (writeRbac) {
+      // Escrita dupla no vínculo ATIVO deste escritório.
+      await syncMembershipRbac(tx, tenantId, id, {
+        roleId: input.jobRoleId ?? null,
+        legacyRole,
+        primaryDepartmentId: input.primaryDepartmentId ?? null,
+        managerUserId: input.managerId ?? null,
+      });
 
-    await tx.userDepartment.deleteMany({ where: { userId: id } });
-    if (input.additionalDepartmentIds.length > 0) {
-      await tx.userDepartment.createMany({
-        data: input.additionalDepartmentIds.map((departmentId) => ({
-          userId: id,
-          departmentId,
-        })),
+      // Só os departamentos adicionais DESTE escritório.
+      await tx.userDepartment.deleteMany({
+        where: { userId: id, department: { tenantId } },
+      });
+      if (input.additionalDepartmentIds.length > 0) {
+        await tx.userDepartment.createMany({
+          data: input.additionalDepartmentIds.map((departmentId) => ({
+            userId: id,
+            departmentId,
+          })),
+          skipDuplicates: true,
+        });
+      }
+
+      ({ detachedRemoved: detachedOverridesRemoved } =
+        await syncUserPermissionOverrides(
+          id,
+          input.jobRoleId ?? null,
+          input.permissions,
+          actorId,
+          tx,
+          membership.id,
+        ));
+      membershipAfter = await tx.tenantMembership.findUniqueOrThrow({
+        where: { id: membership.id },
+        select: {
+          id: true,
+          rbacStatus: true,
+          rbacReviewReason: true,
+          roleId: true,
+        },
       });
     }
 
-    await syncUserPermissionOverrides(
-      id,
-      input.jobRoleId ?? null,
-      input.permissions,
-      actorId,
-      tx,
-      membershipId,
-    );
     // BUG-022: audit dentro da MESMA transação (antes rodava depois dela).
     await recordAudit(
       {
         actorId,
+        tenantId,
         action: statusChanged ? "USER_STATUS_CHANGED" : "USER_UPDATED",
         entityType: "User",
         entityId: id,
@@ -703,12 +987,27 @@ export async function updateUser(
             role: existing.role,
             status: existing.status,
             roleId: existing.roleId,
+            membership: {
+              rbacStatus: membership.rbacStatus,
+              rbacReviewReason: membership.rbacReviewReason,
+              roleId: membership.roleId,
+            },
           },
           after: {
-            role: legacyRole,
-            status: input.status,
-            roleId: input.jobRoleId ?? null,
+            role: writeRbac ? legacyRole : existing.role,
+            status: writeRbac ? input.status : existing.status,
+            roleId: writeRbac ? (input.jobRoleId ?? null) : existing.roleId,
+            membership: {
+              rbacStatus: membershipAfter.rbacStatus,
+              rbacReviewReason: membershipAfter.rbacReviewReason,
+              roleId: membershipAfter.roleId,
+            },
           },
+          sharedAccount: others > 0,
+          rbacWritten: writeRbac,
+          // Vínculo em REVIEW (ex.: reativado) liberado por esta edição.
+          membershipReviewed: writeRbac && membership.rbacStatus !== "ACTIVE",
+          detachedOverridesRemoved,
         },
       },
       tx,
@@ -985,8 +1284,10 @@ export async function removeUserFromTenant(
     }
     await tx.tenantMembership.delete({ where: { id: membership.id } });
     // PR 1A: quem tinha esta pessoa como gestor NESTE escritório fica sem
-    // gestor aqui (os outros escritórios não mudam). Os overrides do vínculo
-    // removido saem junto (FK em cascata).
+    // gestor aqui (os outros escritórios não mudam). Hotfix: os overrides do
+    // vínculo removido NÃO são apagados — a FK é SET NULL e o banco marca
+    // `detachedAt` (trigger). O DENY continua restringindo na leitura de hoje
+    // e o ALLOW desvinculado nunca mais concede (`EFFECTIVE_OVERRIDE_WHERE`).
     await tx.tenantMembership.updateMany({
       where: { tenantId, managerUserId: id },
       data: { managerUserId: null },

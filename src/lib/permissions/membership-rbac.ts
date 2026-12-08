@@ -36,7 +36,38 @@ export const RBAC_REASONS = {
   UNKNOWN_ROLE: "PAPEL_DESCONHECIDO",
   DEPARTMENT_DROPPED: "DEPARTAMENTO_FORA",
   MANAGER_DROPPED: "GESTOR_FORA",
+  /** Hotfix: vínculo inativo reativado (gravado por trigger no banco). */
+  REACTIVATED: "VINCULO_REATIVADO",
 } as const;
+
+/**
+ * Hotfix — overrides que a autorização de hoje (PR 1A, por pessoa) lê:
+ * - DENY sempre (de qualquer vínculo, inclusive desvinculado ou inativo):
+ *   remover ou desativar um vínculo nunca amplia o acesso em outro escritório;
+ * - ALLOW só se ainda não foi ligado a vínculo (legado, antes do backfill) ou
+ *   se o vínculo dele está ATIVO. ALLOW desvinculado (a pessoa saiu daquele
+ *   escritório) ou de vínculo inativo nunca concede.
+ * `isVisibleOverride` é a mesma regra em memória.
+ */
+export const EFFECTIVE_OVERRIDE_WHERE = {
+  OR: [
+    { effect: "DENY" },
+    { detachedAt: null, membershipId: null },
+    { detachedAt: null, membership: { is: { active: true } } },
+  ],
+} satisfies Prisma.UserPermissionOverrideWhereInput;
+
+/** Mesma regra de `EFFECTIVE_OVERRIDE_WHERE`, para uma linha já carregada. */
+export function isVisibleOverride(row: {
+  effect: string;
+  detachedAt: Date | null;
+  membershipId: string | null;
+  membershipActive: boolean | null;
+}): boolean {
+  if (row.effect === "DENY") return true;
+  if (row.detachedAt !== null) return false;
+  return row.membershipId === null || row.membershipActive === true;
+}
 
 export function isLegacyRole(value: unknown): value is LegacyRole {
   return (
@@ -204,7 +235,7 @@ export function membershipRbacData(
  * departamento principal e gestor que acabaram de ser gravados no `User`. Uma
  * edição feita por um administrador do escritório é a revisão autorizada:
  * um vínculo em `REVIEW` passa a `ACTIVE` aqui. Devolve o id do vínculo.
- * Sem vínculo (nem inativo) é erro de programação de quem chamou.
+ * Sem vínculo ATIVO naquele escritório: `MembershipNotActiveError` (404).
  */
 export async function syncMembershipRbac(
   tx: Prisma.TransactionClient,
@@ -212,10 +243,27 @@ export async function syncMembershipRbac(
   userId: number,
   state: MembershipRbacState,
 ): Promise<string> {
-  const membership = await tx.tenantMembership.update({
-    where: { tenantId_userId: { tenantId, userId } },
-    data: membershipRbacData(state),
+  // Hotfix: só vínculo ATIVO. Gravar num vínculo inativo o deixaria
+  // `ACTIVE` e com o RBAC pronto para voltar a valer numa reativação.
+  const membership = await tx.tenantMembership.findFirst({
+    where: { tenantId, userId, active: true },
     select: { id: true },
   });
+  if (!membership) {
+    throw new MembershipNotActiveError();
+  }
+  await tx.tenantMembership.update({
+    where: { id: membership.id },
+    data: membershipRbacData(state),
+  });
   return membership.id;
+}
+
+/** O vínculo do escritório não está (mais) ativo. */
+export class MembershipNotActiveError extends Error {
+  status = 404;
+  constructor() {
+    super("Usuário não encontrado.");
+    this.name = "MembershipNotActiveError";
+  }
 }

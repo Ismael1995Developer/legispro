@@ -51,6 +51,24 @@ vi.mock("@/lib/prisma", () => ({
 const recordAudit = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@/lib/audit", () => ({ recordAudit }));
 
+// Hotfix PR 1A: `updateUser` compara a grade enviada com as permissões
+// efetivas de hoje. Aqui ninguém tem permissão efetiva.
+vi.mock("@/lib/permissions/repository", () => ({
+  getEffectivePermissions: vi.fn().mockResolvedValue(new Map()),
+  countActiveUsersManagers: vi.fn().mockResolvedValue(1),
+}));
+
+/** O que `loadOfficeRbacView` lê do `User` (cadastro visto do escritório). */
+const officeView = (over: Record<string, unknown> = {}) => ({
+  roleId: null,
+  jobRole: null,
+  primaryDepartmentId: null,
+  primaryDepartment: null,
+  managerId: null,
+  additionalDepartments: [],
+  ...over,
+});
+
 import {
   changeOwnPassword,
   createUser,
@@ -466,7 +484,12 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
   });
 
   it("updateUser recusa trocar o gestor por um usuário de outro escritório", async () => {
-    user.findUnique.mockResolvedValueOnce(existingUser);
+    user.findUnique.mockResolvedValueOnce(existingUser).mockResolvedValueOnce(
+      officeView({
+        primaryDepartmentId: 3,
+        primaryDepartment: { tenantId: "tenant-a" },
+      }),
+    );
     tenantMembership.findFirst
       .mockResolvedValueOnce({ id: "m1" }) // o usuário editado é do escritório
       .mockResolvedValueOnce(null); // o gestor novo não é
@@ -490,7 +513,13 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
   });
 
   it("updateUser não revalida o departamento que o usuário já tem (dado legado)", async () => {
-    user.findUnique.mockResolvedValueOnce(existingUser);
+    user.findUnique.mockResolvedValueOnce(existingUser).mockResolvedValueOnce(
+      // DB-003: departamento legado, sem escritório.
+      officeView({
+        primaryDepartmentId: 3,
+        primaryDepartment: { tenantId: null },
+      }),
+    );
     // A transação não é o foco: interrompe logo depois da validação.
     $transaction.mockRejectedValueOnce(new Error("parou depois da validação"));
 
@@ -502,6 +531,7 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
           status: "ACTIVE",
           primaryDepartmentId: 3, // o mesmo de antes
           additionalDepartmentIds: [],
+          permissions: [],
         } as never,
         10,
         "ADMIN",
@@ -638,16 +668,18 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
   });
 
   it("updateUser não altera status global quando há membership em outro escritório", async () => {
-    user.findUnique.mockResolvedValueOnce({
-      id: 5,
-      email: "colega@a.test",
-      status: "ACTIVE",
-      role: "AUTHOR",
-      roleId: null,
-      managerId: null,
-      primaryDepartmentId: null,
-      bookable: false,
-    });
+    user.findUnique
+      .mockResolvedValueOnce({
+        id: 5,
+        email: "colega@a.test",
+        status: "ACTIVE",
+        role: "AUTHOR",
+        roleId: null,
+        managerId: null,
+        primaryDepartmentId: null,
+        bookable: false,
+      })
+      .mockResolvedValueOnce(officeView());
     tenantMembership.count.mockResolvedValueOnce(1);
 
     await expect(
