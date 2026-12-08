@@ -52,7 +52,8 @@
     "platform:bootstrap-master": "tsx scripts/bootstrap-platform-master.ts",
     "build:bootstrap": "esbuild scripts/bootstrap-platform-master.ts --bundle --platform=node --format=cjs --outfile=dist/bootstrap-platform-master.cjs --external:@prisma/client --external:bcryptjs",
     "platform:demo-tenant": "tsx scripts/provision-demo-tenant.ts",
-    "build:demo-tenant": "esbuild scripts/provision-demo-tenant.ts --bundle --platform=node --format=cjs --outfile=dist/provision-demo-tenant.cjs --external:@prisma/client --external:bcryptjs"
+    "build:demo-tenant": "esbuild scripts/provision-demo-tenant.ts --bundle --platform=node --format=cjs --outfile=dist/provision-demo-tenant.cjs --external:@prisma/client --external:bcryptjs",
+    "build:rbac-backfill": "esbuild scripts/organizacao/backfill-rbac-vinculos.ts --bundle --platform=node --format=cjs --outfile=dist/backfill-rbac-vinculos.cjs --external:@prisma/client"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

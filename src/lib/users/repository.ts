@@ -360,8 +360,8 @@ async function syncUserPermissionOverrides(
   tx: Prisma.TransactionClient,
   /** PR 1A: vínculo do escritório em que a edição foi feita (escrita dupla). */
   membershipId: string,
-): Promise<void> {
-  if (desired.length === 0) return;
+): Promise<{ detachedRemoved: number }> {
+  if (desired.length === 0) return { detachedRemoved: 0 };
 
   const [templateGrants, resolvedIds] = await Promise.all([
     jobRoleId
@@ -441,7 +441,22 @@ async function syncUserPermissionOverrides(
     // !item.granted && !templateGrants2 → já é negado por padrão, sem override.
   }
 
+  let detachedRemoved = 0;
   if (rows.length > 0) {
+    // Hotfix do PR 1A: DENY desvinculado (de um vínculo já removido) não vale
+    // no PR 1B, que lê por vínculo. Se ocupa a vaga de uma exceção que este
+    // escritório quer gravar, sai (contado na auditoria) em vez de travar a
+    // edição. ALLOW desvinculado não existe (CHECK no banco).
+    detachedRemoved = (
+      await tx.userPermissionOverride.deleteMany({
+        where: {
+          userId,
+          membershipId: null,
+          detachedAt: { not: null },
+          permissionId: { in: rows.map((r) => r.permissionId) },
+        },
+      })
+    ).count;
     // `@@unique([userId, permissionId])` ainda é global (removê-lo é do PR
     // com a FORGE): uma exceção da mesma permissão em outro vínculo (ou sem
     // vínculo, de antes do backfill) impediria gravar. Recusa com mensagem
@@ -460,6 +475,7 @@ async function syncUserPermissionOverrides(
     }
     await tx.userPermissionOverride.createMany({ data: rows });
   }
+  return { detachedRemoved };
 }
 
 export async function createUser(
@@ -791,7 +807,7 @@ export async function updateUser(
       });
     }
 
-    await syncUserPermissionOverrides(
+    const { detachedRemoved } = await syncUserPermissionOverrides(
       id,
       input.jobRoleId ?? null,
       input.permissions,
@@ -821,6 +837,10 @@ export async function updateUser(
             roleId: input.jobRoleId ?? null,
             rbacStatus: "ACTIVE",
           },
+          // Vínculo em REVIEW (ex.: reativado, hotfix do PR 1A) liberado por
+          // esta edição: a reativação explícita e autorizada.
+          membershipReviewed: current.rbacStatus !== "ACTIVE",
+          detachedOverridesRemoved: detachedRemoved,
         },
       },
       tx,
@@ -1109,7 +1129,9 @@ export async function removeUserFromTenant(
       select: { userId: true },
     });
     await tx.tenantMembership.delete({ where: { id: membership.id } });
-    // Os overrides do vínculo removido saem junto (FK em cascata).
+    // Hotfix do PR 1A: os overrides do vínculo removido não são apagados.
+    // O banco (triggers) arquiva o ALLOW e deixa o DENY desvinculado; no
+    // PR 1B nenhum dos dois vale, porque a leitura é por vínculo.
     await tx.tenantMembership.updateMany({
       where: { tenantId, managerUserId: id },
       data: { managerUserId: null },

@@ -352,6 +352,23 @@ docker run --rm --entrypoint node <imagem> dist/bootstrap-platform-master.cjs   
 
 O mesmo smoke test roda automaticamente em `.github/workflows/docker-publish.yml` antes de qualquer `docker push`.
 
+**(4) Backfill do RBAC por vínculo** ([RBAC_POR_ESCRITORIO.md](RBAC_POR_ESCRITORIO.md), seção 3): `npm run build:rbac-backfill` gera `dist/backfill-rbac-vinculos.cjs` (só `@prisma/client` externo), copiado para o `runner` como os outros. O smoke test do workflow confere que ele carrega e falha de forma limpa sem `DATABASE_URL`.
+
+Roda no container da aplicação **já em execução**, com `docker exec`, sem reiniciar nada. O entrypoint monta `DATABASE_URL` a partir do secret file só para esse processo (o `docker exec` não passa pelo entrypoint sozinho). Pré-requisitos: a imagem em execução contém o bundle e a migration `20261208120000_membership_rbac_hotfix` já foi aplicada (o script confere e para sem ela). Execução em produção só pela FORGE:
+
+```bash
+# 1. Simulação (padrão, não grava): ENV, INTEGRITY_BEFORE, PLAN, REVIEW, INTEGRITY, DONE
+docker exec legispro_app ./docker-entrypoint-legispro.sh node dist/backfill-rbac-vinculos.cjs
+
+# 2. Só depois de revisar a simulação: grava (o nome do banco aparece em ENV.database)
+docker exec legispro_app ./docker-entrypoint-legispro.sh node dist/backfill-rbac-vinculos.cjs \
+  --aplicar --confirmar=<nome do banco>
+
+# Opcional: --escritorio=<tenantId>[,<tenantId>] para recortar
+```
+
+A saída tem só ids, códigos e contagens, nunca credencial (mensagens de erro são mascaradas). Rodar de novo não muda nada (só vínculo `PENDING` é tocado). Com `--aplicar`, o exit code é 1 se `INTEGRITY_AFTER.ok` for `false`: o que foi gravado fica (é restritivo), e os achados vão para revisão da FORGE antes do PR 1B.
+
 ## 11. Entrypoint (DEPLOY-3/SECURITY-2)
 
 [`docker-entrypoint-legispro.sh`](../../docker-entrypoint-legispro.sh) (raiz do repo, diferente de `docker-entrypoint.sh` da Karine — não alterado) é o entrypoint dos 3 serviços do compose. Faz SOMENTE:

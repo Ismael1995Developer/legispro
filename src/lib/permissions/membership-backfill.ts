@@ -148,7 +148,9 @@ export async function applyMembershipRbacBackfill(
       result.updated++;
       if (plan.status === "ACTIVE" && plan.assignOverrides) {
         const moved = await tx.userPermissionOverride.updateMany({
-          where: { userId: plan.userId, membershipId: null },
+          // Hotfix: linha desvinculada (a pessoa saiu de um escritório)
+          // nunca volta a um vínculo. O trigger do banco garante o mesmo.
+          where: { userId: plan.userId, membershipId: null, detachedAt: null },
           data: { membershipId: plan.membershipId },
         });
         result.overridesAssigned += moved.count;
@@ -167,7 +169,8 @@ export interface MembershipRbacIntegrity {
   departmentFromOtherTenant: number;
   managerWithoutMembership: number;
   overrideOutsideMembership: number;
-  /** Overrides de quem tem vínculo `ACTIVE` mas ficaram sem vínculo. */
+  /** Overrides legados (sem vínculo e não desvinculados) de quem já tem
+   * vínculo `ACTIVE`. DENY desvinculado por remoção de vínculo não conta. */
   orphanOverrides: number;
   ok: boolean;
 }
@@ -214,7 +217,7 @@ export async function checkMembershipRbacIntegrity(
     ]);
   const orphan = await db.$queryRaw<{ n: bigint }[]>`
     SELECT count(*) AS n FROM "UserPermissionOverride" o
-    WHERE o."membershipId" IS NULL AND EXISTS (
+    WHERE o."membershipId" IS NULL AND o."detachedAt" IS NULL AND EXISTS (
       SELECT 1 FROM "TenantMembership" m
       WHERE m."userId" = o."userId" AND m."rbacStatus" = 'ACTIVE' ${inScope})`;
 

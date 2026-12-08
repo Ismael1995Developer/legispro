@@ -210,6 +210,9 @@ describe.skipIf(!isLocalDb)(
       await prisma.userPermissionOverride.deleteMany({
         where: { userId: { in: userIds } },
       });
+      await prisma.userPermissionOverrideArchive.deleteMany({
+        where: { userId: { in: userIds } },
+      });
       await prisma.userDepartment.deleteMany({
         where: { userId: { in: userIds } },
       });
@@ -474,7 +477,7 @@ describe.skipIf(!isLocalDb)(
       });
     });
 
-    it("remover o vínculo do gestor tira o gestor de quem ele chefiava NESTE escritório e leva os overrides dele", async () => {
+    it("remover o vínculo do gestor tira o gestor de quem ele chefiava NESTE escritório e arquiva o ALLOW dele", async () => {
       const gestorA = await membership(A, ids.gestor);
       await prisma.userPermissionOverride.create({
         data: {
@@ -501,6 +504,18 @@ describe.skipIf(!isLocalDb)(
       expect(
         await prisma.userPermissionOverride.count({
           where: { membershipId: gestorA.id },
+        }),
+      ).toBe(0);
+      // Hotfix: o ALLOW não é apagado — vai para o histórico e nunca mais
+      // concede.
+      expect(
+        await prisma.userPermissionOverrideArchive.count({
+          where: { membershipId: gestorA.id, tenantId: A },
+        }),
+      ).toBe(1);
+      expect(
+        await prisma.userPermissionOverride.count({
+          where: { userId: ids.gestor, permissionId: permClientsView },
         }),
       ).toBe(0);
     });
