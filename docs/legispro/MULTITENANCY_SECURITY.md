@@ -44,6 +44,8 @@ Três papéis distintos, para referência (o terceiro — PLATFORM_ADMIN — seg
 
 **Trabalho pendente**: nenhuma rota individualmente checa "é `PLATFORM_ADMIN`?" — quando um fluxo de suporte entre tenants for necessário (ex.: um operador da LeadForge investigando um problema em nome de um tenant), ele precisa ser uma exceção AUDITADA (registrar em `AuditLog` que um platform admin acessou dados de um tenant específico), não um bypass silencioso.
 
+**Em andamento (2026-12)**: o cargo, os overrides, o departamento, o gestor e o papel legado estão migrando de `User` para o vínculo (`TenantMembership`), para que `ADMIN` e as demais permissões valham só no escritório do vínculo. Plano, regras e ordem de deploy: [RBAC_POR_ESCRITORIO.md](RBAC_POR_ESCRITORIO.md).
+
 ## 4. `TenantMembership.role` (owner/member) é independente do RBAC granular (`Role`/`RolePermission`)
 
 São duas coisas diferentes, não confundir:

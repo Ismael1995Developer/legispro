@@ -16,6 +16,8 @@ const tenantMembership = vi.hoisted(() => ({
   findFirst: vi.fn().mockResolvedValue({ id: "m1" }),
   count: vi.fn().mockResolvedValue(0),
   delete: vi.fn(),
+  // PR 1A: gestor removido sai dos vínculos deste escritório.
+  updateMany: vi.fn().mockResolvedValue({ count: 0 }),
 }));
 const tenant = vi.hoisted(() => ({
   findUnique: vi.fn().mockResolvedValue({ entitlements: null }),
@@ -602,6 +604,11 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
 
     expect(tenantMembership.delete).toHaveBeenCalledWith({
       where: { id: "m-t1" },
+    });
+    // PR 1A: só os vínculos DESTE escritório perdem a pessoa como gestor.
+    expect(tenantMembership.updateMany).toHaveBeenCalledWith({
+      where: { tenantId: "t1", managerUserId: 3 },
+      data: { managerUserId: null },
     });
     expect(user.delete).not.toHaveBeenCalled();
     expect(recordAudit).toHaveBeenCalledWith(

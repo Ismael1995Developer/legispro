@@ -226,16 +226,48 @@ model TenantMembership {
   tenantId String
   tenant   Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   userId   Int
-  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user     User   @relation("MembershipUser", fields: [userId], references: [id], onDelete: Cascade)
 
   role   String  @default("member") // owner | member
   active Boolean @default(true)
+
+  // ---------- RBAC por escritório (PR 1A) ----------
+  // Cargo, papel, departamento principal, gestor e overrides DESTE escritório.
+  // Os campos homônimos em `User` continuam gravados (escrita dupla) até a
+  // leitura migrar para cá no PR 1B. Regras e backfill:
+  // docs/legispro/RBAC_POR_ESCRITORIO.md.
+
+  /// Cargo neste escritório. Só cargo do mesmo `tenantId` (conferido na app).
+  roleId              Int?
+  jobRole             Role?       @relation("MembershipJobRole", fields: [roleId], references: [id], onDelete: SetNull)
+  /// Papel legado NESTE escritório: ADMIN | LAWYER | AUTHOR (CHECK no banco).
+  /// Substitui `User.role` na autorização a partir do PR 1B.
+  legacyRole          String      @default("AUTHOR")
+  /// Departamento principal neste escritório (os adicionais continuam em
+  /// `UserDepartment`; o escritório deles é o do próprio departamento).
+  primaryDepartmentId Int?
+  primaryDepartment   Department? @relation("MembershipPrimaryDepartment", fields: [primaryDepartmentId], references: [id], onDelete: SetNull)
+  /// Gestor neste escritório (pessoa com vínculo ativo no mesmo escritório).
+  managerUserId       Int?
+  manager             User?       @relation("MembershipManager", fields: [managerUserId], references: [id], onDelete: SetNull)
+  /// PENDING = ainda não preenchido pelo backfill | ACTIVE = preenchido |
+  /// REVIEW = vínculo ambíguo, restrito até revisão autorizada (CHECK no banco).
+  rbacStatus          String      @default("PENDING")
+  /// Motivo do REVIEW ou dos vínculos descartados no backfill (código, sem dado pessoal).
+  rbacReviewReason    String?
+  rbacSyncedAt        DateTime?
+
+  permissionOverrides UserPermissionOverride[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@unique([tenantId, userId])
   @@index([userId, active])
+  @@index([roleId])
+  @@index([primaryDepartmentId])
+  @@index([managerUserId])
+  @@index([rbacStatus])
 }
 
 /// Chave de acesso à API de um agente de IA (`User.kind = AI`). Só o SHA-256
@@ -360,7 +392,9 @@ model User {
   apiKeys UserApiKey[]
 
   // LegisPro — Fase 1.1: vínculo com tenant(s) via membership (nunca FK direta)
-  tenantMemberships TenantMembership[]
+  tenantMemberships  TenantMembership[] @relation("MembershipUser")
+  /// PR 1A: vínculos (de outras pessoas) em que este usuário é o gestor.
+  managedMemberships TenantMembership[] @relation("MembershipManager")
 
   permissionOverrides   UserPermissionOverride[] @relation("UserPermissionOverrideUser")
   grantedOverrides      UserPermissionOverride[] @relation("OverrideGrantedBy")
@@ -490,7 +524,9 @@ model Role {
   createdBy   User?    @relation("RoleCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
   permissions RolePermission[]
-  users       User[]           @relation("UserJobRole")
+  users       User[]             @relation("UserJobRole")
+  /// PR 1A: vínculos com este cargo (RBAC por escritório).
+  memberships TenantMembership[] @relation("MembershipJobRole")
 
   @@unique([tenantId, name])
   @@index([isActive])
@@ -531,19 +567,24 @@ model RolePermission {
 /// effect=ALLOW equivale a ALL (a forma mais simples de "conceder acesso
 /// completo a isto", como no exemplo do Épico 25).
 model UserPermissionOverride {
-  id           Int        @id @default(autoincrement())
+  id           Int               @id @default(autoincrement())
   userId       Int
-  user         User       @relation("UserPermissionOverrideUser", fields: [userId], references: [id], onDelete: Cascade)
+  user         User              @relation("UserPermissionOverrideUser", fields: [userId], references: [id], onDelete: Cascade)
   permissionId Int
-  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  permission   Permission        @relation(fields: [permissionId], references: [id], onDelete: Cascade)
   effect       String // ALLOW | DENY
   scope        String?
   reason       String?
-  createdAt    DateTime   @default(now())
+  createdAt    DateTime          @default(now())
   grantedById  Int?
-  grantedBy    User?      @relation("OverrideGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  grantedBy    User?             @relation("OverrideGrantedBy", fields: [grantedById], references: [id], onDelete: SetNull)
+  /// PR 1A: escritório do override (vínculo). Nulo = linha anterior ao
+  /// backfill, ou de vínculo ambíguo — no PR 1B só vale com vínculo.
+  membershipId String?
+  membership   TenantMembership? @relation(fields: [membershipId], references: [id], onDelete: Cascade)
 
   @@unique([userId, permissionId])
+  @@unique([membershipId, permissionId])
   @@index([userId])
 }
 
@@ -571,6 +612,8 @@ model Department {
 
   primaryUsers       User[]             @relation("UserPrimaryDepartment")
   memberships        UserDepartment[]
+  /// PR 1A: vínculos que têm este como departamento principal.
+  primaryMemberships TenantMembership[] @relation("MembershipPrimaryDepartment")
   /// A5.1A: clientes e processos sob responsabilidade deste departamento.
   clients            Client[]           @relation("ClientDepartment")
   processes          Process[]          @relation("ProcessDepartment")

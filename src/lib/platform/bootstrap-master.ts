@@ -24,6 +24,7 @@ import bcrypt from "bcryptjs";
 import { allPermissionPairs } from "@/lib/permissions/catalog";
 import { ROLE_TEMPLATES } from "@/lib/permissions/role-templates";
 import { readSecretFromFileOrEnv } from "@/lib/secrets";
+import { membershipRbacData } from "@/lib/permissions/membership-rbac";
 
 export const PLATFORM_TENANT_ID = "leadforge-platform";
 export const PLATFORM_TENANT_SLUG = "leadforge-platform";
@@ -230,6 +231,13 @@ export async function bootstrapPlatformMaster(
         userId: created.id,
         role: "owner",
         active: true,
+        // PR 1A: RBAC deste escritório no vínculo (escrita dupla).
+        ...membershipRbacData({
+          roleId: role.id,
+          legacyRole: "ADMIN",
+          primaryDepartmentId: null,
+          managerUserId: null,
+        }),
       },
     });
     return created;
