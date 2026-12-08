@@ -108,7 +108,7 @@ export async function PATCH(req: NextRequest) {
         { status: 404 },
       );
     }
-    const scopeContext = await scopeContextFor(user.id, scope);
+    const scopeContext = await scopeContextFor(user.id, scope, user.tenantId);
     if (!isOwnerInScope(scope, responsibleId, scopeContext)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este item." },

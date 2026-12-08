@@ -94,8 +94,15 @@ export async function getTenantOabSummary(
     db.user.findMany({
       where: {
         status: "ACTIVE",
-        tenantMemberships: { some: { tenantId, active: true } },
-        role: { in: ["ADMIN", "LAWYER"] },
+        // PR 1B: advogado ou administrador NESTE escritório (papel do vínculo).
+        tenantMemberships: {
+          some: {
+            tenantId,
+            active: true,
+            rbacStatus: "ACTIVE",
+            legacyRole: { in: ["ADMIN", "LAWYER"] },
+          },
+        },
       },
       select: { id: true, name: true, oabNumber: true, oabState: true },
     }),

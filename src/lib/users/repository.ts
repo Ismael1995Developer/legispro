@@ -20,6 +20,7 @@ import { resolvePermissionIds } from "@/lib/permissions/resolve";
 import {
   deriveLegacyRole,
   membershipRbacData,
+  mirrorLegacyUserRbac,
   syncMembershipRbac,
 } from "@/lib/permissions/membership-rbac";
 import { TERMINAL_ACTION_STAGE_KEYS } from "@/lib/acoes/constants";
@@ -131,59 +132,97 @@ function assertActorCanManageRole(
   }
 }
 
-/** Papel legado (`User.role`) do usuário-alvo, já confirmado como do escritório. */
-async function loadTargetRole(id: number): Promise<string | null> {
-  const row = await prisma.user.findUnique({
-    where: { id },
-    select: { role: true },
+/**
+ * PR 1B: papel legado do usuário-alvo NESTE escritório (vínculo). Usa o papel
+ * GRAVADO, mesmo em vínculo restrito: para proteger um administrador, errar
+ * para o lado de tratá-lo como administrador é o seguro.
+ */
+async function loadTargetRole(
+  id: number,
+  tenantId: string,
+): Promise<string | null> {
+  const row = await prisma.tenantMembership.findFirst({
+    where: { userId: id, tenantId, active: true },
+    select: { legacyRole: true },
   });
-  return row?.role ?? null;
+  return row?.legacyRole ?? null;
+}
+
+/**
+ * PR 1B — conta em mais de um escritório: o que é da CONTA (e-mail, senha,
+ * status) não pode ser mudado por um escritório só, porque valeria nos
+ * outros. Trocar e-mail ou senha de uma conta compartilhada daria a um
+ * administrador do escritório B o acesso da pessoa no escritório A. Quem
+ * resolve é a própria pessoa (perfil, "esqueci a senha") ou o suporte.
+ */
+export class SharedAccountChangeError extends UserRepositoryError {
+  constructor() {
+    super(
+      "Esta pessoa também pertence a outro escritório. E-mail, senha e status da conta só podem ser alterados por ela mesma ou pelo suporte.",
+      409,
+    );
+  }
 }
 
 function generateTempPassword(): string {
   return crypto.randomBytes(9).toString("base64url"); // 12 chars, url-safe
 }
 
+/**
+ * PR 1B: a lista mostra o cargo, o departamento principal, o gestor e as
+ * personalizações do VÍNCULO deste escritório — nunca os de outro escritório
+ * em que a mesma pessoa esteja.
+ */
 const listSelect = {
-  id: true,
-  name: true,
-  email: true,
-  status: true,
-  bookable: true,
-  lastLoginAt: true,
-  createdAt: true,
-  jobRole: { select: { id: true, name: true } },
-  primaryDepartment: { select: { name: true } },
+  rbacStatus: true,
+  roleId: true,
+  jobRole: { select: { id: true, name: true, tenantId: true } },
+  primaryDepartment: { select: { name: true, tenantId: true } },
   manager: { select: { name: true } },
   _count: { select: { permissionOverrides: true } },
-} satisfies Prisma.UserSelect;
+  user: {
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      status: true,
+      bookable: true,
+      lastLoginAt: true,
+      createdAt: true,
+    },
+  },
+} satisfies Prisma.TenantMembershipSelect;
 
-type ListRow = Prisma.UserGetPayload<{ select: typeof listSelect }>;
+type ListRow = Prisma.TenantMembershipGetPayload<{ select: typeof listSelect }>;
 
-function toListDTO(row: ListRow): UserListItemDTO {
+function toListDTO(row: ListRow, tenantId: string): UserListItemDTO {
+  const jobRole = row.jobRole?.tenantId === tenantId ? row.jobRole : null;
+  const department =
+    row.primaryDepartment?.tenantId === tenantId ? row.primaryDepartment : null;
   return {
-    id: row.id,
-    name: row.name,
-    email: row.email,
-    jobRoleId: row.jobRole?.id ?? null,
-    jobRoleName: row.jobRole?.name ?? null,
-    primaryDepartmentName: row.primaryDepartment?.name ?? null,
+    id: row.user.id,
+    name: row.user.name,
+    email: row.user.email,
+    jobRoleId: jobRole?.id ?? null,
+    jobRoleName: jobRole?.name ?? null,
+    primaryDepartmentName: department?.name ?? null,
     managerName: row.manager?.name ?? null,
-    status: row.status,
-    bookable: row.bookable,
+    status: row.user.status,
+    bookable: row.user.bookable,
     hasCustomPermissions: row._count.permissionOverrides > 0,
-    lastLoginAt: row.lastLoginAt?.toISOString() ?? null,
-    createdAt: row.createdAt.toISOString(),
+    accessUnderReview: row.rbacStatus !== "ACTIVE",
+    lastLoginAt: row.user.lastLoginAt?.toISOString() ?? null,
+    createdAt: row.user.createdAt.toISOString(),
   };
 }
 
 export async function listUsers(tenantId: string): Promise<UserListItemDTO[]> {
-  const rows = await prisma.user.findMany({
-    where: { tenantMemberships: { some: { tenantId, active: true } } },
+  const rows = await prisma.tenantMembership.findMany({
+    where: { tenantId, active: true },
     select: listSelect,
-    orderBy: { createdAt: "asc" },
+    orderBy: { user: { createdAt: "asc" } },
   });
-  return rows.map(toListDTO);
+  return rows.map((row) => toListDTO(row, tenantId));
 }
 
 export async function getPendingItemsSummary(
@@ -219,33 +258,50 @@ export async function getUserDetail(
   id: number,
   tenantId: string,
 ): Promise<UserDetailDTO | null> {
-  const user = await prisma.user.findFirst({
-    where: { id, tenantMemberships: { some: { tenantId, active: true } } },
+  // PR 1B: cargo, departamentos, gestor e permissões do VÍNCULO deste
+  // escritório. Os de outro escritório da mesma pessoa não aparecem.
+  const membership = await prisma.tenantMembership.findFirst({
+    where: { userId: id, tenantId, active: true },
     select: {
-      id: true,
-      name: true,
-      email: true,
-      phone: true,
-      status: true,
-      bookable: true,
-      adminNotes: true,
-      managerId: true,
+      rbacStatus: true,
+      managerUserId: true,
       manager: { select: { name: true } },
       primaryDepartmentId: true,
-      primaryDepartment: { select: { name: true } },
-      additionalDepartments: { select: { departmentId: true } },
-      jobRole: { select: { id: true, name: true } },
-      mustChangePassword: true,
-      lastLoginAt: true,
-      createdAt: true,
-      updatedAt: true,
-      _count: { select: { posts: true } },
+      primaryDepartment: { select: { name: true, tenantId: true } },
+      jobRole: { select: { id: true, name: true, tenantId: true } },
+      user: {
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          phone: true,
+          status: true,
+          bookable: true,
+          adminNotes: true,
+          additionalDepartments: {
+            where: { department: { tenantId } },
+            select: { departmentId: true },
+          },
+          mustChangePassword: true,
+          lastLoginAt: true,
+          createdAt: true,
+          updatedAt: true,
+          _count: { select: { posts: true } },
+        },
+      },
     },
   });
-  if (!user) return null;
+  if (!membership) return null;
+  const user = membership.user;
+  const jobRole =
+    membership.jobRole?.tenantId === tenantId ? membership.jobRole : null;
+  const primaryDepartment =
+    membership.primaryDepartment?.tenantId === tenantId
+      ? membership.primaryDepartment
+      : null;
 
   const [effective, pendingItems] = await Promise.all([
-    getEffectivePermissions(id),
+    getEffectivePermissions(id, tenantId),
     getPendingItemsSummary(id),
   ]);
 
@@ -270,15 +326,18 @@ export async function getUserDetail(
     status: user.status,
     bookable: user.bookable,
     adminNotes: user.adminNotes,
-    jobRoleId: user.jobRole?.id ?? null,
-    jobRoleName: user.jobRole?.name ?? null,
-    primaryDepartmentId: user.primaryDepartmentId,
-    primaryDepartmentName: user.primaryDepartment?.name ?? null,
+    jobRoleId: jobRole?.id ?? null,
+    jobRoleName: jobRole?.name ?? null,
+    primaryDepartmentId: primaryDepartment
+      ? membership.primaryDepartmentId
+      : null,
+    primaryDepartmentName: primaryDepartment?.name ?? null,
     additionalDepartmentIds: user.additionalDepartments.map(
       (d) => d.departmentId,
     ),
-    managerId: user.managerId,
-    managerName: user.manager?.name ?? null,
+    managerId: membership.managerUserId,
+    managerName: membership.manager?.name ?? null,
+    accessUnderReview: membership.rbacStatus !== "ACTIVE",
     mustChangePassword: user.mustChangePassword,
     lastLoginAt: user.lastLoginAt?.toISOString() ?? null,
     createdAt: user.createdAt.toISOString(),
@@ -332,7 +391,9 @@ async function syncUserPermissionOverrides(
     }),
   );
 
-  await tx.userPermissionOverride.deleteMany({ where: { userId } });
+  // PR 1B: só as exceções DESTE vínculo são substituídas; as que a pessoa
+  // tem em outro escritório ficam como estão.
+  await tx.userPermissionOverride.deleteMany({ where: { membershipId } });
 
   const rows: Prisma.UserPermissionOverrideCreateManyInput[] = [];
   for (const item of desired) {
@@ -381,6 +442,22 @@ async function syncUserPermissionOverrides(
   }
 
   if (rows.length > 0) {
+    // `@@unique([userId, permissionId])` ainda é global (removê-lo é do PR
+    // com a FORGE): uma exceção da mesma permissão em outro vínculo (ou sem
+    // vínculo, de antes do backfill) impediria gravar. Recusa com mensagem
+    // genérica, sem dizer qual escritório nem qual permissão.
+    const taken = await tx.userPermissionOverride.count({
+      where: {
+        userId,
+        permissionId: { in: rows.map((r) => r.permissionId) },
+      },
+    });
+    if (taken > 0) {
+      throw new UserRepositoryError(
+        "Não foi possível salvar as permissões personalizadas desta pessoa neste escritório. Procure o suporte.",
+        409,
+      );
+    }
     await tx.userPermissionOverride.createMany({ data: rows });
   }
 }
@@ -520,7 +597,19 @@ export async function updateUser(
   await assertUserInTenant(id, tenantId);
   const existing = await prisma.user.findUnique({ where: { id } });
   if (!existing) throw new UserRepositoryError("Usuário não encontrado.", 404);
-  assertActorCanManageRole(actorRole, existing.role);
+  // PR 1B: o RBAC atual da pessoa É o do vínculo deste escritório.
+  const current = await prisma.tenantMembership.findFirst({
+    where: { userId: id, tenantId, active: true },
+    select: {
+      legacyRole: true,
+      rbacStatus: true,
+      roleId: true,
+      primaryDepartmentId: true,
+      managerUserId: true,
+    },
+  });
+  if (!current) throw new UserRepositoryError("Usuário não encontrado.", 404);
+  assertActorCanManageRole(actorRole, current.legacyRole);
 
   if (input.email.toLowerCase() !== existing.email) {
     const conflict = await prisma.user.findUnique({
@@ -537,6 +626,12 @@ export async function updateUser(
   if (isSelf && input.status !== "ACTIVE") {
     throw new UserRepositoryError(
       "Você não pode desativar/suspender a si mesmo.",
+      400,
+    );
+  }
+  if (input.managerId === id) {
+    throw new UserRepositoryError(
+      "A pessoa não pode ser gestora de si mesma.",
       400,
     );
   }
@@ -560,14 +655,14 @@ export async function updateUser(
   assertActorCanManageRole(actorRole, legacyRole);
 
   const currentDepartments = await prisma.userDepartment.findMany({
-    where: { userId: id },
+    where: { userId: id, department: { tenantId } },
     select: { departmentId: true },
   });
   await assertUserRelationsInTenant(tenantId, input, {
-    managerId: existing.managerId,
+    managerId: current.managerUserId,
     departmentIds: [
-      ...(existing.primaryDepartmentId != null
-        ? [existing.primaryDepartmentId]
+      ...(current.primaryDepartmentId != null
+        ? [current.primaryDepartmentId]
         : []),
       ...currentDepartments.map((d) => d.departmentId),
     ],
@@ -575,9 +670,11 @@ export async function updateUser(
 
   const wasActiveManager =
     existing.status === "ACTIVE" &&
+    current.rbacStatus === "ACTIVE" &&
     (await prisma.role.findFirst({
       where: {
-        id: existing.roleId ?? -1,
+        id: current.roleId ?? -1,
+        tenantId,
         permissions: {
           some: { permission: { resource: "users", action: "MANAGE" } },
         },
@@ -615,13 +712,17 @@ export async function updateUser(
   }
 
   const statusChanged = existing.status !== input.status;
+  const emailChanged = input.email.toLowerCase() !== existing.email;
+  // Conta compartilhada: e-mail, senha e status são da CONTA, não do vínculo
+  // (status já era recusado; e-mail e senha davam o acesso de outro
+  // escritório a quem os trocasse — PR 1B).
+  const accountChange = statusChanged || emailChanged || passwordChanged;
 
-  // Status do User é global. Em conta compartilhada, desativar aqui derruba
-  // o acesso nos outros escritórios — aí o caminho é remover o vínculo.
-  if (statusChanged) {
+  if (accountChange) {
     const otherOffices = await countOtherActiveMemberships(id, tenantId);
     if (otherOffices > 0) {
-      throw new UserHasOtherMembershipsError(otherOffices);
+      if (statusChanged) throw new UserHasOtherMembershipsError(otherOffices);
+      throw new SharedAccountChangeError();
     }
   }
 
@@ -631,27 +732,30 @@ export async function updateUser(
     !SEAT_FREE_USER_STATUSES.includes(input.status);
 
   await prisma.$transaction(async (tx) => {
-    if (statusChanged) {
-      await lockUserMemberships(tx, id);
+    // Trava por pessoa: a mudança de vínculo e o espelho global não competem
+    // com a remoção de vínculo nem com outra edição da mesma pessoa.
+    await lockUserMemberships(tx, id);
+    if (accountChange) {
       const others = await countOtherActiveMemberships(id, tenantId, tx);
-      if (others > 0) throw new UserHasOtherMembershipsError(others);
+      if (others > 0) {
+        if (statusChanged) throw new UserHasOtherMembershipsError(others);
+        throw new SharedAccountChangeError();
+      }
     }
     if (reoccupiesSeat) {
       await lockTenantQuota(tx, tenantId, "users");
       await assertUserSeat(tenantId, tx);
     }
+    // Só identidade e conta no `User`. Cargo, papel, departamento e gestor
+    // vão para o vínculo; o `User` recebe o espelho no fim.
     await tx.user.update({
       where: { id },
       data: {
         name: input.name,
         email: input.email.toLowerCase(),
         phone: input.phone ?? null,
-        role: legacyRole,
         active: input.status === "ACTIVE",
         status: input.status,
-        roleId: input.jobRoleId ?? null,
-        primaryDepartmentId: input.primaryDepartmentId ?? null,
-        managerId: input.managerId ?? null,
         bookable: input.bookable ?? existing.bookable,
         adminNotes: input.adminNotes ?? null,
         ...(passwordChanged
@@ -664,8 +768,8 @@ export async function updateUser(
       },
     });
 
-    // PR 1A: escrita dupla no vínculo deste escritório. Editar aqui é a
-    // revisão autorizada de um vínculo em REVIEW.
+    // PR 1B: o vínculo deste escritório é a fonte do RBAC. Editar aqui é a
+    // revisão autorizada de um vínculo em REVIEW (passa a ACTIVE).
     const membershipId = await syncMembershipRbac(tx, tenantId, id, {
       roleId: input.jobRoleId ?? null,
       legacyRole,
@@ -673,13 +777,17 @@ export async function updateUser(
       managerUserId: input.managerId ?? null,
     });
 
-    await tx.userDepartment.deleteMany({ where: { userId: id } });
+    // Departamentos adicionais: só os deste escritório são substituídos.
+    await tx.userDepartment.deleteMany({
+      where: { userId: id, department: { tenantId } },
+    });
     if (input.additionalDepartmentIds.length > 0) {
       await tx.userDepartment.createMany({
         data: input.additionalDepartmentIds.map((departmentId) => ({
           userId: id,
           departmentId,
         })),
+        skipDuplicates: true,
       });
     }
 
@@ -691,23 +799,27 @@ export async function updateUser(
       tx,
       membershipId,
     );
+    await mirrorLegacyUserRbac(tx, id);
     // BUG-022: audit dentro da MESMA transação (antes rodava depois dela).
     await recordAudit(
       {
         actorId,
+        tenantId,
         action: statusChanged ? "USER_STATUS_CHANGED" : "USER_UPDATED",
         entityType: "User",
         entityId: id,
         changes: {
           before: {
-            role: existing.role,
+            role: current.legacyRole,
             status: existing.status,
-            roleId: existing.roleId,
+            roleId: current.roleId,
+            rbacStatus: current.rbacStatus,
           },
           after: {
             role: legacyRole,
             status: input.status,
             roleId: input.jobRoleId ?? null,
+            rbacStatus: "ACTIVE",
           },
         },
       },
@@ -723,7 +835,12 @@ export async function resetUserPassword(
   actorRole: string,
 ): Promise<string> {
   await assertUserInTenant(id, tenantId);
-  assertActorCanManageRole(actorRole, await loadTargetRole(id));
+  assertActorCanManageRole(actorRole, await loadTargetRole(id, tenantId));
+  // PR 1B: a senha é da conta; em conta compartilhada, resetar daqui daria
+  // a este escritório o acesso da pessoa nos outros.
+  if ((await countOtherActiveMemberships(id, tenantId)) > 0) {
+    throw new SharedAccountChangeError();
+  }
   const tempPassword = generateTempPassword();
   const passwordHash = await hashPassword(tempPassword);
   // BUG-022: update + audit na mesma transação.
@@ -737,7 +854,13 @@ export async function resetUserPassword(
       },
     });
     await recordAudit(
-      { actorId, action: "PASSWORD_RESET", entityType: "User", entityId: id },
+      {
+        actorId,
+        tenantId,
+        action: "PASSWORD_RESET",
+        entityType: "User",
+        entityId: id,
+      },
       tx,
     );
   });
@@ -807,7 +930,9 @@ export async function revokeUserSessions(
   actorRole: string,
 ): Promise<void> {
   await assertUserInTenant(id, tenantId);
-  assertActorCanManageRole(actorRole, await loadTargetRole(id));
+  assertActorCanManageRole(actorRole, await loadTargetRole(id, tenantId));
+  // Revogar sessões só reduz acesso (vale para a conta inteira), por isso
+  // continua permitido em conta compartilhada.
   // BUG-022: update + audit na mesma transação.
   await prisma.$transaction(async (tx) => {
     await tx.user.update({
@@ -905,17 +1030,9 @@ export async function removeUserFromTenant(
   await assertUserInTenant(id, tenantId);
   const user = await prisma.user.findUnique({
     where: { id },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      status: true,
-      roleId: true,
-      role: true,
-    },
+    select: { id: true, name: true, email: true, status: true },
   });
   if (!user) throw new UserRepositoryError("Usuário não encontrado.", 404);
-  assertActorCanManageRole(actorRole, user.role);
 
   if (id === actorId) {
     throw new UserRepositoryError(
@@ -924,13 +1041,15 @@ export async function removeUserFromTenant(
     );
   }
 
+  // PR 1B: papel e cargo do vínculo DESTE escritório.
   const membership = await prisma.tenantMembership.findFirst({
     where: { userId: id, tenantId, active: true },
-    select: { id: true, role: true },
+    select: { id: true, role: true, legacyRole: true, roleId: true },
   });
   if (!membership) {
     throw new UserRepositoryError("Usuário não encontrado.", 404);
   }
+  assertActorCanManageRole(actorRole, membership.legacyRole);
 
   // Último gestor ativo neste escritório: a proteção vale na remoção de
   // vínculo (status global pode continuar ACTIVE por causa de outro office).
@@ -938,7 +1057,7 @@ export async function removeUserFromTenant(
     const managesUsers =
       (await prisma.role.findFirst({
         where: {
-          id: user.roleId ?? -1,
+          id: membership.roleId ?? -1,
           tenantId,
           permissions: {
             some: { permission: { resource: "users", action: "MANAGE" } },
@@ -983,17 +1102,35 @@ export async function removeUserFromTenant(
     if (!stillHere) {
       throw new UserRepositoryError("Usuário não encontrado.", 404);
     }
+    // Quem tinha esta pessoa como gestor NESTE escritório fica sem gestor
+    // aqui (os outros escritórios não mudam).
+    const managed = await tx.tenantMembership.findMany({
+      where: { tenantId, managerUserId: id },
+      select: { userId: true },
+    });
     await tx.tenantMembership.delete({ where: { id: membership.id } });
-    // PR 1A: quem tinha esta pessoa como gestor NESTE escritório fica sem
-    // gestor aqui (os outros escritórios não mudam). Os overrides do vínculo
-    // removido saem junto (FK em cascata).
+    // Os overrides do vínculo removido saem junto (FK em cascata).
     await tx.tenantMembership.updateMany({
       where: { tenantId, managerUserId: id },
       data: { managerUserId: null },
     });
+    // PR 1B: deixa de gerir departamentos DESTE escritório e sai dos
+    // departamentos adicionais dele (os de outros escritórios ficam).
+    await tx.department.updateMany({
+      where: { tenantId, managerId: id },
+      data: { managerId: null },
+    });
+    await tx.userDepartment.deleteMany({
+      where: { userId: id, department: { tenantId } },
+    });
+    // Espelho global (rollback) da pessoa removida e de quem perdeu o gestor.
+    for (const userId of new Set([id, ...managed.map((m) => m.userId)])) {
+      await mirrorLegacyUserRbac(tx, userId);
+    }
     await recordAudit(
       {
         actorId,
+        tenantId,
         action: "USER_MEMBERSHIP_REMOVED",
         entityType: "User",
         entityId: id,
@@ -1041,17 +1178,10 @@ export async function deleteUser(
   await assertUserInTenant(id, tenantId);
   const user = await prisma.user.findUnique({
     where: { id },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      status: true,
-      roleId: true,
-      role: true,
-    },
+    select: { id: true, name: true, email: true, status: true },
   });
   if (!user) throw new UserRepositoryError("Usuário não encontrado.", 404);
-  assertActorCanManageRole(actorRole, user.role);
+  assertActorCanManageRole(actorRole, await loadTargetRole(id, tenantId));
 
   if (id === actorId) {
     throw new UserRepositoryError("Você não pode excluir a si mesmo.", 400);

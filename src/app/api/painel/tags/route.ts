@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const user = await requireStaff();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const includeArchived =
       new URL(req.url).searchParams.get("includeArchived") === "1";
     const tags = await listTags(tenant.tenantId, includeArchived);
@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireStaff();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const parsed = createTagSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

@@ -4,11 +4,45 @@ import type { EffectivePermissionSet } from "@/lib/permissions/engine";
 
 const repoMock = vi.hoisted(() => ({
   getEffectivePermissions:
-    vi.fn<(userId: number) => Promise<EffectivePermissionSet>>(),
+    vi.fn<
+      (
+        userId: number,
+        tenantId: string | null,
+      ) => Promise<EffectivePermissionSet>
+    >(),
   countActiveUsersManagers:
     vi.fn<(excludeUserId?: number) => Promise<number>>(),
 }));
-vi.mock("@/lib/permissions/repository", () => repoMock);
+// PR 1B: o resto do módulo (montagem do RBAC do vínculo) é o real.
+vi.mock("@/lib/permissions/repository", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/permissions/repository")>()),
+  ...repoMock,
+}));
+
+/** Vínculo ativo no escritório "t1", como `getCurrentUser` lê (PR 1B). */
+function membership(
+  overrides: Partial<{
+    legacyRole: string;
+    rbacStatus: string;
+    jobRole: { name: string; isActive: boolean; tenantId?: string } | null;
+  }> = {},
+) {
+  const jobRole =
+    overrides.jobRole === undefined
+      ? { name: "Secretaria", isActive: true }
+      : overrides.jobRole;
+  return {
+    id: "m1",
+    tenantId: "t1",
+    rbacStatus: overrides.rbacStatus ?? "ACTIVE",
+    legacyRole: overrides.legacyRole ?? "AUTHOR",
+    roleId: jobRole ? 10 : null,
+    jobRole: jobRole ? { tenantId: "t1", ...jobRole } : null,
+    primaryDepartmentId: null,
+    primaryDepartment: null,
+    managerUserId: null,
+  };
+}
 
 const userMock = vi.hoisted(() => ({ findUnique: vi.fn() }));
 vi.mock("@/lib/prisma", () => ({ prisma: { user: userMock } }));
@@ -40,7 +74,12 @@ describe("assertCanGrant — anti-escalada (Épico 50)", () => {
 
   it("ADMIN legado sempre pode conceder, sem sequer consultar o motor de permissões", async () => {
     await expect(
-      assertCanGrant(1, "ADMIN", "users", "MANAGE"),
+      assertCanGrant(
+        { id: 1, role: "ADMIN", tenantId: "t1" },
+        "t1",
+        "users",
+        "MANAGE",
+      ),
     ).resolves.toBeUndefined();
     expect(repoMock.getEffectivePermissions).not.toHaveBeenCalled();
   });
@@ -50,14 +89,24 @@ describe("assertCanGrant — anti-escalada (Épico 50)", () => {
       new Map([["clients:view", { scope: "ALL", isOverride: false }]]),
     );
     await expect(
-      assertCanGrant(2, "AUTHOR", "clients", "VIEW"),
+      assertCanGrant(
+        { id: 2, role: "AUTHOR", tenantId: "t1" },
+        "t1",
+        "clients",
+        "VIEW",
+      ),
     ).resolves.toBeUndefined();
   });
 
   it("bloqueia conceder uma permissão que o concedente NÃO possui — núcleo do anti-escalada", async () => {
     repoMock.getEffectivePermissions.mockResolvedValue(new Map());
     await expect(
-      assertCanGrant(2, "AUTHOR", "users", "MANAGE"),
+      assertCanGrant(
+        { id: 2, role: "AUTHOR", tenantId: "t1" },
+        "t1",
+        "users",
+        "MANAGE",
+      ),
     ).rejects.toThrow(AuthError);
   });
 
@@ -66,7 +115,12 @@ describe("assertCanGrant — anti-escalada (Épico 50)", () => {
       new Map([["clients:manage", { scope: "ALL", isOverride: false }]]),
     );
     await expect(
-      assertCanGrant(2, "AUTHOR", "users", "MANAGE"),
+      assertCanGrant(
+        { id: 2, role: "AUTHOR", tenantId: "t1" },
+        "t1",
+        "users",
+        "MANAGE",
+      ),
     ).rejects.toThrow(AuthError);
   });
 });
@@ -82,13 +136,15 @@ describe("assertCanGrantAll — anti-escalada em lote (Épico 50, bug do 'seleci
       action: "VIEW" as const,
     }));
     await expect(
-      assertCanGrantAll(1, "ADMIN", grants),
+      assertCanGrantAll({ id: 1, role: "ADMIN", tenantId: "t1" }, "t1", grants),
     ).resolves.toBeUndefined();
     expect(repoMock.getEffectivePermissions).not.toHaveBeenCalled();
   });
 
   it("array vazio não consulta o banco", async () => {
-    await expect(assertCanGrantAll(2, "AUTHOR", [])).resolves.toBeUndefined();
+    await expect(
+      assertCanGrantAll({ id: 2, role: "AUTHOR", tenantId: "t1" }, "t1", []),
+    ).resolves.toBeUndefined();
     expect(repoMock.getEffectivePermissions).not.toHaveBeenCalled();
   });
 
@@ -104,7 +160,11 @@ describe("assertCanGrantAll — anti-escalada em lote (Épico 50, bug do 'seleci
       action: "VIEW" as const,
     }));
     await expect(
-      assertCanGrantAll(2, "AUTHOR", grants),
+      assertCanGrantAll(
+        { id: 2, role: "AUTHOR", tenantId: "t1" },
+        "t1",
+        grants,
+      ),
     ).resolves.toBeUndefined();
     expect(repoMock.getEffectivePermissions).toHaveBeenCalledTimes(1);
   });
@@ -114,7 +174,7 @@ describe("assertCanGrantAll — anti-escalada em lote (Épico 50, bug do 'seleci
       new Map([["clients:view", { scope: "ALL", isOverride: false }]]),
     );
     await expect(
-      assertCanGrantAll(2, "AUTHOR", [
+      assertCanGrantAll({ id: 2, role: "AUTHOR", tenantId: "t1" }, "t1", [
         { resource: "clients", action: "VIEW" },
         { resource: "users", action: "MANAGE" },
       ]),
@@ -193,16 +253,11 @@ describe("getCurrentUser/requireStaff — BUG-010 (cargo inativo não deve mante
     id: 1,
     name: "Fulano",
     email: "u@x.com",
-    role: "AUTHOR", // legado — não é ADMIN/LAWYER, só o cargo novo dava acesso de staff
     bio: null,
     avatar: null,
     status: "ACTIVE",
-    roleId: 10,
-    managerId: null,
-    primaryDepartmentId: null,
     mustChangePassword: false,
     sessionsInvalidatedAt: null,
-    primaryDepartment: null,
     // Feature-049: conta que já declarou maioridade (não fica pendente).
     kind: "HUMAN",
     adultDeclaredAt: new Date("2026-11-01T00:00:00Z"),
@@ -212,7 +267,8 @@ describe("getCurrentUser/requireStaff — BUG-010 (cargo inativo não deve mante
     mockSession(1);
     userMock.findUnique.mockResolvedValue({
       ...baseUserRow,
-      jobRole: { name: "Secretaria", isActive: true },
+      // Papel legado AUTHOR: só o cargo novo dava acesso de staff.
+      tenantMemberships: [membership()],
     });
 
     const user = await getCurrentUser();
@@ -226,7 +282,9 @@ describe("getCurrentUser/requireStaff — BUG-010 (cargo inativo não deve mante
     mockSession(1);
     userMock.findUnique.mockResolvedValue({
       ...baseUserRow,
-      jobRole: { name: "Secretaria", isActive: false },
+      tenantMemberships: [
+        membership({ jobRole: { name: "Secretaria", isActive: false } }),
+      ],
     });
 
     const user = await getCurrentUser();
@@ -238,8 +296,12 @@ describe("getCurrentUser/requireStaff — BUG-010 (cargo inativo não deve mante
     mockSession(1);
     userMock.findUnique.mockResolvedValue({
       ...baseUserRow,
-      role: "ADMIN",
-      jobRole: { name: "Secretaria", isActive: false },
+      tenantMemberships: [
+        membership({
+          legacyRole: "ADMIN",
+          jobRole: { name: "Secretaria", isActive: false },
+        }),
+      ],
     });
 
     await expect(requireStaff()).resolves.toBeDefined();
@@ -261,19 +323,14 @@ describe("requireStaff/requirePermission — BUG-009 (continuação): mustChange
     id: 1,
     name: "Fulano",
     email: "u@x.com",
-    role: "AUTHOR",
     bio: null,
     avatar: null,
     status: "ACTIVE",
-    roleId: 10,
-    managerId: null,
-    primaryDepartmentId: null,
     sessionsInvalidatedAt: null,
-    primaryDepartment: null,
     // Feature-049: conta que já declarou maioridade (não fica pendente).
     kind: "HUMAN",
     adultDeclaredAt: new Date("2026-11-01T00:00:00Z"),
-    jobRole: { name: "Secretaria", isActive: true },
+    tenantMemberships: [membership()],
   };
 
   it("mustChangePassword=true: requireStaff() bloqueia com 403, antes chamada direta à API funcionava normalmente", async () => {
@@ -291,7 +348,7 @@ describe("requireStaff/requirePermission — BUG-009 (continuação): mustChange
     mockSession(1);
     userMock.findUnique.mockResolvedValue({
       ...baseUserRow,
-      role: "ADMIN",
+      tenantMemberships: [membership({ legacyRole: "ADMIN" })],
       mustChangePassword: true,
     });
 
@@ -321,7 +378,7 @@ describe("requireStaff/requirePermission — BUG-009 (continuação): mustChange
     mockSession(1);
     userMock.findUnique.mockResolvedValue({
       ...baseUserRow,
-      role: "ADMIN",
+      tenantMemberships: [membership({ legacyRole: "ADMIN" })],
       adultDeclaredAt: null,
     });
 
@@ -353,5 +410,126 @@ describe("requireStaff/requirePermission — BUG-009 (continuação): mustChange
     await expect(requireAuth()).resolves.toMatchObject({
       mustChangePassword: true,
     });
+  });
+});
+
+describe("PR 1B — RBAC do vínculo do escritório ativo", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    // Segredo só de teste, gerado (não é credencial).
+    process.env.JWT_SECRET = "t".repeat(40);
+    const token = signToken({ userId: 1, email: "u@x.com", role: "ADMIN" });
+    cookieStoreMock.get.mockImplementation((name: string) =>
+      name === "active_tenant_id" ? undefined : { value: token },
+    );
+  });
+
+  const row = {
+    id: 1,
+    name: "Fulano",
+    email: "u@x.com",
+    bio: null,
+    avatar: null,
+    status: "ACTIVE",
+    mustChangePassword: false,
+    sessionsInvalidatedAt: null,
+    kind: "HUMAN",
+    adultDeclaredAt: new Date("2026-11-01T00:00:00Z"),
+  };
+
+  it("o papel e o cargo vêm do vínculo, não do JWT nem do User global", async () => {
+    userMock.findUnique.mockResolvedValue({
+      ...row,
+      tenantMemberships: [membership({ legacyRole: "LAWYER" })],
+    });
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({
+      role: "LAWYER",
+      tenantId: "t1",
+      membershipId: "m1",
+      jobRoleName: "Secretaria",
+    });
+  });
+
+  it("vínculo em REVIEW: sem papel, sem cargo e nenhuma permissão consultada", async () => {
+    userMock.findUnique.mockResolvedValue({
+      ...row,
+      tenantMemberships: [
+        membership({ legacyRole: "ADMIN", rbacStatus: "REVIEW" }),
+      ],
+    });
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({
+      role: "AUTHOR",
+      jobRoleName: null,
+      rbacStatus: "REVIEW",
+    });
+    repoMock.getEffectivePermissions.mockResolvedValue(new Map());
+    await expect(requirePermission("clients", "VIEW")).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
+  it("cargo de OUTRO escritório no vínculo não vale (falha fechada)", async () => {
+    userMock.findUnique.mockResolvedValue({
+      ...row,
+      tenantMemberships: [
+        membership({
+          jobRole: { name: "Administrador", isActive: true, tenantId: "t2" },
+        }),
+      ],
+    });
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({ roleId: null, jobRoleName: null });
+  });
+
+  it("dois escritórios sem seleção: nenhum papel, nenhum escritório, nenhuma permissão", async () => {
+    userMock.findUnique.mockResolvedValue({
+      ...row,
+      tenantMemberships: [
+        membership({ legacyRole: "ADMIN" }),
+        { ...membership({ legacyRole: "ADMIN" }), id: "m2", tenantId: "t2" },
+      ],
+    });
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({ role: "AUTHOR", tenantId: null });
+    await expect(requirePermission("clients", "VIEW")).rejects.toMatchObject({
+      status: 403,
+    });
+    expect(repoMock.getEffectivePermissions).not.toHaveBeenCalled();
+  });
+
+  it("o cookie escolhe entre vínculos reais: ADMIN em t2 não vira ADMIN em t1", async () => {
+    const token = signToken({ userId: 1, email: "u@x.com", role: "ADMIN" });
+    cookieStoreMock.get.mockImplementation((name: string) =>
+      name === "active_tenant_id" ? { value: "t1" } : { value: token },
+    );
+    userMock.findUnique.mockResolvedValue({
+      ...row,
+      tenantMemberships: [
+        membership({ legacyRole: "AUTHOR" }),
+        {
+          ...membership({ legacyRole: "ADMIN" }),
+          id: "m2",
+          tenantId: "t2",
+        },
+      ],
+    });
+    const user = await getCurrentUser();
+    expect(user).toMatchObject({ role: "AUTHOR", tenantId: "t1" });
+  });
+
+  it("concedente só concede no escritório em que o papel dele vale", async () => {
+    await expect(
+      assertCanGrant(
+        { id: 1, role: "ADMIN", tenantId: "t1" },
+        "t2",
+        "users",
+        "MANAGE",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      assertCanGrantAll({ id: 1, role: "ADMIN", tenantId: null }, "t1", []),
+    ).rejects.toMatchObject({ status: 403 });
   });
 });

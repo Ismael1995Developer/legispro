@@ -23,7 +23,7 @@ import { cookies, headers } from "next/headers";
 import { prisma } from "@/lib/prisma";
 import {
   requireAuth,
-  requirePermission,
+  authorizeInTenant,
   AuthError,
   type CurrentUser,
 } from "@/lib/auth";
@@ -42,13 +42,16 @@ import {
   TenantReadOnlyError,
 } from "@/lib/modules/read-only";
 import { scopeContextFor } from "@/lib/permissions/repository";
+import {
+  ACTIVE_TENANT_COOKIE,
+  chooseActiveMembership,
+  readActiveTenantHint,
+} from "./active-membership";
 import type { ScopeContext } from "@/lib/permissions/scope-filters";
 import type {
   PermissionAction,
   PermissionScope,
 } from "@/lib/permissions/catalog";
-
-const ACTIVE_TENANT_COOKIE = "active_tenant_id";
 
 export interface TenantContext {
   tenantId: string;
@@ -126,12 +129,29 @@ async function findActiveMemberships(userId: number): Promise<MembershipRow[]> {
  *   seleção explícita (`TenantSelectionRequiredError`).
  */
 export async function resolveTenantContext(
-  userId: number,
+  subject: number | TenantSubject,
 ): Promise<TenantContext> {
+  const userId = typeof subject === "number" ? subject : subject.id;
   const tenant = await resolveTenantContextUnguarded(userId);
+  // PR 1B: o papel e as permissões de `CurrentUser` valem só no escritório
+  // que `getCurrentUser` escolheu. Se a resolução aqui chegar a outro (o
+  // vínculo mudou entre as duas leituras), nada é autorizado com o papel
+  // errado: a requisição para e o cliente recarrega.
+  if (typeof subject !== "number" && subject.tenantId !== tenant.tenantId) {
+    throw new AuthError(
+      "O escritório ativo mudou. Recarregue a página e tente de novo.",
+      409,
+    );
+  }
   // A5.6: somente leitura no servidor, para toda rota que resolve o escritório.
   if (tenant.readOnly) assertRequestAllowed(tenant, await requestWriteInfo());
   return tenant;
+}
+
+/** Quem pede o escritório: `CurrentUser` serve (o `tenantId` é conferido). */
+export interface TenantSubject {
+  id: number;
+  tenantId: string | null;
 }
 
 /**
@@ -201,21 +221,17 @@ async function resolveTenantContextUnguarded(
   }
 
   const memberships = await findActiveMemberships(userId);
-
-  if (memberships.length === 0) {
+  // Mesma regra de `getCurrentUser` (tenant/active-membership.ts).
+  const choice = chooseActiveMembership(
+    memberships,
+    memberships.length > 1 ? await readActiveTenantHint() : undefined,
+  );
+  if (choice.kind === "one") return toTenantContext(choice.membership);
+  if (choice.kind === "none") {
     throw new AuthError("Usuário sem nenhum workspace (tenant) ativo.", 403);
   }
-  if (memberships.length === 1) {
-    return toTenantContext(memberships[0]);
-  }
-
-  const cookieStore = await cookies();
-  const hint = cookieStore.get(ACTIVE_TENANT_COOKIE)?.value;
-  const match = hint && memberships.find((m) => m.tenantId === hint);
-  if (match) return toTenantContext(match);
-
   throw new TenantSelectionRequiredError(
-    memberships.map((m) => ({
+    choice.memberships.map((m) => ({
       tenantId: m.tenant.id,
       tenantSlug: m.tenant.slug,
       tenantName: m.tenant.name,
@@ -248,7 +264,7 @@ export async function requireTenant(): Promise<{
   tenant: TenantContext;
 }> {
   const user = await requireAuth();
-  const tenant = await resolveTenantContext(user.id);
+  const tenant = await resolveTenantContext(user);
   return { user, tenant };
 }
 
@@ -269,11 +285,18 @@ export async function requireTenantPermission(
   tenant: TenantContext;
   scopeCtx: ScopeContext;
 }> {
-  const { user, scope } = await requirePermission(resource, action);
-  const tenant = await resolveTenantContext(user.id);
+  // PR 1B: resolve o escritório ANTES de calcular permissões, e calcula as
+  // permissões NELE (vínculo daquele escritório).
+  const user = await requireAuth();
+  const tenant = await resolveTenantContext(user);
+  const scope = await authorizeInTenant(user, resource, action);
   assertResourceEnabled(tenant.modules, resource);
   assertActionAllowed(tenant, action);
-  const scopeCtx: ScopeContext = await scopeContextFor(user.id, scope);
+  const scopeCtx: ScopeContext = await scopeContextFor(
+    user.id,
+    scope,
+    tenant.tenantId,
+  );
   return { user, scope, tenant, scopeCtx };
 }
 

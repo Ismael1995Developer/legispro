@@ -117,7 +117,14 @@ describe.skipIf(!isLocalDb)(
             oabNumber: OAB_A.num,
             oabState: OAB_A.uf,
             tenantMemberships: {
-              create: { tenantId: A, role: "member", active: true },
+              // PR 1B: advogada pelo vínculo deste escritório.
+              create: {
+                tenantId: A,
+                role: "member",
+                active: true,
+                rbacStatus: "ACTIVE",
+                legacyRole: "LAWYER",
+              },
             },
           },
         })

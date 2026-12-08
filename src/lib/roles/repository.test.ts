@@ -17,7 +17,7 @@ const prismaMock = vi.hoisted(() => ({
     findMany: vi.fn(),
     createMany: vi.fn(),
   },
-  user: {
+  tenantMembership: {
     findMany: vi.fn(),
   },
   userPermissionOverride: {
@@ -65,7 +65,7 @@ function mockGetRoleReturn(overrides: Record<string, unknown> = {}) {
     createdAt: new Date(),
     updatedAt: new Date(),
     permissions: [],
-    _count: { users: 0 },
+    _count: { memberships: 0 },
     ...overrides,
   });
 }
@@ -89,9 +89,11 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([]); // nenhum outro cargo concede
     // BUG-011: mesmo com zero cargos concedendo, ainda é preciso checar
-    // overrides pessoais antes de decidir — por isso `user.findMany` roda
+    // overrides pessoais antes de decidir — por isso `tenantMembership.findMany` roda
     // sempre; aqui ninguém tem override ALLOW, então a contagem dá 0 mesmo.
-    prismaMock.user.findMany.mockResolvedValue([{ id: 20, roleId: 2 }]);
+    prismaMock.tenantMembership.findMany.mockResolvedValue([
+      { id: "m20", roleId: 2 },
+    ]);
 
     await expect(
       updateRole(1, { ...baseInput, permissions: [] }, 10, TENANT),
@@ -108,7 +110,7 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     });
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([]);
-    prismaMock.user.findMany.mockResolvedValue([]);
+    prismaMock.tenantMembership.findMany.mockResolvedValue([]);
 
     await expect(
       updateRole(
@@ -135,7 +137,9 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     prismaMock.role.findFirst.mockResolvedValueOnce(null); // conflict
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([{ id: 2 }]); // outro cargo ativo
-    prismaMock.user.findMany.mockResolvedValue([{ id: 30, roleId: 2 }]); // usuário ativo nele
+    prismaMock.tenantMembership.findMany.mockResolvedValue([
+      { id: "m30", roleId: 2 },
+    ]); // vínculo ativo nele
     prismaMock.role.update.mockResolvedValue({});
     mockGetRoleReturn(); // getRole final
 
@@ -159,9 +163,11 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
     prismaMock.role.findFirst.mockResolvedValueOnce(null); // conflict
     prismaMock.rolePermission.findFirst.mockResolvedValue({ id: 99 });
     prismaMock.role.findMany.mockResolvedValue([]); // nenhum OUTRO cargo concede...
-    prismaMock.user.findMany.mockResolvedValue([{ id: 40, roleId: 3 }]);
+    prismaMock.tenantMembership.findMany.mockResolvedValue([
+      { id: "m40", roleId: 3 },
+    ]);
     prismaMock.userPermissionOverride.findMany.mockResolvedValue([
-      { userId: 40, effect: "ALLOW" }, // ...mas este usuário tem override pessoal
+      { membershipId: "m40", effect: "ALLOW" }, // ...mas este usuário tem override pessoal
     ]);
     prismaMock.role.update.mockResolvedValue({});
     mockGetRoleReturn();
@@ -195,7 +201,7 @@ describe("updateRole — proteção do último cargo com users:manage (Épico 12
       createdAt: new Date(),
       updatedAt: new Date(),
       permissions: [],
-      _count: { users: 0 },
+      _count: { memberships: 0 },
     }); // getRole final
 
     const result = await updateRole(
@@ -277,7 +283,7 @@ describe("createRole/updateRole/deleteRole — BUG-021/022 (atomicidade)", () =>
       id: 7,
       name: "Cargo Teste",
       isSystem: false,
-      _count: { users: 0 },
+      _count: { memberships: 0 },
     });
     prismaMock.role.delete.mockResolvedValue({});
 

@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
 
     // Épico 50 — não conceder ao cargo uma permissão que o próprio criador
     // não possui.
-    await assertCanGrantAll(user.id, user.role, parsed.data.permissions);
+    await assertCanGrantAll(user, tenant.tenantId, parsed.data.permissions);
 
     const role = await createRole(parsed.data, user.id, tenant.tenantId);
     return NextResponse.json({ role }, { status: 201 });

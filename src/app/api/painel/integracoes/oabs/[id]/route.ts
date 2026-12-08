@@ -31,7 +31,7 @@ const patchSchema = z.object({ djenEnabled: z.boolean() }).strict();
 export async function PATCH(request: Request, context: Context) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const id = parsePositiveId((await context.params).id, "OAB");
     const body = await request.json().catch(() => null);
     const parsed = patchSchema.safeParse(body);
@@ -55,7 +55,7 @@ export async function PATCH(request: Request, context: Context) {
 export async function DELETE(_request: Request, context: Context) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const id = parsePositiveId((await context.params).id, "OAB");
     await removeMonitoredOab({
       tenantId: tenant.tenantId,

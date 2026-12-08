@@ -5,10 +5,10 @@
  * só a própria regra.
  */
 import { prisma } from "@/lib/prisma";
-import { can } from "@/lib/permissions/engine";
 import {
-  getEffectivePermissions,
+  actorScope,
   scopeContextFor,
+  type TenantActor,
 } from "@/lib/permissions/repository";
 import type { PermissionScope } from "@/lib/permissions/catalog";
 import {
@@ -21,21 +21,23 @@ export interface ProcessGrant {
   ctx: ScopeContext;
 }
 
-/** `processes:VIEW` de quem age (ADMIN = ALL); `null` = sem acesso. */
-export async function processGrantFor(user: {
-  id: number;
-  role: string;
-}): Promise<ProcessGrant | null> {
-  const scope: PermissionScope | null =
-    user.role === "ADMIN"
-      ? "ALL"
-      : (can(await getEffectivePermissions(user.id), "processes", "VIEW")
-          ?.scope ?? null);
-  return scope ? { scope, ctx: await scopeContextFor(user.id, scope) } : null;
+/** `processes:VIEW` de quem age, no escritório ativo (ADMIN = ALL); `null` =
+ * sem acesso. */
+export async function processGrantFor(
+  user: TenantActor,
+): Promise<ProcessGrant | null> {
+  const scope: PermissionScope | null = await actorScope(
+    user,
+    "processes",
+    "VIEW",
+  );
+  return scope
+    ? { scope, ctx: await scopeContextFor(user.id, scope, user.tenantId) }
+    : null;
 }
 
 export async function actionProcessVisible(
-  user: { id: number; role: string },
+  user: TenantActor,
   processId: number | null | undefined,
   tenantId: string,
 ): Promise<boolean> {

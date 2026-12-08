@@ -30,10 +30,8 @@ const permRepoMock = vi.hoisted(() => {
     getSubordinateIds: vi.fn(async (id: number) => [id]),
     // A5.1B: o processo da ação também é conferido; aqui a pessoa vê todos
     // os processos, então vale só o escopo da ação (o que estes testes medem).
-    getEffectivePermissions: vi.fn(
-      async () =>
-        new Map([["processes:view", { scope: "ALL", isOverride: false }]]),
-    ),
+    // PR 1B: o escopo vem do vínculo do escritório ativo (`actorScope`).
+    actorScope: vi.fn(async () => "ALL"),
     scopeContextFor: vi.fn(async (userId: number, scope: string) =>
       scope === "DEPARTMENT"
         ? {
@@ -70,7 +68,11 @@ const TENANT = {
 };
 
 function ctx(userId: number, scope: string) {
-  return { user: { id: userId }, scope, tenant: TENANT };
+  return {
+    user: { id: userId, role: "LAWYER", tenantId: "t1" },
+    scope,
+    tenant: TENANT,
+  };
 }
 
 function makeGetRequest(query = "") {
@@ -173,7 +175,9 @@ describe("GET/POST /api/painel/acoes — RBAC (BUG-003)", () => {
     repoMock.listLegalActions.mockResolvedValue({ actions: [], total: 0 });
     const body = await (await GET(makeGetRequest())).json();
     expect(body).toMatchObject({ canCreate: true, canEdit: false });
-    expect(grantsMock.actionUiGrants).toHaveBeenCalledWith({ id: 7 });
+    expect(grantsMock.actionUiGrants).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7, tenantId: "t1" }),
+    );
   });
 
   it("POST 403 quando falta actions:CREATE — não chega a criar", async () => {

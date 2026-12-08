@@ -72,7 +72,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const exportCtx =
       exportScope === scope
         ? scopeCtx
-        : await scopeContextFor(user.id, exportScope);
+        : await scopeContextFor(user.id, exportScope, tenant.tenantId);
     const adapter = getAdapter(entityType);
 
     const raw = await req.json().catch(() => ({}));

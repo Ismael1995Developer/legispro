@@ -83,9 +83,12 @@ export async function GET(req: NextRequest) {
     // A5.1A: qualquer escopo que não seja ALL restringe (um valor novo nunca
     // cai em "sem filtro").
     if (scope === "DEPARTMENT") {
-      filters.assignedUserId = await getDepartmentPeerIds(user.id);
+      filters.assignedUserId = await getDepartmentPeerIds(
+        user.id,
+        user.tenantId,
+      );
     } else if (scope === "SUBORDINATES") {
-      filters.assignedUserId = await getSubordinateIds(user.id);
+      filters.assignedUserId = await getSubordinateIds(user.id, user.tenantId);
     } else if (scope !== "ALL") {
       filters.assignedUserId = user.id;
     }

@@ -15,7 +15,9 @@ vi.mock("next/headers", () => ({
   cookies: vi.fn().mockResolvedValue(cookieStore),
 }));
 vi.mock("@/lib/platform/admins", () => ({ isPlatformAdmin: () => true }));
-vi.mock("@/lib/permissions/repository", () => ({}));
+vi.mock("@/lib/permissions/repository", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/permissions/repository")>()),
+}));
 
 process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
 const { signToken, getCurrentUser } = await import("./auth");
@@ -24,18 +26,14 @@ const MASTER = {
   id: 1,
   name: "Master",
   email: "m@x.com",
-  role: "ADMIN",
   bio: null,
   avatar: null,
   active: true,
   status: "ACTIVE",
-  roleId: null,
-  managerId: null,
-  primaryDepartmentId: null,
   mustChangePassword: false,
   sessionsInvalidatedAt: null,
-  jobRole: null,
-  primaryDepartment: null,
+  // PR 1B: o modo suporte ignora os vínculos.
+  tenantMemberships: [],
 };
 
 async function withSupportSession() {

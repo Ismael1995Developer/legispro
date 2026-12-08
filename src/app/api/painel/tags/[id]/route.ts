@@ -14,7 +14,7 @@ type Params = { params: Promise<{ id: string }> };
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
     const user = await requireStaff();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const id = parsePositiveId((await params).id, "Tag");
     const parsed = updateTagSchema.safeParse(await req.json());
     if (!parsed.success) {

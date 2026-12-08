@@ -34,7 +34,7 @@ const schema = z
 export async function PUT(request: Request, context: Context) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const id = parsePositiveId((await context.params).id, "OAB");
     const body = await request.json().catch(() => null);
     const parsed = schema.safeParse(body);

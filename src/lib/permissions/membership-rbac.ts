@@ -200,11 +200,100 @@ export function membershipRbacData(
 }
 
 /**
- * Escrita dupla: grava no vínculo (escritório, pessoa) o mesmo cargo, papel,
- * departamento principal e gestor que acabaram de ser gravados no `User`. Uma
- * edição feita por um administrador do escritório é a revisão autorizada:
- * um vínculo em `REVIEW` passa a `ACTIVE` aqui. Devolve o id do vínculo.
- * Sem vínculo (nem inativo) é erro de programação de quem chamou.
+ * PR 1B — papel legado que VALE no escritório do vínculo. Só vínculo `ACTIVE`
+ * concede papel; `PENDING`, `REVIEW` ou vínculo ausente valem `AUTHOR` (o
+ * menos privilegiado). Nunca cai para `User.role` global.
+ */
+export function effectiveLegacyRole(
+  membership: { legacyRole: string; rbacStatus: string } | null | undefined,
+): LegacyRole {
+  if (!membership || membership.rbacStatus !== "ACTIVE") return "AUTHOR";
+  return isLegacyRole(membership.legacyRole) ? membership.legacyRole : "AUTHOR";
+}
+
+/** Espelho global do RBAC no `User` (só para rollback). */
+export interface LegacyUserRbacMirror {
+  roleId: number | null;
+  role: LegacyRole;
+  primaryDepartmentId: number | null;
+  managerId: number | null;
+}
+
+/** Estado global "neutro" do `User`: sem cargo, papel mínimo, sem
+ * departamento e sem gestor. */
+export const NEUTRAL_USER_RBAC: LegacyUserRbacMirror = {
+  roleId: null,
+  role: "AUTHOR",
+  primaryDepartmentId: null,
+  managerId: null,
+};
+
+/** Vínculo, como o espelho precisa ler. */
+export interface MirrorMembershipInput {
+  rbacStatus: string;
+  roleId: number | null;
+  legacyRole: string;
+  primaryDepartmentId: number | null;
+  managerUserId: number | null;
+}
+
+/**
+ * PR 1B — o que o `User` deve espelhar, dados os vínculos ATIVOS da pessoa.
+ * A partir do PR 1B a autorização lê o vínculo; os campos globais
+ * (`User.roleId`, `role`, `primaryDepartmentId`, `managerId`) não são lidos
+ * por nada que autorize. Eles continuam gravados porque o código do PR 1A
+ * (rollback) autoriza por eles. Regra, para o rollback nunca ampliar acesso:
+ * - exatamente um vínculo ativo, e `ACTIVE` → cópia fiel desse vínculo (o
+ *   mesmo resultado que o PR 1A gravaria);
+ * - qualquer outro caso (conta em 2+ escritórios, vínculo em `REVIEW` ou
+ *   `PENDING`, sem vínculo) → neutro. Em rollback a pessoa perde o acesso
+ *   até revisão, em vez de levar o cargo de um escritório para outro.
+ */
+export function legacyMirrorFor(
+  activeMemberships: readonly MirrorMembershipInput[],
+): LegacyUserRbacMirror {
+  const only = activeMemberships.length === 1 ? activeMemberships[0] : null;
+  if (!only || only.rbacStatus !== "ACTIVE") return NEUTRAL_USER_RBAC;
+  return {
+    roleId: only.roleId,
+    role: effectiveLegacyRole(only),
+    primaryDepartmentId: only.primaryDepartmentId,
+    managerId: only.managerUserId,
+  };
+}
+
+export const MIRROR_MEMBERSHIP_SELECT = {
+  rbacStatus: true,
+  roleId: true,
+  legacyRole: true,
+  primaryDepartmentId: true,
+  managerUserId: true,
+} as const;
+
+/** Grava o espelho (`legacyMirrorFor`) na mesma transação de toda mudança
+ * de vínculo. */
+export async function mirrorLegacyUserRbac(
+  tx: Prisma.TransactionClient,
+  userId: number,
+): Promise<void> {
+  const memberships = await tx.tenantMembership.findMany({
+    where: { userId, active: true },
+    select: MIRROR_MEMBERSHIP_SELECT,
+    take: 2,
+  });
+  await tx.user.update({
+    where: { id: userId },
+    data: { ...legacyMirrorFor(memberships) },
+  });
+}
+
+/**
+ * Escrita no vínculo (escritório, pessoa): cargo, papel, departamento
+ * principal e gestor. Uma edição feita por um administrador do escritório é
+ * a revisão autorizada: um vínculo em `REVIEW` passa a `ACTIVE` aqui. Devolve
+ * o id do vínculo. Sem vínculo (nem inativo) é erro de programação de quem
+ * chamou. No PR 1B o vínculo é a fonte; o `User` é só espelho
+ * (`mirrorLegacyUserRbac`).
  */
 export async function syncMembershipRbac(
   tx: Prisma.TransactionClient,

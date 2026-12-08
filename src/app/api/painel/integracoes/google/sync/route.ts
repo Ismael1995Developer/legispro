@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export async function POST() {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     if (!(await isGoogleConnected(tenant.tenantId))) {
       return NextResponse.json(
         { error: "Google Agenda não conectado." },

@@ -13,7 +13,7 @@ type Params = { params: Promise<{ batchId: string }> };
 export async function GET(req: NextRequest, { params }: Params) {
   try {
     const user = await requireImportAccess();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const batchId = parsePositiveId((await params).batchId, "Lote");
     const tipo =
       new URL(req.url).searchParams.get("tipo") === "exportacao"

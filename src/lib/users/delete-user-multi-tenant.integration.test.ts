@@ -70,6 +70,10 @@ describe.skipIf(!isSafeTestDatabase(process.env.DATABASE_URL))(
           },
         },
       });
+      // PR 1B: a auditoria guarda o escritório (FK Restrict, retenção).
+      await prisma.auditLog.deleteMany({
+        where: { tenantId: { in: [T_A, T_B] } },
+      });
       await prisma.tenant.deleteMany({ where: { id: { in: [T_A, T_B] } } });
       await prisma.$disconnect();
     });

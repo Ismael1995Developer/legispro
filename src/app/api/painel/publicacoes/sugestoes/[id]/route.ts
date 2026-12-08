@@ -32,7 +32,7 @@ export async function POST(req: NextRequest, { params }: Params) {
       return NextResponse.json({ error: "Decisão inválida" }, { status: 400 });
     }
     const suggestion = await getSuggestionForDecision(id, tenantId);
-    const scopeContext = await scopeContextFor(user.id, scope);
+    const scopeContext = await scopeContextFor(user.id, scope, user.tenantId);
     if (
       !isOwnerInScope(scope, suggestion.action.responsibleId, scopeContext) ||
       !(await actionProcessVisible(

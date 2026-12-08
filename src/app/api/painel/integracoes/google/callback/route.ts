@@ -28,7 +28,13 @@ export async function GET(req: NextRequest) {
       );
     }
     const admin = await requireAdmin();
-    if (!verified.ok || verified.userId !== admin.id) {
+    // PR 1B: `requireAdmin` prova ADMIN no escritório ATIVO; o `state` precisa
+    // ser desse mesmo escritório (ADMIN em A não conecta a agenda de B).
+    if (
+      !verified.ok ||
+      verified.userId !== admin.id ||
+      verified.tenantId !== admin.tenantId
+    ) {
       return NextResponse.redirect(
         new URL("/painel/configuracoes/google-agenda?google=erro", base),
       );

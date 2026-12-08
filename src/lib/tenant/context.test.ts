@@ -16,7 +16,7 @@ const authMock = vi.hoisted(() => {
   }
   return {
     requireAuth: vi.fn(),
-    requirePermission: vi.fn(),
+    authorizeInTenant: vi.fn(),
     AuthError: FakeAuthError,
   };
 });
@@ -46,14 +46,18 @@ const permRepoMock = vi.hoisted(() => {
     getDepartmentPeerIds,
     getUserDepartmentIds: vi.fn(async () => [] as number[]),
     getSubordinateIds: vi.fn(async (id: number) => [id]),
-    scopeContextFor: vi.fn(async (userId: number, scope: string) =>
-      scope === "DEPARTMENT"
-        ? {
-            userId,
-            departmentPeerIds: (await getDepartmentPeerIds(userId)) as number[],
-            departmentIds: [] as number[],
-          }
-        : { userId, departmentPeerIds: [] as number[] },
+    scopeContextFor: vi.fn(
+      async (userId: number, scope: string, tenantId: string | null) =>
+        scope === "DEPARTMENT"
+          ? {
+              userId,
+              departmentPeerIds: (await getDepartmentPeerIds(
+                userId,
+                tenantId,
+              )) as number[],
+              departmentIds: [] as number[],
+            }
+          : { userId, departmentPeerIds: [] as number[] },
     ),
   };
 });
@@ -162,7 +166,7 @@ describe("requireTenant", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("combina requireAuth + resolveTenantContext (reaproveita, não duplica)", async () => {
-    authMock.requireAuth.mockResolvedValue({ id: 9 });
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "karine" });
     tenantMembershipMock.findMany.mockResolvedValue([membership("karine")]);
     const { user, tenant } = await requireTenant();
     expect(user.id).toBe(9);
@@ -174,22 +178,23 @@ describe("requireTenantPermission", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("combina requirePermission (RBAC) + tenant — nunca troca a ordem por engano", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 9 },
-      scope: "ALL",
-    });
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "karine" });
+    authMock.authorizeInTenant.mockResolvedValue("ALL");
     tenantMembershipMock.findMany.mockResolvedValue([membership("karine")]);
     const result = await requireTenantPermission("clients", "VIEW");
-    expect(authMock.requirePermission).toHaveBeenCalledWith("clients", "VIEW");
+    // PR 1B: o escritório é resolvido ANTES, e o RBAC é calculado nele.
+    expect(authMock.authorizeInTenant).toHaveBeenCalledWith(
+      { id: 9, tenantId: "karine" },
+      "clients",
+      "VIEW",
+    );
     expect(result.tenant.tenantId).toBe("karine");
     expect(result.scope).toBe("ALL");
   });
 
   it("scope ALL/ASSIGNED/SELF: nunca busca departmentPeerIds (evita query desnecessária)", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 9 },
-      scope: "ASSIGNED",
-    });
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "karine" });
+    authMock.authorizeInTenant.mockResolvedValue("ASSIGNED");
     tenantMembershipMock.findMany.mockResolvedValue([membership("karine")]);
     const result = await requireTenantPermission("clients", "VIEW");
     expect(permRepoMock.getDepartmentPeerIds).not.toHaveBeenCalled();
@@ -197,22 +202,18 @@ describe("requireTenantPermission", () => {
   });
 
   it("scope DEPARTMENT: resolve departmentPeerIds", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 9 },
-      scope: "DEPARTMENT",
-    });
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "karine" });
+    authMock.authorizeInTenant.mockResolvedValue("DEPARTMENT");
     tenantMembershipMock.findMany.mockResolvedValue([membership("karine")]);
     permRepoMock.getDepartmentPeerIds.mockResolvedValue([9, 10]);
     const result = await requireTenantPermission("clients", "VIEW");
-    expect(permRepoMock.getDepartmentPeerIds).toHaveBeenCalledWith(9);
+    expect(permRepoMock.getDepartmentPeerIds).toHaveBeenCalledWith(9, "karine");
     expect(result.scopeCtx.departmentPeerIds).toEqual([9, 10]);
   });
 
   it("se o usuário não tem tenant ativo, RBAC nem chega a resolver escopo com sucesso — a requisição falha", async () => {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 9 },
-      scope: "ALL",
-    });
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "karine" });
+    authMock.authorizeInTenant.mockResolvedValue("ALL");
     tenantMembershipMock.findMany.mockResolvedValue([]);
     await expect(
       requireTenantPermission("clients", "VIEW"),
@@ -264,10 +265,8 @@ describe("requireTenantPermission — módulos do plano (Feature-024)", () => {
   beforeEach(() => vi.clearAllMocks());
 
   function asUserWithPlan(entitlements: unknown) {
-    authMock.requirePermission.mockResolvedValue({
-      user: { id: 9 },
-      scope: "ALL",
-    });
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "t1" });
+    authMock.authorizeInTenant.mockResolvedValue("ALL");
     tenantMembershipMock.findMany.mockResolvedValue([
       membership("t1", {
         tenant: {
@@ -351,5 +350,41 @@ describe("resolveTenantContext — modo suporte do Master (Feature-030)", () => 
     await expect(resolveTenantContext(7)).rejects.toMatchObject({
       status: 403,
     });
+  });
+});
+
+describe("PR 1B — escritório do usuário × escritório resolvido", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    supportMock.readSupportClaim.mockResolvedValue(null);
+  });
+
+  it("se a resolução chega a outro escritório, nada é autorizado (409)", async () => {
+    // `getCurrentUser` escolheu "a"; o vínculo mudou e agora só existe "b".
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "a" });
+    tenantMembershipMock.findMany.mockResolvedValue([membership("b")]);
+    await expect(
+      requireTenantPermission("clients", "VIEW"),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(authMock.authorizeInTenant).not.toHaveBeenCalled();
+  });
+
+  it("sem escritório no usuário e um vínculo surgindo no meio: também recusa", async () => {
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: null });
+    tenantMembershipMock.findMany.mockResolvedValue([membership("a")]);
+    await expect(requireTenant()).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("o escopo é montado no escritório resolvido", async () => {
+    authMock.requireAuth.mockResolvedValue({ id: 9, tenantId: "a" });
+    authMock.authorizeInTenant.mockResolvedValue("DEPARTMENT");
+    tenantMembershipMock.findMany.mockResolvedValue([membership("a")]);
+    permRepoMock.getDepartmentPeerIds.mockResolvedValue([9]);
+    await requireTenantPermission("clients", "VIEW");
+    expect(permRepoMock.scopeContextFor).toHaveBeenCalledWith(
+      9,
+      "DEPARTMENT",
+      "a",
+    );
   });
 });

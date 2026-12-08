@@ -45,7 +45,7 @@ export default async function PanelLayout({
   const initialSidebarCollapsed =
     cookieStore.get("panel_sidebar_collapsed")?.value === "true";
   const permissions = Array.from(
-    (await getEffectivePermissions(user.id)).keys(),
+    (await getEffectivePermissions(user.id, user.tenantId)).keys(),
   );
 
   // Plano do tenant: recursos de módulos não contratados somem do menu. Sem
@@ -57,7 +57,7 @@ export default async function PanelLayout({
   // "Continuar depois" do onboarding fica gravado por usuário e escritório.
   let onboardingScope: EscopoAdiamento | null = null;
   try {
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     onboardingScope = { userId: String(user.id), tenantId: tenant.tenantId };
     const support = await getSupportContext();
     if (support) {

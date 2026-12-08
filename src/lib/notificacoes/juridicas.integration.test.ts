@@ -158,7 +158,19 @@ describe.skipIf(!isLocalDb)(
         orderBy: { createdAt: "asc" },
       });
 
+    // PR 1B: papel e cargo valem pelo vínculo do escritório.
+    const rbac: Record<string, { legacyRole: string; roleId: number | null }> =
+      {};
+    const membership = (tenantId: string, key: string) => ({
+      tenantId,
+      userId: users[key],
+      active: true,
+      rbacStatus: "ACTIVE",
+      ...rbac[key],
+    });
+
     async function user(key: string, role: string, roleId?: number) {
+      rbac[key] = { legacyRole: role, roleId: roleId ?? null };
       users[key] = (
         await prisma.user.create({
           data: {
@@ -211,13 +223,9 @@ describe.skipIf(!isLocalDb)(
       await user("assistA", "AUTHOR");
       await user("adminB", "ADMIN");
       for (const key of ["adminA", "lawyerA", "coordA", "assistA"]) {
-        await prisma.tenantMembership.create({
-          data: { tenantId: A, userId: users[key], active: true },
-        });
+        await prisma.tenantMembership.create({ data: membership(A, key) });
       }
-      await prisma.tenantMembership.create({
-        data: { tenantId: B, userId: users.adminB, active: true },
-      });
+      await prisma.tenantMembership.create({ data: membership(B, "adminB") });
       const client = await prisma.client.create({
         data: { type: "PF", name: "Cliente sintético", tenantId: A },
       });
@@ -518,8 +526,26 @@ describe.skipIf(!isLocalDb)(
       const visible = (await listLegalNotifications(v)).length;
       expect(visible).toBeGreaterThan(0);
 
-      const deny = await prisma.userPermissionOverride.create({
+      // PR 1B: override sem vínculo (cadastro global legado) não vale.
+      const legacy = await prisma.userPermissionOverride.create({
         data: { userId: users.lawyerA, permissionId: permView, effect: "DENY" },
+      });
+      expect(await listLegalNotifications(v)).toHaveLength(visible);
+      await prisma.userPermissionOverride.delete({ where: { id: legacy.id } });
+
+      // O override do vínculo deste escritório revoga na hora.
+      const { id: membershipId } =
+        await prisma.tenantMembership.findUniqueOrThrow({
+          where: { tenantId_userId: { tenantId: A, userId: users.lawyerA } },
+          select: { id: true },
+        });
+      const deny = await prisma.userPermissionOverride.create({
+        data: {
+          userId: users.lawyerA,
+          membershipId,
+          permissionId: permView,
+          effect: "DENY",
+        },
       });
       expect(await listLegalNotifications(v)).toHaveLength(0);
       expect(await countUnreadLegal(v)).toBe(0);

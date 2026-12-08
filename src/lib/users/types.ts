@@ -13,6 +13,9 @@ export interface UserListItemDTO {
   status: string;
   bookable: boolean;
   hasCustomPermissions: boolean;
+  /** PR 1B: vínculo restrito (PENDING/REVIEW) — sem acesso até um
+   * administrador deste escritório salvar o cadastro (revisão). */
+  accessUnderReview: boolean;
   lastLoginAt: string | null;
   createdAt: string;
 }
@@ -41,6 +44,8 @@ export interface UserDetailDTO {
   additionalDepartmentIds: number[];
   managerId: number | null;
   managerName: string | null;
+  /** PR 1B: vínculo restrito (PENDING/REVIEW) neste escritório. */
+  accessUnderReview: boolean;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
   createdAt: string;

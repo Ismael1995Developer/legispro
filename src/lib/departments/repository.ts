@@ -22,11 +22,31 @@ export class DepartmentError extends Error {
   }
 }
 
+/**
+ * PR 1B — o gestor do departamento precisa ter vínculo ativo NESTE
+ * escritório. Antes, qualquer id de pessoa era aceito, e o nome dela
+ * (de outro escritório) aparecia na lista de departamentos. Só o que muda é
+ * conferido, para um dado legado não impedir salvar outra coisa.
+ */
+async function assertDepartmentManagerInTenant(
+  tenantId: string,
+  managerId: number | null | undefined,
+  unchanged: number | null = null,
+): Promise<void> {
+  if (!managerId || managerId === unchanged) return;
+  const member = await prisma.tenantMembership.findFirst({
+    where: { userId: managerId, tenantId, active: true },
+    select: { id: true },
+  });
+  if (!member) throw new DepartmentError("Gestor não encontrado.", 400);
+}
+
 const include = {
   manager: { select: { name: true } },
   _count: {
     select: {
-      primaryUsers: true,
+      // PR 1B: departamento principal é do VÍNCULO deste escritório.
+      primaryMemberships: true,
       memberships: true,
       clients: true,
       processes: true,
@@ -48,7 +68,7 @@ function toDTO(row: DepartmentWithRelations): DepartmentDTO {
     managerName: row.manager?.name ?? null,
     isActive: row.isActive,
     isPrimary: row.isPrimary,
-    userCount: row._count.primaryUsers,
+    userCount: row._count.primaryMemberships,
     clientCount: row._count.clients,
     processCount: row._count.processes,
     createdAt: row.createdAt.toISOString(),
@@ -103,6 +123,8 @@ export async function createDepartment(
       409,
     );
   }
+
+  await assertDepartmentManagerInTenant(tenantId, input.managerId);
 
   // BUG-022: create + audit na mesma transação.
   const row = await prisma.$transaction(async (tx) => {
@@ -164,6 +186,12 @@ export async function updateDepartment(
       409,
     );
   }
+
+  await assertDepartmentManagerInTenant(
+    tenantId,
+    input.managerId,
+    existing.managerId,
+  );
 
   // BUG-022: update + audit na mesma transação.
   const row = await prisma.$transaction(async (tx) => {
@@ -232,7 +260,8 @@ export async function deleteDepartment(
     );
   }
 
-  const inUse = department._count.primaryUsers + department._count.memberships;
+  const inUse =
+    department._count.primaryMemberships + department._count.memberships;
   if (inUse > 0) {
     throw new DepartmentError(
       `Este departamento ainda tem ${inUse} usuário(s) vinculado(s). Mova essas pessoas para outro departamento antes de excluir, ou apenas desative-o.`,

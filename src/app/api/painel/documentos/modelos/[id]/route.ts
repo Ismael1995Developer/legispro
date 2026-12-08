@@ -65,7 +65,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
     const admin = await requireAdmin();
-    const tenant = await resolveTenantContext(admin.id);
+    const tenant = await resolveTenantContext(admin);
     const { id } = await params;
     await deleteTemplate(Number(id), tenant.tenantId);
     return NextResponse.json({ ok: true });

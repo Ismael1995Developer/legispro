@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const user = await requireAuth();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const { searchParams } = new URL(req.url);
     const kind = searchParams.get("kind") ?? "";
     if (!isOptionKind(kind)) {
@@ -37,7 +37,7 @@ const createSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const body = await req.json();
     const parsed = createSchema.safeParse(body);
     if (!parsed.success || !isOptionKind(parsed.data.kind)) {

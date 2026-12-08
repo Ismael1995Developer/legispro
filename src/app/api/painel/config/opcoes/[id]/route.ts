@@ -20,7 +20,7 @@ const updateSchema = z.object({
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const { id } = await params;
     const parsed = updateSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -40,7 +40,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
     const user = await requireAdmin();
-    const tenant = await resolveTenantContext(user.id);
+    const tenant = await resolveTenantContext(user);
     const { id } = await params;
     await deleteOption(Number(id), tenant.tenantId);
     return NextResponse.json({ ok: true });

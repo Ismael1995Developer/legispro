@@ -129,7 +129,18 @@ describe.skipIf(!isLocalDb)(
             roleId: opts.roleId ?? null,
             primaryDepartmentId: opts.dept ?? null,
             managerId: opts.managerId ?? null,
-            tenantMemberships: { create: { tenantId, active: true } },
+            // PR 1B: a autorização lê o vínculo (ACTIVE) deste escritório.
+            tenantMemberships: {
+              create: {
+                tenantId,
+                active: true,
+                rbacStatus: "ACTIVE",
+                legacyRole: opts.role ?? "LAWYER",
+                roleId: opts.roleId ?? null,
+                primaryDepartmentId: opts.dept ?? null,
+                managerUserId: opts.managerId ?? null,
+              },
+            },
           },
         })
       ).id;
@@ -159,7 +170,7 @@ describe.skipIf(!isLocalDb)(
     }
 
     const visibleProcessIds = async (key: string, scope: PermissionScope) => {
-      const ctx = await scopeContextFor(users[key], scope);
+      const ctx = await scopeContextFor(users[key], scope, A);
       const rows = await prisma.process.findMany({
         where: { AND: [{ tenantId: A }, processScopeWhere(scope, ctx) ?? {}] },
         select: { id: true },
@@ -388,7 +399,7 @@ describe.skipIf(!isLocalDb)(
       expect(team).toContain(doCivel2.id);
       expect(team).not.toContain(civil.id);
       // Ponto único igual ao filtro.
-      const ctx = await scopeContextFor(users.civel1, "DEPARTMENT");
+      const ctx = await scopeContextFor(users.civel1, "DEPARTMENT", A);
       expect(isRecordInScope("DEPARTMENT", civil, ctx)).toBe(true);
       expect(isRecordInScope("DEPARTMENT", trab, ctx)).toBe(false);
     });
@@ -403,25 +414,36 @@ describe.skipIf(!isLocalDb)(
         civil.id,
       );
       // Filtro pelo departamento cível, por quem é do trabalhista: nada.
-      const ctx = await scopeContextFor(users.trab1, "DEPARTMENT");
+      const ctx = await scopeContextFor(users.trab1, "DEPARTMENT", A);
       const list = await listProcesses(
         { departmentId: depts.civel },
         A,
         processScopeWhere("DEPARTMENT", ctx),
       );
       expect(list.processes.map((p) => p.id)).not.toContain(civil.id);
-      // civel1 muda para o trabalhista: perde o cível na hora.
+      // PR 1B: mexer só no cadastro global não muda nada no escritório.
       await prisma.user.update({
-        where: { id: users.civel1 },
-        data: { primaryDepartmentId: depts.trab },
+        where: { id: users.trab1 },
+        data: { primaryDepartmentId: depts.civel },
       });
-      expect(await visibleProcessIds("civel1", "DEPARTMENT")).not.toContain(
+      expect(await visibleProcessIds("trab1", "DEPARTMENT")).not.toContain(
         civil.id,
       );
       await prisma.user.update({
-        where: { id: users.civel1 },
-        data: { primaryDepartmentId: depts.civel },
+        where: { id: users.trab1 },
+        data: { primaryDepartmentId: depts.trab },
       });
+      // civel1 muda para o trabalhista NO VÍNCULO: perde o cível na hora.
+      const moveTo = (departmentId: number) =>
+        prisma.tenantMembership.update({
+          where: { tenantId_userId: { tenantId: A, userId: users.civel1 } },
+          data: { primaryDepartmentId: departmentId },
+        });
+      await moveTo(depts.trab);
+      expect(await visibleProcessIds("civel1", "DEPARTMENT")).not.toContain(
+        civil.id,
+      );
+      await moveTo(depts.civel);
     });
 
     it("transferência: individual e em lote, com auditoria; fora do escopo é tudo ou nada", async () => {
@@ -443,7 +465,7 @@ describe.skipIf(!isLocalDb)(
       const actor = {
         id: users.civel1,
         scope: "DEPARTMENT" as const,
-        scopeCtx: await scopeContextFor(users.civel1, "DEPARTMENT"),
+        scopeCtx: await scopeContextFor(users.civel1, "DEPARTMENT", A),
       };
       await expect(
         transferResponsibility({
@@ -552,7 +574,7 @@ describe.skipIf(!isLocalDb)(
       ).toBe(depts.civel);
       // Lista de clientes: filtro de departamento + escopo por AND (a busca
       // por texto não apaga o escopo).
-      const ctx = await scopeContextFor(users.civel1, "DEPARTMENT");
+      const ctx = await scopeContextFor(users.civel1, "DEPARTMENT", A);
       const list = await listClients(
         { q: "Cliente com processo" },
         A,
@@ -676,7 +698,7 @@ describe.skipIf(!isLocalDb)(
         departmentId: depts.trab,
         departmentSource: "MANUAL",
       });
-      const ctx = await scopeContextFor(users.civel1, "DEPARTMENT");
+      const ctx = await scopeContextFor(users.civel1, "DEPARTMENT", A);
       const where = processScopeWhere("DEPARTMENT", ctx);
       const all = await findProcessIdsForExport({}, A, where);
       expect(all).toContain(civil.id);

@@ -6,7 +6,11 @@
  */
 import type { PermissionScope } from "@/lib/permissions/catalog";
 import { can } from "@/lib/permissions/engine";
-import { getEffectivePermissions } from "@/lib/permissions/repository";
+import {
+  actorPermissions,
+  actorScope,
+  type TenantActor,
+} from "@/lib/permissions/repository";
 import {
   agreementScopeWhere,
   clientScopeWhere,
@@ -36,12 +40,10 @@ export function exportScopeFor<T>(
  * Importação/Exportação (`data_import_export:EXPORT`) E `VIEW` + `EXPORT`
  * com escopo ALL em clientes, processos e acordos.
  */
-export async function seesWholeBase(user: {
-  id: number;
-  role: string;
-}): Promise<boolean> {
+export async function seesWholeBase(user: TenantActor): Promise<boolean> {
+  if (!user.tenantId) return false;
   if (user.role === "ADMIN") return true;
-  const perms = await getEffectivePermissions(user.id);
+  const perms = await actorPermissions(user);
   return (
     Boolean(can(perms, "data_import_export", "EXPORT")) &&
     (["clients", "processes", "agreements"] as const).every(
@@ -54,14 +56,10 @@ export async function seesWholeBase(user: {
 
 /** Escopo de `EXPORT` do recurso (ADMIN = ALL); `null` = sem permissão. */
 export async function exportGrant(
-  user: { id: number; role: string },
+  user: TenantActor,
   resource: string,
 ): Promise<PermissionScope | null> {
-  if (user.role === "ADMIN") return "ALL";
-  return (
-    can(await getEffectivePermissions(user.id), resource, "EXPORT")?.scope ??
-    null
-  );
+  return actorScope(user, resource, "EXPORT");
 }
 
 /**

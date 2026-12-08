@@ -36,7 +36,7 @@ describe("GET /api/painel/integracoes/google/callback — Feature-031.1", () => 
   beforeEach(() => {
     vi.clearAllMocks();
     getSupportContext.mockResolvedValue(null);
-    requireAdmin.mockResolvedValue({ id: 5 });
+    requireAdmin.mockResolvedValue({ id: 5, role: "ADMIN", tenantId: "t1" });
     membershipFindFirst.mockResolvedValue({ id: "m1" });
     exchangeCode.mockResolvedValue(true);
   });
@@ -60,6 +60,19 @@ describe("GET /api/painel/integracoes/google/callback — Feature-031.1", () => 
     await call("?code=abc&state=x");
 
     expect(exchangeCode).not.toHaveBeenCalled();
+  });
+
+  it("PR 1B: `state` de OUTRO escritório do mesmo admin não grava o token", async () => {
+    verifyGoogleOAuthState.mockReturnValue({
+      ok: true,
+      userId: 5,
+      tenantId: "t2",
+    });
+
+    const res = await call("?code=abc&state=x");
+
+    expect(exchangeCode).not.toHaveBeenCalled();
+    expect(res.headers.get("location")).toContain("google=erro");
   });
 
   it("em sessão de suporte (somente leitura) não grava o token", async () => {

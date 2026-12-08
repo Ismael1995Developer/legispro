@@ -23,10 +23,10 @@ function parseId(raw: string): number | null {
 }
 
 async function buildScopeContext(
-  userId: number,
+  user: { id: number; tenantId: string | null },
   scope: string,
 ): Promise<ScopeContext> {
-  return await scopeContextFor(userId, scope);
+  return await scopeContextFor(user.id, scope, user.tenantId);
 }
 
 /** GET /api/painel/agenda/eventos/[id] — detalhe (para preencher o formulário de edição). */
@@ -89,7 +89,7 @@ export async function GET(
         { status: 404 },
       );
     }
-    const ctx = await buildScopeContext(user.id, scope);
+    const ctx = await buildScopeContext(user, scope);
     if (!isOwnerInScope(scope, event.responsibleId, ctx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este evento." },
@@ -127,7 +127,7 @@ export async function PATCH(
         { status: 404 },
       );
     }
-    const ctx = await buildScopeContext(user.id, scope);
+    const ctx = await buildScopeContext(user, scope);
     if (!isOwnerInScope(scope, existing.responsibleId, ctx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este evento." },
@@ -188,7 +188,7 @@ export async function DELETE(
         { status: 404 },
       );
     }
-    const ctx = await buildScopeContext(user.id, scope);
+    const ctx = await buildScopeContext(user, scope);
     if (!isOwnerInScope(scope, existing.responsibleId, ctx)) {
       return NextResponse.json(
         { error: "Você não tem permissão sobre este evento." },

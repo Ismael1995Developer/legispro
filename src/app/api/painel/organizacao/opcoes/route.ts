@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
-import { prisma } from "@/lib/prisma";
+import { getUserDepartmentIds } from "@/lib/permissions/repository";
 import { listActiveDepartmentOptions } from "@/lib/departments/repository";
 import { listEligibleResponsibles } from "@/lib/organizacao/departamentos";
 
@@ -25,19 +25,11 @@ export async function GET(req: NextRequest) {
     const [departments, responsibles, me] = await Promise.all([
       listActiveDepartmentOptions(tenant.tenantId),
       listEligibleResponsibles(tenant.tenantId, recurso),
-      prisma.user.findUnique({
-        where: { id: user.id },
-        select: {
-          primaryDepartmentId: true,
-          additionalDepartments: { select: { departmentId: true } },
-        },
-      }),
+      // PR 1B: departamentos da pessoa NESTE escritório (vínculo).
+      getUserDepartmentIds(user.id, tenant.tenantId),
     ]);
     const active = new Set(departments.map((d) => d.id));
-    const mine = [
-      me?.primaryDepartmentId,
-      ...(me?.additionalDepartments.map((d) => d.departmentId) ?? []),
-    ].find((id): id is number => typeof id === "number" && active.has(id));
+    const mine = me.find((id) => active.has(id));
     const suggestedDepartmentId =
       mine ?? departments.find((d) => d.isPrimary)?.id ?? null;
     return NextResponse.json({

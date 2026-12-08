@@ -14,7 +14,15 @@ import {
 import {
   getEffectivePermissions,
   countActiveUsersManagers,
+  membershipAuthzSelect,
+  toMembershipAuthz,
+  type MembershipAuthz,
 } from "@/lib/permissions/repository";
+import {
+  chooseActiveMembership,
+  readActiveTenantHint,
+} from "@/lib/tenant/active-membership";
+import { PLATFORM_TENANT_ID } from "@/lib/platform/bootstrap-master";
 import { can, hasAnyPermissionExcept } from "@/lib/permissions/engine";
 import type {
   PermissionAction,
@@ -248,17 +256,33 @@ export async function hasOrphanSupportFlag(): Promise<boolean> {
 
 /* ---------- Usuário atual + guards (server) ---------- */
 
+/**
+ * Usuário autenticado NO ESCRITÓRIO ATIVO desta requisição (PR 1B). Papel,
+ * cargo, departamento principal e gestor vêm do vínculo (`TenantMembership`)
+ * desse escritório — nunca dos campos globais do `User`, que são só espelho
+ * para rollback. Sem escritório resolvido (nenhum vínculo, ou seleção
+ * pendente), tudo fica no mínimo: `role = AUTHOR`, sem cargo, `tenantId`
+ * nulo, e nenhuma permissão.
+ */
 export interface CurrentUser {
   id: number;
   name: string;
   email: string;
-  /** LEGADO (ADMIN|AUTHOR|LAWYER) — ver comentário no schema/User. */
+  /** Papel legado (ADMIN|LAWYER|AUTHOR) NO ESCRITÓRIO ATIVO. `ADMIN` só por
+   * vínculo `ACTIVE` daquele escritório, ou pela sessão de suporte da
+   * plataforma (somente leitura). */
   role: string;
   bio: string | null;
   avatar: string | null;
   /** LEGADO — espelha `status === "ACTIVE"`. */
   active: boolean;
   status: string;
+  /** Escritório ativo: o do vínculo escolhido, ou o da sessão de suporte. */
+  tenantId: string | null;
+  /** Vínculo do escritório ativo; nulo no modo suporte e sem escritório. */
+  membershipId: string | null;
+  /** `rbacStatus` do vínculo (`PENDING`/`ACTIVE`/`REVIEW`); nulo sem vínculo. */
+  rbacStatus: string | null;
   roleId: number | null;
   jobRoleName: string | null;
   primaryDepartmentId: number | null;
@@ -267,6 +291,59 @@ export interface CurrentUser {
   mustChangePassword: boolean;
   /** Feature-049: conta sem declaração de maioridade (fora do modo suporte). */
   adultPending: boolean;
+  /** Tipo da conta (`HUMAN` | `AI`). */
+  kind: string;
+}
+
+/** RBAC de quem está sem escritório resolvido: nada. */
+const NO_TENANT_RBAC = {
+  role: "AUTHOR",
+  tenantId: null,
+  membershipId: null,
+  rbacStatus: null,
+  roleId: null,
+  jobRoleName: null,
+  primaryDepartmentId: null,
+  primaryDepartmentName: null,
+  managerId: null,
+} as const;
+
+type TenantRbacFields = Pick<
+  CurrentUser,
+  | "role"
+  | "tenantId"
+  | "membershipId"
+  | "rbacStatus"
+  | "roleId"
+  | "jobRoleName"
+  | "primaryDepartmentId"
+  | "primaryDepartmentName"
+  | "managerId"
+>;
+
+function rbacFromMembership(authz: MembershipAuthz): TenantRbacFields {
+  return {
+    role: authz.legacyRole,
+    tenantId: authz.tenantId,
+    membershipId: authz.membershipId,
+    rbacStatus: authz.rbacStatus,
+    roleId: authz.roleId,
+    // BUG-010: cargo desativado (Role.isActive=false) não conta como cargo.
+    jobRoleName: authz.jobRoleName,
+    primaryDepartmentId: authz.primaryDepartmentId,
+    primaryDepartmentName: authz.primaryDepartmentName,
+    managerId: authz.managerUserId,
+  };
+}
+
+/**
+ * Modo suporte/demonstração (Feature-030/047.5): o escritório vem da sessão
+ * assinada e já conferida em `supportSessionAllows`. O acesso é o da
+ * PLATAFORMA (somente leitura, `ADMIN` para ver tudo), nunca de um vínculo —
+ * o mesmo que a sessão de suporte sempre teve.
+ */
+function rbacFromSupport(tenantId: string): TenantRbacFields {
+  return { ...NO_TENANT_RBAC, role: "ADMIN", tenantId };
 }
 
 /**
@@ -299,14 +376,10 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
       id: true,
       name: true,
       email: true,
-      role: true,
       bio: true,
       avatar: true,
       active: true,
       status: true,
-      roleId: true,
-      managerId: true,
-      primaryDepartmentId: true,
       mustChangePassword: true,
       sessionsInvalidatedAt: true,
       // SEC-007: revogação desta sessão (logout), na MESMA consulta.
@@ -315,8 +388,12 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
         : false,
       kind: true,
       adultDeclaredAt: true,
-      jobRole: { select: { name: true, isActive: true } },
-      primaryDepartment: { select: { name: true } },
+      // PR 1B: vínculos ativos, para o RBAC do escritório ativo (mesma
+      // consulta). O modo suporte ignora os vínculos.
+      tenantMemberships: {
+        where: { active: true, tenant: { status: "ACTIVE" } },
+        select: membershipAuthzSelect,
+      },
     },
   });
   if (!user) return null;
@@ -335,29 +412,34 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     return null;
   }
 
+  let rbac: TenantRbacFields = NO_TENANT_RBAC;
+  if (session.support) {
+    rbac = rbacFromSupport(session.support.tenantId);
+  } else {
+    const memberships = user.tenantMemberships;
+    const choice = chooseActiveMembership(
+      memberships,
+      memberships.length > 1 ? await readActiveTenantHint() : undefined,
+    );
+    if (choice.kind === "one") {
+      rbac = rbacFromMembership(toMembershipAuthz(choice.membership));
+    }
+  }
+
   return {
     id: user.id,
     name: user.name,
     email: user.email,
-    role: user.role,
     bio: user.bio,
     avatar: user.avatar,
     active: user.status === "ACTIVE",
     status: user.status,
-    roleId: user.roleId,
-    // BUG-010: cargo desativado (Role.isActive=false) some do motor de
-    // permissões (permissions/repository.ts já filtra isso), mas antes
-    // continuava contando aqui como "tem cargo" — deixando passar em
-    // requireStaff() mesmo sem nenhuma permissão granular de verdade. Trata
-    // como se não tivesse cargo nenhum.
-    jobRoleName: user.jobRole?.isActive ? user.jobRole.name : null,
-    primaryDepartmentId: user.primaryDepartmentId,
-    primaryDepartmentName: user.primaryDepartment?.name ?? null,
-    managerId: user.managerId,
+    ...rbac,
     mustChangePassword: user.mustChangePassword,
     // Feature-049: o Master em suporte/demonstração não declara pelo
     // escritório; quem entra com a própria conta, sim.
     adultPending: !session.support && adultDeclarationPending(user),
+    kind: user.kind,
   };
 }
 
@@ -370,10 +452,10 @@ export async function requireAuth() {
   return user;
 }
 
-/** Lança se não for ADMIN. */
+/** Lança se não for ADMIN NO ESCRITÓRIO ATIVO (PR 1B: papel do vínculo). */
 export async function requireAdmin() {
   const user = await requireAuth();
-  if (user.role !== "ADMIN") {
+  if (user.role !== "ADMIN" || !user.tenantId) {
     throw new AuthError("Acesso restrito a administradores", 403);
   }
   // Feature-031.1: senha temporária (convite/reset) não abre integrações nem
@@ -388,8 +470,25 @@ export async function requireAdmin() {
  * anúncios da Meta, que não pertencem a nenhum escritório.
  */
 export async function requirePlatformAdmin() {
-  const user = await requireAdmin();
-  if (!isPlatformAdmin(user.id)) {
+  const user = await requireAuth();
+  requireNoPendingPasswordChange(user);
+  // PR 1B: privilégio da PLATAFORMA, separado do escritório ativo — a
+  // allowlist E o papel `ADMIN` no vínculo do escritório da plataforma. Ser
+  // administrador de um escritório cliente não basta, e o escritório que a
+  // pessoa está vendo agora não muda a resposta.
+  const platformAdmin =
+    isPlatformAdmin(user.id) &&
+    (await prisma.tenantMembership.count({
+      where: {
+        userId: user.id,
+        tenantId: PLATFORM_TENANT_ID,
+        active: true,
+        rbacStatus: "ACTIVE",
+        legacyRole: "ADMIN",
+        tenant: { status: "ACTIVE" },
+      },
+    })) > 0;
+  if (!platformAdmin) {
     throw new AuthError("Acesso restrito à administração da plataforma", 403);
   }
   return user;
@@ -456,13 +555,15 @@ export async function requireStaff() {
 /* ---------- Sistema de permissões granulares (RBAC) ---------- */
 
 /** Checagem não-lançante — útil para decidir filtro de escopo em vez de
- * bloquear a rota inteira. */
+ * bloquear a rota inteira. Só o RBAC do vínculo NO ESCRITÓRIO informado (sem
+ * o atalho de ADMIN; quem chama decide sobre ele com `user.role`). */
 export async function hasPermission(
   userId: number,
+  tenantId: string | null,
   resource: string,
   action: PermissionAction,
 ): Promise<{ allowed: boolean; scope: string | null }> {
-  const permissions = await getEffectivePermissions(userId);
+  const permissions = await getEffectivePermissions(userId, tenantId);
   const grant = can(permissions, resource, action);
   return { allowed: Boolean(grant), scope: grant?.scope ?? null };
 }
@@ -479,22 +580,36 @@ export async function requirePermission(
   action: PermissionAction,
 ): Promise<{ user: CurrentUser; scope: PermissionScope }> {
   const user = await requireAuth();
+  return { user, scope: await authorizeInTenant(user, resource, action) };
+}
+
+/**
+ * PR 1B — decisão de RBAC de `user` no escritório ATIVO dele
+ * (`user.tenantId`). Sem escritório resolvido → negado (nunca cai para
+ * permissão global). `ADMIN` vale só porque `user.role` já é o papel do
+ * vínculo daquele escritório (ou o da sessão de suporte, somente leitura).
+ */
+export async function authorizeInTenant(
+  user: CurrentUser,
+  resource: string,
+  action: PermissionAction,
+): Promise<PermissionScope> {
   requireNoPendingPasswordChange(user);
   // Modo suporte (Feature-030): somente leitura, para qualquer papel.
   if (action !== "VIEW" && (await getSupportContext())) {
     throw new AuthError("Modo suporte: somente leitura.", 403);
   }
-  if (user.role === "ADMIN") return { user, scope: "ALL" };
+  const denied = new AuthError(
+    `Acesso negado: sem permissão para ${resource}:${action.toLowerCase()}`,
+    403,
+  );
+  if (!user.tenantId) throw denied;
+  if (user.role === "ADMIN") return "ALL";
 
-  const permissions = await getEffectivePermissions(user.id);
+  const permissions = await getEffectivePermissions(user.id, user.tenantId);
   const grant = can(permissions, resource, action);
-  if (!grant) {
-    throw new AuthError(
-      `Acesso negado: sem permissão para ${resource}:${action.toLowerCase()}`,
-      403,
-    );
-  }
-  return { user, scope: grant.scope };
+  if (!grant) throw denied;
+  return grant.scope;
 }
 
 /**
@@ -503,13 +618,19 @@ export async function requirePermission(
  * antes de salvar overrides/atribuir cargo na tela de edição de usuário.
  */
 export async function assertCanGrant(
-  granterId: number,
-  granterRole: string,
+  granter: Pick<CurrentUser, "id" | "role" | "tenantId">,
+  tenantId: string,
   resource: string,
   action: PermissionAction,
 ): Promise<void> {
-  if (granterRole === "ADMIN") return;
-  const { allowed } = await hasPermission(granterId, resource, action);
+  assertGranterInTenant(granter, tenantId);
+  if (granter.role === "ADMIN") return;
+  const { allowed } = await hasPermission(
+    granter.id,
+    tenantId,
+    resource,
+    action,
+  );
   if (!allowed) {
     throw new AuthError(
       `Você não pode conceder ${resource}:${action.toLowerCase()} sem possuir essa permissão.`,
@@ -531,12 +652,13 @@ export async function assertCanGrant(
  * do loop com `assertCanGrant`.
  */
 export async function assertCanGrantAll(
-  granterId: number,
-  granterRole: string,
+  granter: Pick<CurrentUser, "id" | "role" | "tenantId">,
+  tenantId: string,
   grants: Array<{ resource: string; action: PermissionAction }>,
 ): Promise<void> {
-  if (granterRole === "ADMIN" || grants.length === 0) return;
-  const permissions = await getEffectivePermissions(granterId);
+  assertGranterInTenant(granter, tenantId);
+  if (granter.role === "ADMIN" || grants.length === 0) return;
+  const permissions = await getEffectivePermissions(granter.id, tenantId);
   for (const grant of grants) {
     if (!can(permissions, grant.resource, grant.action)) {
       throw new AuthError(
@@ -544,6 +666,16 @@ export async function assertCanGrantAll(
         403,
       );
     }
+  }
+}
+
+/** PR 1B: quem concede só concede no escritório em que o papel dele vale. */
+function assertGranterInTenant(
+  granter: Pick<CurrentUser, "tenantId">,
+  tenantId: string,
+): void {
+  if (granter.tenantId !== tenantId) {
+    throw new AuthError("Acesso negado neste escritório.", 403);
   }
 }
 
@@ -595,8 +727,19 @@ export async function requireExportAccess() {
 export async function requireProfitabilityAccess() {
   const user = await requireAuth();
   requireNoPendingPasswordChange(user);
+  if (!user.tenantId) {
+    throw new AuthError(
+      "Acesso restrito a administradores ou a quem tenha a permissão de Rentabilidade",
+      403,
+    );
+  }
   if (user.role === "ADMIN") return user;
-  const { allowed } = await hasPermission(user.id, "profitability", "VIEW");
+  const { allowed } = await hasPermission(
+    user.id,
+    user.tenantId,
+    "profitability",
+    "VIEW",
+  );
   if (!allowed) {
     throw new AuthError(
       "Acesso restrito a administradores ou a quem tenha a permissão de Rentabilidade",

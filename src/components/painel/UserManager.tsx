@@ -311,6 +311,14 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                           personalizado
                         </span>
                       )}
+                      {u.accessUnderReview && (
+                        <span
+                          title="Sem acesso neste escritório até você revisar e salvar o cargo desta pessoa"
+                          className="rounded-full bg-red-100 px-1.5 py-0.5 text-[10px] text-red-700"
+                        >
+                          acesso em revisão
+                        </span>
+                      )}
                     </div>
                     <p className="break-all text-xs text-gray-600">{u.email}</p>
                     {u.primaryDepartmentName ? (

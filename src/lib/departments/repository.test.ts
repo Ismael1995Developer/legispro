@@ -33,7 +33,7 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
       manager: null,
       createdAt: new Date(),
       updatedAt: new Date(),
-      _count: { primaryUsers: 0, memberships: 0 },
+      _count: { primaryMemberships: 0, memberships: 0 },
     });
 
     await createDepartment(
@@ -65,7 +65,7 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
       managerId: null,
       createdAt: new Date(),
       updatedAt: new Date(),
-      _count: { primaryUsers: 0, memberships: 0 },
+      _count: { primaryMemberships: 0, memberships: 0 },
     });
 
     await updateDepartment(
@@ -87,7 +87,7 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
       id: 1,
       name: "Financeiro",
       code: "FIN",
-      _count: { primaryUsers: 0, memberships: 0 },
+      _count: { primaryMemberships: 0, memberships: 0 },
     });
     department.delete.mockResolvedValueOnce({});
 
@@ -105,7 +105,7 @@ describe("Departamentos — BUG-022 (mutação + audit atômicos)", () => {
       id: 1,
       name: "Financeiro",
       code: "FIN",
-      _count: { primaryUsers: 2, memberships: 0 },
+      _count: { primaryMemberships: 2, memberships: 0 },
     });
 
     await expect(deleteDepartment(1, 10, "t1")).rejects.toThrow(/vinculado/);
