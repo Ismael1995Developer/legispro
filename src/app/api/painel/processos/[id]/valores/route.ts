@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
+import { assertProcessInScope } from "@/lib/processos/process-repository";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   createManualValue,
@@ -17,8 +18,10 @@ type Params = { params: Promise<{ id: string }> };
  * filtra por escritório; processo de outro escritório responde 404. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    const { tenant } = await requireTenantPermission("processes", "VIEW");
+    const access = await requireTenantPermission("processes", "VIEW");
+    const { tenant } = access;
     const processId = parsePositiveId((await params).id, "Processo");
+    await assertProcessInScope(processId, access);
     return NextResponse.json(
       await getProcessValues(processId, tenant.tenantId),
     );
@@ -30,8 +33,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** POST — valor lançado à mão (nasce CONFIRMADO). */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const { user, tenant } = await requireTenantPermission("processes", "EDIT");
+    const access = await requireTenantPermission("processes", "EDIT");
+    const { user, tenant } = access;
     const processId = parsePositiveId((await params).id, "Processo");
+    await assertProcessInScope(processId, access);
     const parsed = createProcessValueSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

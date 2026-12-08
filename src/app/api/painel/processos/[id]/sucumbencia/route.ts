@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
+import { assertProcessInScope } from "@/lib/processos/process-repository";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   getSuccumbencyFee,
@@ -15,8 +16,10 @@ type Params = { params: Promise<{ id: string }> };
 /** GET /api/painel/processos/[id]/sucumbencia — previsão/definição atual. */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    const { tenant } = await requireTenantPermission("processes", "VIEW");
+    const access = await requireTenantPermission("processes", "VIEW");
+    const { tenant } = access;
     const processId = parsePositiveId((await params).id, "Processo");
+    await assertProcessInScope(processId, access);
     const fee = await getSuccumbencyFee(processId, tenant.tenantId);
     return NextResponse.json({ fee });
   } catch (error) {
@@ -28,8 +31,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
  * (registro único por processo). */
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
-    const { user, tenant } = await requireTenantPermission("processes", "EDIT");
+    const access = await requireTenantPermission("processes", "EDIT");
+    const { user, tenant } = access;
     const processId = parsePositiveId((await params).id, "Processo");
+    await assertProcessInScope(processId, access);
     const parsed = succumbencyFeeSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(

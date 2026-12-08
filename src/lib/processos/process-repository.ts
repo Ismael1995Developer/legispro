@@ -36,6 +36,11 @@ import {
 } from "@/lib/modules/quotas";
 import { computeDeadlineStatus } from "./deadline-status";
 import { departmentDataForCreate } from "@/lib/organizacao/departamentos";
+import type { PermissionScope } from "@/lib/permissions/catalog";
+import {
+  isRecordInScope,
+  type ScopeContext,
+} from "@/lib/permissions/scope-filters";
 import type {
   DeadlineDTO,
   HearingDTO,
@@ -268,6 +273,43 @@ export async function getProcessOwner(
       departmentSource: true,
     },
   });
+}
+
+/** Processo fora do escritório (404) ou fora do escopo de quem pede (403). */
+export class ProcessAccessError extends Error {
+  constructor(
+    message: string,
+    readonly status: 403 | 404,
+  ) {
+    super(message);
+    this.name = "ProcessAccessError";
+  }
+}
+
+/**
+ * PR 1C — dados ligados a um processo (honorários, parceiros e repasses,
+ * valores, sucumbência) seguem o escopo do PRÓPRIO processo. Sem isso, quem
+ * tem `processes:VIEW` só dos seus processos lia esses dados de qualquer
+ * processo do escritório pelo id. `scope`/`scopeCtx` são os de
+ * `requireTenantPermission("processes", <ação>)`: leitura confere o escopo de
+ * VIEW, escrita o de EDIT. Mesmas respostas da ficha do processo.
+ */
+export async function assertProcessInScope(
+  processId: number,
+  access: {
+    tenant: { tenantId: string };
+    scope: PermissionScope;
+    scopeCtx: ScopeContext;
+  },
+): Promise<void> {
+  const owner = await getProcessOwner(processId, access.tenant.tenantId);
+  if (!owner) throw new ProcessAccessError("Processo não encontrado.", 404);
+  if (!isRecordInScope(access.scope, owner, access.scopeCtx)) {
+    throw new ProcessAccessError(
+      "Você não tem permissão sobre este processo.",
+      403,
+    );
+  }
 }
 
 /* ------------------------------ Processo ----------------------------- */

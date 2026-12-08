@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
+import { assertProcessInScope } from "@/lib/processos/process-repository";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   deleteFeeConfiguration,
@@ -14,9 +15,11 @@ type Params = { params: Promise<{ id: string; feeId: string }> };
 
 export async function PATCH(req: NextRequest, { params }: Params) {
   try {
-    const { user, tenant } = await requireTenantPermission("processes", "EDIT");
+    const access = await requireTenantPermission("processes", "EDIT");
+    const { user, tenant } = access;
     const values = await params;
     const processId = parsePositiveId(values.id, "Processo");
+    await assertProcessInScope(processId, access);
     const feeId = parsePositiveId(values.feeId, "Configuração de honorários");
     const parsed = updateFeeConfigurationSchema.safeParse(await req.json());
     if (!parsed.success) {
@@ -40,9 +43,11 @@ export async function PATCH(req: NextRequest, { params }: Params) {
 
 export async function DELETE(_req: NextRequest, { params }: Params) {
   try {
-    const { user, tenant } = await requireTenantPermission("processes", "EDIT");
+    const access = await requireTenantPermission("processes", "EDIT");
+    const { user, tenant } = access;
     const values = await params;
     const processId = parsePositiveId(values.id, "Processo");
+    await assertProcessInScope(processId, access);
     const feeId = parsePositiveId(values.feeId, "Configuração de honorários");
     await deleteFeeConfiguration(processId, feeId, tenant.tenantId, user.id);
     return NextResponse.json({ ok: true });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
+import { assertProcessInScope } from "@/lib/processos/process-repository";
 import { handleApiError, parsePositiveId } from "@/lib/api";
 import {
   createPartnerLawyer,
@@ -17,8 +18,10 @@ type Params = { params: Promise<{ id: string }> };
  * (honorários brutos / participação dos parceiros / honorários líquidos). */
 export async function GET(_req: NextRequest, { params }: Params) {
   try {
-    const { tenant } = await requireTenantPermission("processes", "VIEW");
+    const access = await requireTenantPermission("processes", "VIEW");
+    const { tenant } = access;
     const processId = parsePositiveId((await params).id, "Processo");
+    await assertProcessInScope(processId, access);
     const [partners, summary] = await Promise.all([
       listPartnerLawyers(processId, tenant.tenantId),
       financialSummary(processId, tenant.tenantId),
@@ -32,8 +35,10 @@ export async function GET(_req: NextRequest, { params }: Params) {
 /** POST /api/painel/processos/[id]/parceiros — vincula um advogado parceiro. */
 export async function POST(req: NextRequest, { params }: Params) {
   try {
-    const { user, tenant } = await requireTenantPermission("processes", "EDIT");
+    const access = await requireTenantPermission("processes", "EDIT");
+    const { user, tenant } = access;
     const processId = parsePositiveId((await params).id, "Processo");
+    await assertProcessInScope(processId, access);
     const parsed = createPartnerLawyerSchema.safeParse(await req.json());
     if (!parsed.success) {
       return NextResponse.json(
