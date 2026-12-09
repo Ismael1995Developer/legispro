@@ -16,7 +16,11 @@ import { formatBRL } from "@/lib/landing/offer";
 import MonitoringDemo from "./MonitoringDemo";
 import ModuleShowcase from "./ModuleShowcase";
 import { MODULE_ICONS } from "./module-icons";
-import { TrialCta } from "./LandingTrialCta";
+import {
+  LandingTrialFaqAnswer,
+  LandingTrialNote,
+  TrialCta,
+} from "./LandingTrialCta";
 import {
   ADDONS,
   BENTO,
@@ -32,7 +36,6 @@ import {
   OBJECTIONS,
   STEPS,
   SUPPORT,
-  TRIAL_NOTE,
   TRUST,
   WAITLIST,
 } from "./content";
@@ -158,12 +161,10 @@ export function LandingHero() {
                 {HERO.secondary}
               </a>
             </div>
-            <p
+            <LandingTrialNote
               id="trial-note"
               className="mt-3 max-w-xl text-sm leading-relaxed text-legis-mist"
-            >
-              {TRIAL_NOTE}
-            </p>
+            />
           </div>
           <HeroDemo />
         </div>
@@ -590,7 +591,11 @@ export function LandingFaq() {
                 {item.q}
               </summary>
               <p className="mt-3 text-base leading-relaxed text-legis-muted">
-                {item.a}
+                {item.q === "Como funciona o teste gratuito?" ? (
+                  <LandingTrialFaqAnswer />
+                ) : (
+                  item.a
+                )}
               </p>
             </details>
           ))}

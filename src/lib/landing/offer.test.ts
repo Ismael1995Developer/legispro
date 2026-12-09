@@ -11,6 +11,7 @@ import {
   readLeadforgeBase,
   resetOfferCache,
   subscribeUrl,
+  trialAnnouncement,
   visibleTrialDays,
   type LandingPackage,
 } from "./offer";
@@ -66,7 +67,9 @@ const json = (body: unknown, status = 200) =>
 describe("visibleTrialDays", () => {
   it("trial desligado não anuncia os dias da versão", () => {
     expect(visibleTrialDays({ trialDays: 0, promotionDays: 14 })).toBeNull();
+    expect(trialAnnouncement({ trialDays: 0, promotionDays: 14 })).toBe("off");
     expect(visibleTrialDays({ trialDays: 7, promotionDays: 14 })).toBe(7);
+    expect(trialAnnouncement({ trialDays: 7, promotionDays: 14 })).toBe(7);
   });
 
   it("API antiga, sem trialDays, usa a promoção publicada", () => {

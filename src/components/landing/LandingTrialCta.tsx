@@ -1,25 +1,36 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CONTACT_EMAIL, FINAL_CTA, SUPPORT, trialCta } from "./content";
+import {
+  CONTACT_EMAIL,
+  FINAL_CTA,
+  SUPPORT,
+  trialCta,
+  trialFaqAnswer,
+  trialNote,
+} from "./content";
 import {
   META_CONSENT_EVENT,
   readDocumentConsent,
 } from "@/lib/landing/meta-consent";
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
-import { landingOfferSchema, visibleTrialDays } from "@/lib/landing/offer";
+import {
+  landingOfferSchema,
+  trialAnnouncement,
+  type TrialAnnouncement,
+} from "@/lib/landing/offer";
 
-let daysRequest: Promise<number | null> | null = null;
+let daysRequest: Promise<TrialAnnouncement> | null = null;
 
-function publishedTrialDays(): Promise<number | null> {
+function publishedTrialState(): Promise<TrialAnnouncement> {
   daysRequest ??= fetch("/api/landing/oferta")
     .then((response) => response.json())
     .then((body: { result?: { status?: string; offer?: unknown } }) => {
-      if (body.result?.status !== "ok") return null;
+      if (body.result?.status !== "ok") return "unknown";
       const parsed = landingOfferSchema.safeParse(body.result.offer);
-      return parsed.success ? visibleTrialDays(parsed.data) : null;
+      return parsed.success ? trialAnnouncement(parsed.data) : "unknown";
     })
-    .catch(() => null);
+    .catch(() => "unknown" as const);
   return daysRequest;
 }
 
@@ -38,9 +49,9 @@ export function TrialCta({
 
   useEffect(() => {
     let cancel = false;
-    void publishedTrialDays().then((days) => {
+    void publishedTrialState().then((state) => {
       if (cancel) return;
-      const next = trialCta(days);
+      const next = trialCta(typeof state === "number" ? state : null);
       if (next) setLabel(next);
     });
     return () => {
@@ -58,6 +69,50 @@ export function TrialCta({
       <span aria-live="polite">{label}</span>
     </a>
   );
+}
+
+/** Nota que acompanha o botão. Só afirma dias depois que a oferta responde. */
+export function LandingTrialNote({
+  id,
+  className,
+}: {
+  id?: string;
+  className: string;
+}) {
+  const [text, setText] = useState(trialNote("unknown"));
+
+  useEffect(() => {
+    let cancel = false;
+    void publishedTrialState().then((state) => {
+      if (!cancel) setText(trialNote(state));
+    });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  return (
+    <p id={id} className={className}>
+      {text}
+    </p>
+  );
+}
+
+/** Resposta da FAQ do teste. O HTML nasce sem um número inventado. */
+export function LandingTrialFaqAnswer() {
+  const [text, setText] = useState(trialFaqAnswer("unknown"));
+
+  useEffect(() => {
+    let cancel = false;
+    void publishedTrialState().then((state) => {
+      if (!cancel) setText(trialFaqAnswer(state));
+    });
+    return () => {
+      cancel = true;
+    };
+  }, []);
+
+  return <>{text}</>;
 }
 
 /**

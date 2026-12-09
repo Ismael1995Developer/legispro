@@ -27,7 +27,7 @@ import {
   LandingShowcase,
   LandingSteps,
 } from "./LandingSections";
-import { trialCta } from "./content";
+import { trialCta, trialNote } from "./content";
 
 const BASE = "https://lf.test";
 
@@ -103,6 +103,13 @@ describe("Texto do teste gratuito", () => {
     expect(trialCta(0)).toBeNull();
     expect(trialCta(120)).toBeNull();
   });
+
+  it("a nota segue o interruptor: desligado não anuncia, ligado usa os dias", () => {
+    expect(trialNote("off")).toMatch(/Não há período gratuito/);
+    expect(trialNote("off")).not.toMatch(/grátis/i);
+    expect(trialNote(12)).toContain("12 dias grátis");
+    expect(trialNote("unknown")).not.toMatch(/grátis/i);
+  });
 });
 
 describe("Planos (Feature-032.2)", () => {
@@ -140,6 +147,22 @@ describe("Planos (Feature-032.2)", () => {
     const hrefs = [...out.matchAll(/href="([^"]+)"/g)].map((m) => m[1]);
     for (const h of hrefs)
       expect(h).not.toMatch(/18900|189|price|preco|valor/i);
+  });
+
+  it("com o teste ligado, a nota usa os dias da oferta; desligado, não anuncia", () => {
+    const ligado = plans({
+      status: "ok",
+      offer: { ...OFFER, trialDays: 12, promotionDays: 30 },
+    });
+    expect(ligado).toContain("12 dias grátis");
+    expect(ligado).not.toContain("30 dias");
+
+    const desligado = plans({
+      status: "ok",
+      offer: { ...OFFER, trialDays: 0, promotionDays: 30 },
+    });
+    expect(desligado).toContain("Não há período gratuito");
+    expect(desligado).not.toMatch(/grátis/i);
   });
 
   it("destaca o Plus e não inventa promoção", () => {
