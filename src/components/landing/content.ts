@@ -28,8 +28,53 @@ export const HERO = {
 /** E-mail institucional já usado pela agência. Não aparece como texto visível. */
 export const CONTACT_EMAIL = "contato@leadforgedigital.com.br";
 
-export const TRIAL_NOTE =
-  "O período gratuito é o da oferta publicada. O cadastro não pede cartão e não faz cobrança. O valor do plano é confirmado pelo servidor quando você contrata a assinatura. Assinatura ativa pode ser cancelada na conta: o uso segue até o fim do período já pago.";
+const TRIAL_BILLING =
+  "O cadastro não pede cartão e não faz cobrança. A assinatura só é cobrada quando você contrata, e o valor é confirmado pelo servidor. Assinatura ativa pode ser cancelada na conta: o uso segue até o fim do período já pago.";
+
+/** Antes da oferta responder. Não afirma dias nem que o teste está desligado. */
+export const TRIAL_NOTE_PENDING = `Se houver período gratuito, a quantidade de dias é a que está ligada na oferta. ${TRIAL_BILLING}`;
+
+/** A oferta respondeu com o teste desligado. */
+export const TRIAL_NOTE_OFF = `Não há período gratuito nesta oferta. ${TRIAL_BILLING}`;
+
+/**
+ * Nota do teste. Número = dias que o cadastro novo recebe. `"off"` = política
+ * desligada. `"unknown"` = a oferta ainda não respondeu.
+ */
+export function trialNote(
+  state: number | "off" | "unknown" | null | undefined,
+): string {
+  if (state === "off") return TRIAL_NOTE_OFF;
+  if (
+    typeof state !== "number" ||
+    !Number.isInteger(state) ||
+    state < 1 ||
+    state > 90
+  ) {
+    return TRIAL_NOTE_PENDING;
+  }
+  const period = state === 1 ? "1 dia grátis" : `${state} dias grátis`;
+  return `O cadastro novo recebe ${period}, o número ligado agora na oferta. ${TRIAL_BILLING}`;
+}
+
+/** Resposta da pergunta sobre o teste, no mesmo critério da nota. */
+export function trialFaqAnswer(
+  state: number | "off" | "unknown" | null | undefined,
+): string {
+  if (state === "off") {
+    return "O teste está desligado nesta oferta. A página não anuncia período gratuito e o cadastro não faz cobrança.";
+  }
+  if (
+    typeof state !== "number" ||
+    !Number.isInteger(state) ||
+    state < 1 ||
+    state > 90
+  ) {
+    return "Os dias são os que estão ligados na oferta no momento do cadastro. Se o teste estiver desligado, a página não anuncia período gratuito. O cadastro não faz cobrança.";
+  }
+  const period = state === 1 ? "1 dia grátis" : `${state} dias grátis`;
+  return `O cadastro novo recebe ${period}. Esse número é o que está ligado agora na oferta. O cadastro não pede cartão e não faz cobrança.`;
+}
 
 /** Texto do teste só com os dias que a oferta publicou. Sem número, não afirma teste. */
 export function trialCta(days: number | null | undefined): string | null {
@@ -355,7 +400,7 @@ export const FAQ = [
   },
   {
     q: "Como funciona o teste gratuito?",
-    a: "Os dias são os da oferta publicada no momento do cadastro. Se o teste estiver desligado, a página não anuncia período grátis. O cadastro não faz cobrança.",
+    a: trialFaqAnswer("unknown"),
   },
   {
     q: "Preciso informar cartão?",

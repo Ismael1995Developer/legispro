@@ -23,12 +23,13 @@ import {
   packageLimits,
   priceFor,
   subscribeUrl,
+  trialAnnouncement,
   type BillingCycle,
   type LandingPackage,
   type OfferResult,
 } from "@/lib/landing/offer";
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
-import { PLAN_MATRIX, PLANS, TRIAL_NOTE } from "./content";
+import { PLAN_MATRIX, PLANS, trialNote } from "./content";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-legis-gold-dark";
@@ -71,7 +72,11 @@ export function LandingPlans({ result, base }: Props) {
           {PLANS.title}
         </h2>
         {result.status === "ok" ? (
-          <PlansGrid packages={result.offer.packages} base={base} />
+          <PlansGrid
+            packages={result.offer.packages}
+            base={base}
+            trial={trialAnnouncement(result.offer)}
+          />
         ) : (
           <Unavailable reason={result.reason} />
         )}
@@ -116,9 +121,11 @@ function Unavailable({
 function PlansGrid({
   packages,
   base,
+  trial,
 }: {
   packages: LandingPackage[];
   base: string | null;
+  trial: ReturnType<typeof trialAnnouncement>;
 }) {
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
   // O anual só é oferecido se algum plano o publica.
@@ -161,7 +168,7 @@ function PlansGrid({
       ) : null}
 
       <p className="mt-4 max-w-3xl text-sm leading-relaxed text-legis-muted">
-        {TRIAL_NOTE}
+        {trialNote(trial)}
       </p>
 
       <ul className="mt-10 grid gap-6 lg:grid-cols-3">

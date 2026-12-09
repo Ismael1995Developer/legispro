@@ -94,19 +94,38 @@ export type LandingOffer = z.infer<typeof landingOfferSchema>;
 export type LandingPackage = LandingOffer["packages"][number];
 export type BillingCycle = "monthly" | "yearly";
 
+export type TrialAnnouncement = number | "off" | "unknown";
+
+function inTrialRange(days: number | null | undefined): days is number {
+  return (
+    typeof days === "number" &&
+    Number.isInteger(days) &&
+    days >= 1 &&
+    days <= 90
+  );
+}
+
 /**
- * Dias que o CTA pode anunciar. `trialDays` 0 (trial desligado) não cai no
- * teto da versão. Campo ausente (API antiga) usa `promotionDays`.
+ * O que a landing pode dizer sobre o teste, com a oferta já em mãos.
+ * `trialDays` 0 é desligado e não cai no teto da versão. Campo ausente
+ * (API antiga) usa `promotionDays`. Sem nenhum dos dois, a página não afirma.
  */
+export function trialAnnouncement(
+  offer: { trialDays?: number | null; promotionDays?: number | null } | null,
+): TrialAnnouncement {
+  if (!offer) return "unknown";
+  if (typeof offer.trialDays === "number") {
+    return inTrialRange(offer.trialDays) ? offer.trialDays : "off";
+  }
+  return inTrialRange(offer.promotionDays) ? offer.promotionDays : "unknown";
+}
+
+/** Dias que o CTA pode anunciar. Desligado ou desconhecido vira `null`. */
 export function visibleTrialDays(
   offer: { trialDays?: number | null; promotionDays?: number | null } | null,
 ): number | null {
-  if (!offer) return null;
-  if (typeof offer.trialDays === "number") {
-    return offer.trialDays >= 1 ? offer.trialDays : null;
-  }
-  const days = offer.promotionDays;
-  return typeof days === "number" && days >= 1 ? days : null;
+  const state = trialAnnouncement(offer);
+  return typeof state === "number" ? state : null;
 }
 
 export type OfferResult =
