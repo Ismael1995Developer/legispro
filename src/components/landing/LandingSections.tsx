@@ -7,22 +7,24 @@
 
 import Image from "next/image";
 import { LandingCookieSettings } from "./LandingConsent";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, ShieldCheck } from "lucide-react";
 import WaitlistForm from "./WaitlistForm";
 import type { PublicWaitlist } from "@/lib/landing/waitlist";
 import { BRAND } from "@/config/brand";
-import type { LandingOffer } from "@/lib/landing/offer";
-import { formatBRL } from "@/lib/landing/offer";
+import type { LandingOffer, TrialAnnouncement } from "@/lib/landing/offer";
+import { addonSummary, formatBRL } from "@/lib/landing/offer";
 import MonitoringDemo from "./MonitoringDemo";
 import ModuleShowcase from "./ModuleShowcase";
 import { MODULE_ICONS } from "./module-icons";
 import {
+  LandingTrialBadge,
   LandingTrialFaqAnswer,
   LandingTrialNote,
   TrialCta,
 } from "./LandingTrialCta";
 import {
   ADDONS,
+  AUDIENCE,
   BENTO,
   COMPARE,
   CONTACT_EMAIL,
@@ -34,11 +36,15 @@ import {
   MODULES,
   MONITORING,
   OBJECTIONS,
+  SERVICES,
   STEPS,
   SUPPORT,
   TRUST,
   WAITLIST,
 } from "./content";
+
+/** Cartão que sobe de leve ao passar o mouse (sem efeito com movimento reduzido). */
+const LIFT = "land-lift land-reveal";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-legis-gold-light";
@@ -48,12 +54,13 @@ const BTN_QUIET = `inline-flex min-h-12 items-center justify-center rounded-xl b
 
 const SECTION = "scroll-mt-4 px-4 py-16 sm:px-6 sm:py-24";
 const INNER = "mx-auto w-full max-w-6xl";
-const H2 = "[hyphens:manual] text-3xl font-semibold tracking-tight sm:text-4xl";
+const H2 =
+  "land-reveal [hyphens:manual] text-3xl font-semibold tracking-tight sm:text-4xl";
 
 function HeroDemo() {
   return (
     <figure
-      className="land-rise rounded-2xl bg-neutral-white p-4 text-legis-ink shadow-2xl sm:p-5"
+      className="land-rise land-float rounded-2xl bg-neutral-white p-4 text-legis-ink shadow-2xl ring-1 ring-white/10 sm:p-5"
       aria-label={MONITORING.mockLabel}
     >
       <div className="flex items-start justify-between gap-3">
@@ -65,7 +72,11 @@ function HeroDemo() {
             {HERO_DEMO.sync}
           </span>
         </span>
-        <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs text-emerald-800">
+          <span className="relative flex h-2 w-2" aria-hidden="true">
+            <span className="land-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
+          </span>
           {HERO_DEMO.status}
         </span>
       </div>
@@ -104,14 +115,18 @@ function HeroDemo() {
   );
 }
 
-export function LandingHero() {
+export function LandingHero({
+  trial = "unknown",
+}: {
+  trial?: TrialAnnouncement;
+}) {
   return (
     <section
       aria-label="Apresentação do LegisPro"
-      className="relative overflow-hidden bg-legis-navy-dark px-4 pb-10 pt-4 sm:px-6 sm:pb-24 sm:pt-6"
+      className="land-hero relative overflow-hidden bg-legis-navy-dark px-4 pb-10 pt-4 sm:px-6 sm:pb-24 sm:pt-6"
     >
       <div className={`${INNER} relative`}>
-        <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-4 bg-legis-navy-dark/95 px-4 py-3 sm:-mx-6 sm:px-6">
+        <div className="sticky top-2 z-20 flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-legis-navy-dark/80 px-3 py-2 backdrop-blur sm:top-3 sm:px-4">
           <span className="inline-flex rounded-xl bg-neutral-white p-1.5">
             <Image
               src={BRAND.logo}
@@ -143,27 +158,44 @@ export function LandingHero() {
             <p className="text-sm font-semibold uppercase tracking-[0.14em] text-legis-gold-light">
               {HERO.eyebrow}
             </p>
-            <h1 className="[hyphens:manual] mt-2 text-3xl font-semibold leading-tight tracking-tight text-neutral-white sm:mt-4 sm:text-4xl lg:text-5xl">
+            <h1 className="[hyphens:manual] mt-2 text-3xl font-semibold leading-tight tracking-tight text-neutral-white sm:mt-4 sm:text-5xl lg:text-6xl">
               {HERO.title}
             </h1>
-            <p className="mt-2 text-base text-legis-gold-light sm:mt-4 sm:text-lg">
+            <LandingTrialBadge
+              initial={trial}
+              className="mt-4 inline-flex items-center gap-2 rounded-full border border-legis-gold/50 bg-legis-gold/10 px-3 py-1 text-sm font-semibold text-legis-gold-light"
+            />
+            <p className="mt-3 max-w-2xl text-lg leading-relaxed text-neutral-white/90 sm:mt-5 sm:text-xl">
               {HERO.lead}
             </p>
-            <p className="mt-2 max-w-2xl text-base leading-relaxed text-legis-mist sm:mt-4 sm:text-lg">
+            <p className="mt-2 hidden max-w-2xl text-base leading-relaxed text-legis-mist sm:mt-3 sm:block">
               {HERO.subtitle}
             </p>
-            <p className="mt-2 hidden max-w-2xl text-base leading-relaxed text-legis-mist sm:mt-3 sm:block">
-              {HERO.text}
-            </p>
-            <div className="mt-4 flex flex-col gap-3 sm:mt-8 sm:flex-row">
-              <TrialCta className={BTN_PRIMARY} describedBy="trial-note" />
+            <div className="mt-5 flex flex-col gap-3 sm:mt-8 sm:flex-row">
+              <TrialCta
+                initial={trial}
+                className={`${BTN_PRIMARY} land-cta font-semibold shadow-lg shadow-legis-gold/20`}
+                describedBy="trial-note"
+              />
               <a href="#em-funcionamento" className={BTN_SECONDARY}>
                 {HERO.secondary}
               </a>
             </div>
+            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-legis-mist">
+              {HERO.proof.map((item) => (
+                <li key={item} className="inline-flex items-center gap-1.5">
+                  <CheckCircle2
+                    className="h-4 w-4 shrink-0 text-legis-gold-light"
+                    aria-hidden="true"
+                  />
+                  {item}
+                </li>
+              ))}
+            </ul>
             <LandingTrialNote
               id="trial-note"
-              className="mt-3 max-w-xl text-sm leading-relaxed text-legis-mist"
+              initial={trial}
+              className="mt-4 max-w-xl text-xs leading-relaxed text-legis-mist/80"
             />
           </div>
           <HeroDemo />
@@ -237,7 +269,7 @@ export function LandingShowcase() {
         <p className="mt-4 max-w-2xl text-lg text-legis-muted">
           Cada módulo abaixo usa dados de exemplo. Nada aqui é um processo real.
         </p>
-        <div className="mt-12">
+        <div className="land-reveal mt-12">
           <ModuleShowcase />
         </div>
       </div>
@@ -290,7 +322,7 @@ export function LandingBento() {
             return (
               <li
                 key={item.id}
-                className="rounded-2xl border border-neutral-light bg-neutral-white p-5 transition-shadow hover:shadow-md sm:last:col-span-2 lg:last:col-span-1"
+                className={`${LIFT} rounded-2xl border border-neutral-light bg-neutral-white p-5 sm:last:col-span-2 lg:last:col-span-1`}
               >
                 <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-legis-navy text-legis-gold-light">
                   <Icon className="h-4 w-4" aria-hidden="true" />
@@ -321,7 +353,7 @@ export function LandingBeforeAfter() {
           {COMPARE.title}
         </h2>
         <div className="mt-10 grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-neutral-light bg-legis-canvas p-6">
+          <div className="land-reveal rounded-2xl border border-neutral-light bg-legis-canvas p-6">
             <h3 className="text-lg font-semibold text-legis-ink">
               {COMPARE.beforeTitle}
             </h3>
@@ -333,7 +365,7 @@ export function LandingBeforeAfter() {
               ))}
             </ul>
           </div>
-          <div className="land-rise rounded-2xl border border-legis-navy/20 bg-legis-navy p-6 text-neutral-white">
+          <div className="land-reveal rounded-2xl border border-legis-navy/20 bg-legis-navy p-6 text-neutral-white">
             <h3 className="text-lg font-semibold">{COMPARE.afterTitle}</h3>
             <ul className="mt-4 space-y-2">
               {COMPARE.after.map((item) => (
@@ -344,6 +376,92 @@ export function LandingBeforeAfter() {
             </ul>
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
+
+export function LandingAudience() {
+  return (
+    <section
+      id="para-quem"
+      className={`${SECTION} bg-legis-navy`}
+      aria-labelledby="para-quem-titulo"
+    >
+      <div className={INNER}>
+        <h2
+          id="para-quem-titulo"
+          className={`${H2} max-w-3xl text-neutral-white`}
+        >
+          {AUDIENCE.title}
+        </h2>
+        <p className="mt-4 max-w-2xl text-lg text-legis-mist">
+          {AUDIENCE.lead}
+        </p>
+        <ul className="mt-10 grid gap-4 md:grid-cols-3">
+          {AUDIENCE.items.map((item) => (
+            <li
+              key={item.title}
+              className={`${LIFT} flex flex-col rounded-2xl border border-white/10 bg-white/5 p-6 text-neutral-white`}
+            >
+              <h3 className="text-xl font-semibold">{item.title}</h3>
+              <p className="mt-3 flex-1 text-base leading-relaxed text-legis-mist">
+                {item.text}
+              </p>
+              <ul className="mt-5 space-y-2">
+                {item.points.map((point) => (
+                  <li key={point} className="flex items-center gap-2 text-sm">
+                    <CheckCircle2
+                      className="h-4 w-4 shrink-0 text-legis-gold-light"
+                      aria-hidden="true"
+                    />
+                    {point}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+export function LandingServices({ offer }: { offer: LandingOffer | null }) {
+  const services = offer?.services ?? [];
+  if (services.length === 0) return null;
+  return (
+    <section
+      id="implantacao"
+      className={`${SECTION} bg-legis-canvas`}
+      aria-labelledby="implantacao-titulo"
+    >
+      <div className={INNER}>
+        <h2
+          id="implantacao-titulo"
+          className={`${H2} max-w-3xl text-legis-ink`}
+        >
+          {SERVICES.title}
+        </h2>
+        <p className="mt-4 max-w-2xl text-lg text-legis-muted">
+          {SERVICES.text}
+        </p>
+        <ul className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {services.map((service) => (
+            <li
+              key={service.key}
+              className={`${LIFT} rounded-2xl border border-neutral-light bg-neutral-white p-5`}
+            >
+              <h3 className="flex items-start gap-2 text-base font-semibold text-legis-ink">
+                <CheckCircle2
+                  className="mt-0.5 h-5 w-5 shrink-0 text-legis-green"
+                  aria-hidden="true"
+                />
+                {service.label}
+              </h3>
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -363,7 +481,7 @@ export function LandingSteps() {
           {STEPS.items.map((step, index) => (
             <li
               key={step.title}
-              className="rounded-2xl border border-neutral-light bg-neutral-white p-6"
+              className={`${LIFT} rounded-2xl border border-neutral-light bg-neutral-white p-6`}
             >
               <span
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-legis-navy text-lg text-legis-gold-light"
@@ -402,14 +520,14 @@ export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
             {addons.map((addon) => (
               <li
                 key={addon.key}
-                className="rounded-2xl border border-neutral-light bg-legis-canvas p-5"
+                className={`${LIFT} rounded-2xl border border-neutral-light bg-legis-canvas p-5`}
               >
                 <h3 className="text-base font-semibold text-legis-ink">
                   {addon.label}
                 </h3>
-                {addon.summary ? (
+                {addonSummary(addon) ? (
                   <p className="mt-1 text-sm text-legis-muted">
-                    {addon.summary}
+                    {addonSummary(addon)}
                   </p>
                 ) : null}
                 <p className="mt-3 text-lg text-legis-navy">
@@ -500,9 +618,13 @@ export function LandingTrust() {
           {TRUST.items.map((item) => (
             <li
               key={item}
-              className="rounded-2xl border border-neutral-light bg-legis-canvas p-5 text-base leading-relaxed text-legis-navy"
+              className={`${LIFT} flex gap-3 rounded-2xl border border-neutral-light bg-legis-canvas p-5 text-base leading-relaxed text-legis-navy`}
             >
-              {item}
+              <ShieldCheck
+                className="mt-0.5 h-5 w-5 shrink-0 text-legis-green"
+                aria-hidden="true"
+              />
+              <span>{item}</span>
             </li>
           ))}
         </ul>
@@ -568,7 +690,11 @@ export function LandingSupport() {
   );
 }
 
-export function LandingFaq() {
+export function LandingFaq({
+  trial = "unknown",
+}: {
+  trial?: TrialAnnouncement;
+}) {
   return (
     <section
       id="perguntas"
@@ -583,7 +709,7 @@ export function LandingFaq() {
           {FAQ.map((item) => (
             <details
               key={item.q}
-              className="rounded-2xl border border-neutral-light bg-neutral-white p-4"
+              className="land-reveal rounded-2xl border border-neutral-light bg-neutral-white p-4"
             >
               <summary
                 className={`cursor-pointer text-base font-semibold text-legis-ink ${FOCUS}`}
@@ -592,7 +718,7 @@ export function LandingFaq() {
               </summary>
               <p className="mt-3 text-base leading-relaxed text-legis-muted">
                 {item.q === "Como funciona o teste gratuito?" ? (
-                  <LandingTrialFaqAnswer />
+                  <LandingTrialFaqAnswer initial={trial} />
                 ) : (
                   item.a
                 )}
@@ -605,10 +731,14 @@ export function LandingFaq() {
   );
 }
 
-export function LandingFinalCta() {
+export function LandingFinalCta({
+  trial = "unknown",
+}: {
+  trial?: TrialAnnouncement;
+}) {
   return (
     <section
-      className={`${SECTION} bg-legis-navy-dark text-center`}
+      className={`${SECTION} land-hero bg-legis-navy-dark text-center`}
       aria-labelledby="cta-final"
     >
       <div className="mx-auto max-w-3xl">
@@ -619,7 +749,10 @@ export function LandingFinalCta() {
           {FINAL_CTA.text}
         </p>
         <div className="mt-8 flex flex-col items-center gap-3">
-          <TrialCta className={BTN_PRIMARY} />
+          <TrialCta
+            initial={trial}
+            className={`${BTN_PRIMARY} land-cta font-semibold`}
+          />
           <a
             href="#atendimento"
             className={`text-sm text-legis-mist underline-offset-4 hover:underline ${FOCUS}`}

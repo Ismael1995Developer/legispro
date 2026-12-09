@@ -10,7 +10,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, Minus } from "lucide-react";
 import {
   shouldDelaySubscribeNavigation,
   SUBSCRIBE_NAVIGATION_DELAY_MS,
@@ -21,6 +21,7 @@ import {
   formatBRL,
   hasModule,
   packageLimits,
+  planLimitRows,
   priceFor,
   subscribeUrl,
   trialAnnouncement,
@@ -29,7 +30,7 @@ import {
   type OfferResult,
 } from "@/lib/landing/offer";
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
-import { PLAN_MATRIX, PLANS, trialNote } from "./content";
+import { PAYMENT_NOTE, PLAN_MATRIX, PLANS, trialNote } from "./content";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-legis-gold-dark";
@@ -67,7 +68,7 @@ export function LandingPlans({ result, base }: Props) {
       <div className="mx-auto w-full max-w-6xl">
         <h2
           id="planos-titulo"
-          className="[hyphens:manual] text-3xl font-semibold tracking-tight text-legis-ink sm:text-4xl"
+          className="land-reveal [hyphens:manual] text-3xl font-semibold tracking-tight text-legis-ink sm:text-4xl"
         >
           {PLANS.title}
         </h2>
@@ -176,6 +177,9 @@ function PlansGrid({
           <PlanCard key={pkg.code} pkg={pkg} cycle={cycle} base={base} />
         ))}
       </ul>
+      <p className="mt-6 text-center text-sm text-legis-muted">
+        {PAYMENT_NOTE}
+      </p>
       <PlanMatrix packages={packages} />
     </>
   );
@@ -206,62 +210,146 @@ function cardModules(pkg: LandingPackage) {
 }
 
 function PlanMatrix({ packages }: { packages: LandingPackage[] }) {
+  const limitRows = planLimitRows(packages);
   const rows = [
     ...new Set(
-      packages.flatMap((pkg) =>
-        offerModules(pkg).map((module) => module.label),
-      ),
+      packages.flatMap((pkg) => cardModules(pkg).map((module) => module.label)),
     ),
   ];
-  if (rows.length === 0) return null;
+  if (rows.length === 0 && limitRows.length === 0) return null;
+
+  const column = (pkg: LandingPackage) =>
+    pkg.code === "plus" ? "bg-legis-gold/10" : "";
+  const group = (title: string) => (
+    <tr>
+      <th
+        scope="colgroup"
+        colSpan={packages.length + 1}
+        className="bg-legis-canvas px-5 pb-2 pt-5 text-xs font-semibold uppercase tracking-[0.12em] text-legis-muted"
+      >
+        {title}
+      </th>
+    </tr>
+  );
 
   return (
-    <div className="mt-12 overflow-x-auto">
-      <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
-        <caption className="mb-4 text-left text-2xl font-semibold text-legis-ink">
-          {PLAN_MATRIX.title}
-        </caption>
-        <thead>
-          <tr className="border-b border-neutral-light">
-            <th scope="col" className="py-3 pr-4 font-semibold text-legis-ink">
-              {PLAN_MATRIX.resource}
-            </th>
-            {packages.map((pkg) => (
+    <div className="land-reveal mt-16">
+      <h3 className="text-2xl font-semibold text-legis-ink">
+        {PLAN_MATRIX.title}
+      </h3>
+      <p className="mt-2 text-base text-legis-muted">{PLAN_MATRIX.lead}</p>
+      <p className="mt-1 text-sm text-legis-muted sm:hidden">
+        {PLAN_MATRIX.swipe}
+      </p>
+      <div className="mt-6 overflow-x-auto rounded-2xl border border-neutral-light bg-neutral-white shadow-sm">
+        <table className="w-full min-w-[34rem] sm:min-w-[40rem] border-collapse text-left text-sm">
+          <caption className="sr-only">{PLAN_MATRIX.title}</caption>
+          <thead>
+            <tr className="border-b border-neutral-light">
               <th
-                key={pkg.code}
                 scope="col"
-                className="px-3 py-3 font-semibold text-legis-ink"
+                className="sticky left-0 z-10 w-36 bg-neutral-white px-4 py-4 text-sm font-semibold text-legis-muted sm:static sm:w-2/5 sm:px-5"
               >
-                {pkg.label}
+                {PLAN_MATRIX.resource}
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((label) => (
-            <tr key={label} className="border-b border-neutral-light">
-              <th scope="row" className="py-3 pr-4 font-medium text-legis-navy">
-                {label}
-              </th>
-              {packages.map((pkg) => {
-                const found = offerModules(pkg).find(
-                  (item) => item.label === label,
-                );
-                const text = !found
-                  ? PLAN_MATRIX.absent
-                  : found.planned
-                    ? PLAN_MATRIX.planned
-                    : PLAN_MATRIX.included;
-                return (
-                  <td key={pkg.code} className="px-3 py-3 text-legis-muted">
-                    {text}
-                  </td>
-                );
-              })}
+              {packages.map((pkg) => (
+                <th
+                  key={pkg.code}
+                  scope="col"
+                  className={`px-4 py-4 text-center text-base font-semibold text-legis-ink ${column(pkg)}`}
+                >
+                  {pkg.code === "plus" ? (
+                    <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-legis-gold-dark">
+                      Em destaque
+                    </span>
+                  ) : null}
+                  {pkg.label}
+                </th>
+              ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-neutral-light">
+            {limitRows.length > 0 ? group(PLAN_MATRIX.limitsGroup) : null}
+            {limitRows.map((row) => (
+              <tr
+                key={row.label}
+                className="transition-colors hover:bg-legis-canvas/60"
+              >
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 w-36 bg-neutral-white px-4 py-3.5 font-medium text-legis-navy sm:static sm:w-auto sm:px-5"
+                >
+                  {row.label}
+                </th>
+                {row.values.map((value, index) => (
+                  <td
+                    key={packages[index]!.code}
+                    className={`px-4 py-3.5 text-center ${column(packages[index]!)} ${
+                      value
+                        ? "text-base font-semibold text-legis-ink"
+                        : "text-legis-muted"
+                    }`}
+                  >
+                    {value ?? "—"}
+                    {value ? null : (
+                      <span className="sr-only">{PLAN_MATRIX.absent}</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+            {rows.length > 0 ? group(PLAN_MATRIX.modulesGroup) : null}
+            {rows.map((label) => (
+              <tr
+                key={label}
+                className="transition-colors hover:bg-legis-canvas/60"
+              >
+                <th
+                  scope="row"
+                  className="sticky left-0 z-10 w-36 bg-neutral-white px-4 py-3.5 font-medium text-legis-navy sm:static sm:w-auto sm:px-5"
+                >
+                  {label}
+                </th>
+                {packages.map((pkg) => {
+                  const found = cardModules(pkg).find(
+                    (item) => item.label === label,
+                  );
+                  return (
+                    <td
+                      key={pkg.code}
+                      className={`px-4 py-3.5 text-center ${column(pkg)}`}
+                    >
+                      {!found ? (
+                        <>
+                          <Minus
+                            className="mx-auto h-5 w-5 text-legis-muted/60"
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">{PLAN_MATRIX.absent}</span>
+                        </>
+                      ) : found.planned ? (
+                        <span className="rounded-full bg-legis-canvas px-2.5 py-1 text-xs text-legis-muted">
+                          {PLAN_MATRIX.planned}
+                        </span>
+                      ) : (
+                        <>
+                          <CheckCircle2
+                            className="mx-auto h-5 w-5 text-legis-green"
+                            aria-hidden="true"
+                          />
+                          <span className="sr-only">
+                            {PLAN_MATRIX.included}
+                          </span>
+                        </>
+                      )}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -284,7 +372,7 @@ function PlanCard({
 
   return (
     <li
-      className={`relative flex flex-col rounded-2xl border bg-neutral-white p-6 sm:p-8 ${
+      className={`land-reveal relative flex flex-col rounded-2xl border bg-neutral-white p-6 transition-shadow hover:shadow-xl sm:p-8 ${
         featured
           ? "border-legis-gold shadow-xl ring-2 ring-legis-gold lg:-translate-y-2"
           : "border-neutral-light"

@@ -13,7 +13,8 @@ describe("home em cache", () => {
     expect(source).not.toMatch(/cookies\s*\(/);
     expect(source).not.toMatch(/headers\s*\(/);
     expect(source).not.toContain("searchParams");
-    expect(source).not.toContain("fetchLandingOffer");
+    expect(source).toContain("fetchLandingOffer(pageFetch)");
+    expect(source).toContain("next: { revalidate: 300 }");
     expect(source).not.toContain("fetchPublicWaitlist");
     expect(source).not.toContain("MetaPixelNoscript");
     expect(source).not.toContain("GoogleTagNoscript");

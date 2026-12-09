@@ -19,7 +19,7 @@ export function buildLandingJsonLd(
       name: p.label,
       price: ((p.monthlyCents ?? 0) / 100).toFixed(2),
       priceCurrency: "BRL",
-      url: `${siteUrl}/#planos`,
+      url: `${siteUrl}/`,
     }));
 
   const data = {
