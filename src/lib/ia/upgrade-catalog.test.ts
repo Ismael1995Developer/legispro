@@ -6,6 +6,7 @@ const offer = {
   productKey: "erp_juridico",
   versionNumber: 1,
   currency: "BRL",
+  promotionDays: null,
   packages: [
     {
       code: "free",

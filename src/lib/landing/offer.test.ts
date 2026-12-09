@@ -11,6 +11,7 @@ import {
   readLeadforgeBase,
   resetOfferCache,
   subscribeUrl,
+  visibleTrialDays,
   type LandingPackage,
 } from "./offer";
 
@@ -61,6 +62,19 @@ const OFFER = {
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status });
+
+describe("visibleTrialDays", () => {
+  it("trial desligado não anuncia os dias da versão", () => {
+    expect(visibleTrialDays({ trialDays: 0, promotionDays: 14 })).toBeNull();
+    expect(visibleTrialDays({ trialDays: 7, promotionDays: 14 })).toBe(7);
+  });
+
+  it("API antiga, sem trialDays, usa a promoção publicada", () => {
+    expect(visibleTrialDays({ promotionDays: 7 })).toBe(7);
+    expect(visibleTrialDays({ promotionDays: null })).toBeNull();
+    expect(visibleTrialDays(null)).toBeNull();
+  });
+});
 
 describe("readLeadforgeBase", () => {
   it("exige URL http(s) e tira a barra final", () => {
@@ -117,6 +131,25 @@ describe("fetchLandingOffer", () => {
         reason: "error",
       });
     }
+  });
+
+  it("guarda os dias publicados e descarta número fora de 1 a 90 sem derrubar o preço", () => {
+    expect(
+      landingOfferSchema.parse({ ...OFFER, promotionDays: 90 }).promotionDays,
+    ).toBe(90);
+    expect(
+      landingOfferSchema.parse({ ...OFFER, promotionDays: 7 }).promotionDays,
+    ).toBe(7);
+    expect(landingOfferSchema.parse(OFFER).promotionDays).toBeNull();
+    expect(
+      landingOfferSchema.parse({ ...OFFER, promotionDays: 0 }).promotionDays,
+    ).toBeNull();
+    expect(
+      landingOfferSchema.parse({ ...OFFER, promotionDays: 120 }).promotionDays,
+    ).toBeNull();
+    expect(
+      landingOfferSchema.parse({ ...OFFER, promotionDays: "90" }).promotionDays,
+    ).toBeNull();
   });
 
   it("recusa oferta de outro produto ou moeda", () => {

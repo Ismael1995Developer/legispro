@@ -1,5 +1,5 @@
 import type { LandingOffer } from "./offer";
-import { CANONICAL_SENTENCE } from "@/components/landing/content";
+import { CANONICAL_SENTENCE, FAQ } from "@/components/landing/content";
 
 /**
  * Dados estruturados da landing (schema.org), em um único bloco `@graph`:
@@ -52,6 +52,15 @@ export function buildLandingJsonLd(
         url: siteUrl,
         publisher: { "@id": `${siteUrl}/#organization` },
         ...(offers.length > 0 ? { offers } : {}),
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${siteUrl}/#faq`,
+        mainEntity: FAQ.map((item) => ({
+          "@type": "Question",
+          name: item.q,
+          acceptedAnswer: { "@type": "Answer", text: item.a },
+        })),
       },
     ],
   };

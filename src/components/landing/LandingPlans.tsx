@@ -9,7 +9,7 @@
  */
 
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { CheckCircle2 } from "lucide-react";
 import {
   shouldDelaySubscribeNavigation,
@@ -27,7 +27,8 @@ import {
   type LandingPackage,
   type OfferResult,
 } from "@/lib/landing/offer";
-import { PLANS } from "./content";
+import { trackLandingInteraction } from "@/lib/landing/landing-events";
+import { PLAN_MATRIX, PLANS, TRIAL_NOTE } from "./content";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-legis-gold-dark";
@@ -39,6 +40,23 @@ interface Props {
 }
 
 export function LandingPlans({ result, base }: Props) {
+  useEffect(() => {
+    const el = document.getElementById("planos");
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    let sent = false;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (sent || !entries.some((entry) => entry.isIntersecting)) return;
+        sent = true;
+        trackLandingInteraction("view_plans");
+        observer.disconnect();
+      },
+      { threshold: 0.35 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <section
       id="planos"
@@ -142,12 +160,102 @@ function PlansGrid({
         </div>
       ) : null}
 
+      <p className="mt-4 max-w-3xl text-sm leading-relaxed text-legis-muted">
+        {TRIAL_NOTE}
+      </p>
+
       <ul className="mt-10 grid gap-6 lg:grid-cols-3">
         {packages.map((pkg) => (
           <PlanCard key={pkg.code} pkg={pkg} cycle={cycle} base={base} />
         ))}
       </ul>
+      <PlanMatrix packages={packages} />
     </>
+  );
+}
+
+function offerModules(pkg: LandingPackage) {
+  return pkg.modules.flatMap((module) => {
+    if (!/sij/i.test(module.label)) return [module];
+    if (pkg.code === "free") return [];
+    return [{ ...module, label: "Monitoramento de processos pela OAB" }];
+  });
+}
+
+function cardModules(pkg: LandingPackage) {
+  const modules = offerModules(pkg);
+  const showsOabMonitoring =
+    pkg.code !== "free" &&
+    hasModule(pkg, "Processos") &&
+    !modules.some(
+      (module) => module.label === "Monitoramento de processos pela OAB",
+    );
+  return showsOabMonitoring
+    ? [
+        ...modules,
+        { label: "Monitoramento de processos pela OAB", planned: false },
+      ]
+    : modules;
+}
+
+function PlanMatrix({ packages }: { packages: LandingPackage[] }) {
+  const rows = [
+    ...new Set(
+      packages.flatMap((pkg) =>
+        offerModules(pkg).map((module) => module.label),
+      ),
+    ),
+  ];
+  if (rows.length === 0) return null;
+
+  return (
+    <div className="mt-12 overflow-x-auto">
+      <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+        <caption className="mb-4 text-left text-2xl font-semibold text-legis-ink">
+          {PLAN_MATRIX.title}
+        </caption>
+        <thead>
+          <tr className="border-b border-neutral-light">
+            <th scope="col" className="py-3 pr-4 font-semibold text-legis-ink">
+              {PLAN_MATRIX.resource}
+            </th>
+            {packages.map((pkg) => (
+              <th
+                key={pkg.code}
+                scope="col"
+                className="px-3 py-3 font-semibold text-legis-ink"
+              >
+                {pkg.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((label) => (
+            <tr key={label} className="border-b border-neutral-light">
+              <th scope="row" className="py-3 pr-4 font-medium text-legis-navy">
+                {label}
+              </th>
+              {packages.map((pkg) => {
+                const found = offerModules(pkg).find(
+                  (item) => item.label === label,
+                );
+                const text = !found
+                  ? PLAN_MATRIX.absent
+                  : found.planned
+                    ? PLAN_MATRIX.planned
+                    : PLAN_MATRIX.included;
+                return (
+                  <td key={pkg.code} className="px-3 py-3 text-legis-muted">
+                    {text}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -165,18 +273,7 @@ function PlanCard({
   const savings = cycle === "yearly" ? annualSavings(pkg) : null;
   const url = cents === null ? null : subscribeUrl(base, pkg.code, cycle);
   const limits = packageLimits(pkg);
-  const includesProcesses = hasModule(pkg, "Processos");
-  const modules = pkg.modules.flatMap((module) => {
-    if (!/sij/i.test(module.label)) return [module];
-    if (pkg.code === "free") return [];
-    return [{ ...module, label: "Monitoramento de processos pela OAB" }];
-  });
-  const showsOabMonitoring =
-    pkg.code !== "free" &&
-    includesProcesses &&
-    !modules.some(
-      (module) => module.label === "Monitoramento de processos pela OAB",
-    );
+  const modules = cardModules(pkg);
 
   return (
     <li
@@ -233,9 +330,6 @@ function PlanCard({
             {module.planned ? " (em breve)" : ""}
           </Bullet>
         ))}
-        {showsOabMonitoring ? (
-          <Bullet>Monitoramento de processos pela OAB</Bullet>
-        ) : null}
       </ul>
 
       {url ? (

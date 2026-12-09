@@ -56,6 +56,26 @@ export const landingOfferSchema = z.object({
   productKey: z.literal("erp_juridico"),
   versionNumber: z.number().int().positive(),
   currency: z.literal("BRL"),
+  /**
+   * Dias da promoção publicada (1 a 90). Ausente, zero ou fora da faixa
+   * vira null e não esconde o preço: a página só deixa de afirmar o teste.
+   */
+  promotionDays: z
+    .unknown()
+    .optional()
+    .transform((value) =>
+      typeof value === "number" &&
+      Number.isInteger(value) &&
+      value >= 1 &&
+      value <= 90
+        ? value
+        : null,
+    ),
+  /**
+   * Dias que o cadastro novo recebe. 0 = trial desligado. Ausente = API antiga:
+   * a landing cai em `promotionDays`.
+   */
+  trialDays: z.number().int().min(0).max(90).optional(),
   packages: z.array(packageSchema).min(1).max(3),
   addons: z.array(addonSchema).max(40).default([]),
   services: z
@@ -73,6 +93,21 @@ export const landingOfferSchema = z.object({
 export type LandingOffer = z.infer<typeof landingOfferSchema>;
 export type LandingPackage = LandingOffer["packages"][number];
 export type BillingCycle = "monthly" | "yearly";
+
+/**
+ * Dias que o CTA pode anunciar. `trialDays` 0 (trial desligado) não cai no
+ * teto da versão. Campo ausente (API antiga) usa `promotionDays`.
+ */
+export function visibleTrialDays(
+  offer: { trialDays?: number | null; promotionDays?: number | null } | null,
+): number | null {
+  if (!offer) return null;
+  if (typeof offer.trialDays === "number") {
+    return offer.trialDays >= 1 ? offer.trialDays : null;
+  }
+  const days = offer.promotionDays;
+  return typeof days === "number" && days >= 1 ? days : null;
+}
 
 export type OfferResult =
   | { status: "ok"; offer: LandingOffer }

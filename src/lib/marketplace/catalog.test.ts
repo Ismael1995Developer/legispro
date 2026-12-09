@@ -11,6 +11,7 @@ const offer: LandingOffer = {
   productKey: "erp_juridico",
   versionNumber: 4,
   currency: "BRL",
+  promotionDays: null,
   packages: [
     {
       code: "plus",

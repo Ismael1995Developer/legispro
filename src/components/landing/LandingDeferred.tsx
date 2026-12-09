@@ -3,14 +3,13 @@
 import { useEffect, useState } from "react";
 import {
   LandingAddons,
-  LandingBeforeAfter,
   LandingBento,
-  LandingFinalCta,
   LandingShowcase,
   LandingSteps,
   LandingWaitlist,
 } from "./LandingSections";
 import { LandingPlans } from "./LandingPlans";
+import { LandingVideos } from "./LandingVideos";
 import type { OfferResult } from "@/lib/landing/offer";
 import type { PublicWaitlist } from "@/lib/landing/waitlist";
 
@@ -63,18 +62,17 @@ export function LandingDeferred() {
     <>
       <LandingShowcase />
       <LandingBento />
-      <LandingBeforeAfter />
+      <LandingVideos />
       <LandingSteps />
       {ready && offer ? (
         <>
           <LandingPlans result={offer} base={base} />
           <LandingAddons offer={offer.status === "ok" ? offer.offer : null} />
-          <LandingWaitlist list={list} />
+          {list?.open ? <LandingWaitlist list={list} /> : null}
         </>
       ) : (
         <div className="min-h-40" aria-busy="true" />
       )}
-      <LandingFinalCta />
     </>
   );
 }

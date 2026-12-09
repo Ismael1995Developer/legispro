@@ -7,7 +7,7 @@
 
 import Image from "next/image";
 import { LandingCookieSettings } from "./LandingConsent";
-import { CheckCircle2, Mail } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import WaitlistForm from "./WaitlistForm";
 import type { PublicWaitlist } from "@/lib/landing/waitlist";
 import { BRAND } from "@/config/brand";
@@ -16,18 +16,24 @@ import { formatBRL } from "@/lib/landing/offer";
 import MonitoringDemo from "./MonitoringDemo";
 import ModuleShowcase from "./ModuleShowcase";
 import { MODULE_ICONS } from "./module-icons";
+import { TrialCta } from "./LandingTrialCta";
 import {
   ADDONS,
   BENTO,
   COMPARE,
   CONTACT_EMAIL,
+  FAQ,
   FINAL_CTA,
   HERO,
   HERO_DEMO,
   IMPORT_FIELDS,
   MODULES,
   MONITORING,
+  OBJECTIONS,
   STEPS,
+  SUPPORT,
+  TRIAL_NOTE,
+  TRUST,
   WAITLIST,
 } from "./content";
 
@@ -35,6 +41,7 @@ const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-legis-gold-light";
 const BTN_PRIMARY = `inline-flex min-h-12 items-center justify-center rounded-xl bg-legis-gold px-6 py-3 text-base text-legis-navy-dark transition hover:bg-legis-gold-light ${FOCUS}`;
 const BTN_SECONDARY = `inline-flex min-h-12 items-center justify-center rounded-xl border border-legis-mist/40 px-6 py-3 text-base text-neutral-white transition hover:border-legis-gold-light hover:text-legis-gold-light ${FOCUS}`;
+const BTN_QUIET = `inline-flex min-h-12 items-center justify-center rounded-xl border border-legis-navy/20 px-6 py-3 text-base text-legis-navy transition hover:border-legis-gold ${FOCUS}`;
 
 const SECTION = "scroll-mt-4 px-4 py-16 sm:px-6 sm:py-24";
 const INNER = "mx-auto w-full max-w-6xl";
@@ -98,7 +105,7 @@ export function LandingHero() {
   return (
     <section
       aria-label="Apresentação do LegisPro"
-      className="relative overflow-hidden bg-legis-navy-dark px-4 pb-16 pt-6 sm:px-6 sm:pb-24"
+      className="relative overflow-hidden bg-legis-navy-dark px-4 pb-10 pt-4 sm:px-6 sm:pb-24 sm:pt-6"
     >
       <div className={`${INNER} relative`}>
         <div className="sticky top-0 z-20 -mx-4 flex items-center justify-between gap-4 bg-legis-navy-dark/95 px-4 py-3 sm:-mx-6 sm:px-6">
@@ -128,29 +135,35 @@ export function LandingHero() {
           </span>
         </div>
 
-        <div className="mt-10 grid items-center gap-10 lg:grid-cols-[1.05fr_0.95fr]">
-          <div>
+        <div className="mt-4 grid items-center gap-8 sm:mt-10 sm:gap-10 lg:grid-cols-[1.05fr_0.95fr]">
+          <div className="land-rise">
             <p className="text-sm font-semibold uppercase tracking-[0.14em] text-legis-gold-light">
               {HERO.eyebrow}
             </p>
-            <h1 className="[hyphens:manual] mt-4 text-4xl font-semibold leading-tight tracking-tight text-neutral-white sm:text-5xl">
+            <h1 className="[hyphens:manual] mt-2 text-3xl font-semibold leading-tight tracking-tight text-neutral-white sm:mt-4 sm:text-4xl lg:text-5xl">
               {HERO.title}
             </h1>
-            <p className="mt-4 text-lg text-legis-gold-light">{HERO.lead}</p>
-            <p className="mt-4 max-w-2xl text-lg leading-relaxed text-legis-mist">
+            <p className="mt-2 text-base text-legis-gold-light sm:mt-4 sm:text-lg">
+              {HERO.lead}
+            </p>
+            <p className="mt-2 max-w-2xl text-base leading-relaxed text-legis-mist sm:mt-4 sm:text-lg">
               {HERO.subtitle}
             </p>
-            <p className="mt-3 max-w-2xl text-base leading-relaxed text-legis-mist">
+            <p className="mt-2 hidden max-w-2xl text-base leading-relaxed text-legis-mist sm:mt-3 sm:block">
               {HERO.text}
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <a href="#planos" className={BTN_PRIMARY}>
-                {HERO.primary}
-              </a>
+            <div className="mt-4 flex flex-col gap-3 sm:mt-8 sm:flex-row">
+              <TrialCta className={BTN_PRIMARY} describedBy="trial-note" />
               <a href="#em-funcionamento" className={BTN_SECONDARY}>
                 {HERO.secondary}
               </a>
             </div>
+            <p
+              id="trial-note"
+              className="mt-3 max-w-xl text-sm leading-relaxed text-legis-mist"
+            >
+              {TRIAL_NOTE}
+            </p>
           </div>
           <HeroDemo />
         </div>
@@ -319,7 +332,7 @@ export function LandingBeforeAfter() {
               ))}
             </ul>
           </div>
-          <div className="rounded-2xl border border-legis-navy/20 bg-legis-navy p-6 text-neutral-white">
+          <div className="land-rise rounded-2xl border border-legis-navy/20 bg-legis-navy p-6 text-neutral-white">
             <h3 className="text-lg font-semibold">{COMPARE.afterTitle}</h3>
             <ul className="mt-4 space-y-2">
               {COMPARE.after.map((item) => (
@@ -423,6 +436,7 @@ export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
 }
 
 export function LandingWaitlist({ list }: { list: PublicWaitlist | null }) {
+  if (!list?.open) return null;
   return (
     <section
       id="lista-espera"
@@ -470,6 +484,122 @@ export function LandingWaitlist({ list }: { list: PublicWaitlist | null }) {
   );
 }
 
+export function LandingTrust() {
+  return (
+    <section
+      id="confianca"
+      className={`${SECTION} bg-neutral-white`}
+      aria-labelledby="confianca-titulo"
+    >
+      <div className={INNER}>
+        <h2 id="confianca-titulo" className={`${H2} text-legis-ink`}>
+          {TRUST.title}
+        </h2>
+        <ul className="mt-8 grid gap-4 md:grid-cols-2">
+          {TRUST.items.map((item) => (
+            <li
+              key={item}
+              className="rounded-2xl border border-neutral-light bg-legis-canvas p-5 text-base leading-relaxed text-legis-navy"
+            >
+              {item}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+export function LandingObjections() {
+  return (
+    <section
+      className={`${SECTION} bg-legis-canvas`}
+      aria-labelledby="objecoes-titulo"
+    >
+      <div className={INNER}>
+        <h2 id="objecoes-titulo" className={`${H2} text-legis-ink`}>
+          Dúvidas que travam a decisão
+        </h2>
+        <ul className="mt-8 grid gap-4 lg:grid-cols-3">
+          {OBJECTIONS.map((item) => (
+            <li
+              key={item.title}
+              className="rounded-2xl border border-neutral-light bg-neutral-white p-5"
+            >
+              <h3 className="text-lg font-semibold text-legis-ink">
+                {item.title}
+              </h3>
+              <p className="mt-3 text-base leading-relaxed text-legis-muted">
+                {item.text}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+export function LandingSupport() {
+  return (
+    <section
+      id="atendimento"
+      className={`${SECTION} bg-neutral-white`}
+      aria-labelledby="atendimento-titulo"
+    >
+      <div className={`${INNER} max-w-3xl`}>
+        <h2 id="atendimento-titulo" className={`${H2} text-legis-ink`}>
+          {SUPPORT.title}
+        </h2>
+        <p className="mt-5 text-lg leading-relaxed text-legis-muted">
+          {SUPPORT.text}
+        </p>
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <a href="#em-funcionamento" className={BTN_PRIMARY}>
+            {SUPPORT.demo}
+          </a>
+          <a href={`mailto:${CONTACT_EMAIL}`} className={BTN_QUIET}>
+            {SUPPORT.human}
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function LandingFaq() {
+  return (
+    <section
+      id="perguntas"
+      className={`${SECTION} bg-legis-canvas`}
+      aria-labelledby="perguntas-titulo"
+    >
+      <div className={`${INNER} max-w-3xl`}>
+        <h2 id="perguntas-titulo" className={`${H2} text-legis-ink`}>
+          Perguntas frequentes
+        </h2>
+        <div className="mt-8 space-y-3">
+          {FAQ.map((item) => (
+            <details
+              key={item.q}
+              className="rounded-2xl border border-neutral-light bg-neutral-white p-4"
+            >
+              <summary
+                className={`cursor-pointer text-base font-semibold text-legis-ink ${FOCUS}`}
+              >
+                {item.q}
+              </summary>
+              <p className="mt-3 text-base leading-relaxed text-legis-muted">
+                {item.a}
+              </p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function LandingFinalCta() {
   return (
     <section
@@ -483,13 +613,13 @@ export function LandingFinalCta() {
         <p className="mt-5 text-lg leading-relaxed text-legis-mist">
           {FINAL_CTA.text}
         </p>
-        <div className="mt-8 flex justify-center">
+        <div className="mt-8 flex flex-col items-center gap-3">
+          <TrialCta className={BTN_PRIMARY} />
           <a
-            href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(FINAL_CTA.subject)}`}
-            className={`${BTN_PRIMARY} gap-2`}
+            href="#atendimento"
+            className={`text-sm text-legis-mist underline-offset-4 hover:underline ${FOCUS}`}
           >
-            <Mail className="h-5 w-5" aria-hidden="true" />
-            {FINAL_CTA.primary}
+            {SUPPORT.human}
           </a>
         </div>
       </div>
@@ -505,28 +635,59 @@ export function LandingFooter({ legalBase }: { legalBase: string | null }) {
       <div
         className={`${INNER} flex flex-col items-center justify-between gap-4 text-sm text-legis-mist sm:flex-row`}
       >
-        <p>© {year} LegisPro. Todos os direitos reservados.</p>
-        <LandingCookieSettings />
-        {legalBase ? (
-          <ul className="flex gap-6" aria-label="Documentos legais">
-            <li>
-              <a
-                href={`${legalBase}/politicas/termos`}
-                className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
-              >
-                Termos de Uso
-              </a>
-            </li>
-            <li>
-              <a
-                href={`${legalBase}/politicas/privacidade`}
-                className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
-              >
-                Política de Privacidade
-              </a>
-            </li>
-          </ul>
-        ) : null}
+        <p>© {year} LegisPro. Desenvolvido pela LeadForge Digital.</p>
+        <ul
+          className="flex flex-wrap justify-center gap-x-6 gap-y-2"
+          aria-label="Mapa da página"
+        >
+          <li>
+            <a
+              href="#planos"
+              className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+            >
+              Planos
+            </a>
+          </li>
+          <li>
+            <a
+              href="/painel/login"
+              className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+            >
+              Entrar
+            </a>
+          </li>
+          <li>
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+            >
+              Suporte
+            </a>
+          </li>
+          <li>
+            <LandingCookieSettings />
+          </li>
+          {legalBase ? (
+            <>
+              <li>
+                <a
+                  href={`${legalBase}/politicas/termos`}
+                  className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+                >
+                  Termos de Uso
+                </a>
+              </li>
+              <li>
+                <a
+                  href={`${legalBase}/politicas/privacidade`}
+                  className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+                >
+                  Política de Privacidade
+                </a>
+              </li>
+            </>
+          ) : null}
+        </ul>
       </div>
     </div>
   );

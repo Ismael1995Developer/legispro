@@ -16,6 +16,8 @@ const FOCUS =
 
 const OUTLINE = `inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-neutral-light bg-neutral-white px-4 py-2 text-sm text-legis-ink ${FOCUS}`;
 const PRIMARY = `inline-flex min-h-11 items-center justify-center rounded-xl bg-legis-navy px-4 py-2 text-sm text-neutral-white ${FOCUS}`;
+const BANNER_CHOICE = `inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-neutral-light bg-neutral-white px-1.5 py-1.5 text-center text-[11px] leading-tight text-legis-ink sm:gap-2 sm:px-4 sm:py-2 sm:text-sm ${FOCUS}`;
+const BANNER_PRIMARY = `inline-flex min-h-11 items-center justify-center rounded-xl bg-legis-navy px-1.5 py-1.5 text-center text-[11px] leading-tight text-neutral-white sm:px-4 sm:py-2 sm:text-sm ${FOCUS}`;
 
 /**
  * Banner da landing, no mesmo formato do aviso da LeadForge.
@@ -69,10 +71,12 @@ export function LandingConsent({
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 p-4">
+    <div className="fixed inset-x-0 bottom-0 z-40 p-2 sm:p-4">
       <section
         aria-label="Cookies de marketing"
-        className="mx-auto max-h-[calc(100vh-2rem)] max-w-6xl overflow-y-auto rounded-2xl border border-neutral-light bg-neutral-white p-5 shadow-2xl sm:p-6"
+        className={`mx-auto max-h-[calc(100vh-1rem)] max-w-6xl overflow-y-auto rounded-2xl border border-neutral-light bg-neutral-white shadow-2xl sm:max-h-[calc(100vh-2rem)] ${
+          preferences ? "p-5 sm:p-6" : "p-3 sm:p-6"
+        }`}
       >
         {preferences ? (
           <div className="space-y-5">
@@ -119,19 +123,19 @@ export function LandingConsent({
             </div>
           </div>
         ) : (
-          <div className="flex flex-col items-start gap-4 lg:flex-row lg:items-center">
+          <div className="flex flex-col gap-2 sm:items-start sm:gap-4 lg:flex-row lg:items-center">
             <div className="flex min-w-0 flex-1 items-start gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-legis-navy">
+              <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-full bg-legis-navy sm:flex">
                 <Cookie
                   className="h-6 w-6 text-legis-gold-light"
                   aria-hidden="true"
                 />
               </span>
-              <div>
-                <h2 className="text-lg font-semibold text-legis-ink">
+              <div className="min-w-0">
+                <h2 className="text-sm font-semibold leading-tight text-legis-ink sm:text-lg">
                   Sua privacidade é importante para nós
                 </h2>
-                <p className="mt-1 text-sm leading-relaxed text-legis-muted">
+                <p className="mt-1 hidden text-sm leading-relaxed text-legis-muted sm:block">
                   Utilizamos cookies e tecnologias semelhantes para medir a
                   visita e, mediante sua autorização, o interesse em assinar.
                   Você pode aceitar todos, rejeitar os opcionais ou configurar
@@ -150,28 +154,43 @@ export function LandingConsent({
                     </>
                   ) : null}
                 </p>
+                {privacyHref ? (
+                  <a
+                    href={privacyHref}
+                    className={`mt-1 inline-block text-sm font-medium text-legis-navy underline underline-offset-2 sm:hidden ${FOCUS}`}
+                  >
+                    Política de Privacidade
+                  </a>
+                ) : null}
               </div>
             </div>
-            <div className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto">
+            <div className="grid w-full grid-cols-3 gap-1.5 sm:flex sm:w-auto sm:flex-row sm:gap-3 lg:w-auto">
               <button
                 type="button"
-                className={OUTLINE}
+                className={BANNER_CHOICE}
                 onClick={() => {
                   setMarketing(consent === "granted");
                   setPreferences(true);
                 }}
               >
-                <Settings className="h-4 w-4" aria-hidden="true" />
+                <Settings
+                  className="hidden h-4 w-4 sm:block"
+                  aria-hidden="true"
+                />
                 Configurar preferências
               </button>
               <button
                 type="button"
-                className={OUTLINE}
+                className={BANNER_CHOICE}
                 onClick={rejectOptional}
               >
                 Rejeitar opcionais
               </button>
-              <button type="button" className={PRIMARY} onClick={acceptAll}>
+              <button
+                type="button"
+                className={BANNER_PRIMARY}
+                onClick={acceptAll}
+              >
                 Aceitar todos
               </button>
             </div>
