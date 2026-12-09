@@ -16,15 +16,33 @@ export const SEO_TITLE =
   "LegisPro | Software Jurídico para Escritórios de Advocacia";
 
 export const HERO = {
-  eyebrow: "Tecnologia para uma advocacia mais eficiente",
+  eyebrow: "Gestão jurídica para advogados e escritórios",
   title: "Menos cadastros. Mais tempo para advogar.",
-  lead: "Seus processos conectados à sua rotina jurídica.",
+  lead: "Acompanhe publicações e organize prazos, clientes e a rotina do escritório em um só sistema.",
   subtitle:
-    "Ative o monitoramento processual e organize as informações disponíveis dos seus processos, em uma plataforma que conecta clientes, prazos, documentos e finanças.",
-  text: "O LegisPro reúne sua rotina jurídica em um único ambiente, reduzindo tarefas administrativas e permitindo que você dedique mais tempo à advocacia.",
-  primary: "Conhecer os planos",
-  secondary: "Ver em funcionamento",
+    "O monitoramento consulta as fontes disponíveis para a OAB e a UF informadas. Você confere o que chegou antes de seguir com o caso.",
+  text: "O LegisPro reúne a rotina do escritório para você conferir o que chegou e seguir com o caso.",
+  secondary: "Ver demonstração",
 } as const;
+
+/** E-mail institucional já usado pela agência. Não aparece como texto visível. */
+export const CONTACT_EMAIL = "contato@leadforgedigital.com.br";
+
+export const TRIAL_NOTE =
+  "O período gratuito é o da oferta publicada. O cadastro não pede cartão e não faz cobrança. O valor do plano é confirmado pelo servidor quando você contrata a assinatura. Assinatura ativa pode ser cancelada na conta: o uso segue até o fim do período já pago.";
+
+/** Texto do teste só com os dias que a oferta publicou. Sem número, não afirma teste. */
+export function trialCta(days: number | null | undefined): string | null {
+  if (
+    typeof days !== "number" ||
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > 90
+  ) {
+    return null;
+  }
+  return `Começar meus ${days} dias grátis`;
+}
 
 export const HERO_DEMO = {
   title: "Monitoramento processual",
@@ -220,7 +238,7 @@ export const MODULES = [
 
 export const BENTO = {
   title: "O escritório em uma plataforma",
-  lead: "Monitoramento, gestão e rotina no mesmo lugar.",
+  lead: "Processos, prazos, clientes, contratos, documentos, financeiro, publicações e a equipe do escritório no mesmo lugar.",
 } as const;
 
 export const COMPARE = {
@@ -247,28 +265,24 @@ export const STEPS = {
   title: "Como começar",
   items: [
     {
-      title: "Escolha o plano",
-      text: "Os preços e os limites vêm da gestão de planos, na hora.",
+      title: "Crie a conta",
+      text: "O cadastro não pede cartão e não faz cobrança.",
+    },
+    {
+      title: "Inicie o período de teste",
+      text: "Quando a oferta publicada inclui dias grátis, a conta nova recebe exatamente esses dias.",
     },
     {
       title: "Configure o escritório",
       text: "Dados do escritório, usuários e as áreas em que você atua.",
     },
     {
-      title: "Ative o monitoramento",
-      text: "OAB e UF dos advogados, quando o plano inclui o acompanhamento.",
-    },
-    {
-      title: "Revise o que chegou",
-      text: "Confira a publicação e complete o processo com o cliente certo.",
+      title: "Ative o que o plano inclui",
+      text: "O monitoramento pede OAB e UF quando o plano publicado traz o acompanhamento.",
     },
     {
       title: "Organize a rotina",
       text: "Prazos, documentos, tarefas e o financeiro no mesmo escritório.",
-    },
-    {
-      title: "Acompanhe o dia",
-      text: "Painel, agenda e a caixa de publicações para a conferência.",
     },
   ],
 } as const;
@@ -316,12 +330,103 @@ export const WAITLIST = {
     "Autorizo o uso do meu nome, e-mail e Instagram para avisar promoções, dias grátis e novidades da lista de espera do LegisPro.",
 } as const;
 
-/** Contato comercial do CTA final. Só vai no `href`, nunca no texto visível. */
-export const CONTACT_EMAIL = "contato@leadforgedigital.com.br";
-
 export const FINAL_CTA = {
-  title: "Sua advocacia merece menos trabalho manual e mais inteligência.",
-  text: "Quer entender como o LegisPro se encaixa na rotina do seu escritório? Mande uma mensagem e a nossa equipe responde por e-mail.",
-  primary: "Saiba mais",
-  subject: "Quero saber mais sobre o LegisPro",
+  title: "Sua rotina jurídica merece mais organização.",
+  text: "Veja os planos publicados e comece pelo período de teste, quando ele estiver ligado. Se preferir, fale com o atendimento antes.",
+  primary: "Ver planos",
+} as const;
+
+export const FAQ = [
+  {
+    q: "O que é o LegisPro?",
+    a: CANONICAL_SENTENCE,
+  },
+  {
+    q: "Como funciona o monitoramento?",
+    a: "Você informa a OAB e a UF. O LegisPro consulta as publicações disponíveis para essa identificação, sugere os campos que elas trazem e reúne publicações, intimações e comunicações judiciais para o escritório conferir.",
+  },
+  {
+    q: "Quais são as fontes e as limitações?",
+    a: "A cobertura e a atualização dependem da integração com o SIJ e do plano contratado. O advogado continua responsável por verificar as informações e os prazos processuais.",
+  },
+  {
+    q: "Preciso cadastrar os processos manualmente?",
+    a: "A publicação pode sugerir número, UF, órgão e classe. O cliente não entra sozinho. O que faltar continua no seu cadastro.",
+  },
+  {
+    q: "Como funciona o teste gratuito?",
+    a: "Os dias são os da oferta publicada no momento do cadastro. Se o teste estiver desligado, a página não anuncia período grátis. O cadastro não faz cobrança.",
+  },
+  {
+    q: "Preciso informar cartão?",
+    a: "Não. O cadastro não pede cartão. A cobrança só acontece quando você contrata a assinatura, e o valor é confirmado pelo servidor.",
+  },
+  {
+    q: "Posso cancelar?",
+    a: "Sim. Assinatura ativa pode ser cancelada na conta. O uso segue até o fim do período já pago. Cancelar não devolve o valor proporcional desse período. Nos 7 primeiros dias do primeiro pagamento, o reembolso integral é um direito da política de cobrança.",
+  },
+  {
+    q: "Existe suporte humano?",
+    a: "Sim. Use o botão Falar com o atendimento. A demonstração desta página é ilustrativa e usa dados fictícios.",
+  },
+  {
+    q: "Como funciona a migração?",
+    a: "Clientes podem ser importados por planilha. A mudança completa de outro sistema é combinada com o atendimento. Esta página não promete migração automática de todo o histórico.",
+  },
+  {
+    q: "Posso adicionar usuários?",
+    a: "A oferta publicada mostra quantos usuários entram em cada plano. Usuários adicionais, quando existem, aparecem como recurso extra da mesma oferta. Cada pessoa acessa o que o cargo permite.",
+  },
+  {
+    q: "Como meus dados são protegidos?",
+    a: "Cada escritório trabalha no próprio ambiente de dados. O acesso depende de login e do perfil. As ações ficam em trilha de auditoria. A política de privacidade e os termos de uso são os da LeadForge Digital. Esta página não declara certificação.",
+  },
+  {
+    q: "O sistema atende advogados de todo o Brasil?",
+    a: "O LegisPro é usado pelo navegador, em qualquer estado. A consulta de publicações depende das fontes disponíveis para a OAB e a UF informadas.",
+  },
+  {
+    q: "Os preços desta página são fixos?",
+    a: "Não. Nome, preço e limites vêm da oferta publicada na gestão de planos. Sem essa oferta, a página não mostra valor.",
+  },
+] as const;
+
+export const OBJECTIONS = [
+  {
+    title: "Vou ter que cadastrar tudo de novo?",
+    text: "A publicação pode sugerir número, UF, órgão e classe. O cliente não entra sozinho. O que faltar continua no seu cadastro.",
+  },
+  {
+    title: "A cobertura é a mesma em todo lugar?",
+    text: "A cobertura e a atualização dependem da integração com o SIJ e do plano contratado.",
+  },
+  {
+    title: "E se eu não quiser o monitoramento?",
+    text: "Os módulos de cada plano são os da oferta publicada. O comparativo mostra só o que essa oferta inclui.",
+  },
+] as const;
+
+export const SUPPORT = {
+  title: "Prefere ver com calma ou falar com alguém?",
+  text: "A demonstração da página usa dados fictícios. O atendimento humano é o caminho ao lado.",
+  demo: "Ver demonstração",
+  human: "Falar com o atendimento",
+} as const;
+
+export const TRUST = {
+  title: "Dados do escritório sob controle",
+  items: [
+    "Cada escritório trabalha no próprio ambiente de dados, sem mistura com outros.",
+    "Cada pessoa vê e altera apenas o que o cargo permite, com trilha de auditoria das ações.",
+    "A medição de anúncios só liga depois da sua escolha no aviso de cookies.",
+    "O advogado continua responsável por verificar as informações e os prazos processuais.",
+  ],
+} as const;
+
+export const PLAN_MATRIX = {
+  title: "O que cada plano publicado inclui",
+  resource: "Recurso publicado",
+  included: "Incluído",
+  planned: "Em breve",
+  absent: "Não incluído",
 } as const;

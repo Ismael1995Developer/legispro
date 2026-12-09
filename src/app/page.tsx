@@ -4,10 +4,16 @@ import { GoogleTag } from "@/components/landing/GoogleTag";
 import { LandingConsent } from "@/components/landing/LandingConsent";
 import { LandingDeferredLoader } from "@/components/landing/LandingDeferredLoader";
 import {
+  LandingBeforeAfter,
+  LandingFaq,
+  LandingFinalCta,
   LandingFooter,
   LandingHero,
   LandingMonitoring,
+  LandingSupport,
+  LandingTrust,
 } from "@/components/landing/LandingSections";
+import { LandingMobileBar } from "@/components/landing/LandingTrialCta";
 import { CANONICAL_SENTENCE, SEO_TITLE } from "@/components/landing/content";
 import { MetaPixelScript } from "@/components/landing/MetaPixel";
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
@@ -74,9 +80,15 @@ export default function LandingPage() {
         dangerouslySetInnerHTML={{ __html: jsonLd }}
       />
       <LandingHero />
+      <LandingBeforeAfter />
       <LandingMonitoring />
       <LandingDeferredLoader />
+      <LandingTrust />
+      <LandingSupport />
+      <LandingFaq />
+      <LandingFinalCta />
       <LandingFooter legalBase={base} />
+      <LandingMobileBar />
     </main>
   );
 }

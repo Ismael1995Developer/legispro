@@ -76,6 +76,7 @@ describe("SEO da landing", () => {
       "Organization",
       "WebSite",
       "SoftwareApplication",
+      "FAQPage",
     ]);
   });
 

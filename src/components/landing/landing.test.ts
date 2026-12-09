@@ -15,7 +15,11 @@ import {
   LandingAddons,
   LandingBeforeAfter,
   LandingBento,
+  LandingFaq,
   LandingFinalCta,
+  LandingObjections,
+  LandingSupport,
+  LandingTrust,
   LandingWaitlist,
   LandingFooter,
   LandingHero,
@@ -23,6 +27,7 @@ import {
   LandingShowcase,
   LandingSteps,
 } from "./LandingSections";
+import { trialCta } from "./content";
 
 const BASE = "https://lf.test";
 
@@ -79,6 +84,7 @@ const OFFER: LandingOffer = {
   ],
   addons: [],
   services: [],
+  promotionDays: null,
 };
 
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
@@ -88,6 +94,16 @@ const plans = (
   result: Parameters<typeof LandingPlans>[0]["result"],
   base: string | null = BASE,
 ) => html(createElement(LandingPlans, { result, base }));
+
+describe("Texto do teste gratuito", () => {
+  it("usa o número da oferta e não inventa 7 nem cartão", () => {
+    expect(trialCta(7)).toBe("Começar meus 7 dias grátis");
+    expect(trialCta(90)).toBe("Começar meus 90 dias grátis");
+    expect(trialCta(null)).toBeNull();
+    expect(trialCta(0)).toBeNull();
+    expect(trialCta(120)).toBeNull();
+  });
+});
 
 describe("Planos (Feature-032.2)", () => {
   it("mostra os 3 planos da oferta, com preço, limites e link de assinatura com plano e ciclo", () => {
@@ -232,7 +248,11 @@ describe("Página inteira: marca, navegação e promessas", () => {
           open: true,
         },
       }),
-      createElement(LandingFinalCta, { key: 11 }),
+      createElement(LandingTrust, { key: 11 }),
+      createElement(LandingObjections, { key: 12 }),
+      createElement(LandingSupport, { key: 13 }),
+      createElement(LandingFaq, { key: 14 }),
+      createElement(LandingFinalCta, { key: 15 }),
       createElement(LandingFooter, { key: 12, legalBase: BASE }),
     ]),
   );
@@ -243,7 +263,9 @@ describe("Página inteira: marca, navegação e promessas", () => {
     // idem <header>: regra global o deixa branco, fixo no topo e com sombra
     expect(page).not.toMatch(/<header[\s>]/);
     const visivel = page.replace(/<[^>]+>/g, " ");
-    expect(visivel).not.toMatch(/leadforge/i);
+    // A empresa desenvolvedora pode aparecer. A página não vira site da agência.
+    const semEmpresa = visivel.replace(/LeadForge Digital/g, "");
+    expect(semEmpresa).not.toMatch(/leadforge/i);
   });
 
   it("tem um único h1 com a promessa e a marca LegisPro", () => {
@@ -259,14 +281,12 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page).toContain('id="em-funcionamento"');
   });
 
-  it("sem a seção de segurança e com o CTA final indo para o e-mail de contato", () => {
+  it("não usa a frase antiga de espaço e o CTA final vai para os planos", () => {
     expect(page).not.toContain("Cada escritório no seu espaço");
     const cta = html(createElement(LandingFinalCta));
-    expect(cta).toContain("Saiba mais");
-    expect(cta).toContain(
-      'href="mailto:contato@leadforgedigital.com.br?subject=',
-    );
-    expect(cta).not.toContain("#planos");
+    expect(cta).toContain("Ver planos");
+    expect(cta).toContain('href="#planos"');
+    expect(cta).not.toContain("mailto:");
     expect(cta).not.toContain("Conhecer os planos");
   });
 
@@ -276,6 +296,22 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page.match(/role="tabpanel"/g)).toHaveLength(10);
   });
 
+  it("lista fechada ou ausente não ocupa a página", () => {
+    expect(html(createElement(LandingWaitlist, { list: null }))).toBe("");
+    expect(
+      html(
+        createElement(LandingWaitlist, {
+          list: {
+            purpose: "Avisar promoções e dias grátis.",
+            consentText: "Autorizo o contato sobre a lista de espera.",
+            consentVersion: 1,
+            open: false,
+          },
+        }),
+      ),
+    ).toBe("");
+  });
+
   it("lista de espera em duas colunas, com nome, e-mail e Instagram", () => {
     expect(page).toContain('id="lista-espera"');
     expect(page).toContain("lg:grid-cols-2");
@@ -283,7 +319,9 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page).toContain('id="wl-nome"');
     expect(page).toContain('id="wl-email"');
     expect(page).toContain('id="wl-instagram"');
-    expect(page).not.toContain("Perguntas frequentes");
+    expect(page).toContain("Perguntas frequentes");
+    expect(page).toContain('id="atendimento"');
+    expect(page).toContain("O que cada plano publicado inclui");
   });
 
   it("não promete o que o produto não faz", () => {
@@ -293,6 +331,9 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(visivel).not.toMatch(/rudu/i);
     expect(visivel).not.toMatch(/contagem autom[aá]tica/i);
     expect(visivel).not.toMatch(/\b100%\b/);
+    expect(visivel).not.toMatch(/sem cart[aã]o/i);
+    expect(visivel).not.toMatch(/cobran[cç]a autom[aá]tica/i);
+    expect(visivel).not.toMatch(/7 dias gr[aá]tis/i);
     // O aviso de responsabilidade do advogado está na seção de monitoramento.
     expect(visivel).toContain("O advogado continua responsável");
     expect(visivel).toContain("Demonstração ilustrativa");
