@@ -310,6 +310,64 @@ export function packageLimits(pkg: LandingPackage): string[] {
   return lines;
 }
 
+function resourceFamily(text: string): string | null {
+  const t = text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (/\boab/.test(t)) return "oab";
+  if (/armazen|\bgb\b|\bmb\b|espaco/.test(t)) return "storage";
+  if (/usuari|membro/.test(t)) return "users";
+  if (/process/.test(t)) return "processes";
+  return null;
+}
+
+/**
+ * Quantidade do extra ("+1 Usuário"). Some quando fala de um recurso diferente
+ * do nome (nome de processos somando usuários): a página não repete a
+ * contradição nem inventa a quantidade certa.
+ */
+export function addonSummary(addon: {
+  label: string;
+  summary: string | null;
+}): string | null {
+  if (!addon.summary) return null;
+  const fromLabel = resourceFamily(addon.label);
+  const fromSummary = resourceFamily(addon.summary);
+  return fromLabel && fromSummary && fromLabel !== fromSummary
+    ? null
+    : addon.summary;
+}
+
+/**
+ * Linhas de limite da comparação: um rótulo da oferta ("Usuários") e o valor
+ * de cada plano, na ordem dos planos ("5", "100 GB"). `null` = o plano não
+ * publica esse limite.
+ */
+export function planLimitRows(
+  packages: LandingPackage[],
+): { label: string; values: (string | null)[] }[] {
+  const labels: string[] = [];
+  for (const pkg of packages) {
+    for (const planModule of pkg.modules) {
+      for (const limit of planModule.limits) {
+        if (!labels.includes(limit.label)) labels.push(limit.label);
+      }
+    }
+  }
+  return labels.map((label) => ({
+    label,
+    values: packages.map((pkg) => {
+      const limit = pkg.modules
+        .flatMap((planModule) => planModule.limits)
+        .find((item) => item.label === label);
+      if (!limit) return null;
+      const amount = limit.amount.toLocaleString("pt-BR");
+      return limit.unit ? `${amount} ${limit.unit}` : amount;
+    }),
+  }));
+}
+
 /** O plano inclui um módulo pelo nome (ex.: "Processos")? Só o que a oferta traz. */
 export function hasModule(pkg: LandingPackage, label: string): boolean {
   return pkg.modules.some((m) => m.label === label && !m.planned);

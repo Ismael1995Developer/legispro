@@ -5,6 +5,7 @@ import {
   CONTACT_EMAIL,
   FINAL_CTA,
   SUPPORT,
+  trialBadge,
   trialCta,
   trialFaqAnswer,
   trialNote,
@@ -14,50 +15,58 @@ import {
   readDocumentConsent,
 } from "@/lib/landing/meta-consent";
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
+import { fetchOfferOnce } from "@/lib/landing/offer-client";
 import {
   landingOfferSchema,
   trialAnnouncement,
   type TrialAnnouncement,
 } from "@/lib/landing/offer";
 
-let daysRequest: Promise<TrialAnnouncement> | null = null;
-
 function publishedTrialState(): Promise<TrialAnnouncement> {
-  daysRequest ??= fetch("/api/landing/oferta")
-    .then((response) => response.json())
-    .then((body: { result?: { status?: string; offer?: unknown } }) => {
-      if (body.result?.status !== "ok") return "unknown";
-      const parsed = landingOfferSchema.safeParse(body.result.offer);
-      return parsed.success ? trialAnnouncement(parsed.data) : "unknown";
-    })
-    .catch(() => "unknown" as const);
-  return daysRequest;
+  return fetchOfferOnce().then((body) => {
+    if (body.result?.status !== "ok") return "unknown";
+    const parsed = landingOfferSchema.safeParse(body.result.offer);
+    return parsed.success ? trialAnnouncement(parsed.data) : "unknown";
+  });
 }
 
-/**
- * O HTML nasce com "Ver planos". O número de dias só entra depois da oferta
- * publicada, para a página estática não afirmar um teste que não está nela.
- */
-export function TrialCta({
-  className,
-  describedBy,
-}: {
-  className: string;
-  describedBy?: string;
-}) {
-  const [label, setLabel] = useState<string>(FINAL_CTA.primary);
+/** Estado do teste: o que o servidor já sabia e, depois, o que a oferta responde. */
+function usePublishedTrial(initial: TrialAnnouncement): TrialAnnouncement {
+  const [state, setState] = useState<TrialAnnouncement>(initial);
 
   useEffect(() => {
     let cancel = false;
-    void publishedTrialState().then((state) => {
-      if (cancel) return;
-      const next = trialCta(typeof state === "number" ? state : null);
-      if (next) setLabel(next);
+    void publishedTrialState().then((next) => {
+      if (!cancel && next !== "unknown") setState(next);
     });
     return () => {
       cancel = true;
     };
   }, []);
+
+  return state;
+}
+
+function ctaLabel(state: TrialAnnouncement): string {
+  return (
+    trialCta(typeof state === "number" ? state : null) ?? FINAL_CTA.primary
+  );
+}
+
+/**
+ * Sem oferta, o botão diz "Ver planos". Com dias publicados, anuncia esses
+ * dias, nunca um número fixo.
+ */
+export function TrialCta({
+  className,
+  describedBy,
+  initial = "unknown",
+}: {
+  className: string;
+  describedBy?: string;
+  initial?: TrialAnnouncement;
+}) {
+  const label = ctaLabel(usePublishedTrial(initial));
 
   return (
     <a
@@ -71,55 +80,56 @@ export function TrialCta({
   );
 }
 
-/** Nota que acompanha o botão. Só afirma dias depois que a oferta responde. */
+/** Nota que acompanha o botão. Só afirma dias que a oferta publicou. */
 export function LandingTrialNote({
   id,
   className,
+  initial = "unknown",
 }: {
   id?: string;
   className: string;
+  initial?: TrialAnnouncement;
 }) {
-  const [text, setText] = useState(trialNote("unknown"));
-
-  useEffect(() => {
-    let cancel = false;
-    void publishedTrialState().then((state) => {
-      if (!cancel) setText(trialNote(state));
-    });
-    return () => {
-      cancel = true;
-    };
-  }, []);
-
+  const state = usePublishedTrial(initial);
   return (
     <p id={id} className={className}>
-      {text}
+      {trialNote(state)}
     </p>
   );
 }
 
-/** Resposta da FAQ do teste. O HTML nasce sem um número inventado. */
-export function LandingTrialFaqAnswer() {
-  const [text, setText] = useState(trialFaqAnswer("unknown"));
+/** Selo do hero. Some quando o teste está desligado ou ainda desconhecido. */
+export function LandingTrialBadge({
+  className,
+  initial = "unknown",
+}: {
+  className: string;
+  initial?: TrialAnnouncement;
+}) {
+  const state = usePublishedTrial(initial);
+  const text = trialBadge(typeof state === "number" ? state : null);
+  if (!text) return null;
+  return <p className={className}>{text}</p>;
+}
 
-  useEffect(() => {
-    let cancel = false;
-    void publishedTrialState().then((state) => {
-      if (!cancel) setText(trialFaqAnswer(state));
-    });
-    return () => {
-      cancel = true;
-    };
-  }, []);
-
-  return <>{text}</>;
+/** Resposta da FAQ do teste, no mesmo critério da nota. */
+export function LandingTrialFaqAnswer({
+  initial = "unknown",
+}: {
+  initial?: TrialAnnouncement;
+}) {
+  return <>{trialFaqAnswer(usePublishedTrial(initial))}</>;
 }
 
 /**
  * Barra estreita, só no telemóvel, depois da rolagem e da decisão de cookies.
  * Enquanto o aviso está na base da tela, esta barra não entra.
  */
-export function LandingMobileBar() {
+export function LandingMobileBar({
+  trial = "unknown",
+}: {
+  trial?: TrialAnnouncement;
+}) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -151,7 +161,10 @@ export function LandingMobileBar() {
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
       >
         <div className="mx-auto flex max-w-6xl items-center gap-2">
-          <TrialCta className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-legis-gold px-3 text-sm text-legis-navy-dark" />
+          <TrialCta
+            initial={trial}
+            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-legis-gold px-3 text-sm text-legis-navy-dark"
+          />
           <a
             href={`mailto:${CONTACT_EMAIL}`}
             className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/20 px-3 text-sm text-neutral-white"

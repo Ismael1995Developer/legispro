@@ -1,78 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  LandingAddons,
-  LandingBento,
-  LandingShowcase,
-  LandingSteps,
-  LandingWaitlist,
-} from "./LandingSections";
-import { LandingPlans } from "./LandingPlans";
+import { LandingBento, LandingShowcase, LandingSteps } from "./LandingSections";
 import { LandingVideos } from "./LandingVideos";
-import type { OfferResult } from "@/lib/landing/offer";
-import type { PublicWaitlist } from "@/lib/landing/waitlist";
-
-type OfferBody = { result?: OfferResult; base?: unknown };
-type WaitBody = { list?: PublicWaitlist | null };
-
-function isOfferResult(value: OfferResult | undefined): value is OfferResult {
-  return value?.status === "ok" || value?.status === "unavailable";
-}
 
 /**
- * Tudo abaixo da dobra. O HTML em cache da home não traz planos, add-ons
- * nem o texto da lista: isso chega depois, igual para quem já aceitou o
- * pixel e para quem ainda não decidiu.
+ * Demonstração interativa, módulos, vídeos e passos: pesados e sem preço.
+ * Planos e extras não moram aqui; chegam no HTML (`LandingOfferSections`).
  */
 export function LandingDeferred() {
-  const [offer, setOffer] = useState<OfferResult | null>(null);
-  const [base, setBase] = useState<string | null>(null);
-  const [list, setList] = useState<PublicWaitlist | null>(null);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    let cancel = false;
-    void Promise.all([
-      fetch("/api/landing/oferta").then((response) => response.json()),
-      fetch("/api/landing/lista-espera").then((response) => response.json()),
-    ])
-      .then(([offerBody, waitBody]: [OfferBody, WaitBody]) => {
-        if (cancel) return;
-        setOffer(
-          isOfferResult(offerBody.result)
-            ? offerBody.result
-            : { status: "unavailable", reason: "error" },
-        );
-        setBase(typeof offerBody.base === "string" ? offerBody.base : null);
-        setList(waitBody.list ?? null);
-        setReady(true);
-      })
-      .catch(() => {
-        if (cancel) return;
-        setOffer({ status: "unavailable", reason: "error" });
-        setReady(true);
-      });
-    return () => {
-      cancel = true;
-    };
-  }, []);
-
   return (
     <>
       <LandingShowcase />
       <LandingBento />
       <LandingVideos />
       <LandingSteps />
-      {ready && offer ? (
-        <>
-          <LandingPlans result={offer} base={base} />
-          <LandingAddons offer={offer.status === "ok" ? offer.offer : null} />
-          {list?.open ? <LandingWaitlist list={list} /> : null}
-        </>
-      ) : (
-        <div className="min-h-40" aria-busy="true" />
-      )}
     </>
   );
 }
