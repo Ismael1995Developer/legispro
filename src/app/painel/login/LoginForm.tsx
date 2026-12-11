@@ -8,11 +8,19 @@ import { Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Switch from "@/components/ui/switch";
 import { BRAND } from "@/config/brand";
+import {
+  LoginHumanCheck,
+  sendLoginRequest,
+  type LoginSendResult,
+} from "@/lib/security/login-human-check";
 import { mountLoginTurnstile } from "@/lib/security/turnstile-client";
 
 const TURNSTILE_SITE_KEY = (
   process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || ""
 ).trim();
+
+const HUMAN_MISSING = "Confirme que você é uma pessoa antes de entrar.";
+const HUMAN_RENEWING = "Aguarde a verificação humana e tente de novo.";
 
 export default function LoginForm({
   clearOrphanSupport = false,
@@ -33,8 +41,8 @@ export default function LoginForm({
   // Feature-048.6: contratação pendente ou conta suspensa levam à área de planos.
   const [planoUrl, setPlanoUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const turnstileHost = useRef<HTMLDivElement>(null);
+  const humanCheck = useRef(new LoginHumanCheck(Boolean(TURNSTILE_SITE_KEY)));
 
   useEffect(() => {
     if (!clearOrphanSupport) return;
@@ -66,49 +74,60 @@ export default function LoginForm({
   useEffect(() => {
     const host = turnstileHost.current;
     if (!host || !TURNSTILE_SITE_KEY) return;
+    const check = humanCheck.current;
     let remove = () => undefined as void;
     let alive = true;
     void mountLoginTurnstile(host, (token) => {
-      if (alive) setTurnstileToken(token);
-    }).then((cleanup) => {
-      if (!alive) cleanup();
-      else remove = cleanup;
+      if (alive) check.receive(token);
+    }).then((widget) => {
+      if (!alive) {
+        widget.remove();
+        return;
+      }
+      remove = widget.remove;
+      check.attach(widget);
     });
     return () => {
       alive = false;
+      check.attach(null);
       remove();
     };
   }, []);
+
+  const readHiddenToken = () =>
+    turnstileHost.current?.querySelector<HTMLInputElement>(
+      "input[name='cf-turnstile-response']",
+    )?.value;
+
+  const sendFailureMessage = (
+    result: Exclude<LoginSendResult, { kind: "response" }>,
+  ) => {
+    if (result.kind === "network") return "Erro de conexão. Tente novamente.";
+    return result.block === "renewing" ? HUMAN_RENEWING : HUMAN_MISSING;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setPlanoUrl(null);
-    const humanToken =
-      turnstileToken ||
-      turnstileHost.current?.querySelector<HTMLInputElement>(
-        "input[name='cf-turnstile-response']",
-      )?.value ||
-      "";
-    if (TURNSTILE_SITE_KEY && !humanToken) {
-      setError("Confirme que você é uma pessoa antes de entrar.");
-      return;
-    }
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const result = await sendLoginRequest({
+        check: humanCheck.current,
+        readFallback: readHiddenToken,
+        body: {
           email,
           password,
           stayLoggedIn,
           unlockCode: needsCode ? unlockCode : undefined,
-          turnstileToken: humanToken || undefined,
-        }),
+        },
       });
-      const data = await res.json();
-      if (!res.ok) {
+      if (result.kind !== "response") {
+        setError(sendFailureMessage(result));
+        return;
+      }
+      const { data } = result;
+      if (!result.ok) {
         if (data.locked === true) setNeedsCode(true);
         setError(data.error || "Não foi possível entrar.");
         if (
@@ -126,8 +145,6 @@ export default function LoginForm({
       }
       router.push("/painel");
       router.refresh();
-    } catch {
-      setError("Erro de conexão. Tente novamente.");
     } finally {
       setLoading(false);
     }
@@ -137,21 +154,18 @@ export default function LoginForm({
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          email,
-          password,
-          stayLoggedIn,
-          resendCode: true,
-        }),
+      const result = await sendLoginRequest({
+        check: humanCheck.current,
+        readFallback: readHiddenToken,
+        renewAfter: "always",
+        body: { email, password, stayLoggedIn, resendCode: true },
       });
-      const data = await res.json();
-      if (data.locked === true) setNeedsCode(true);
-      setError(data.error || "Não foi possível reenviar o código.");
-    } catch {
-      setError("Erro de conexão. Tente novamente.");
+      if (result.kind !== "response") {
+        setError(sendFailureMessage(result));
+        return;
+      }
+      if (result.data.locked === true) setNeedsCode(true);
+      setError(result.data.error || "Não foi possível reenviar o código.");
     } finally {
       setLoading(false);
     }

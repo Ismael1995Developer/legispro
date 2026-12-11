@@ -119,11 +119,37 @@ describe("getTurnstileToken", () => {
     const fake = install("/painel/login");
     const host = { style: {} } as HTMLElement;
     const { mountLoginTurnstile } = await load();
-    const remove = await mountLoginTurnstile(host, () => undefined);
+    const widget = await mountLoginTurnstile(host, () => undefined);
     expect(fake.api.render).toHaveBeenCalledTimes(1);
     expect(fake.lastOpts().appearance).toBe("always");
     expect(fake.lastOpts().sitekey).toBe("site-key-de-teste");
-    expect(() => remove()).not.toThrow();
+    expect(() => widget.remove()).not.toThrow();
+  });
+
+  it("login: reset limpa o token e reseta o widget montado", async () => {
+    const fake = install("/painel/login");
+    const host = { style: {} } as HTMLElement;
+    const tokens: Array<string | null> = [];
+    const { mountLoginTurnstile } = await load();
+    const widget = await mountLoginTurnstile(host, (t) => tokens.push(t));
+    (fake.lastOpts().callback as (t: string) => void)("token-1");
+    widget.reset();
+    expect(fake.api.reset).toHaveBeenCalledWith("widget-1");
+    expect(tokens).toEqual(["token-1", null]);
+  });
+
+  it("login sem site key: reset e remove não fazem nada", async () => {
+    vi.stubEnv("NEXT_PUBLIC_TURNSTILE_SITE_KEY", "");
+    const fake = install("/painel/login");
+    const { mountLoginTurnstile } = await load();
+    const widget = await mountLoginTurnstile(
+      { style: {} } as HTMLElement,
+      () => undefined,
+    );
+    widget.reset();
+    widget.remove();
+    expect(fake.api.render).not.toHaveBeenCalled();
+    expect(fake.api.reset).not.toHaveBeenCalled();
   });
 
   it("página pública: renderiza em modo managed e devolve o token", async () => {
