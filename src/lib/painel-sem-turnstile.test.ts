@@ -3,9 +3,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 /**
- * Feature-051 — o painel (/painel e filhas) nunca carrega o Turnstile: nenhum
- * arquivo das rotas ou dos componentes do painel importa o helper do widget,
- * o sync do CRM ou o hook comportamental (que dispara o widget).
+ * Feature-051 — o painel não carrega o Turnstile do site público. A única
+ * exceção é a tela de login, que mostra a verificação humana. O restante não
+ * importa o widget, o sync do CRM nem o hook comportamental.
  */
 
 const SRC = path.resolve(__dirname, "..");
@@ -33,6 +33,13 @@ describe("painel sem Turnstile", () => {
       ...files(path.join(SRC, "components", "painel")),
     ].filter((f) => {
       const src = fs.readFileSync(f, "utf8");
+      const rel = path.relative(SRC, f).replaceAll("\\", "/");
+      if (rel === "app/painel/login/LoginForm.tsx") {
+        return (
+          src.includes("behavior-tracker/crm-sync") ||
+          src.includes("useBehaviorIntelligence")
+        );
+      }
       return PROIBIDOS.some((p) => src.includes(p));
     });
     expect(culpados.map((f) => path.relative(SRC, f))).toEqual([]);

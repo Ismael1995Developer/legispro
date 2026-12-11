@@ -33,6 +33,23 @@ import {
 } from "./period";
 import { toDateOnlyRange } from "@/lib/dashboard/date";
 import { dateOnlyKey } from "@/lib/datas";
+import {
+  isOutsideResult,
+  resolveEntryNature,
+  type EntryNature,
+} from "@/lib/financeiro/nature";
+import { getMetaSpendInFinance } from "@/lib/marketing/spend-settings";
+import { marketingCostForResult } from "@/lib/marketing/spend-contract";
+import { formatCnj } from "@/lib/processos/cnj";
+import {
+  buildBreakdown,
+  dimensionKey,
+  isResultCost,
+  UNLINKED_KEY,
+  type AttributedEntry,
+  type Breakdown,
+  type BreakdownDimension,
+} from "./allocation";
 import type { MarketingChannel } from "@/lib/marketing/channels";
 import { MARKETING_CHANNELS, isPaidChannel } from "@/lib/marketing/channels";
 import {
@@ -166,6 +183,12 @@ function sumExpenseAmount(entry: {
   );
 }
 
+const natureFields = {
+  nature: true,
+  partnerLawyerId: true,
+  partnerPayoutInstallmentId: true,
+} satisfies Prisma.FinancialEntrySelect;
+
 const revenueSelect = {
   amount: true,
   paidAmount: true,
@@ -173,6 +196,7 @@ const revenueSelect = {
   category: true,
   clientId: true,
   processId: true,
+  ...natureFields,
   ...officeRevenueRelation,
 } satisfies Prisma.FinancialEntrySelect;
 
@@ -183,7 +207,21 @@ const expenseSelect = {
   category: true,
   clientId: true,
   processId: true,
+  externalSource: true,
+  ...natureFields,
 } satisfies Prisma.FinancialEntrySelect;
+
+type NatureRow = {
+  nature?: string | null;
+  category: string | null;
+  partnerLawyerId?: number | null;
+  partnerPayoutInstallmentId?: number | null;
+};
+
+/** Natureza efetiva (Fase 2) da linha já filtrada por tipo. */
+function natureOf(type: "receita" | "despesa", row: NatureRow): EntryNature {
+  return resolveEntryNature({ ...row, type });
+}
 
 /**
  * Filtro de processo (tenant/área/responsável/cliente/processo) — aplicado
@@ -253,6 +291,7 @@ async function fetchPeriodEntries(
     clientId: number | null;
     processId: number | null;
     category: string | null;
+    externalSource?: string | null;
   }[];
 }> {
   const paidAt = dateOnlyPeriod(range);
@@ -305,7 +344,12 @@ async function fetchPeriodEntries(
     }),
   ]);
 
-  return { receita, despesa };
+  // Fora do resultado (distribuição de lucro, aporte, transferência, valor
+  // do cliente): nunca é receita nem custo da rentabilidade.
+  return {
+    receita: receita.filter((e) => !isOutsideResult(natureOf("receita", e))),
+    despesa: despesa.filter((e) => !isOutsideResult(natureOf("despesa", e))),
+  };
 }
 
 /** Gasto real sincronizado da Meta no período — única fonte para o canal
@@ -347,6 +391,7 @@ export async function getProfitabilitySummary(
     investimentoMarketing,
     lifetimeRevenueByClient,
     metaSpend,
+    metaSpendInFinance,
   ] = await Promise.all([
     fetchPeriodEntries(range, filters, tenantId),
     fetchPeriodEntries(
@@ -413,6 +458,7 @@ export async function getProfitabilitySummary(
     }),
     getLifetimeRevenueByClient(tenantId),
     getMetaSpendInPeriod(range, tenantId),
+    getMetaSpendInFinance(tenantId),
   ]);
 
   const revenueSplit = sumSplits(receita.map(splitOfficeRevenue));
@@ -474,6 +520,25 @@ export async function getProfitabilitySummary(
   const investimento =
     decimalToNumber(investimentoMarketing._sum.amount) + metaSpend;
 
+  const toCents = (value: number) => Math.round(value * 100);
+  const marketingExpenses = despesa.filter(
+    (e) => natureOf("despesa", e) === "marketing",
+  );
+  const marketingCost = marketingCostForResult({
+    financeCents: toCents(
+      marketingExpenses.reduce((s, e) => s + sumExpenseAmount(e), 0),
+    ),
+    financeFromMetaCents: toCents(
+      marketingExpenses
+        .filter((e) => e.externalSource === "meta_ads")
+        .reduce((s, e) => s + sumExpenseAmount(e), 0),
+    ),
+    metaSyncCents: toCents(metaSpend),
+    manualCents: toCents(decimalToNumber(investimentoMarketing._sum.amount)),
+    metaSpendInFinance,
+  });
+  const metaForaDoFinanceiro = marketingCost.metaOutsideFinanceCents / 100;
+
   return {
     period: range,
     receita: revenueSplit.total,
@@ -497,6 +562,11 @@ export async function getProfitabilitySummary(
     cac: investimento > 0 ? calculateCAC(investimento, novosClientes) : null,
     cpl: null, // calculado na aba Marketing (precisa de leads por canal); aqui ficaria ambíguo sem canal
     investimentoMarketing: investimento,
+    marketingNoResultado: {
+      metaSpendInFinance,
+      metaForaDoFinanceiro,
+      resultadoComMeta: resultado - metaForaDoFinanceiro,
+    },
     roas: calculateROAS(revenueSplit.total, investimento),
     honorarios: {
       previsto: honorariosPrevisto,
@@ -981,6 +1051,128 @@ export async function getProcessProfitability(
       };
     })
     .sort((a, b) => b.resultado - a.resultado);
+}
+
+/* --------------------------- cortes e rateio (F8) -------------------------- */
+
+const hasAnyFilter = (f: RentabilidadeFilters) =>
+  Boolean(f.area || f.responsibleId || f.processId || f.clientId);
+
+/** Margem direta por cliente, processo, contrato, área, responsável ou tipo
+ * de serviço; com `allocate`, também o resultado após rateio proporcional à
+ * receita (pool e base sempre do escritório inteiro no período). */
+export async function getProfitabilityBreakdown(
+  range: RentabilidadePeriodRange,
+  filters: RentabilidadeFilters,
+  tenantId: string,
+  dimension: BreakdownDimension,
+  allocate: boolean,
+): Promise<Breakdown> {
+  const scoped = await fetchPeriodEntries(range, filters, tenantId);
+  const whole =
+    allocate && hasAnyFilter(filters)
+      ? await fetchPeriodEntries(range, {}, tenantId)
+      : scoped;
+
+  const processIds = new Set<number>();
+  const clientIds = new Set<number>();
+  for (const e of [...scoped.receita, ...scoped.despesa]) {
+    if (e.processId != null) processIds.add(e.processId);
+    if (e.clientId != null) clientIds.add(e.clientId);
+  }
+  const processes = processIds.size
+    ? await prisma.process.findMany({
+        where: { id: { in: [...processIds] }, tenantId },
+        select: {
+          id: true,
+          processNumber: true,
+          internalNumber: true,
+          area: true,
+          contractId: true,
+          clientId: true,
+          responsibleLawyerId: true,
+          responsibleLawyer: { select: { name: true } },
+        },
+      })
+    : [];
+  for (const p of processes) clientIds.add(p.clientId);
+  const clients = clientIds.size
+    ? await prisma.client.findMany({
+        where: { id: { in: [...clientIds] }, tenantId },
+        select: { id: true, name: true },
+      })
+    : [];
+  const processById = new Map(processes.map((p) => [p.id, p]));
+  const clientName = new Map(clients.map((c) => [c.id, c.name]));
+
+  const attribute = (
+    kind: "revenue" | "cost",
+    cents: number,
+    nature: EntryNature,
+    e: { clientId: number | null; processId: number | null },
+  ): AttributedEntry => {
+    const p = e.processId != null ? processById.get(e.processId) : undefined;
+    const clientId = e.clientId ?? p?.clientId ?? null;
+    const { key, label } = dimensionKey(dimension, {
+      clientId,
+      clientName: clientId != null ? (clientName.get(clientId) ?? null) : null,
+      processId: e.processId,
+      processLabel: p
+        ? p.processNumber
+          ? formatCnj(p.processNumber)
+          : p.internalNumber
+        : null,
+      contractId: p?.contractId ?? null,
+      area: p?.area ?? null,
+      responsibleId: p?.responsibleLawyerId ?? null,
+      responsibleName: p?.responsibleLawyer?.name ?? null,
+    });
+    return { kind, cents, key, label, nature };
+  };
+
+  const entries: AttributedEntry[] = [
+    ...scoped.receita.map((e) =>
+      attribute(
+        "revenue",
+        Math.round(splitOfficeRevenue(e).total * 100),
+        natureOf("receita", e),
+        e,
+      ),
+    ),
+    ...scoped.despesa.map((e) =>
+      attribute(
+        "cost",
+        Math.round(sumExpenseAmount(e) * 100),
+        natureOf("despesa", e),
+        e,
+      ),
+    ),
+  ];
+
+  const allocation = allocate
+    ? {
+        basisCents: whole.receita.reduce(
+          (s, e) => s + Math.round(splitOfficeRevenue(e).total * 100),
+          0,
+        ),
+        pool: whole.despesa
+          .filter(
+            (e) =>
+              e.clientId == null &&
+              e.processId == null &&
+              isResultCost(natureOf("despesa", e)),
+          )
+          .map((e): AttributedEntry => ({
+            kind: "cost",
+            cents: Math.round(sumExpenseAmount(e) * 100),
+            key: UNLINKED_KEY,
+            label: "Sem vínculo",
+            nature: natureOf("despesa", e),
+          })),
+      }
+    : null;
+
+  return buildBreakdown(entries, { allocation });
 }
 
 /** Fase 1.2C — IDOR corrigido: `findFirst({ id, tenantId })`, antes

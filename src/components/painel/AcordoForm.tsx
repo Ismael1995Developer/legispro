@@ -7,7 +7,15 @@ import { ArrowLeft, RotateCcw, Save, Sparkles } from "lucide-react";
 import { EntityCombobox, type ComboboxOption } from "./agenda/EntityCombobox";
 import { fetchClientOptions, fetchProcessOptions } from "./agenda/pickers";
 import { createAgreementSchema } from "@/lib/acordos/validation";
-import { buildUniformInstallments } from "@/lib/acordos/status";
+import {
+  AgreementPlanError,
+  planAgreementInstallments,
+  type AgreementPlanInput,
+} from "@/lib/acordos/plan";
+import {
+  AGREEMENT_DIRECTION_LABELS,
+  type AgreementDirection,
+} from "@/lib/acordos/direction";
 import { formatBRL } from "@/lib/financeiro/labels";
 import { fetchWithConfirmation } from "@/lib/financeiro/confirm-client";
 import { Button } from "@/components/ui/button";
@@ -16,6 +24,7 @@ import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { cn } from "@/lib/utils";
 import { BrDateInput } from "@/components/ui/BrDateInput";
 import { formatDateBR } from "@/lib/datas";
+import { newRequestKey } from "@/lib/request-key";
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
@@ -38,6 +47,9 @@ interface Row {
   succumbencyFeeAmount: number;
   /** Obrigatória quando o honorário passa do valor final da parcela. */
   feeOverrideReason?: string;
+  isDownPayment: boolean;
+  /** Valor gerado pelo plano — alvo do "restaurar". */
+  defaultBase: number;
 }
 
 type FeeMode = "percent" | "fixed";
@@ -66,33 +78,29 @@ function computeFeeFromConfig(finalAmount: number, config: FeeConfig): number {
     : config.fixed;
 }
 
+/** Lança `AgreementPlanError` com mensagem pronta para o usuário. */
 function buildRows(
-  count: number,
-  amount: number,
-  firstDueDate: string,
-  frequency: "weekly" | "fortnightly" | "monthly",
+  plan: AgreementPlanInput,
   fee: FeeConfig,
   succumbency: SuccumbencyConfig,
 ): Row[] {
-  if (!count || !amount || !firstDueDate) return [];
-  return buildUniformInstallments(count, amount, firstDueDate, frequency).map(
-    (item, index) => {
-      const final =
-        item.baseAmount + item.adjustmentAmount - item.discountAmount;
-      return {
-        key: `${Date.now()}-${index}`,
-        dueDate: item.dueDate,
-        baseAmount: item.baseAmount,
-        adjustmentAmount: item.adjustmentAmount,
-        discountAmount: item.discountAmount,
-        customNote: "",
-        feeAmount: computeFeeFromConfig(final, fee),
-        succumbencyFeeAmount: succumbency.enabled
-          ? computeFeeFromConfig(final, succumbency)
-          : 0,
-      };
-    },
-  );
+  return planAgreementInstallments(plan).map((item, index) => {
+    const final = item.baseAmount + item.adjustmentAmount - item.discountAmount;
+    return {
+      key: `${Date.now()}-${index}`,
+      dueDate: item.dueDate,
+      baseAmount: item.baseAmount,
+      adjustmentAmount: item.adjustmentAmount,
+      discountAmount: item.discountAmount,
+      customNote: "",
+      feeAmount: computeFeeFromConfig(final, fee),
+      succumbencyFeeAmount: succumbency.enabled
+        ? computeFeeFromConfig(final, succumbency)
+        : 0,
+      isDownPayment: item.isDownPayment,
+      defaultBase: item.baseAmount,
+    };
+  });
 }
 
 export default function AcordoForm({
@@ -109,8 +117,16 @@ export default function AcordoForm({
   const [responsibleId, setResponsibleId] = useState("");
   const [notes, setNotes] = useState("");
 
+  const [direction, setDirection] = useState<AgreementDirection>("receber");
+  const [planMode, setPlanMode] = useState<"por_parcela" | "por_total">(
+    "por_parcela",
+  );
   const [planCount, setPlanCount] = useState("1");
   const [planAmount, setPlanAmount] = useState(0);
+  const [planTotalAmount, setPlanTotalAmount] = useState(0);
+  const [hasDownPayment, setHasDownPayment] = useState(false);
+  const [downAmount, setDownAmount] = useState(0);
+  const [downDueDate, setDownDueDate] = useState("");
   const [planFirstDueDate, setPlanFirstDueDate] = useState("");
   const [planFrequency, setPlanFrequency] = useState<
     "weekly" | "fortnightly" | "monthly"
@@ -148,6 +164,9 @@ export default function AcordoForm({
   // só reflete no próximo render, o que não é rápido o suficiente para
   // bloquear dois cliques quase simultâneos no botão de confirmar.
   const submittingRef = useRef(false);
+  // Uma chave por formulário: reenvio depois de timeout ou erro de rede
+  // devolve o MESMO acordo no servidor, nunca cria outro.
+  const [requestKey] = useState(newRequestKey);
 
   useEffect(() => {
     fetch("/api/painel/advogados")
@@ -190,16 +209,31 @@ export default function AcordoForm({
     ) {
       return;
     }
-    setRows(
-      buildRows(
-        Number(planCount) || 0,
-        planAmount,
-        planFirstDueDate,
-        planFrequency,
-        feeConfig,
-        succumbencyConfig,
-      ),
-    );
+    const common = {
+      count: Number(planCount) || 0,
+      firstDueDate: planFirstDueDate,
+      frequency: planFrequency,
+      downPayment: hasDownPayment
+        ? { amount: downAmount, dueDate: downDueDate }
+        : null,
+    };
+    const plan: AgreementPlanInput =
+      planMode === "por_total"
+        ? { ...common, mode: "por_total", total: planTotalAmount }
+        : { ...common, mode: "por_parcela", amount: planAmount };
+    try {
+      setRows(buildRows(plan, feeConfig, succumbencyConfig));
+      setError(null);
+    } catch (cause) {
+      if (!(cause instanceof AgreementPlanError)) throw cause;
+      setError(cause.message);
+    }
+  }
+
+  function changeDirection(next: AgreementDirection) {
+    setDirection(next);
+    // Valor a pagar não tem honorário nem repasse ao cliente.
+    if (next === "pagar") setHasClientSplit(false);
   }
 
   function updateRow(key: string, patch: Partial<Row>) {
@@ -209,14 +243,16 @@ export default function AcordoForm({
   }
 
   function restoreRow(key: string) {
+    const row = rows.find((r) => r.key === key);
+    if (!row) return;
     updateRow(key, {
-      baseAmount: planAmount,
+      baseAmount: row.defaultBase,
       adjustmentAmount: 0,
       discountAmount: 0,
       customNote: "",
-      feeAmount: computeFeeFromConfig(planAmount, feeConfig),
+      feeAmount: computeFeeFromConfig(row.defaultBase, feeConfig),
       succumbencyFeeAmount: succumbencyConfig.enabled
-        ? computeFeeFromConfig(planAmount, succumbencyConfig)
+        ? computeFeeFromConfig(row.defaultBase, succumbencyConfig)
         : 0,
     });
   }
@@ -303,7 +339,10 @@ export default function AcordoForm({
       processId: noProcess ? undefined : linkedProcess?.id,
       responsibleId: responsibleId || undefined,
       notes,
+      requestKey,
+      direction,
       installments: rows.map((row) => ({
+        isDownPayment: row.isDownPayment || undefined,
         dueDate: row.dueDate,
         baseAmount: row.baseAmount,
         adjustmentAmount: row.adjustmentAmount,
@@ -358,6 +397,9 @@ export default function AcordoForm({
     }
   }
 
+  const regularCount = rows.filter((r) => !r.isDownPayment).length;
+  const firstRegular = rows.find((r) => !r.isDownPayment);
+
   const responsibleName = users.find(
     (u) => String(u.id) === responsibleId,
   )?.name;
@@ -368,8 +410,8 @@ export default function AcordoForm({
         <div>
           <h1 className="text-xl font-bold text-gray-900">Novo acordo</h1>
           <p className="text-sm text-gray-500">
-            Acordo jurídico é sempre uma receita a receber — as parcelas geram
-            lançamentos no Financeiro automaticamente.
+            As parcelas geram lançamentos conforme a natureza: dinheiro do
+            cliente, honorários do escritório ou valores a pagar.
           </p>
         </div>
         <Link
@@ -473,19 +515,83 @@ export default function AcordoForm({
               <h2 className="text-sm font-semibold text-gray-900">
                 Plano de parcelas
               </h2>
-              <label className="mt-2 flex items-start gap-2 text-sm text-gray-600">
-                <input
-                  type="checkbox"
-                  checked={hasClientSplit}
-                  onChange={(e) => setHasClientSplit(e.target.checked)}
-                  className="mt-0.5 rounded border-gray-300 text-brand-primary focus:ring-brand-primary/30"
-                />
-                <span>
-                  Este acordo inclui valor destinado ao cliente (o valor da
-                  parcela não é 100% honorário do escritório)
-                </span>
-              </label>
+              <fieldset className="mt-3">
+                <legend className="mb-1 text-sm font-medium text-gray-700">
+                  Direção do acordo
+                </legend>
+                <div className="flex flex-wrap gap-2">
+                  {(["receber", "pagar"] as const).map((value) => (
+                    <label
+                      key={value}
+                      className={cn(
+                        "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm",
+                        direction === value
+                          ? "border-brand-primary bg-brand-primary-light text-brand-primary-active"
+                          : "border-gray-200 text-gray-600",
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="agreement-direction"
+                        value={value}
+                        checked={direction === value}
+                        onChange={() => changeDirection(value)}
+                        className="text-brand-primary focus:ring-brand-primary/30"
+                      />
+                      {AGREEMENT_DIRECTION_LABELS[value]}
+                    </label>
+                  ))}
+                </div>
+                {direction === "pagar" && (
+                  <p className="mt-1 text-xs text-gray-500">
+                    As parcelas viram despesas a pagar — sem honorários nem
+                    repasse ao cliente.
+                  </p>
+                )}
+              </fieldset>
+              {direction === "receber" && (
+                <label className="mt-2 flex items-start gap-2 text-sm text-gray-600">
+                  <input
+                    type="checkbox"
+                    checked={hasClientSplit}
+                    onChange={(e) => setHasClientSplit(e.target.checked)}
+                    className="mt-0.5 rounded border-gray-300 text-brand-primary focus:ring-brand-primary/30"
+                  />
+                  <span>
+                    Este acordo inclui valor destinado ao cliente (o valor da
+                    parcela não é 100% honorário do escritório)
+                  </span>
+                </label>
+              )}
             </div>
+            <fieldset>
+              <legend className="mb-1 text-sm font-medium text-gray-700">
+                Gerar parcelas
+              </legend>
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    ["por_parcela", "Pelo valor de cada parcela"],
+                    ["por_total", "Pelo valor total"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label
+                    key={value}
+                    className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border border-gray-200 px-3 text-sm text-gray-600"
+                  >
+                    <input
+                      type="radio"
+                      name="agreement-plan-mode"
+                      value={value}
+                      checked={planMode === value}
+                      onChange={() => setPlanMode(value)}
+                      className="text-brand-primary focus:ring-brand-primary/30"
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
               <label>
                 <span className="mb-1 block text-sm font-medium text-gray-700">
@@ -500,11 +606,19 @@ export default function AcordoForm({
                   className={inputClass}
                 />
               </label>
-              <CurrencyInput
-                label="Valor de cada parcela *"
-                value={planAmount}
-                onChange={setPlanAmount}
-              />
+              {planMode === "por_total" ? (
+                <CurrencyInput
+                  label="Valor total do acordo *"
+                  value={planTotalAmount}
+                  onChange={setPlanTotalAmount}
+                />
+              ) : (
+                <CurrencyInput
+                  label="Valor de cada parcela *"
+                  value={planAmount}
+                  onChange={setPlanAmount}
+                />
+              )}
               <label>
                 <span className="mb-1 block text-sm font-medium text-gray-700">
                   Primeiro vencimento *
@@ -531,6 +645,42 @@ export default function AcordoForm({
                   <option value="weekly">Semanal</option>
                 </Select>
               </label>
+            </div>
+
+            <div className="space-y-3">
+              <label className="flex min-h-11 items-center gap-2 text-sm text-gray-600">
+                <input
+                  type="checkbox"
+                  checked={hasDownPayment}
+                  onChange={(e) => setHasDownPayment(e.target.checked)}
+                  className="rounded border-gray-300 text-brand-primary focus:ring-brand-primary/30"
+                />
+                Tem entrada
+                {planMode === "por_total" && (
+                  <span className="text-xs text-gray-400">
+                    (sai do total antes de dividir as parcelas)
+                  </span>
+                )}
+              </label>
+              {hasDownPayment && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+                  <CurrencyInput
+                    label="Valor da entrada *"
+                    value={downAmount}
+                    onChange={setDownAmount}
+                  />
+                  <label>
+                    <span className="mb-1 block text-sm font-medium text-gray-700">
+                      Data da entrada *
+                    </span>
+                    <BrDateInput
+                      value={downDueDate}
+                      onChange={(value) => setDownDueDate(value)}
+                      className={inputClass}
+                    />
+                  </label>
+                </div>
+              )}
             </div>
 
             {hasClientSplit && (
@@ -627,7 +777,9 @@ export default function AcordoForm({
                           className={cn(customized && "bg-brand-primary-light")}
                         >
                           <td className="px-3 py-2 font-medium text-gray-700">
-                            {index + 1}/{rows.length}
+                            {row.isDownPayment
+                              ? "Entrada"
+                              : `${index + (rows[0]?.isDownPayment ? 0 : 1)}/${regularCount}`}
                             {customized && (
                               <span className="ml-1 rounded-full bg-brand-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand-primary-active">
                                 personalizada
@@ -803,12 +955,23 @@ export default function AcordoForm({
               }
             />
             <SummaryItem
-              label="Quantidade de parcelas"
-              value={String(rows.length)}
+              label="Direção"
+              value={AGREEMENT_DIRECTION_LABELS[direction]}
+              emphasis={direction === "pagar"}
             />
             <SummaryItem
+              label="Quantidade de parcelas"
+              value={String(regularCount)}
+            />
+            {rows[0]?.isDownPayment && (
+              <SummaryItem
+                label="Entrada"
+                value={`${formatBRL(rows[0].baseAmount)} em ${formatDateBR(rows[0].dueDate)}`}
+              />
+            )}
+            <SummaryItem
               label="Primeiro vencimento"
-              value={rows[0] ? formatDateBR(rows[0].dueDate) : "—"}
+              value={firstRegular ? formatDateBR(firstRegular.dueDate) : "—"}
             />
             <SummaryItem
               label="Periodicidade"

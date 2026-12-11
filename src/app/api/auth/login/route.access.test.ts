@@ -31,6 +31,7 @@ const request = (password: string, ip: string) =>
 beforeEach(async () => {
   vi.clearAllMocks();
   process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
+  delete process.env.TURNSTILE_SECRET_KEY;
   process.env.LEADFORGE_PLANO_URL = "https://lf.test/conta/plano";
   db.user.update.mockResolvedValue({});
   db.user.findUnique.mockResolvedValue({

@@ -22,10 +22,10 @@ import {
   PAYMENT_METHOD_LABELS,
   formatBRL,
 } from "@/lib/financeiro/labels";
-import type { EntryDetailResult } from "@/lib/financeiro/types";
-import { formatDateBR, parseDateInput, saoPauloDateKey } from "@/lib/datas";
-import { parseMoneyInput } from "@/lib/money";
+import type { EntryDetailResult, EntryDTO } from "@/lib/financeiro/types";
+import { formatDateBR } from "@/lib/datas";
 import { fetchWithConfirmation } from "@/lib/financeiro/confirm-client";
+import LiquidacaoModal from "@/components/painel/LiquidacaoModal";
 import { OCCURRENCE_CANCEL_NOTE } from "@/lib/financeiro/recurrence/presentation";
 
 export default function FinanceiroDetail({
@@ -60,61 +60,31 @@ export default function FinanceiroDetail({
     load();
   }, [load]);
 
-  const setPaid = async (id: number, paid: boolean) => {
-    const target =
+  // Baixa, parcial, abatimento, acréscimo e estorno: modal de liquidação.
+  const [settling, setSettling] = useState<EntryDTO | null>(null);
+  const openSettlement = (id: number) =>
+    setSettling(
       data?.title.find((item) => item.id === id) ??
-      (data?.entry.id === id ? data.entry : undefined);
-    let payload: Record<string, unknown> = { paid };
-    if (paid) {
-      const informed = window.prompt(
-        "Data efetiva do pagamento (DD/MM/AAAA):",
-        formatDateBR(saoPauloDateKey()),
-      );
-      if (!informed) return;
-      // O usuário informa DD/MM/AAAA; a API recebe o valor técnico YYYY-MM-DD.
-      const paidAt = parseDateInput(informed);
-      if (!paidAt) {
-        alert(
-          "Data inválida. Informe uma data que exista, no formato DD/MM/AAAA (ex.: 30/09/2026).",
-        );
-        return;
-      }
-      // Parcial: informa-se o que entrou agora; a API recebe o total pago.
-      const partial = target?.status === "parcial";
-      const alreadyPaid = partial ? (target?.paidAmount ?? 0) : 0;
-      const informedAmount = window.prompt(
-        partial
-          ? `Já pago ${formatBRL(alreadyPaid)}; saldo ${formatBRL(target?.remainingAmount ?? 0)}.\nValor recebido agora (R$):`
-          : "Valor efetivamente pago (R$) — menor que o valor deixa o lançamento parcial:",
-        String(
-          (partial ? target?.remainingAmount : target?.amount) ?? "",
-        ).replace(".", ","),
-      );
-      if (!informedAmount) return;
-      const nowPaid = parseMoneyInput(informedAmount);
-      if (!Number.isFinite(nowPaid) || nowPaid <= 0) {
-        alert("Valor inválido.");
-        return;
-      }
-      payload = {
-        paid: true,
-        paidAt,
-        paidAmount: Math.round((alreadyPaid + nowPaid) * 100) / 100,
-      };
-    }
+        (data?.entry.id === id ? data.entry : null),
+    );
+
+  /** Baixa antiga, sem histórico de liquidações: reabre pelo PATCH. */
+  const undoLegacyPaid = async (target: EntryDTO) => {
     setBusy(true);
     try {
       const {
         res,
         data: body,
         declined,
-      } = await fetchWithConfirmation(`/api/painel/financeiro/${id}`, {
+      } = await fetchWithConfirmation(`/api/painel/financeiro/${target.id}`, {
         method: "PATCH",
-        body: payload,
+        body: { paid: false },
       });
       if (declined) return;
-      if (res.ok) load();
-      else alert((body.error as string) || "Não foi possível atualizar.");
+      if (res.ok) {
+        setSettling(null);
+        load();
+      } else alert((body.error as string) || "Não foi possível atualizar.");
     } finally {
       setBusy(false);
     }
@@ -257,6 +227,12 @@ Motivo do cancelamento:`
             {isTitle &&
               ` · parcela ${entry.installmentNumber}/${entry.installmentTotal}`}
           </p>
+          {entry.originalAmount != null && (
+            <p className="text-sm text-gray-600 mt-1">
+              Valor original {formatBRL(entry.originalAmount)} (reduzido por
+              desconto, perda ou ajuste)
+            </p>
+          )}
           {entry.status === "parcial" && (
             <p className="text-sm text-sky-800 mt-1">
               Pago {formatBRL(entry.paidAmount ?? 0)} · falta{" "}
@@ -273,22 +249,25 @@ Motivo do cancelamento:`
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            onClick={() => setPaid(entry.id, entry.status !== "pago")}
-            disabled={busy}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors disabled:opacity-50"
-          >
-            {entry.status === "pago" ? (
-              <CircleCheck className="w-4 h-4" />
-            ) : (
-              <CircleDashed className="w-4 h-4" />
-            )}
-            {entry.status === "pago"
-              ? "Reabrir"
-              : entry.status === "parcial"
-                ? "Completar pagamento"
-                : "Dar baixa"}
-          </button>
+          {entry.status !== "cancelado" && (
+            <button
+              type="button"
+              onClick={() => openSettlement(entry.id)}
+              disabled={busy}
+              className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors disabled:opacity-50"
+            >
+              {entry.status === "pago" ? (
+                <CircleCheck className="w-4 h-4" aria-hidden />
+              ) : (
+                <CircleDashed className="w-4 h-4" aria-hidden />
+              )}
+              {entry.status === "pago"
+                ? "Liquidações"
+                : entry.status === "parcial"
+                  ? "Completar pagamento"
+                  : "Dar baixa"}
+            </button>
+          )}
           <Link
             href={`/painel/financeiro/${entryId}/editar`}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors"
@@ -480,10 +459,12 @@ Motivo do cancelamento:`
               return (
                 <li key={t.id} className="flex items-center gap-3 py-2.5">
                   <button
-                    onClick={() => setPaid(t.id, t.status !== "pago")}
-                    disabled={busy}
-                    title={t.status === "pago" ? "Reabrir" : "Dar baixa"}
-                    className="text-gray-400 hover:text-emerald-600 shrink-0"
+                    type="button"
+                    onClick={() => openSettlement(t.id)}
+                    disabled={busy || t.status === "cancelado"}
+                    title={t.status === "pago" ? "Liquidações" : "Dar baixa"}
+                    aria-label={`${t.status === "pago" ? "Liquidações" : "Dar baixa"} da parcela ${t.installmentNumber}`}
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center text-gray-400 hover:text-emerald-600 shrink-0"
                   >
                     {t.status === "pago" ? (
                       <CircleCheck className="w-5 h-5 text-emerald-500" />
@@ -523,6 +504,12 @@ Motivo do cancelamento:`
           </button>
         </div>
       )}
+      <LiquidacaoModal
+        entry={settling}
+        onClose={() => setSettling(null)}
+        onChanged={() => void load()}
+        onUndoLegacy={(t) => void undoLegacyPaid(t)}
+      />
     </div>
   );
 }

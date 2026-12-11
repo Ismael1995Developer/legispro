@@ -46,6 +46,7 @@ const eslintConfig = [
       // `npm run lint` local falha com erros de um pacote de terceiros que
       // o CI (checkout limpo, sem o diretório gitignored) nunca vê.
       ".claude/**",
+      ".tmp-landing-preview/**",
     ],
   },
 ];

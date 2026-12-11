@@ -162,6 +162,70 @@ describe("updateAgreementInstallmentSchema", () => {
   });
 });
 
+describe("createAgreementSchema — direção e entrada", () => {
+  it("pagar: aceita sem honorários e recusa honorário/sucumbência", () => {
+    expect(
+      createAgreementSchema.safeParse({
+        clientId: 1,
+        direction: "pagar",
+        installments: [baseInstallment],
+      }).success,
+    ).toBe(true);
+    expect(
+      createAgreementSchema.safeParse({
+        clientId: 1,
+        direction: "pagar",
+        installments: [{ ...baseInstallment, feeAmount: "50,00" }],
+      }).success,
+    ).toBe(false);
+    expect(
+      createAgreementSchema.safeParse({
+        clientId: 1,
+        direction: "pagar",
+        installments: [
+          { ...baseInstallment, feeAmount: 0, succumbencyFeeAmount: "10,00" },
+        ],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("sem_impacto não é criável por aqui", () => {
+    expect(
+      createAgreementSchema.safeParse({
+        clientId: 1,
+        direction: "sem_impacto",
+        installments: [baseInstallment],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("entrada: uma só e na primeira posição", () => {
+    const down = {
+      ...baseInstallment,
+      dueDate: "2026-08-20",
+      isDownPayment: true,
+    };
+    expect(
+      createAgreementSchema.safeParse({
+        clientId: 1,
+        installments: [down, baseInstallment],
+      }).success,
+    ).toBe(true);
+    expect(
+      createAgreementSchema.safeParse({
+        clientId: 1,
+        installments: [baseInstallment, down],
+      }).success,
+    ).toBe(false);
+    expect(
+      createAgreementSchema.safeParse({
+        clientId: 1,
+        installments: [down, down],
+      }).success,
+    ).toBe(false);
+  });
+});
+
 describe("cancelAgreementSchema", () => {
   it("exige um motivo com pelo menos 3 caracteres", () => {
     expect(cancelAgreementSchema.safeParse({ reason: "" }).success).toBe(false);

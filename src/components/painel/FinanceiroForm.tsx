@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { newRequestKey } from "@/lib/request-key";
 import { Controller, useForm } from "react-hook-form";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -89,6 +90,8 @@ export default function FinanceiroForm({
   const [processes, setProcesses] = useState<ProcessOption[]>([]);
   const [processId, setProcessId] = useState("");
   const [parcelar, setParcelar] = useState(false);
+  // Duplo clique ou reenvio após erro de rede devolve o mesmo lançamento.
+  const [requestKey] = useState(newRequestKey);
 
   const type = watch("type");
   const amount = watch("amount");
@@ -219,6 +222,7 @@ export default function FinanceiroForm({
           clientId: clientId ?? undefined,
           processId: processId || undefined,
           installmentCount: parcelar ? values.installmentCount : undefined,
+          requestKey,
         };
 
     const parsed = schema.safeParse(payload);

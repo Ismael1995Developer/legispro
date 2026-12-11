@@ -26,6 +26,7 @@ import {
   endOfMonthDateKey,
   isValidDateKey,
 } from "@/lib/datas";
+import type { FinanceDre } from "./dre";
 import { CATEGORY_LABELS } from "./labels";
 
 /* --------------------------------- dinheiro -------------------------------- */
@@ -345,6 +346,8 @@ export interface FinanceOverview {
     /** "A repassar" NÃO é calculado — ver `PARTNER_OUTSTANDING_UNAVAILABLE`. */
     outstanding: { available: false; reasons: string[] };
   };
+  /** DRE gerencial do período (caixa), com anterior e acumulado do ano. */
+  dre: FinanceDre;
 }
 
 /**

@@ -264,6 +264,9 @@ scripts/organizacao/*
 scripts/planos/*
 !scripts/planos/diagnostico-legado.ts
 !scripts/planos/regularizar-legado.ts
+# Financeiro 2027: reconciliação e backfill de liquidações (só leitura / --apply).
+!scripts/financeiro-reconciliar.ts
+!scripts/financeiro-backfill-liquidacoes.ts
 # Sonda de campos do SIJ (docs/monitoramento-juridico/SIJ-FIELD-VALIDATION.md):
 # só estrutura, com trava de autorização; nunca roda sozinha.
 !scripts/sij/

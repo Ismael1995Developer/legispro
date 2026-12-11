@@ -17,6 +17,7 @@ interface TurnstileApi {
   render: (el: HTMLElement, opts: Record<string, unknown>) => string;
   execute: (id: string, opts?: Record<string, unknown>) => void;
   reset: (id: string) => void;
+  remove?: (id: string) => void;
 }
 
 /** Tempo para o Cloudflare emitir o token sem interação. */
@@ -136,9 +137,37 @@ async function requestToken(siteKey: string): Promise<string | undefined> {
   }
 }
 
+/**
+ * Widget visível só na tela de login. O restante do painel continua sem
+ * Turnstile (`getTurnstileToken` recusa `/painel`). Agentes entram pela API,
+ * não por este widget.
+ */
+export async function mountLoginTurnstile(
+  host: HTMLElement,
+  onToken: (token: string | null) => void,
+): Promise<() => void> {
+  const siteKey = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "").trim();
+  if (!siteKey) return () => undefined;
+  try {
+    await loadScript();
+  } catch {
+    return () => undefined;
+  }
+  const turnstile = getTurnstileApi();
+  if (!turnstile) return () => undefined;
+  const widgetId = turnstile.render(host, {
+    sitekey: siteKey,
+    appearance: "always",
+    callback: (token: string) => onToken(token),
+    "expired-callback": () => onToken(null),
+    "error-callback": () => onToken(null),
+  });
+  return () => turnstile.remove?.(widgetId);
+}
+
 /** Retorna um token Turnstile válido, ou undefined se indisponível/sem chave. */
 export async function getTurnstileToken(): Promise<string | undefined> {
-  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim();
+  const siteKey = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "").trim();
   if (!siteKey || typeof window === "undefined") return undefined;
   if (isPanelPath(window.location?.pathname)) return undefined;
 

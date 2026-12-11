@@ -15,6 +15,10 @@ const process = vi.hoisted(() => ({ findFirst: vi.fn() }));
 const lawyer = vi.hoisted(() => ({ findMany: vi.fn().mockResolvedValue([]) }));
 const agreementInstallment = vi.hoisted(() => ({ count: vi.fn() }));
 const financialRecurrence = vi.hoisted(() => ({ findFirst: vi.fn() }));
+// Sem histórico de liquidação: exclusão segue as regras de sempre.
+const financialSettlement = vi.hoisted(() => ({
+  count: vi.fn().mockResolvedValue(0),
+}));
 // $transaction real o bastante para os testes: roda o callback passando um
 // `tx` com os mesmos mocks (equivalente ao comportamento real do Prisma).
 const $transaction = vi.hoisted(() =>
@@ -31,6 +35,7 @@ vi.mock("@/lib/prisma", () => ({
     lawyer,
     agreementInstallment,
     financialRecurrence,
+    financialSettlement,
     $transaction,
   },
 }));

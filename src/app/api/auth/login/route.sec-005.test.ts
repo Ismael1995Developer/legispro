@@ -66,6 +66,7 @@ describe("SEC-005 — login sem enumeração e sem bloqueio de terceiros", () =>
   beforeEach(async () => {
     vi.clearAllMocks();
     process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
+    delete process.env.TURNSTILE_SECRET_KEY;
     resetLoginLocksForTests();
     resetRateLimitForTests();
     passwordHash ??= await hashPassword("senha-certa-123");

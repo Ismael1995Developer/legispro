@@ -154,7 +154,7 @@ export function OverviewCards({
       </MetricCard>
 
       <MetricCard
-        label="Resultado previsto"
+        label="Resultado previsto (vencimento)"
         icon={CalendarClock}
         value={formatBRL(expected)}
         valueClassName={expected < 0 ? "text-rose-700" : "text-gray-900"}

@@ -9,12 +9,37 @@ import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
 import { toDateOnlyInstant } from "@/lib/datas";
 import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
+import type { FeeConfiguration } from "@prisma/client";
 import type {
   FeeConfigurationCreateInput,
   FeeConfigurationUpdateInput,
   SuccumbencyFeeInput,
 } from "./fee-validation";
 import type { FeeConfigurationDTO, SuccumbencyFeeDTO } from "./fee-types";
+import {
+  countsAsExpectedRevenue,
+  estimateFee,
+  type FeeEstimateInput,
+} from "./fee-rules";
+
+/** Campos das modalidades novas (hora, etapa, êxito, mista). */
+export function newFeeFields(input: {
+  hourlyRate?: number;
+  estimatedHours?: number;
+  stageLabel?: string;
+  successBase?: string;
+  successBaseAmount?: number;
+  isContingent?: boolean;
+}) {
+  return {
+    hourlyRate: input.hourlyRate ?? null,
+    estimatedHours: input.estimatedHours ?? null,
+    stageLabel: input.stageLabel ?? null,
+    successBase: input.successBase ?? null,
+    successBaseAmount: input.successBaseAmount ?? null,
+    isContingent: input.isContingent ?? false,
+  };
+}
 
 export class FeeError extends Error {
   constructor(
@@ -59,41 +84,47 @@ async function getClaimValue(
 
 /* --------------------------- FeeConfiguration --------------------------- */
 
-function toFeeDTO(
-  row: {
-    id: number;
-    processId: number;
-    kind: string;
-    percentage: unknown;
-    fixedAmount: unknown;
-    fixedPaymentPlan: string | null;
-    recurringAmount: unknown;
-    recurringFrequency: string | null;
-    recurringStartDate: Date | null;
-    recurringEndDate: Date | null;
-    recurringOccurrences: number | null;
-    recurringDueDay: number | null;
-    recurringAutoRenew: boolean;
-    notes: string | null;
-    active: boolean;
-    createdAt: Date;
-    updatedAt: Date;
-  },
-  claimValue: number,
+export function feeEstimateInput(row: FeeConfiguration): FeeEstimateInput {
+  return {
+    kind: row.kind,
+    percentage: decimalToNumberOrNull(row.percentage),
+    fixedAmount: decimalToNumberOrNull(row.fixedAmount),
+    recurringAmount: decimalToNumberOrNull(row.recurringAmount),
+    recurringOccurrences: row.recurringOccurrences,
+    hourlyRate: decimalToNumberOrNull(row.hourlyRate),
+    estimatedHours: decimalToNumberOrNull(row.estimatedHours),
+    successBase: row.successBase,
+    successBaseAmount: decimalToNumberOrNull(row.successBaseAmount),
+    isContingent: row.isContingent,
+  };
+}
+
+export function toFeeDTO(
+  row: FeeConfiguration,
+  claimValue: number | null,
 ): FeeConfigurationDTO {
-  const percentage = decimalToNumberOrNull(row.percentage as never);
+  const percentage = decimalToNumberOrNull(row.percentage);
   return {
     id: row.id,
     processId: row.processId,
+    clientId: row.clientId,
+    contractId: row.contractId,
     kind: row.kind as FeeConfigurationDTO["kind"],
+    hourlyRate: decimalToNumberOrNull(row.hourlyRate),
+    estimatedHours: decimalToNumberOrNull(row.estimatedHours),
+    stageLabel: row.stageLabel,
+    successBase: row.successBase as FeeConfigurationDTO["successBase"],
+    successBaseAmount: decimalToNumberOrNull(row.successBaseAmount),
+    isContingent: row.isContingent,
+    estimatedAmount: estimateFee(feeEstimateInput(row), claimValue),
     percentage,
     percentagePreview:
-      row.kind === "percentual" && percentage != null
+      row.kind === "percentual" && percentage != null && claimValue != null
         ? claimValue * (percentage / 100)
         : null,
-    fixedAmount: decimalToNumberOrNull(row.fixedAmount as never),
+    fixedAmount: decimalToNumberOrNull(row.fixedAmount),
     fixedPaymentPlan: row.fixedPaymentPlan,
-    recurringAmount: decimalToNumberOrNull(row.recurringAmount as never),
+    recurringAmount: decimalToNumberOrNull(row.recurringAmount),
     recurringFrequency:
       row.recurringFrequency as FeeConfigurationDTO["recurringFrequency"],
     recurringStartDate: row.recurringStartDate?.toISOString() ?? null,
@@ -133,6 +164,7 @@ export async function createFeeConfiguration(
   const row = await prisma.feeConfiguration.create({
     data: {
       processId,
+      tenantId,
       kind: input.kind,
       percentage: input.percentage ?? null,
       fixedAmount: input.fixedAmount ?? null,
@@ -149,6 +181,7 @@ export async function createFeeConfiguration(
       recurringOccurrences: input.recurringOccurrences ?? null,
       recurringDueDay: input.recurringDueDay ?? null,
       recurringAutoRenew: input.recurringAutoRenew,
+      ...newFeeFields(input),
       notes: input.notes ?? null,
     },
   });
@@ -239,18 +272,9 @@ async function computeEstimatedFees(
     prisma.feeConfiguration.findMany({ where: { processId, active: true } }),
   ]);
   return fees.reduce((sum, fee) => {
-    if (fee.kind === "percentual") {
-      const pct = decimalToNumberOrNull(fee.percentage) ?? 0;
-      return sum + claimValue * (pct / 100);
-    }
-    if (fee.kind === "fixo") {
-      return sum + (decimalToNumberOrNull(fee.fixedAmount) ?? 0);
-    }
-    if (fee.kind === "recorrente") {
-      const amount = decimalToNumberOrNull(fee.recurringAmount) ?? 0;
-      return sum + amount * (fee.recurringOccurrences ?? 1);
-    }
-    return sum;
+    const input = feeEstimateInput(fee);
+    if (!countsAsExpectedRevenue(input)) return sum;
+    return sum + (estimateFee(input, claimValue) ?? 0);
   }, 0);
 }
 

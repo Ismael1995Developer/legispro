@@ -73,9 +73,19 @@ import type {
 } from "./types";
 import type { EntryCreateInput, EntryUpdateInput } from "./validation";
 import { RECURRENCE_MESSAGES } from "./recurrence/rules";
+import { isNatureCompatible, resolveEntryNature } from "./nature";
+import { natureWhere } from "./nature-where";
+import {
+  SETTLEMENT_HISTORY_MESSAGE,
+  SETTLEMENT_LOCK_MESSAGE,
+  hasActiveSettlements,
+  touchesPaymentState,
+} from "./settlement-guard";
+import { isRequestKeyConflict } from "@/lib/request-key";
+import { agreementClientAmount } from "@/lib/acordos/direction";
 import {
   competenceMonthValue,
-  competencePeriodWhere,
+  forecastPeriodWhere,
   formatCompetenceMonth,
 } from "./competence";
 
@@ -92,6 +102,7 @@ const relInclude = {
       installmentNumber: true,
       feeAmount: true,
       succumbencyFeeAmount: true,
+      agreement: { select: { direction: true } },
     },
   },
 } satisfies Prisma.FinancialEntryInclude;
@@ -102,6 +113,7 @@ type EntryInstallment = {
   installmentNumber: number;
   feeAmount: Prisma.Decimal | number;
   succumbencyFeeAmount: Prisma.Decimal | number;
+  agreement?: { direction: string | null } | null;
 };
 
 type EntryWithRels = FinancialEntry & {
@@ -132,6 +144,11 @@ function toEntryDTO(e: EntryWithRels, now = new Date()): EntryDTO {
     canceledPaidAt,
     canceledPaidAmount,
     competenceMonth,
+    serviceDate,
+    fiscalCompetenceMonth,
+    invoiceIssuedAt,
+    requestKey: _requestKey,
+    originalAmount,
     ...rest
   } = e;
   const feeAmount = agreementInstallment
@@ -143,7 +160,12 @@ function toEntryDTO(e: EntryWithRels, now = new Date()): EntryDTO {
   return {
     ...rest,
     competenceMonth: formatCompetenceMonth(competenceMonth),
+    serviceDate: serviceDate ? dateOnlyKey(serviceDate) : null,
+    fiscalCompetenceMonth: formatCompetenceMonth(fiscalCompetenceMonth),
+    invoiceIssuedAt: invoiceIssuedAt ? dateOnlyKey(invoiceIssuedAt) : null,
+    effectiveNature: resolveEntryNature(e),
     amount: decimalToNumber(amount),
+    originalAmount: decimalToNumberOrNull(originalAmount),
     paidAmount: decimalToNumberOrNull(paidAmount),
     dueDate: dueDate.toISOString(),
     paidAt: paidAt ? paidAt.toISOString() : null,
@@ -171,7 +193,13 @@ function toEntryDTO(e: EntryWithRels, now = new Date()): EntryDTO {
     clientAmount:
       feeAmount == null
         ? null
-        : roundCents(Math.max(0, decimalToNumber(amount) - feeAmount)),
+        : roundCents(
+            agreementClientAmount(
+              agreementInstallment?.agreement?.direction,
+              decimalToNumber(amount),
+              feeAmount,
+            ),
+          ),
   };
 }
 
@@ -187,6 +215,8 @@ function statusWhere(status?: string): Prisma.FinancialEntryWhereInput {
     return { AND: [{ canceledAt: null }, fullyPaidWhere()] };
   if (status === "parcial")
     return { AND: [{ canceledAt: null }, partiallyPaidWhere()] };
+  if (status === "liquidado")
+    return { canceledAt: null, paidAt: { not: null } };
   if (status === "pendente")
     return {
       canceledAt: null,
@@ -315,7 +345,7 @@ async function computePeriodSummary(
   to?: string,
   now: Date = new Date(),
 ): Promise<FinancePeriodSummary> {
-  const period = competencePeriodWhere(from, to);
+  const period = forecastPeriodWhere("competencia", from, to);
   const overdueLimit = overdueDueDateLimit(now);
 
   const [receitas, despesas, futuras] = await Promise.all([
@@ -467,11 +497,15 @@ export async function listEntryPage(
     and.push({ canceledAt: null });
   if (filters.type) and.push({ type: filters.type });
   if (filters.clientId) and.push({ clientId: filters.clientId });
+  if (filters.nature?.length)
+    and.push(natureWhere(filters.nature, filters.type));
   if (filters.from || filters.to) {
     // Vencimento e data de pagamento são date-only: faixa por dia civil.
     const period = dateOnlyRange(filters.from, filters.to);
     and.push(
-      filters.status === "pago" || filters.status === "parcial"
+      filters.status === "pago" ||
+        filters.status === "parcial" ||
+        filters.status === "liquidado"
         ? { paidAt: period }
         : { dueDate: period },
     );
@@ -645,6 +679,42 @@ export interface CreateEntriesOptions {
   now?: Date;
 }
 
+/** Lançamentos já criados com esta chave, SEMPRE no mesmo escritório. Em
+ * título parcelado a chave fica na parcela 1 e devolve o título inteiro. */
+async function findEntriesByRequestKey(
+  db: FinanceDb,
+  requestKey: string,
+  tenantId: string,
+): Promise<EntryDTO[] | null> {
+  const first = await db.financialEntry.findFirst({
+    where: { tenantId, requestKey },
+    include: relInclude,
+  });
+  if (!first) return null;
+  if (!first.installmentGroupId) return [toEntryDTO(first)];
+  const siblings = await db.financialEntry.findMany({
+    where: { tenantId, installmentGroupId: first.installmentGroupId },
+    orderBy: { installmentNumber: "asc" },
+    include: relInclude,
+  });
+  return siblings.map((s) => toEntryDTO(s));
+}
+
+/** Datas fiscais e natureza, campo a campo (nunca o body inteiro). */
+function fiscalCreateData(input: EntryCreateInput) {
+  return {
+    nature: input.nature ?? null,
+    serviceDate: input.serviceDate ? parseBrazilDate(input.serviceDate) : null,
+    fiscalCompetenceMonth: input.fiscalCompetenceMonth
+      ? competenceMonthValue(input.fiscalCompetenceMonth)
+      : null,
+    invoiceIssuedAt: input.invoiceIssuedAt
+      ? parseBrazilDate(input.invoiceIssuedAt)
+      : null,
+    fiscalStatus: input.fiscalStatus ?? null,
+  };
+}
+
 export async function createEntries(
   input: EntryCreateInput,
   tenantId: string | null,
@@ -652,6 +722,36 @@ export async function createEntries(
   db: FinanceDb = prisma,
   options: CreateEntriesOptions = {},
 ): Promise<EntryDTO[]> {
+  const requestKey = tenantId ? (input.requestKey ?? null) : null;
+  if (requestKey && tenantId) {
+    const replay = await findEntriesByRequestKey(db, requestKey, tenantId);
+    if (replay) return replay;
+  }
+  try {
+    return await createEntriesOnce(input, tenantId, userId, db, options);
+  } catch (error) {
+    // Corrida: outra requisição com a mesma chave gravou primeiro. O UNIQUE
+    // do banco é a garantia; aqui só devolvemos o vencedor.
+    if (requestKey && tenantId && isRequestKeyConflict(error)) {
+      const replay = await findEntriesByRequestKey(
+        prisma,
+        requestKey,
+        tenantId,
+      );
+      if (replay) return replay;
+    }
+    throw error;
+  }
+}
+
+async function createEntriesOnce(
+  input: EntryCreateInput,
+  tenantId: string | null,
+  userId: number | undefined,
+  db: FinanceDb,
+  options: CreateEntriesOptions,
+): Promise<EntryDTO[]> {
+  const requestKey = tenantId ? (input.requestKey ?? null) : null;
   if (input.clientId) {
     const client = await db.client.findFirst({
       where: tenantId
@@ -753,6 +853,7 @@ export async function createEntries(
     competenceMonth: input.competenceMonth
       ? competenceMonthValue(input.competenceMonth)
       : null,
+    ...fiscalCreateData(input),
     tenantId,
     createdById: userId ?? null,
   };
@@ -762,6 +863,7 @@ export async function createEntries(
       data: {
         ...base,
         ...payment,
+        requestKey,
         amount: input.amount,
         dueDate: parseBrazilDate(input.dueDate),
         installmentNumber: 1,
@@ -799,6 +901,7 @@ export async function createEntries(
       installmentGroupId: groupId,
       installmentNumber: p.number,
       installmentTotal: count,
+      requestKey: p.number === 1 ? requestKey : null,
     },
     include: relInclude,
   });
@@ -846,12 +949,24 @@ export async function updateEntry(
         select: {
           id: true,
           feeAmount: true,
-          agreement: { select: { clientId: true, processId: true } },
+          agreement: {
+            select: { clientId: true, processId: true, direction: true },
+          },
         },
       },
     },
   });
   if (!existing) throw new FinanceError("Lançamento não encontrado", 404);
+  if (
+    touchesPaymentState(input) &&
+    (await hasActiveSettlements(prisma, id, tenantId))
+  )
+    throw new FinanceError(SETTLEMENT_LOCK_MESSAGE, 409);
+  if (input.amount !== undefined && existing.originalAmount != null)
+    throw new FinanceError(
+      "O valor deste lançamento foi ajustado por liquidação (desconto, perda ou ajuste). Estorne o ajuste para editar o valor.",
+      409,
+    );
   const targetClientId = input.clientId ?? existing.clientId;
   // Cliente é opcional na receita (correspondente) e na despesa. Processo
   // continua exigindo cliente, logo abaixo.
@@ -903,6 +1018,28 @@ export async function updateEntry(
     data.competenceMonth = input.competenceMonth
       ? competenceMonthValue(input.competenceMonth)
       : null;
+  if (input.nature !== undefined) {
+    if (input.nature && !isNatureCompatible(existing.type, input.nature)) {
+      throw new FinanceError(
+        "A natureza escolhida não combina com o tipo do lançamento.",
+      );
+    }
+    data.nature = input.nature ?? null;
+  }
+  if (input.serviceDate !== undefined)
+    data.serviceDate = input.serviceDate
+      ? parseBrazilDate(input.serviceDate)
+      : null;
+  if (input.fiscalCompetenceMonth !== undefined)
+    data.fiscalCompetenceMonth = input.fiscalCompetenceMonth
+      ? competenceMonthValue(input.fiscalCompetenceMonth)
+      : null;
+  if (input.invoiceIssuedAt !== undefined)
+    data.invoiceIssuedAt = input.invoiceIssuedAt
+      ? parseBrazilDate(input.invoiceIssuedAt)
+      : null;
+  if (input.fiscalStatus !== undefined)
+    data.fiscalStatus = input.fiscalStatus ?? null;
   // Cancelamento lógico: preserva a baixa original (ver soft-cancel.ts).
   if (input.canceled === true)
     Object.assign(
@@ -948,31 +1085,6 @@ export async function updateEntry(
       data,
       include: relInclude,
     });
-    const previousPayout = settledPayout(existing);
-    const nextPayout = settledPayout(updated);
-    if (
-      updated.partnerPayoutInstallmentId &&
-      nextPayout > previousPayout + 0.005
-    ) {
-      await assertPayoutEditWithinDue(tx, tenantId, {
-        ...updated,
-        partnerPayoutInstallmentId: updated.partnerPayoutInstallmentId,
-      });
-    }
-    if (
-      existing.agreementInstallment &&
-      (input.amount !== undefined ||
-        input.paidAmount !== undefined ||
-        input.paid !== undefined ||
-        input.paidAt === null ||
-        input.canceled !== undefined)
-    ) {
-      await assertInstallmentPayoutsWithinDue(
-        tx,
-        tenantId,
-        existing.agreementInstallment.id,
-      );
-    }
     if (actorId) {
       await recordAudit(
         {
@@ -990,37 +1102,88 @@ export async function updateEntry(
       );
     }
 
-    const installment = existing.agreementInstallment;
-    if (installment) {
-      // Mantém o recebimento do cliente colado na parcela (antes, baixar
-      // pelo Financeiro deixava o ClientCaseReceipt eternamente em aberto,
-      // enquanto baixar pela tela de Acordos o atualizava).
-      await syncClientCaseReceipt(tx, {
-        sourceType: CLIENT_CASE_RECEIPT_SOURCE.AGREEMENT_INSTALLMENT,
-        sourceId: installment.id,
-        agreementInstallmentId: installment.id,
-        clientId: installment.agreement.clientId,
-        processId: installment.agreement.processId,
-        clientAmount: Math.max(
-          0,
-          decimalToNumber(updated.amount) -
-            decimalToNumber(installment.feeAmount),
-        ),
-        dueDate: updated.dueDate,
-        paidAt: updated.paidAt,
-        canceledAt: updated.canceledAt,
-      });
-      if (input.paid === true) {
-        await closeProcessIfAgreementsSettled(
-          tx,
-          installment.agreement.processId,
-          actorId,
-        );
-      }
-    }
+    await applyEntryWriteEffects(tx, tenantId, existing, updated, {
+      touchesInstallment:
+        input.amount !== undefined ||
+        input.paidAmount !== undefined ||
+        input.paid !== undefined ||
+        input.paidAt === null ||
+        input.canceled !== undefined,
+      becamePaid: input.paid === true,
+      actorId,
+    });
     return updated;
   });
   return toEntryDTO(e);
+}
+
+type WriteEffectsEntry = Parameters<typeof settledPayout>[0] & {
+  agreementInstallment: {
+    id: number;
+    feeAmount: Prisma.Decimal | number;
+    agreement: {
+      clientId: number;
+      processId: number | null;
+      direction?: string | null;
+    };
+  } | null;
+};
+
+/**
+ * Efeitos de toda escrita em valor/baixa/cancelamento de um lançamento —
+ * a MESMA regra para a tela de edição e para as liquidações:
+ * repasse a parceiro dentro do devido, repasse ao cliente colado na parcela
+ * de acordo e encerramento do processo quando tudo foi quitado.
+ */
+export async function applyEntryWriteEffects(
+  tx: Prisma.TransactionClient,
+  tenantId: string,
+  existing: WriteEffectsEntry,
+  updated: FinancialEntry,
+  opts: { touchesInstallment: boolean; becamePaid: boolean; actorId?: number },
+): Promise<void> {
+  const previousPayout = settledPayout(existing);
+  const nextPayout = settledPayout(updated);
+  if (
+    updated.partnerPayoutInstallmentId &&
+    nextPayout > previousPayout + 0.005
+  ) {
+    await assertPayoutEditWithinDue(tx, tenantId, {
+      ...updated,
+      partnerPayoutInstallmentId: updated.partnerPayoutInstallmentId,
+    });
+  }
+  const installment = existing.agreementInstallment;
+  if (installment && opts.touchesInstallment) {
+    await assertInstallmentPayoutsWithinDue(tx, tenantId, installment.id);
+  }
+  if (installment) {
+    // Mantém o recebimento do cliente colado na parcela (antes, baixar
+    // pelo Financeiro deixava o ClientCaseReceipt eternamente em aberto,
+    // enquanto baixar pela tela de Acordos o atualizava).
+    await syncClientCaseReceipt(tx, {
+      sourceType: CLIENT_CASE_RECEIPT_SOURCE.AGREEMENT_INSTALLMENT,
+      sourceId: installment.id,
+      agreementInstallmentId: installment.id,
+      clientId: installment.agreement.clientId,
+      processId: installment.agreement.processId,
+      clientAmount: agreementClientAmount(
+        installment.agreement.direction,
+        decimalToNumber(updated.amount),
+        decimalToNumber(installment.feeAmount),
+      ),
+      dueDate: updated.dueDate,
+      paidAt: updated.paidAt,
+      canceledAt: updated.canceledAt,
+    });
+    if (opts.becamePaid) {
+      await closeProcessIfAgreementsSettled(
+        tx,
+        installment.agreement.processId,
+        opts.actorId,
+      );
+    }
+  }
 }
 
 export async function deleteEntry(
@@ -1051,6 +1214,13 @@ export async function deleteEntry(
       'Este lançamento já foi recebido/pago — use "Cancelar" para preservar o histórico, em vez de excluir.',
       409,
     );
+  const historyCount = await prisma.financialSettlement.count({
+    where: {
+      tenantId,
+      OR: [{ financialEntryId: id }, { companionEntryId: id }],
+    },
+  });
+  if (historyCount > 0) throw new FinanceError(SETTLEMENT_HISTORY_MESSAGE, 409);
   await prisma.$transaction(async (tx) => {
     if (actorId)
       await recordAudit(
@@ -1131,6 +1301,17 @@ export async function deleteTitle(
         'Este título tem parcelas recebidas — use "Cancelar" em cada parcela pendente para preservar o histórico, em vez de excluir o título inteiro.',
         409,
       );
+    const historyCount = await prisma.financialSettlement.count({
+      where: {
+        tenantId,
+        OR: [
+          { financialEntry: { installmentGroupId: e.installmentGroupId } },
+          { companionEntry: { installmentGroupId: e.installmentGroupId } },
+        ],
+      },
+    });
+    if (historyCount > 0)
+      throw new FinanceError(SETTLEMENT_HISTORY_MESSAGE, 409);
     await prisma.$transaction(async (tx) => {
       if (actorId)
         await recordAudit(

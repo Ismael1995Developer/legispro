@@ -17,6 +17,9 @@ import {
   Trash2,
   Loader2,
   Repeat,
+  Users,
+  Landmark,
+  Download,
 } from "lucide-react";
 import {
   ENTRY_STATUS_META,
@@ -49,9 +52,15 @@ import {
   type FinancePageState,
   type FinanceTab,
 } from "@/lib/financeiro/page-state";
-import { formatDateBR, parseDateInput, saoPauloDateKey } from "@/lib/datas";
-import { parseMoneyInput } from "@/lib/money";
+import {
+  ENTRY_NATURES,
+  ENTRY_NATURE_LABELS,
+  naturesForType,
+  type EntryNature,
+} from "@/lib/financeiro/nature";
+import { formatDateBR, saoPauloDateKey } from "@/lib/datas";
 import { fetchWithConfirmation } from "@/lib/financeiro/confirm-client";
+import LiquidacaoModal from "@/components/painel/LiquidacaoModal";
 import { RecurrentEntryBadge } from "@/components/painel/recorrencias/RecurrenceBadges";
 import FinanceOverviewSection from "@/components/painel/financeiro-overview/FinanceOverviewSection";
 
@@ -67,6 +76,7 @@ export default function FinanceiroList() {
   const search = searchParams.toString();
   const pageState = useMemo(() => parseFinancePageState(search), [search]);
   const { tab, period, type, status, page } = pageState;
+  const natureKey = (pageState.nature ?? []).join(",");
   const listQuery = serializeFinancePageState(pageState);
   const { from, to } = periodRange(period);
   // Busca: o campo responde na hora; a URL (e a consulta) seguem com atraso.
@@ -114,6 +124,7 @@ export default function FinanceiroList() {
         const params = new URLSearchParams();
         if (type) params.set("type", type);
         if (status) params.set("status", status);
+        if (natureKey) params.set("nature", natureKey);
         if (pageState.q) params.set("q", pageState.q);
         if (from) params.set("from", from);
         if (to) params.set("to", to);
@@ -129,10 +140,42 @@ export default function FinanceiroList() {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [needsList, type, status, pageState.q, from, to, page],
+    [needsList, type, status, natureKey, pageState.q, from, to, page],
   );
 
   useDebouncedLoad(load, 300);
+
+  const [exporting, setExporting] = useState(false);
+  const exportCsv = async () => {
+    const params = new URLSearchParams();
+    if (type) params.set("type", type);
+    if (status) params.set("status", status);
+    if (natureKey) params.set("nature", natureKey);
+    if (pageState.q) params.set("q", pageState.q);
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
+    setExporting(true);
+    try {
+      const res = await fetch(`/api/painel/financeiro/exportar?${params}`);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        alert(
+          res.status === 403
+            ? "Seu cargo não tem permissão para exportar o Financeiro."
+            : d.error || "Não foi possível exportar.",
+        );
+        return;
+      }
+      const url = URL.createObjectURL(await res.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "financeiro-lancamentos.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
+  };
 
   // Gera as recorrências que faltam (idempotente), uma vez por dia por
   // navegador. Sem permissão de criar, a rota responde 403 e nada acontece.
@@ -183,55 +226,28 @@ export default function FinanceiroList() {
     }
   };
 
-  const togglePaid = async (e: EntryDTO) => {
-    let payload: Record<string, unknown> = { paid: false };
-    if (e.status !== "pago") {
-      const informed = window.prompt(
-        "Data efetiva do pagamento (DD/MM/AAAA):",
-        formatDateBR(saoPauloDateKey()),
-      );
-      if (!informed) return;
-      // O usuário informa DD/MM/AAAA; a API recebe o valor técnico YYYY-MM-DD.
-      const paidAt = parseDateInput(informed);
-      if (!paidAt) {
-        alert(
-          "Data inválida. Informe uma data que exista, no formato DD/MM/AAAA (ex.: 30/09/2026).",
-        );
-        return;
-      }
-      // Parcial: o valor sugerido completa o pagamento (soma ao já pago).
-      const alreadyPaid = e.status === "parcial" ? (e.paidAmount ?? 0) : 0;
-      const informedAmount = window.prompt(
-        e.status === "parcial"
-          ? `Já pago ${formatBRL(alreadyPaid)}; saldo ${formatBRL(e.remainingAmount)}.\nValor recebido agora (R$):`
-          : "Valor efetivamente pago (R$) — menor que o valor deixa o lançamento parcial:",
-        String(e.status === "parcial" ? e.remainingAmount : e.amount).replace(
-          ".",
-          ",",
-        ),
-      );
-      if (!informedAmount) return;
-      const nowPaid = parseMoneyInput(informedAmount);
-      if (!Number.isFinite(nowPaid) || nowPaid <= 0) {
-        alert("Valor inválido.");
-        return;
-      }
-      payload = {
-        paid: true,
-        paidAt,
-        paidAmount: Math.round((alreadyPaid + nowPaid) * 100) / 100,
-      };
-    }
+  // Baixa, pagamento parcial, abatimento, acréscimo e estorno: modal de
+  // liquidação (histórico N por título, chave de idempotência).
+  const [settling, setSettling] = useState<EntryDTO | null>(null);
+  const togglePaid = (e: EntryDTO) => setSettling(e);
+
+  const afterSettlementChange = async (e: EntryDTO) => {
+    setOverviewVersion((v) => v + 1);
+    await load();
+    if (e.installmentGroupId)
+      await refreshExpandedGroup(e.installmentGroupId, e.id);
+  };
+
+  /** Baixa antiga, sem histórico de liquidações: reabre pelo PATCH. */
+  const undoLegacyPaid = async (e: EntryDTO) => {
     const { res, data, declined } = await fetchWithConfirmation(
       `/api/painel/financeiro/${e.id}`,
-      { method: "PATCH", body: payload },
+      { method: "PATCH", body: { paid: false } },
     );
     if (declined) return;
     if (res.ok) {
-      setOverviewVersion((v) => v + 1);
-      await load();
-      if (e.installmentGroupId)
-        await refreshExpandedGroup(e.installmentGroupId, e.id);
+      setSettling(null);
+      await afterSettlementChange(e);
     } else
       alert(
         (data.error as string) || "Não foi possível atualizar o lançamento.",
@@ -283,6 +299,16 @@ export default function FinanceiroList() {
             <Button asChild variant="outline">
               <Link href="/painel/financeiro/recorrencias">
                 <Repeat className="w-4 h-4" aria-hidden /> Despesas recorrentes
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/painel/financeiro/socios">
+                <Users className="w-4 h-4" aria-hidden /> Sócios e retiradas
+              </Link>
+            </Button>
+            <Button asChild variant="outline">
+              <Link href="/painel/financeiro/impostos">
+                <Landmark className="w-4 h-4" aria-hidden /> Impostos
               </Link>
             </Button>
             <Button asChild>
@@ -478,7 +504,39 @@ export default function FinanceiroList() {
               <option value="vencido">Vencidos</option>
               <option value="parcial">Pagos em parte</option>
               <option value="pago">Pagos</option>
+              <option value="liquidado">
+                Com pagamento (total ou parcial)
+              </option>
               <option value="cancelado">Cancelados</option>
+            </FilterSelect>
+
+            <FilterSelect
+              aria-label="Natureza do lançamento"
+              placeholder="Todas as naturezas"
+              value={
+                (pageState.nature?.length ?? 0) > 1
+                  ? natureKey
+                  : (pageState.nature?.[0] ?? "")
+              }
+              onChange={(e) =>
+                navigate({
+                  nature: e.target.value
+                    ? (e.target.value.split(",") as EntryNature[])
+                    : [],
+                  page: 1,
+                })
+              }
+            >
+              {(pageState.nature?.length ?? 0) > 1 && (
+                <option value={natureKey}>
+                  Linha da DRE ({pageState.nature?.length} naturezas)
+                </option>
+              )}
+              {(type ? naturesForType(type) : ENTRY_NATURES).map((n) => (
+                <option key={n} value={n}>
+                  {ENTRY_NATURE_LABELS[n]}
+                </option>
+              ))}
             </FilterSelect>
 
             <div className="relative flex-1 min-w-[200px]">
@@ -495,6 +553,16 @@ export default function FinanceiroList() {
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-200 text-sm"
               />
             </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={exporting}
+              onClick={() => void exportCsv()}
+            >
+              <Download className="w-4 h-4" aria-hidden />
+              {exporting ? "Exportando…" : "Exportar CSV"}
+            </Button>
           </div>
 
           {/* 7. Lançamentos */}
@@ -569,6 +637,12 @@ export default function FinanceiroList() {
           </div>
         </section>
       )}
+      <LiquidacaoModal
+        entry={settling}
+        onClose={() => setSettling(null)}
+        onChanged={(updated) => void afterSettlementChange(updated)}
+        onUndoLegacy={(e) => void undoLegacyPaid(e)}
+      />
     </div>
   );
 }
@@ -667,6 +741,13 @@ function ClienteVinculoCell({
   );
 }
 
+const settleLabel = (e: Pick<EntryDTO, "status">) =>
+  e.status === "pago"
+    ? "Liquidações"
+    : e.status === "parcial"
+      ? "Completar pagamento"
+      : "Dar baixa";
+
 /** Linha de lançamento (exportada para os testes de marcação). */
 export function EntryRow({
   e,
@@ -719,6 +800,11 @@ export function EntryRow({
         className={`px-4 py-3 text-right font-medium ${isReceita ? "text-emerald-700" : "text-red-600"}`}
       >
         {isReceita ? "+" : "−"} {formatBRL(e.amount)}
+        {e.originalAmount != null && (
+          <span className="block text-[11px] font-normal text-gray-500">
+            original {formatBRL(e.originalAmount)}
+          </span>
+        )}
       </td>
       <td className="px-4 py-3">
         <span
@@ -742,15 +828,12 @@ export function EntryRow({
             <Eye className="w-4 h-4" />
           </Link>
           <button
+            type="button"
             onClick={() => togglePaid(e)}
-            title={
-              e.status === "pago"
-                ? "Reabrir"
-                : e.status === "parcial"
-                  ? "Completar pagamento"
-                  : "Dar baixa"
-            }
-            className="text-gray-400 hover:text-emerald-600 p-1"
+            disabled={e.status === "cancelado"}
+            title={settleLabel(e)}
+            aria-label={`${settleLabel(e)}: ${e.description}`}
+            className="inline-flex min-h-11 min-w-11 items-center justify-center text-gray-400 hover:text-emerald-600 disabled:opacity-40"
           >
             {e.status === "pago" ? (
               <CircleCheck className="w-5 h-5 text-emerald-500" />
