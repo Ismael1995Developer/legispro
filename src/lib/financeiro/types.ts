@@ -5,6 +5,7 @@
 
 import type { FinancialEntry } from "@prisma/client";
 import type { EntryStatus } from "./entry-status";
+import type { EntryNature } from "./nature";
 
 export const ENTRY_TYPES = ["receita", "despesa"] as const;
 export type EntryType = (typeof ENTRY_TYPES)[number];
@@ -69,9 +70,24 @@ export interface EntryDTO extends Omit<
   | "canceledPaidAt"
   | "canceledPaidAmount"
   | "competenceMonth"
+  | "serviceDate"
+  | "fiscalCompetenceMonth"
+  | "invoiceIssuedAt"
+  | "requestKey"
+  | "originalAmount"
 > {
+  /** Valor antes de desconto/perda/ajuste por liquidação; `null` = nunca
+   * reduzido. */
+  originalAmount: number | null;
   /** Mês de competência "MM-AAAA" — `null` = mês do vencimento. */
   competenceMonth: string | null;
+  /** Datas fiscais "AAAA-MM-DD" (competência fiscal "MM-AAAA"). Nunca
+   * deduzidas do vencimento. */
+  serviceDate: string | null;
+  fiscalCompetenceMonth: string | null;
+  invoiceIssuedAt: string | null;
+  /** Natureza efetiva: a gravada ou a inferida (src/lib/financeiro/nature.ts). */
+  effectiveNature: EntryNature;
   amount: number;
   paidAmount: number | null;
   dueDate: string;
@@ -110,8 +126,9 @@ export type EntrySortKey = (typeof ENTRY_SORT_KEYS)[number];
 export interface EntryListFilters {
   q?: string;
   type?: EntryType;
-  status?: EntryStatus | "aberto";
+  status?: EntryStatus | "aberto" | "liquidado";
   clientId?: number;
+  nature?: EntryNature[];
   from?: string;
   to?: string;
   page?: number;

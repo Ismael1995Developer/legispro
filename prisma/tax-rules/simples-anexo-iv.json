@@ -1,0 +1,47 @@
+{
+  "$comment": "Simples Nacional — Anexo IV (serviços advocatícios). Revisar com o contador antes de publicar. Carregar com: npx tsx scripts/tributario-regras.ts (dry-run) / --apply / --publish simples_anexo_iv@1. Versão publicada não muda: correção = nova versão. Repartição do DAS por tributo fica nula até a tabela oficial do exercício.",
+  "rules": [
+    {
+      "code": "simples_anexo_iv",
+      "version": 1,
+      "regime": "simples_nacional",
+      "annex": "IV",
+      "tax": "DAS",
+      "base": "receita_bruta_competencia",
+      "legalSource": "LC 123/2006, Anexo IV; Res. CGSN 196/2026 (competência a partir de 2027). Tabela 2027–2028 com 6ª faixa a 32,9% — confirmar com o contador.",
+      "validFrom": "2027-01-01",
+      "validTo": "2028-12-31",
+      "status": "validado",
+      "apportionment": null,
+      "brackets": [
+        { "upTo": 180000, "rate": 4.5, "deduction": 0 },
+        { "upTo": 360000, "rate": 9, "deduction": 8100 },
+        { "upTo": 720000, "rate": 10.2, "deduction": 12420 },
+        { "upTo": 1800000, "rate": 14, "deduction": 39780 },
+        { "upTo": 3600000, "rate": 22, "deduction": 183780 },
+        { "upTo": 4800000, "rate": 32.9, "deduction": 828000 }
+      ]
+    },
+    {
+      "code": "simples_anexo_iv",
+      "version": 2,
+      "regime": "simples_nacional",
+      "annex": "IV",
+      "tax": "DAS",
+      "base": "receita_bruta_competencia",
+      "legalSource": "LC 123/2006, Anexo IV; Res. CGSN 196/2026. A partir de 2029 a 6ª faixa volta a 33% — confirmar com o contador.",
+      "validFrom": "2029-01-01",
+      "validTo": null,
+      "status": "validado",
+      "apportionment": null,
+      "brackets": [
+        { "upTo": 180000, "rate": 4.5, "deduction": 0 },
+        { "upTo": 360000, "rate": 9, "deduction": 8100 },
+        { "upTo": 720000, "rate": 10.2, "deduction": 12420 },
+        { "upTo": 1800000, "rate": 14, "deduction": 39780 },
+        { "upTo": 3600000, "rate": 22, "deduction": 183780 },
+        { "upTo": 4800000, "rate": 33, "deduction": 828000 }
+      ]
+    }
+  ]
+}

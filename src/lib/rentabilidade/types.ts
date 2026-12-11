@@ -50,6 +50,12 @@ export interface ProfitabilitySummaryDTO {
   cac: number | null;
   cpl: number | null;
   investimentoMarketing: number;
+  /** Fase 10: gasto da Meta fora do Financeiro, somado à parte (nunca duas vezes). */
+  marketingNoResultado: {
+    metaSpendInFinance: boolean;
+    metaForaDoFinanceiro: number;
+    resultadoComMeta: number;
+  };
   roas: number | null;
   honorarios: { previsto: number; recebido: number; percentual: number | null };
   sucumbencia: {

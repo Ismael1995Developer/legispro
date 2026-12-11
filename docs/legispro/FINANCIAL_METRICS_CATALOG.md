@@ -117,3 +117,40 @@ Nenhum cache foi encontrado na camada de relatório (`dashboard/**`, `rentabilid
 ## 10. Raw SQL
 
 Nenhum `$queryRaw`/`$executeRaw` foi encontrado em `src/lib/**` — toda a camada de relatório usa exclusivamente Prisma Client (`findMany`/`aggregate`/`groupBy`/`count`), sem SQL manual.
+
+## 11. Natureza da movimentação (evolução 2027)
+
+`FinancialEntry.nature` é opcional. Sem valor gravado, a natureza é inferida por `resolveEntryNature` (`src/lib/financeiro/nature.ts`): vínculo de repasse → categoria → `receita_outros`/`despesa_operacional`. Nenhum lançamento antigo é reescrito.
+
+| Natureza                                                                  | Grupo (`NATURE_BUCKET`) | DRE gerencial                        | Observação fiscal (decisão do contador)                   |
+| ------------------------------------------------------------------------- | ----------------------- | ------------------------------------ | --------------------------------------------------------- |
+| `receita_honorario`                                                       | revenue                 | Receita própria                      | Base conforme reconhecimento fiscal                       |
+| `receita_outros`                                                          | revenue                 | Receita própria                      | Conforme natureza                                         |
+| `receita_financeira`                                                      | financial_revenue       | Linha separada (juros, multa)        | Não é honorário                                           |
+| `valor_cliente`                                                           | third_party             | Fora                                 | Valor de terceiro                                         |
+| `repasse_parceiro`                                                        | partner_payout          | Reduz a receita própria              | Exclusão da base só em parceria formalizada e documentada |
+| `pagamento_advogado_contratado`                                           | operating_expense       | Despesa operacional                  | Não exclui base                                           |
+| `despesa_operacional`, `marketing`, `reembolso`                           | operating_expense       | Despesa operacional                  | —                                                         |
+| `imposto`                                                                 | tax                     | Impostos (pago > apurado > estimado) | Provisão não é lançamento                                 |
+| `pro_labore`, `encargo_patronal`                                          | pro_labore              | Pró-labore e encargos                | Retenção do sócio não é custo extra                       |
+| `distribuicao_lucro`                                                      | distribution            | Fora (só caixa)                      | IRRF da Lei 15.270/2025 por sócio e mês                   |
+| `emprestimo_socio`, `aporte_socio`, `adiantamento_socio`, `transferencia` | cash_only               | Fora (só caixa)                      | Não é faturamento                                         |
+
+Parcela de acordo continua `receita_honorario`: a parte do cliente embutida no valor bruto é separada por `splitOfficeRevenue` (seção 3), nunca pela natureza.
+
+## 12. Fórmulas da Visão geral (evolução 2027)
+
+- **Receita própria (competência gerencial):** honorários próprios por `competenceMonth` (fallback `dueDate`), menos repasse percentual a parceiros.
+- **Recebido no período (caixa):** baixas de receita própria por data de pagamento, já líquidas de cliente e parceiro.
+- **Despesas operacionais:** baixas de naturezas `operating_expense`.
+- **Pró-labore e encargos:** baixas de `pro_labore` + `encargo_patronal`.
+- **Impostos no resultado:** por mês, usa o pago; sem pagamento, o apurado pelo contador; sem apuração, o estimado. Nunca soma os três.
+- **Resultado operacional:** recebido − despesas operacionais − pró-labore e encargos.
+- **Lucro gerencial:** resultado operacional − impostos. É gerencial, não lucro contábil distribuível.
+- **Margem:** lucro gerencial ÷ receita própria; `null` sem receita.
+- **Previsto:** sempre com eixo explícito, `vencimento` (Visão geral) ou `competência` (aba Por competência).
+- **Saldo bancário:** só com conta financeira conciliada; sem ela, "resultado acumulado".
+
+## 13. Reconciliação antes e depois de migration
+
+`npx tsx scripts/financeiro-reconciliar.ts > antes.json` (somente leitura). O relatório (`src/lib/financeiro/reconciliation.ts`) traz totais em centavos por natureza, receita e despesa pagas e as anomalias: lançamento sem `tenantId`, acordo sem parcela, parcela cujo valor não bate com o lançamento, pago acima do valor, valor pago sem data e soma de liquidações diferente do pago. Rode de novo depois da migration e compare com `diffReconciliation`; qualquer diferença em receita ou despesa paga bloqueia a liberação. A saída não contém nome, descrição nem documento, mas é dado interno: não versione.

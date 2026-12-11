@@ -41,6 +41,12 @@ import {
   syncClientCaseReceipt,
 } from "@/lib/financeiro/client-case-receipt";
 import { generateAgreementNumber } from "./number";
+import { isRequestKeyConflict } from "@/lib/request-key";
+import {
+  SETTLEMENT_LOCK_MESSAGE,
+  hasActiveSettlements,
+  touchesPaymentState,
+} from "@/lib/financeiro/settlement-guard";
 import {
   computeAgreementAggregateStatus,
   computeAgreementStatus,
@@ -48,6 +54,11 @@ import {
 } from "./status";
 import type { AgreementAggregateStatus, AgreementStatus } from "./status";
 import { FEE_ABOVE_INSTALLMENT_MESSAGE } from "./validation";
+import {
+  agreementClientAmount,
+  asAgreementDirection,
+  installmentEntryShape,
+} from "./direction";
 import type {
   AgreementCreateInput,
   AgreementFilters,
@@ -117,13 +128,6 @@ type InstallmentWithRelations = Prisma.AgreementInstallmentGetPayload<{
   include: typeof installmentInclude;
 }>;
 
-/** Parte da parcela que NÃO é honorário contratual — repassada ao cliente.
- * Sucumbência é valor ADICIONAL pago pela parte contrária (arbitrado pelo
- * juiz), então não sai do valor acordado com o cliente e não entra aqui. */
-function installmentClientAmount(amount: number, feeAmount: number): number {
-  return Math.max(0, amount - feeAmount);
-}
-
 /** Normaliza as participações vindas do Prisma para o cálculo puro. */
 function toParticipations(
   partners: {
@@ -166,7 +170,12 @@ function toInstallmentDTO(
     customNote: row.customNote,
     feeAmount,
     succumbencyFeeAmount,
-    clientAmount: installmentClientAmount(amount, feeAmount),
+    clientAmount: agreementClientAmount(
+      row.agreement.direction,
+      amount,
+      feeAmount,
+    ),
+    isDownPayment: row.isDownPayment,
     partnerShareAmount: partnerShare,
     officeNetAmount: Math.max(
       0,
@@ -306,6 +315,7 @@ function toSummaryRow(
     id: agreement.id,
     agreementNumber: agreement.agreementNumber,
     type: agreement.type as "receita" | "despesa",
+    direction: asAgreementDirection(agreement.direction),
     clientId: agreement.clientId,
     clientName: agreement.client.name,
     company: agreement.client.company,
@@ -495,6 +505,7 @@ export async function listAgreements(
         succumbencyFeeAmount: true,
         agreement: {
           select: {
+            direction: true,
             process: { select: { partnerLawyers: partnerLawyersSelect } },
           },
         },
@@ -556,7 +567,8 @@ export async function listAgreements(
       toParticipations(agreement.process?.partnerLawyers ?? []),
     );
     const officeAmount = Math.max(0, grossOfficeAmount - partnerAmount);
-    const clientAmount = installmentClientAmount(
+    const clientAmount = agreementClientAmount(
+      agreement.direction,
       decimalToNumber(entry.amount),
       decimalToNumber(feeAmount),
     );
@@ -650,15 +662,16 @@ function isAgreementNumberCollision(error: unknown): boolean {
  * em colisão. Cada tentativa é sua própria operação (não dentro de uma
  * transação já aberta) para não "envenenar" uma transação em andamento
  * quando o Postgres rejeita a violação de unicidade. */
-async function createAgreementWithUniqueNumber(
-  data: Omit<Prisma.AgreementUncheckedCreateInput, "agreementNumber">,
-  requestedNumber?: string,
-) {
+/** Roda `create` com um número de acordo único. Cada tentativa é uma
+ * transação inteira (acordo + parcelas): colisão aborta a transação no
+ * Postgres, então a nova tentativa abre outra, sem deixar acordo órfão. */
+async function withUniqueAgreementNumber<T>(
+  requestedNumber: string | undefined,
+  create: (agreementNumber: string) => Promise<T>,
+): Promise<T> {
   if (requestedNumber) {
     try {
-      return await prisma.agreement.create({
-        data: { ...data, agreementNumber: requestedNumber },
-      });
+      return await create(requestedNumber);
     } catch (error) {
       if (isAgreementNumberCollision(error)) {
         throw new AgreementError(
@@ -670,11 +683,8 @@ async function createAgreementWithUniqueNumber(
     }
   }
   for (let attempt = 0; attempt < AGREEMENT_NUMBER_MAX_ATTEMPTS; attempt += 1) {
-    const agreementNumber = generateAgreementNumber();
     try {
-      return await prisma.agreement.create({
-        data: { ...data, agreementNumber },
-      });
+      return await create(generateAgreementNumber());
     } catch (error) {
       if (isAgreementNumberCollision(error)) continue;
       throw error;
@@ -772,29 +782,83 @@ export async function createAgreement(
     );
   }
 
+  // Replay antes dos avisos: no reenvio, o acordo já gravado apareceria como
+  // "possível duplicado" de si mesmo e o usuário receberia um 409 falso.
+  const requestKey = tenantId ? (input.requestKey ?? null) : null;
+  if (requestKey) {
+    const replay = await findAgreementByRequestKey(requestKey, tenantId);
+    if (replay) return replay;
+  }
+
   if (!options.skipWarnings) {
     await assertCreateWarningsConfirmed(input, tenantId, options.now);
   }
 
-  const groupId = randomUUID();
-
-  // Todo acordo novo nasce como receita — regra de negócio aplicada aqui,
-  // não apenas escondida no formulário.
-  const agreement = await createAgreementWithUniqueNumber(
-    {
-      clientId: input.clientId,
-      processId: input.processId ?? null,
-      responsibleId: input.responsibleId ?? null,
-      type: "receita",
-      notes: input.notes ?? null,
-      tenantId,
-      createdById: actorId,
-    },
-    input.agreementNumber,
-  );
-
+  let agreementId: number;
   try {
-    await prisma.$transaction(async (tx) => {
+    agreementId = await withUniqueAgreementNumber(
+      input.agreementNumber,
+      (agreementNumber) =>
+        createAgreementTransaction(input, tenantId, actorId, {
+          agreementNumber,
+          requestKey,
+        }),
+    );
+  } catch (error) {
+    // Corrida com a mesma chave: o UNIQUE do banco decidiu; devolve o vencedor.
+    if (requestKey && isRequestKeyConflict(error)) {
+      const replay = await findAgreementByRequestKey(requestKey, tenantId);
+      if (replay) return replay;
+    }
+    throw error;
+  }
+
+  const result = await getAgreement(agreementId, tenantId);
+  if (!result) throw new AgreementError("Acordo não encontrado", 404);
+  return result;
+}
+
+/** Acordo já criado com esta chave, SEMPRE no mesmo escritório. */
+async function findAgreementByRequestKey(
+  requestKey: string,
+  tenantId: string | null,
+): Promise<AgreementDTO | null> {
+  if (!tenantId) return null;
+  const row = await prisma.agreement.findFirst({
+    where: { tenantId, requestKey },
+    select: { id: true },
+  });
+  return row ? getAgreement(row.id, tenantId) : null;
+}
+
+/** Acordo, parcelas, lançamentos, repasses ao cliente, parceiros e auditoria
+ * na MESMA transação: falha em qualquer passo não deixa acordo sem parcela. */
+async function createAgreementTransaction(
+  input: AgreementCreateInput,
+  tenantId: string | null,
+  actorId: number,
+  keys: { agreementNumber: string; requestKey: string | null },
+): Promise<number> {
+  const groupId = randomUUID();
+  const direction = input.direction ?? "receber";
+  return prisma.$transaction(async (tx) => {
+    // A direção decide o tipo: a receber é receita (o de sempre); a pagar
+    // é despesa, sem honorário e sem repasse ao cliente (direction.ts).
+    const agreement = await tx.agreement.create({
+      data: {
+        clientId: input.clientId,
+        processId: input.processId ?? null,
+        responsibleId: input.responsibleId ?? null,
+        type: direction === "pagar" ? "despesa" : "receita",
+        direction,
+        notes: input.notes ?? null,
+        tenantId,
+        createdById: actorId,
+        agreementNumber: keys.agreementNumber,
+        requestKey: keys.requestKey,
+      },
+    });
+    {
       const total = input.installments.length;
       let number = 0;
       for (const item of input.installments) {
@@ -803,29 +867,39 @@ export async function createAgreement(
           item.baseAmount + item.adjustmentAmount - item.discountAmount;
         // Sem honorários informados: preserva a regra vigente até aqui
         // (acordo é 100% honorário do escritório, nada repassado ao cliente).
-        const feeAmount = item.feeAmount ?? finalAmount;
-        const succumbencyFeeAmount = item.succumbencyFeeAmount ?? 0;
-        // Sucumbência é valor adicional pago pela parte contrária, não sai
-        // do valor acordado — só o honorário contratual reduz o repasse.
-        const clientAmount = Math.max(0, finalAmount - feeAmount);
+        // A pagar: nunca há honorário.
+        const feeAmount =
+          direction === "pagar" ? 0 : (item.feeAmount ?? finalAmount);
+        const succumbencyFeeAmount =
+          direction === "pagar" ? 0 : (item.succumbencyFeeAmount ?? 0);
+        const clientAmount = agreementClientAmount(
+          direction,
+          finalAmount,
+          feeAmount,
+        );
         const isCustomized =
           item.adjustmentAmount > 0 ||
           item.discountAmount > 0 ||
           Boolean(item.customNote);
+        const label = item.isDownPayment
+          ? `entrada`
+          : `parcela ${number}/${total}`;
         const description = isCustomized
-          ? `Acordo ${agreement.agreementNumber} — parcela ${number}/${total} — ${item.customNote || "personalizada"}`
-          : `Acordo ${agreement.agreementNumber} — parcela ${number}/${total}`;
+          ? `Acordo ${agreement.agreementNumber} — ${label} — ${item.customNote || "personalizada"}`
+          : `Acordo ${agreement.agreementNumber} — ${label}`;
+        const shape = installmentEntryShape(direction, {
+          feeAmount,
+          succumbencyFeeAmount,
+        });
 
         const entry = await tx.financialEntry.create({
           data: {
-            type: "receita",
+            type: shape.type,
+            nature: shape.nature,
             description,
             amount: finalAmount,
             dueDate: parseBrazilDate(item.dueDate),
-            category:
-              succumbencyFeeAmount > 0 && feeAmount === 0
-                ? "honorarios_sucumbenciais"
-                : "honorarios_contratuais",
+            category: shape.category,
             notes: input.notes ?? null,
             clientId: input.clientId,
             processId: input.processId ?? null,
@@ -846,6 +920,7 @@ export async function createAgreement(
             discountAmount: item.discountAmount,
             isCustomized,
             customNote: item.customNote ?? null,
+            isDownPayment: item.isDownPayment === true,
             feeAmount,
             succumbencyFeeAmount,
             feeOverrideReason:
@@ -888,23 +963,16 @@ export async function createAgreement(
             processId: input.processId ?? null,
             agreementNumber: agreement.agreementNumber,
             installmentCount: total,
+            direction,
+            downPayment: input.installments.some((i) => i.isDownPayment),
             partners: input.partners ?? [],
           },
         },
         tx,
       );
-    });
-  } catch (error) {
-    // Não deixa órfão um Agreement sem parcelas se a transação falhar.
-    await prisma.agreement
-      .delete({ where: { id: agreement.id } })
-      .catch(() => {});
-    throw error;
-  }
-
-  const result = await getAgreement(agreement.id, tenantId);
-  if (!result) throw new AgreementError("Acordo não encontrado", 404);
-  return result;
+    }
+    return agreement.id;
+  });
 }
 
 export async function getAgreement(
@@ -964,6 +1032,7 @@ export async function getAgreement(
     id: agreement.id,
     agreementNumber: agreement.agreementNumber,
     type: agreement.type as "receita" | "despesa",
+    direction: asAgreementDirection(agreement.direction),
     notes: agreement.notes,
     clientId: agreement.clientId,
     clientName: agreement.client.name,
@@ -1057,6 +1126,16 @@ export async function updateAgreementInstallment(
     include: installmentInclude,
   });
   if (!row) throw new AgreementError("Parcela não encontrada", 404);
+  if (
+    row.agreement.tenantId &&
+    touchesPaymentState(input) &&
+    (await hasActiveSettlements(
+      prisma,
+      row.financialEntryId,
+      row.agreement.tenantId,
+    ))
+  )
+    throw new AgreementError(SETTLEMENT_LOCK_MESSAGE, 409);
 
   const changesValueOrDate =
     input.baseAmount !== undefined ||
@@ -1086,6 +1165,14 @@ export async function updateAgreementInstallment(
   const nextFeeAmount = input.feeAmount ?? decimalToNumber(row.feeAmount);
   const nextSuccumbencyFeeAmount =
     input.succumbencyFeeAmount ?? decimalToNumber(row.succumbencyFeeAmount);
+  if (
+    asAgreementDirection(row.agreement.direction) === "pagar" &&
+    (nextFeeAmount > 0 || nextSuccumbencyFeeAmount > 0)
+  ) {
+    throw new AgreementError(
+      "Acordo a pagar não gera honorário nem sucumbência.",
+    );
+  }
 
   if (input.dueDate !== undefined || input.paid === true) {
     assertConfirmed(
@@ -1224,7 +1311,11 @@ export async function updateAgreementInstallment(
       processId: row.agreement.processId,
       // Sucumbência não sai do valor acordado com o cliente (ver comentário
       // acima) — só o honorário contratual reduz o repasse.
-      clientAmount: Math.max(0, finalAmount - nextFeeAmount),
+      clientAmount: agreementClientAmount(
+        row.agreement.direction,
+        finalAmount,
+        nextFeeAmount,
+      ),
       dueDate: resolvedDueDate,
       paidAt: resolvedPaidAt,
       canceledAt: resolvedCanceledAt,
@@ -1284,6 +1375,12 @@ export async function linkExistingRevenue(
     },
   });
   if (!agreement) throw new AgreementError("Acordo não encontrado", 404);
+  if (asAgreementDirection(agreement.direction) !== "receber") {
+    throw new AgreementError(
+      "Só acordo a receber recebe receita existente como parcela.",
+      409,
+    );
+  }
 
   const entry = await prisma.financialEntry.findFirst({
     where: { id: input.financialEntryId, tenantId },
@@ -1335,7 +1432,11 @@ export async function linkExistingRevenue(
   const feeAmount = input.feeAmount ?? finalAmount;
   const succumbencyFeeAmount = input.succumbencyFeeAmount ?? 0;
   assertFeeWithinInstallment(feeAmount, finalAmount, input.feeOverrideReason);
-  const clientAmount = installmentClientAmount(finalAmount, feeAmount);
+  const clientAmount = agreementClientAmount(
+    agreement.direction,
+    finalAmount,
+    feeAmount,
+  );
   const installmentNumber =
     agreement.installments.reduce(
       (max, item) => Math.max(max, item.installmentNumber),

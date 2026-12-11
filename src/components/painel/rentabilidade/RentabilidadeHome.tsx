@@ -13,6 +13,7 @@ import type { PeriodFilterState } from "@/lib/financeiro/period-filter";
 import VisaoGeralTab from "./VisaoGeralTab";
 import ClientesTab from "./ClientesTab";
 import ProcessosTab from "./ProcessosTab";
+import CortesTab from "./CortesTab";
 import MarketingTab from "./MarketingTab";
 import OrigemLeadsTab from "./OrigemLeadsTab";
 
@@ -20,6 +21,7 @@ const TABS = [
   { key: "visao-geral", label: "Visão geral" },
   { key: "clientes", label: "Clientes" },
   { key: "processos", label: "Processos" },
+  { key: "cortes", label: "Cortes e rateio" },
   { key: "marketing", label: "Marketing & Aquisição" },
   { key: "origem", label: "Origem dos leads" },
 ] as const;
@@ -164,6 +166,7 @@ export default function RentabilidadeHome({
       {tab === "visao-geral" && <VisaoGeralTab query={query} />}
       {tab === "clientes" && <ClientesTab query={query} />}
       {tab === "processos" && <ProcessosTab query={query} />}
+      {tab === "cortes" && <CortesTab query={query} />}
       {tab === "marketing" && <MarketingTab query={query} />}
       {tab === "origem" && <OrigemLeadsTab query={query} />}
     </div>

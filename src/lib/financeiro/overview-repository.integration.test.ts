@@ -450,6 +450,16 @@ describe.skipIf(!isLocalDb)(
       });
     });
 
+    it("DRE gerencial fecha com o resultado de caixa do card", () => {
+      expect(a.dre.cashResult).toBe(a.realized.result);
+      const own = a.dre.lines.find((l) => l.key === "receita_propria");
+      expect(own?.amount).toBe(a.realized.revenue);
+      // 250 do repasse de participação fixa.
+      expect(a.dre.lines.find((l) => l.key === "repasses_fixos")?.amount).toBe(
+        250,
+      );
+    });
+
     it("4. vencido em agosto e pago em setembro: realizado em setembro, não em outubro", async () => {
       const sep = await overview(tenantA, {
         from: "2026-09-01",

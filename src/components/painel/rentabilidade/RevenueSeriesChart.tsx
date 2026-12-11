@@ -74,7 +74,7 @@ export default function RevenueSeriesChart({
         <div
           className="h-64 w-full"
           role="img"
-          aria-label="Gráfico de barras empilhadas de honorários e sucumbência por mês"
+          aria-label={`Gráfico de barras empilhadas de honorários e sucumbência por mês. Os valores estão na tabela "Ver dados em tabela".`}
         >
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData} barGap={2}>
@@ -118,6 +118,55 @@ export default function RevenueSeriesChart({
             </BarChart>
           </ResponsiveContainer>
         </div>
+      )}
+
+      {hasData && (
+        <details className="mt-3 text-sm">
+          <summary className="flex min-h-11 cursor-pointer items-center text-xs text-gray-600 hover:text-gray-900">
+            Ver dados em tabela
+          </summary>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-xs">
+              <caption className="sr-only">
+                Receita paga por mês: honorários, sucumbência e total
+              </caption>
+              <thead className="text-left text-gray-500">
+                <tr>
+                  <th scope="col" className="py-1 pr-3 font-medium">
+                    Mês
+                  </th>
+                  <th scope="col" className="py-1 pl-3 text-right font-medium">
+                    Honorários
+                  </th>
+                  <th scope="col" className="py-1 pl-3 text-right font-medium">
+                    Sucumbência
+                  </th>
+                  <th scope="col" className="py-1 pl-3 text-right font-medium">
+                    Total
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 tabular-nums text-gray-800">
+                {data.map((p) => (
+                  <tr key={`${p.year}-${p.month}`}>
+                    <th scope="row" className="py-1 pr-3 text-left font-normal">
+                      {formatMonthYearBR({ year: p.year, month: p.month })}
+                    </th>
+                    <td className="py-1 pl-3 text-right">
+                      {formatBRL(p.honorarios)}
+                    </td>
+                    <td className="py-1 pl-3 text-right">
+                      {formatBRL(p.sucumbencia)}
+                    </td>
+                    <td className="py-1 pl-3 text-right">
+                      {formatBRL(p.receita)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
       )}
     </div>
   );

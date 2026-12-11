@@ -4,6 +4,8 @@ import { AGREEMENT_AGGREGATE_STATUSES } from "./status";
 import { confirmField } from "@/lib/financeiro/confirmations";
 import { futurePaymentError } from "@/lib/financeiro/date-guards";
 import { PAYMENT_METHODS } from "@/lib/financeiro/types";
+import { requestKeyField } from "@/lib/request-key";
+import { CREATABLE_DIRECTIONS } from "./direction";
 
 const emptyToUndefined = (value: unknown) =>
   typeof value === "string" && value.trim() === "" ? undefined : value;
@@ -116,6 +118,7 @@ const installmentInput = z
     feeAmount: nonNegativeMoney.optional(),
     succumbencyFeeAmount: nonNegativeMoney.optional(),
     feeOverrideReason,
+    isDownPayment: z.boolean().optional(),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -201,6 +204,13 @@ export const createAgreementSchema = z
       .max(120, "Máximo de 120 parcelas"),
     partners: agreementPartners.optional(),
     confirm: confirmField,
+    requestKey: requestKeyField,
+    /** Ausente = `receber` (o de sempre). `sem_impacto` ainda não é criado. */
+    direction: z
+      .enum(CREATABLE_DIRECTIONS, {
+        error: "Direção do acordo: use receber ou pagar.",
+      })
+      .optional(),
     type: z.unknown().optional(),
     agreementNumber: z.preprocess(
       emptyToUndefined,
@@ -222,6 +232,33 @@ export const createAgreementSchema = z
           "Parceiro é regra do processo — vincule o acordo a um processo para informar parceiros.",
       });
     }
+    if (value.direction === "pagar") {
+      if (value.partners?.length)
+        ctx.addIssue({
+          code: "custom",
+          path: ["partners"],
+          message:
+            "Acordo a pagar não tem parceiro: não há honorário a dividir.",
+        });
+      value.installments.forEach((item, index) => {
+        if ((item.feeAmount ?? 0) > 0 || (item.succumbencyFeeAmount ?? 0) > 0)
+          ctx.addIssue({
+            code: "custom",
+            path: ["installments", index, "feeAmount"],
+            message: "Acordo a pagar não gera honorário nem sucumbência.",
+          });
+      });
+    }
+    const downPayments = value.installments.filter((i) => i.isDownPayment);
+    if (
+      downPayments.length > 1 ||
+      (downPayments.length === 1 && !value.installments[0]?.isDownPayment)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["installments"],
+        message: "A entrada é uma só e vem como primeira parcela.",
+      });
   })
   .transform((value) => {
     const data = { ...value };

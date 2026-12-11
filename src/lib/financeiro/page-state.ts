@@ -21,6 +21,7 @@ import {
   defaultPeriodFilters,
   type PeriodFilterState,
 } from "@/lib/financeiro/period-filter";
+import { isEntryNature, type EntryNature } from "@/lib/financeiro/nature";
 
 export const FINANCE_TABS = [
   "visao-geral",
@@ -45,6 +46,7 @@ const ENTRY_STATUSES = [
   "parcial",
   "cancelado",
   "aberto",
+  "liquidado",
 ] as const;
 
 export interface FinancePageState {
@@ -52,8 +54,15 @@ export interface FinancePageState {
   period: PeriodFilterState;
   type: "" | (typeof ENTRY_TYPES)[number];
   status: "" | (typeof ENTRY_STATUSES)[number];
+  /** Natureza efetiva (drill-down da DRE). Vazio = todas. */
+  nature?: EntryNature[];
   q: string;
   page: number;
+}
+
+function parseNatures(value: string | null): EntryNature[] {
+  if (!value) return [];
+  return [...new Set(value.split(","))].filter(isEntryNature);
 }
 
 const oneOf = <T extends string>(
@@ -108,14 +117,16 @@ export function parseFinancePageState(
   const status = oneOf(ENTRY_STATUSES, params.get("status")) ?? "";
   const page = Number(params.get("pagina") ?? "1");
   // Link antigo com filtro de lista (ex.: card do Dashboard) abre a lista.
+  const nature = parseNatures(params.get("natureza"));
   const tab =
     oneOf(FINANCE_TABS, params.get("aba")) ??
-    (type || status ? "lancamentos" : "visao-geral");
+    (type || status || nature.length ? "lancamentos" : "visao-geral");
   return {
     tab,
     period: parsePeriod(params, now),
     type,
     status,
+    nature,
     q: (params.get("q") ?? "").slice(0, 200),
     page: Number.isInteger(page) && page >= 1 ? page : 1,
   };
@@ -142,6 +153,7 @@ export function serializeFinancePageState(state: FinancePageState): string {
   }
   if (state.type) params.set("type", state.type);
   if (state.status) params.set("status", state.status);
+  if (state.nature?.length) params.set("natureza", state.nature.join(","));
   if (state.q.trim()) params.set("q", state.q.trim());
   if (state.page > 1) params.set("pagina", String(state.page));
   return params.toString();
@@ -163,6 +175,30 @@ export function entryDetailHref(entryId: number, listQuery: string): string {
   return listQuery
     ? `${FINANCE_LIST_PATH}/${entryId}?voltar=${encodeURIComponent(listQuery)}`
     : `${FINANCE_LIST_PATH}/${entryId}`;
+}
+
+/** Drill-down de uma linha da DRE: lançamentos com pagamento (total ou
+ * parcial) no período, da natureza da linha. */
+export function dreLineHref(input: {
+  type: "receita" | "despesa";
+  natures: readonly EntryNature[];
+  from: string;
+  to: string;
+}): string {
+  return `${FINANCE_LIST_PATH}?${serializeFinancePageState({
+    tab: "lancamentos",
+    period: {
+      ...defaultPeriodFilters(),
+      kind: "custom",
+      from: input.from,
+      to: input.to,
+    },
+    type: input.type,
+    status: "liquidado",
+    nature: [...input.natures],
+    q: "",
+    page: 1,
+  })}`;
 }
 
 /** Lista de lançamentos já filtrada, sem recorte de período — destino dos

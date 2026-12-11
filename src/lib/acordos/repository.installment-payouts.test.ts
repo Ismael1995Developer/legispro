@@ -14,7 +14,13 @@ const $transaction = vi.hoisted(() =>
   vi.fn(async (cb: (client: unknown) => unknown) => cb(tx)),
 );
 vi.mock("@/lib/prisma", () => ({
-  prisma: { agreementInstallment, financialEntry, $transaction },
+  prisma: {
+    agreementInstallment,
+    financialEntry,
+    // Sem liquidações: a baixa pela parcela segue o fluxo de sempre.
+    financialSettlement: { count: () => Promise.resolve(0) },
+    $transaction,
+  },
 }));
 vi.mock("@/lib/audit", () => ({
   recordAudit: vi.fn().mockResolvedValue(undefined),

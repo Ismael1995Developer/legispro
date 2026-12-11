@@ -6,6 +6,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { buildDre } from "@/lib/financeiro/dre";
 import { formatBRL } from "@/lib/financeiro/labels";
 import type {
   CategoryAmount,
@@ -148,6 +149,22 @@ function fixture(overrides: Partial<FinanceOverview> = {}): FinanceOverview {
       ],
       outstanding: { available: false, reasons: [] },
     },
+    dre: buildDre({
+      revenue: [
+        {
+          day: "2026-10-05",
+          nature: "receita_honorario",
+          grossCents: 450010,
+          partnerCents: 90000,
+        },
+      ],
+      expenses: [
+        { day: "2026-10-06", nature: "despesa_operacional", cents: 46000 },
+        { day: "2026-10-07", nature: "repasse_parceiro", cents: 25000 },
+      ],
+      period: { from: "2026-10-01", to: "2026-10-31" },
+      previous: { from: "2026-09-01", to: "2026-09-30" },
+    }),
     ...overrides,
   };
 }
@@ -212,7 +229,10 @@ describe("cards principais", () => {
     expect(visible).toContain(`Despesas realizadas ${brl(710)}`);
     expect(visible).toContain(`Resultado do mês (caixa) ${brl(2890.1)}`);
     expect(visible).toContain(`Resultado acumulado registrado ${brl(2970.1)}`);
-    expect(visible).not.toMatch(/Lucro|Saldo em caixa|Saldo bancário/);
+    // "Lucro" só qualificado como gerencial (DRE); o caixa nunca é lucro.
+    expect(visible).not.toMatch(
+      /Lucro(?! gerencial)|Saldo em caixa|Saldo bancário/,
+    );
   });
 
   it("receita realizada mostra bruto, parte dos parceiros e líquido", () => {
@@ -537,7 +557,7 @@ describe("auditoria — indicadores, composição e acesso aos registros", () =>
     expect(visible).toContain("Despesas realizadas");
     expect(visible).toContain("Resultado do mês (caixa)");
     // Previsto = 4.700,30 a receber − 1.709,90 a pagar (pelo vencimento).
-    expect(visible).toContain(`Resultado previsto ${brl(2990.4)}`);
+    expect(visible).toContain(`Resultado previsto (vencimento) ${brl(2990.4)}`);
     expect(forecastResult(fixture())).toBe(2990.4);
   });
 
@@ -579,6 +599,29 @@ describe("auditoria — indicadores, composição e acesso aos registros", () =>
     );
     expect(text(calm)).toContain("Ver contas a receber");
     expect(text(calm)).toContain("Nada vencido");
+  });
+});
+
+describe("Fase 3 — DRE gerencial na Visão geral", () => {
+  const html = render(fixture());
+  const visible = text(html);
+
+  it("fecha com o resultado de caixa do card", () => {
+    expect(visible).toContain("DRE gerencial");
+    expect(visible).toContain(
+      `(=) Lucro gerencial (não contábil) ${brl(2890.1)}`,
+    );
+    expect(visible).toContain(
+      `Resultado de caixa do período (lucro + entradas − saídas fora do resultado) ${brl(2890.1)}`,
+    );
+  });
+
+  it("linha com origem é link para os lançamentos; subtotal não", () => {
+    expect(html).toContain(
+      "/painel/financeiro?aba=lancamentos&amp;de=2026-10-01&amp;ate=2026-10-31&amp;type=despesa&amp;status=liquidado&amp;natureza=despesa_operacional%2Cmarketing%2Cpagamento_advogado_contratado%2Creembolso",
+    );
+    expect(html).not.toMatch(/<a[^>]*>\(=\) Receita própria/);
+    expect(visible).toContain("Período anterior");
   });
 });
 

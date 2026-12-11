@@ -78,6 +78,7 @@ afterEach(() => {
 
 describe("POST /api/crm/track — escritório em somente leitura (A5.6)", () => {
   beforeEach(() => {
+    delete process.env.TURNSTILE_SECRET_KEY;
     withdrawMarketingConsent.mockClear();
     vi.mocked(resolvePublicTenant).mockResolvedValueOnce({
       tenantId: "t1",

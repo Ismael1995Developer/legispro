@@ -1,5 +1,9 @@
 # Notas locais do Claude Code (não versionadas) — não é código do projeto.
 .claude/
 
+# Prévia local da landing (não versionada). Sem isto o lint/format local
+# percorre o perfil do Chrome copiado aí.
+.tmp-landing-preview/
+
 # Referência do legado erp-juridico copiada tal qual (não é código do Legispro).
 docs/legispro/legacy-reference/

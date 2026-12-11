@@ -63,6 +63,7 @@ describe("POST /api/auth/login", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.JWT_SECRET = "segredo-de-teste-32-bytes-ou-mais";
+    delete process.env.TURNSTILE_SECRET_KEY;
     user.update.mockResolvedValue({});
     // SEC-005: trava e limites são em memória; cada caso começa limpo.
     resetLoginLocksForTests();
@@ -369,5 +370,31 @@ describe("POST /api/auth/login — BUG-007 (rate limit)", () => {
 
     expect(res.status).toBe(401);
     expect(verifyPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it("campo invisível preenchido não abre sessão", async () => {
+    const res = await POST(
+      makeRequest({
+        email: "novo@escritorio.com",
+        password: "senha-temporaria-123", // gitleaks:allow
+        website: "http://spam.example",
+      }),
+    );
+    expect(res.status).toBe(401);
+    expect(user.findUnique).not.toHaveBeenCalled();
+    expect(setSessionCookie).not.toHaveBeenCalled();
+  });
+
+  it("com Turnstile configurado, login sem token humano é recusado", async () => {
+    process.env.TURNSTILE_SECRET_KEY = "segredo-turnstile-de-teste";
+    const res = await POST(
+      makeRequest({
+        email: "novo@escritorio.com",
+        password: "senha-temporaria-123", // gitleaks:allow
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(user.findUnique).not.toHaveBeenCalled();
+    expect(setSessionCookie).not.toHaveBeenCalled();
   });
 });

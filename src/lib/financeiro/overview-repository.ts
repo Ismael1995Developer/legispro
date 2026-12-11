@@ -36,6 +36,9 @@ import type { DbClient } from "@/lib/db-transaction";
 import { decimalToNumber, decimalToNumberOrNull } from "@/lib/money";
 import { overdueDueDateLimit, remainingAmount } from "./entry-status";
 import { FinanceError } from "./finance-repository";
+import { forecastPeriodWhere } from "./competence";
+import { buildDre, type DreExpenseRow, type DreRevenueRow } from "./dre";
+import { resolveEntryNature } from "./nature";
 import { openingBalanceInAccumulated } from "./opening-balance";
 import {
   expensePaidAmount,
@@ -121,6 +124,7 @@ export async function getFinanceOverview(
   // Fim do período (exclusivo) por DIA CIVIL — cobre 00:00Z/03:00Z/15:00Z.
   const untilEnd = { lt: startOfDateOnlyDay(addDaysToDateKey(to, 1)) };
   const periodRange = dateOnlyRange(from, to);
+  const forecastWhere = forecastPeriodWhere("vencimento", from, to);
   const base = {
     tenantId,
     canceledAt: null,
@@ -145,6 +149,8 @@ export async function getFinanceOverview(
         paidAt: true,
         amount: true,
         paidAmount: true,
+        nature: true,
+        category: true,
         ...officeRevenueWithLawyersRelation,
       },
     }),
@@ -161,8 +167,10 @@ export async function getFinanceOverview(
         amount: true,
         paidAmount: true,
         category: true,
+        nature: true,
         recurrenceId: true,
         partnerLawyerId: true,
+        partnerPayoutInstallmentId: true,
         agreementInstallment: { select: { id: true } },
       },
     }),
@@ -205,14 +213,14 @@ export async function getFinanceOverview(
     }),
     // Previsto: vencimento no período, pago ou não.
     db.financialEntry.findMany({
-      where: { ...base, type: "receita", dueDate: periodRange },
+      where: { ...base, type: "receita", ...forecastWhere },
       select: { amount: true, dueDate: true, ...officeRevenueRelation },
     }),
     db.financialEntry.findMany({
       where: {
         ...base,
         type: "despesa",
-        dueDate: periodRange,
+        ...forecastWhere,
         ...nonPartnerPayoutExpenseWhere,
       },
       select: { amount: true, dueDate: true },
@@ -245,9 +253,19 @@ export async function getFinanceOverview(
   const realizedRevenueInPeriod = new CentsByKey<string>();
   const realizedExpensesInPeriod = new CentsByKey<string>();
 
+  const dreRevenue: DreRevenueRow[] = [];
+  const dreExpenses: DreExpenseRow[] = [];
+
   for (const row of paidRevenue) {
     const day = dayOf(row.paidAt!);
     const cents = toCents(officeNetRevenuePaidAmount(row));
+    const grossCents = toCents(officeRevenuePaidAmount(row));
+    dreRevenue.push({
+      day,
+      nature: resolveEntryNature({ ...row, type: "receita" }),
+      grossCents,
+      partnerCents: grossCents - cents,
+    });
     realizedRevenue.accumulated += cents;
     flowRevenue.add(monthOf(day), cents);
     if (previous && within(day, previous)) realizedRevenue.previous += cents;
@@ -266,6 +284,11 @@ export async function getFinanceOverview(
   for (const row of paidExpenses) {
     const day = dayOf(row.paidAt!);
     const cents = toCents(expensePaidAmount(row));
+    dreExpenses.push({
+      day,
+      nature: resolveEntryNature({ ...row, type: "despesa" }),
+      cents,
+    });
     realizedExpenses.accumulated += cents;
     flowExpenses.add(monthOf(day), cents);
     if (previous && within(day, previous)) realizedExpenses.previous += cents;
@@ -488,5 +511,11 @@ export async function getFinanceOverview(
         reasons: PARTNER_OUTSTANDING_UNAVAILABLE,
       },
     },
+    dre: buildDre({
+      revenue: dreRevenue,
+      expenses: dreExpenses,
+      period,
+      previous,
+    }),
   };
 }

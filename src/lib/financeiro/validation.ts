@@ -15,6 +15,8 @@ import { dateOnlyKey } from "@/lib/datas";
 import { confirmField } from "./confirmations";
 import { futurePaymentError } from "./date-guards";
 import { COMPETENCE_FORMAT_MESSAGE, parseCompetenceMonth } from "./competence";
+import { ENTRY_NATURES, isNatureCompatible, type EntryNature } from "./nature";
+import { requestKeyField } from "@/lib/request-key";
 
 const emptyToUndef = (v: unknown): unknown =>
   typeof v === "string" && v.trim() === "" ? undefined : v;
@@ -90,6 +92,46 @@ export const FINANCE_FIELD_HINTS: Record<string, string> = {
   partnerId: PARTNER_PAYOUT_HINT,
 };
 
+export const FISCAL_STATUSES = [
+  "nao_aplicavel",
+  "a_reconhecer",
+  "reconhecido",
+  "tributado_anteriormente",
+] as const;
+export type FiscalStatus = (typeof FISCAL_STATUSES)[number];
+
+const optNature = z.preprocess(emptyToUndef, z.enum(ENTRY_NATURES).optional());
+const optFiscalStatus = z.preprocess(
+  emptyToUndef,
+  z.enum(FISCAL_STATUSES).optional(),
+);
+
+/** Datas fiscais e natureza: comuns à criação e à edição. */
+const fiscalShape = {
+  nature: optNature,
+  serviceDate: optDate,
+  fiscalCompetenceMonth: competenceField,
+  invoiceIssuedAt: optDate,
+  fiscalStatus: optFiscalStatus,
+};
+
+function refineNature(
+  type: string | undefined,
+  nature: EntryNature | null | undefined,
+  ctx: IssueCtx,
+) {
+  if (type && nature && !isNatureCompatible(type, nature)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["nature"],
+      message:
+        type === "receita"
+          ? "Natureza de saída não combina com uma receita."
+          : "Natureza de entrada não combina com uma despesa.",
+    });
+  }
+}
+
 function refuseFuturePayment(paidAt: string | null | undefined, ctx: IssueCtx) {
   const error = futurePaymentError(paidAt);
   if (error) ctx.addIssue({ code: "custom", path: ["paidAt"], message: error });
@@ -130,10 +172,13 @@ export const createEntrySchema = z
     ),
     /** "MM-AAAA". Omitido = mês do vencimento. */
     competenceMonth: competenceField,
+    ...fiscalShape,
+    requestKey: requestKeyField,
     confirm: confirmField,
   })
   .strict()
   .superRefine((value, ctx) => {
+    refineNature(value.type, value.nature, ctx);
     const wantsPayment =
       value.status === "pago" ||
       value.status === "parcial" ||
@@ -218,6 +263,12 @@ export const updateEntrySchema = z
     cancelReason: optStr(500),
     /** "MM-AAAA"; `null` limpa (volta a valer o mês do vencimento). */
     competenceMonth: z.union([z.null(), competenceField]),
+    /** `null` limpa (natureza volta a ser inferida). */
+    nature: z.union([z.null(), optNature]),
+    serviceDate: z.union([z.null(), optDate]),
+    fiscalCompetenceMonth: z.union([z.null(), competenceField]),
+    invoiceIssuedAt: z.union([z.null(), optDate]),
+    fiscalStatus: z.union([z.null(), optFiscalStatus]),
     confirm: confirmField,
   })
   .strict()
@@ -255,6 +306,8 @@ export const ENTRY_LIST_STATUSES = [
   "pendente",
   "cancelado",
   "aberto",
+  /** Pago total ou em parte; período pela data do pagamento. */
+  "liquidado",
 ] as const;
 
 const optDateKey = z.preprocess(
@@ -278,6 +331,18 @@ export const listEntriesQuerySchema = z
     type: z.preprocess(emptyToUndef, z.enum(ENTRY_TYPES).optional()),
     status: z.preprocess(emptyToUndef, z.enum(ENTRY_LIST_STATUSES).optional()),
     clientId: optId,
+    /** Natureza efetiva, separada por vírgula (drill-down da DRE). */
+    nature: z.preprocess(
+      (v) =>
+        typeof v === "string" && v.trim()
+          ? v.split(",").map((s) => s.trim())
+          : undefined,
+      z
+        .array(z.enum(ENTRY_NATURES))
+        .min(1)
+        .max(ENTRY_NATURES.length)
+        .optional(),
+    ),
     from: optDateKey,
     to: optDateKey,
     page: z.preprocess(emptyToUndef, z.coerce.number().int().min(1).optional()),

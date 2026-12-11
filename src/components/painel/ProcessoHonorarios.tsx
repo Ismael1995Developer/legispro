@@ -6,14 +6,19 @@ import { Loader2, Plus, Trash2 } from "lucide-react";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { BrDateInput } from "@/components/ui/BrDateInput";
 import { Select } from "@/components/ui/Select";
-import { formatBRL } from "@/lib/financeiro/labels";
-import type { FeeConfigurationDTO, FeeKind } from "@/lib/processos/fee-types";
-
-const KIND_LABELS: Record<FeeKind, string> = {
-  percentual: "Percentual sobre o valor da causa",
-  fixo: "Valor fixo",
-  recorrente: "Recorrente",
-};
+import {
+  FEE_KINDS,
+  type FeeConfigurationDTO,
+  type FeeKind,
+} from "@/lib/processos/fee-types";
+import {
+  emptyFeeExtra,
+  extraFeePayload,
+  feeKindLabel,
+  feeSummary,
+  isExtraKind,
+} from "@/lib/processos/fee-form";
+import HonorarioModalidadeCampos from "./HonorarioModalidadeCampos";
 
 const FREQUENCY_LABELS: Record<string, string> = {
   semanal: "Semanal",
@@ -28,14 +33,6 @@ const FREQUENCY_LABELS: Record<string, string> = {
 
 const inputClass =
   "w-full rounded-lg border border-gray-200 px-3 py-2 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20";
-
-function feeSummaryLabel(fee: FeeConfigurationDTO): string {
-  if (fee.kind === "percentual")
-    return `${fee.percentage}% do valor da causa${fee.percentagePreview != null ? ` — prévia ${formatBRL(fee.percentagePreview)}` : ""}`;
-  if (fee.kind === "fixo")
-    return `${formatBRL(fee.fixedAmount ?? 0)}${fee.fixedPaymentPlan ? ` — ${fee.fixedPaymentPlan}` : ""}`;
-  return `${formatBRL(fee.recurringAmount ?? 0)} / ${FREQUENCY_LABELS[fee.recurringFrequency ?? ""] ?? fee.recurringFrequency}`;
-}
 
 export default function ProcessoHonorarios({
   processId,
@@ -54,6 +51,7 @@ export default function ProcessoHonorarios({
   const [recurringAmount, setRecurringAmount] = useState(0);
   const [recurringFrequency, setRecurringFrequency] = useState("mensal");
   const [recurringStartDate, setRecurringStartDate] = useState("");
+  const [extra, setExtra] = useState(emptyFeeExtra);
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -85,6 +83,8 @@ export default function ProcessoHonorarios({
         payload.recurringFrequency = recurringFrequency;
         payload.recurringStartDate = recurringStartDate;
       }
+      if (isExtraKind(kind))
+        Object.assign(payload, extraFeePayload(kind, extra));
       const res = await fetch(`/api/painel/processos/${processId}/honorarios`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -94,6 +94,7 @@ export default function ProcessoHonorarios({
       if (!res.ok) throw new Error(data.error || "Não foi possível salvar");
       setAdding(false);
       setNotes("");
+      setExtra(emptyFeeExtra());
       load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Erro ao salvar");
@@ -131,12 +132,21 @@ export default function ProcessoHonorarios({
             onChange={(e) => setKind(e.target.value as FeeKind)}
             placeholder=""
           >
-            <option value="percentual">
-              Percentual sobre o valor da causa
-            </option>
-            <option value="fixo">Valor fixo</option>
-            <option value="recorrente">Recorrente</option>
+            {FEE_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {feeKindLabel(k)}
+              </option>
+            ))}
           </Select>
+
+          {isExtraKind(kind) && (
+            <HonorarioModalidadeCampos
+              kind={kind}
+              value={extra}
+              onChange={setExtra}
+              allowClaimBase
+            />
+          )}
 
           {kind === "percentual" && (
             <label>
@@ -251,9 +261,9 @@ export default function ProcessoHonorarios({
             <li key={fee.id} className="flex items-center gap-3 py-2.5">
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-gray-800">
-                  {KIND_LABELS[fee.kind]}
+                  {feeKindLabel(fee.kind)}
                 </p>
-                <p className="text-xs text-gray-500">{feeSummaryLabel(fee)}</p>
+                <p className="text-xs text-gray-500">{feeSummary(fee)}</p>
                 {fee.notes && (
                   <p className="text-xs text-gray-400">{fee.notes}</p>
                 )}

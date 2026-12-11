@@ -98,7 +98,12 @@ describe("getTurnstileToken", () => {
     expect(await getTurnstileToken()).toBeUndefined();
   });
 
-  it.each(["/painel", "/painel/clientes", "/painel/financeiro/1"])(
+  it.each([
+    "/painel",
+    "/painel/login",
+    "/painel/clientes",
+    "/painel/financeiro/1",
+  ])(
     "em %s: undefined, sem carregar o script nem criar elemento",
     async (path) => {
       const fake = install(path);
@@ -109,6 +114,17 @@ describe("getTurnstileToken", () => {
       expect(fake.api.render).not.toHaveBeenCalled();
     },
   );
+
+  it("login monta o widget visível mesmo dentro de /painel", async () => {
+    const fake = install("/painel/login");
+    const host = { style: {} } as HTMLElement;
+    const { mountLoginTurnstile } = await load();
+    const remove = await mountLoginTurnstile(host, () => undefined);
+    expect(fake.api.render).toHaveBeenCalledTimes(1);
+    expect(fake.lastOpts().appearance).toBe("always");
+    expect(fake.lastOpts().sitekey).toBe("site-key-de-teste");
+    expect(() => remove()).not.toThrow();
+  });
 
   it("página pública: renderiza em modo managed e devolve o token", async () => {
     const fake = install("/");

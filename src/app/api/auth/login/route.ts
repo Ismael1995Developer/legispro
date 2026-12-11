@@ -34,6 +34,7 @@ import {
 } from "@/lib/tenant/context";
 import { handleApiError } from "@/lib/api";
 import { getClientIp, isRateLimited } from "@/lib/rate-limit";
+import { verifyTurnstile } from "@/lib/security/turnstile";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -87,17 +88,67 @@ async function sendUnlockCode(email: string): Promise<boolean> {
   return result.sent;
 }
 
-export async function POST(req: NextRequest) {
-  try {
-    const body = (await req.json()) as {
-      email?: unknown;
-      password?: unknown;
-      stayLoggedIn?: unknown;
-      unlockCode?: unknown;
-      resendCode?: unknown;
+type LoginBody = {
+  email?: unknown;
+  password?: unknown;
+  stayLoggedIn?: unknown;
+  unlockCode?: unknown;
+  resendCode?: unknown;
+  /** Campo invisível do formulário. Pessoa não preenche. */
+  website?: unknown;
+  turnstileToken?: unknown;
+};
+
+async function readLoginBody(req: NextRequest): Promise<LoginBody> {
+  const contentType = req.headers.get("content-type") ?? "";
+  if (
+    contentType.includes("application/x-www-form-urlencoded") ||
+    contentType.includes("multipart/form-data")
+  ) {
+    const form = await req.formData();
+    return {
+      email: form.get("email"),
+      password: form.get("password"),
+      stayLoggedIn: form.get("stayLoggedIn") === "1",
+      unlockCode: form.get("unlockCode"),
+      website: form.get("website"),
+      turnstileToken: form.get("cf-turnstile-response"),
     };
+  }
+  return ((await req.json().catch(() => undefined)) ?? {}) as LoginBody;
+}
+
+function loginRedirect(req: NextRequest, path: string) {
+  return NextResponse.redirect(new URL(path, req.nextUrl.origin), 303);
+}
+
+export async function POST(req: NextRequest) {
+  const formPost = (req.headers.get("content-type") ?? "").includes("form");
+  try {
+    const body = await readLoginBody(req);
     const { email, password } = body;
+    const website = typeof body.website === "string" ? body.website.trim() : "";
+    if (website) {
+      await verifyPassword(String(password ?? "x"), await getDummyHash());
+      if (formPost) return loginRedirect(req, "/painel/login?erro=credenciais");
+      return NextResponse.json(
+        { error: "E-mail ou senha incorretos." },
+        { status: 401 },
+      );
+    }
+    const turnstile = await verifyTurnstile(
+      typeof body.turnstileToken === "string" ? body.turnstileToken : undefined,
+      getClientIp(req),
+    );
+    if (!turnstile.success) {
+      if (formPost) return loginRedirect(req, "/painel/login?erro=humano");
+      return NextResponse.json(
+        { error: "Confirme que você é uma pessoa antes de entrar." },
+        { status: 400 },
+      );
+    }
     if (!email || !password) {
+      if (formPost) return loginRedirect(req, "/painel/login?erro=credenciais");
       return NextResponse.json(
         { error: "Informe e-mail e senha." },
         { status: 400 },
@@ -153,7 +204,11 @@ export async function POST(req: NextRequest) {
         // pedir outro código ou usar "Esqueci minha senha").
         void sendUnlockCode(user.email).catch(() => false);
       }
-      if (failure.locked) return lockedResponse();
+      if (failure.locked) {
+        if (formPost) return loginRedirect(req, "/painel/login?erro=bloqueado");
+        return lockedResponse();
+      }
+      if (formPost) return loginRedirect(req, "/painel/login?erro=credenciais");
       return NextResponse.json(
         { error: "E-mail ou senha incorretos." },
         { status: 401 },
@@ -237,6 +292,7 @@ export async function POST(req: NextRequest) {
       // tenant-aware e POST /api/auth/switch-tenant.
     }
 
+    if (formPost) return loginRedirect(req, "/painel");
     return NextResponse.json({
       user: {
         id: user.id,

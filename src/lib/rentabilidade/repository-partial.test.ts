@@ -7,6 +7,7 @@ const prismaMock = vi.hoisted(() => ({
   agreementInstallment: { findMany: vi.fn() },
   marketingInvestment: { aggregate: vi.fn() },
   marketingCampaignInsight: { aggregate: vi.fn() },
+  setting: { findFirst: vi.fn() },
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
@@ -77,5 +78,67 @@ describe("getProfitabilitySummary — parcela de acordo paga em parte", () => {
     expect(summary.honorarios.recebido).toBeCloseTo(150);
     expect(summary.sucumbencia.previsto).toBe(200);
     expect(summary.sucumbencia.recebido).toBeCloseTo(50);
+  });
+});
+
+describe("getProfitabilitySummary — gasto da Meta sem contar duas vezes", () => {
+  const marketingExpense = (externalSource: string | null) => ({
+    amount: 300,
+    paidAmount: null,
+    paidAt: PAID_AT,
+    category: "marketing_publicidade",
+    nature: "marketing",
+    clientId: null,
+    processId: null,
+    externalSource,
+  });
+
+  function arrange(expenses: unknown[], settingValue: string | null) {
+    prismaMock.contract.count.mockResolvedValue(0);
+    prismaMock.client.count.mockResolvedValue(0);
+    prismaMock.agreementInstallment.findMany.mockResolvedValue([]);
+    prismaMock.marketingInvestment.aggregate.mockResolvedValue({
+      _sum: { amount: 0 },
+    });
+    prismaMock.marketingCampaignInsight.aggregate.mockResolvedValue({
+      _sum: { spend: 1_000 },
+    });
+    prismaMock.setting.findFirst.mockResolvedValue(
+      settingValue === null ? null : { value: settingValue },
+    );
+    prismaMock.financialEntry.findMany.mockImplementation(
+      async ({ where }: { where: { type: string } }) =>
+        where.type === "despesa" ? expenses : [],
+    );
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("Meta fora do Financeiro: resultado separado desconta o gasto sincronizado", async () => {
+    arrange([marketingExpense(null)], null);
+    const summary = await getProfitabilitySummary(range, {}, TENANT);
+    expect(summary.resultado).toBe(-300);
+    expect(summary.marketingNoResultado).toEqual({
+      metaSpendInFinance: false,
+      metaForaDoFinanceiro: 1_000,
+      resultadoComMeta: -1_300,
+    });
+    expect(summary.investimentoMarketing).toBe(1_000);
+    expect(prismaMock.setting.findFirst.mock.calls[0]![0].where.tenantId).toBe(
+      TENANT,
+    );
+  });
+
+  it("opção ligada: só o Financeiro entra no resultado", async () => {
+    arrange([marketingExpense(null)], "true");
+    const summary = await getProfitabilitySummary(range, {}, TENANT);
+    expect(summary.marketingNoResultado.metaForaDoFinanceiro).toBe(0);
+    expect(summary.marketingNoResultado.resultadoComMeta).toBe(-300);
+  });
+
+  it("lançamento importado da Meta (chave externa) também evita a soma dupla", async () => {
+    arrange([marketingExpense("meta_ads")], null);
+    const summary = await getProfitabilitySummary(range, {}, TENANT);
+    expect(summary.marketingNoResultado.metaForaDoFinanceiro).toBe(0);
   });
 });

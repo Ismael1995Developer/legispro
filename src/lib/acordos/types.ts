@@ -1,5 +1,6 @@
 import type { EntryStatus } from "@/lib/financeiro/entry-status";
 import type { AgreementAggregateStatus, AgreementStatus } from "./status";
+import type { AgreementDirection } from "./direction";
 
 export interface AgreementInstallmentDTO {
   id: number;
@@ -14,6 +15,8 @@ export interface AgreementInstallmentDTO {
   discountAmount: number;
   isCustomized: boolean;
   customNote: string | null;
+  /** Entrada do acordo. */
+  isDownPayment: boolean;
   /** Honorários contratuais (parte do escritório). */
   feeAmount: number;
   /** Honorários sucumbenciais (parte do escritório). */
@@ -72,6 +75,7 @@ export interface AgreementDTO {
   id: number;
   agreementNumber: string;
   type: "receita" | "despesa";
+  direction: AgreementDirection;
   notes: string | null;
   clientId: number;
   clientName: string;
@@ -101,6 +105,7 @@ export interface AgreementSummaryRow {
   id: number;
   agreementNumber: string;
   type: "receita" | "despesa";
+  direction: AgreementDirection;
   clientId: number;
   clientName: string;
   company: string | null;

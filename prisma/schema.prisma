@@ -154,6 +154,9 @@ model Tenant {
   legalActionStages      LegalActionStage[]
   financialEntries       FinancialEntry[]
   financialRecurrences   FinancialRecurrence[]
+  financialSettlements   FinancialSettlement[]
+  financialAccounts      FinancialAccount[]
+  feeConfigurations      FeeConfiguration[]
   agreements             Agreement[]
   lawyers                Lawyer[]
   agendaEvents           AgendaEvent[]
@@ -179,6 +182,13 @@ model Tenant {
   caseAssignments        CaseAssignment[]
   userApiKeys            UserApiKey[]
   openingBalance         TenantOpeningBalance?
+  officePartners         OfficePartner[]
+  proLaborePlans         ProLaborePlan[]
+  proLaboreEvents        ProLaboreEvent[]
+  profitDistributions    ProfitDistribution[]
+  partnerFinanceSettings PartnerFinanceSettings?
+  taxProfiles            TenantTaxProfile[]
+  taxAssessments         TaxPeriodAssessment[]
 
   @@index([status])
 }
@@ -307,6 +317,7 @@ model User {
   /// Entradas do titular pela LeadForge (033.D2).
   ownerEntries         OwnerEntry[]
   announcementReceipts AnnouncementReceipt[]
+  officePartners       OfficePartner[]       @relation("OfficePartnerUser")
   /// LEGADO — mantido em sincronia automática com `jobRole`/`status` sempre
   /// que estes mudam (nunca editado direto fora dessa sincronia). Existe
   /// porque dezenas de rotas (`requireAdmin`/`requireStaff`) e componentes
@@ -424,6 +435,8 @@ model User {
   createdFinancialEntries     FinancialEntry[]      @relation("FinancialEntryCreatedBy")
   canceledFinancialEntries    FinancialEntry[]      @relation("FinancialEntryCanceledBy")
   createdFinancialRecurrences FinancialRecurrence[] @relation("FinancialRecurrenceCreatedBy")
+  createdSettlements          FinancialSettlement[] @relation("FinancialSettlementCreatedBy")
+  reversedSettlements         FinancialSettlement[] @relation("FinancialSettlementReversedBy")
   createdDocumentTemplates    DocumentTemplate[]    @relation("DocumentTemplateCreatedBy")
   createdGeneratedDocuments   GeneratedDocument[]   @relation("GeneratedDocumentCreatedBy")
   createdAttendances          Attendance[]          @relation("AttendanceCreatedBy")
@@ -1002,8 +1015,10 @@ model Client {
   agendaEvents AgendaEvent[]
 
   // ERP — acordos e ações jurídicas
-  agreements   Agreement[]
-  legalActions LegalAction[]
+  agreements        Agreement[]
+  legalActions      LegalAction[]
+  /// Honorários independentes (sem processo).
+  feeConfigurations FeeConfiguration[]
 
   // ERP — contratos assinados (origem do fluxo Contrato → Ação → Pré-processo)
   contracts Contract[]
@@ -1192,8 +1207,9 @@ model Contract {
 
   // Automação disparada por este contrato — no máximo 1 de cada (idempotência
   // garantida por unique constraint, não por checagem de aplicação).
-  legalAction LegalAction?
-  process     Process?
+  legalAction       LegalAction?
+  process           Process?
+  feeConfigurations FeeConfiguration[]
 
   createdById Int?
   createdBy   User?    @relation("ContractCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
@@ -1488,12 +1504,49 @@ model FinancialEntry {
   /// vencimento (todo lançamento antigo). Usado no resumo do período.
   competenceMonth DateTime? @db.Date
 
+  /// Natureza da movimentação (src/lib/financeiro/nature.ts). Nulo = inferida
+  /// de type/category/vínculos; nenhum lançamento antigo é reescrito.
+  nature                String?
+  /// Chave de idempotência da criação (uma por tentativa no formulário).
+  /// Em título parcelado fica só na parcela 1.
+  requestKey            String?
+  /// Datas fiscais, separadas do vencimento e da competência gerencial.
+  /// Nenhuma é deduzida do vencimento.
+  serviceDate           DateTime? @db.Date
+  fiscalCompetenceMonth DateTime? @db.Date
+  invoiceIssuedAt       DateTime? @db.Date
+  /// nao_aplicavel | a_reconhecer | reconhecido | tributado_anteriormente
+  /// (CHECK). `tributado_anteriormente` marca receita já oferecida à
+  /// tributação (ex.: apuração de dezembro de 2026 pelo caixa) para o
+  /// recebimento posterior não entrar de novo na base.
+  fiscalStatus          String?
+  /// Origem externa (importação futura de marketing): par único por escritório.
+  externalSource        String?
+  externalId            String?
+
   createdById Int?
   createdBy   User?    @relation("FinancialEntryCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
+  /// Valor original antes do primeiro desconto/perda/ajuste a menor. Nulo =
+  /// nunca ajustado (`amount` é o original). `amount` passa a ser o devido.
+  originalAmount Decimal? @db.Decimal(14, 2)
+
+  settlements           FinancialSettlement[]
+  /// Liquidação que gerou este lançamento acompanhante (juros, multa...).
+  companionOfSettlement FinancialSettlement?  @relation("SettlementCompanion")
+  /// Títulos gerados por pró-labore e distribuição (vínculo fica no evento).
+  proLaboreNetOf        ProLaboreEvent?       @relation("ProLaboreNetEntry")
+  proLaboreInssOf       ProLaboreEvent?       @relation("ProLaboreInssEntry")
+  proLaboreIrrfOf       ProLaboreEvent?       @relation("ProLaboreIrrfEntry")
+  proLaboreEmployerOf   ProLaboreEvent?       @relation("ProLaboreEmployerEntry")
+  profitDistribution    ProfitDistribution?
+  taxAssessmentPayment  TaxPeriodAssessment?  @relation("TaxAssessmentPayment")
+
   @@unique([recurrenceId, recurrencePeriod])
+  @@unique([tenantId, requestKey])
+  @@unique([tenantId, externalSource, externalId])
   @@index([type, dueDate])
   @@index([clientId])
   @@index([processId])
@@ -1505,6 +1558,314 @@ model FinancialEntry {
   @@index([tenantId])
   @@index([tenantId, dueDate, id])
   @@index([tenantId, competenceMonth])
+}
+
+/// Liquidação (baixa) de um lançamento — N por título. Fonte do histórico de
+/// pagamentos; `FinancialEntry.paidAt`/`paidAmount` são o cache derivado
+/// (soma das liquidações `pagamento` não estornadas), recalculado na mesma
+/// transação. Regras em src/lib/financeiro/settlement.ts.
+model FinancialSettlement {
+  id               Int            @id @default(autoincrement())
+  tenantId         String
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  financialEntryId Int
+  financialEntry   FinancialEntry @relation(fields: [financialEntryId], references: [id], onDelete: Restrict)
+
+  /// pagamento | desconto | perda | ajuste_autorizado | juros | multa |
+  /// correcao | adiantamento | outro_ajuste (CHECK)
+  kind             String
+  /// Sempre positivo (CHECK); o efeito vem do `kind`.
+  amount           Decimal           @db.Decimal(14, 2)
+  settledAt        DateTime
+  paymentMethod    String?
+  accountId        Int?
+  account          FinancialAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  /// Identificação do comprovante (número, código do Pix, nome do arquivo).
+  receiptReference String?
+  notes            String?
+
+  /// Lançamento acompanhante (juros/multa/correção/adiantamento/outro ajuste
+  /// a maior) — separado para não virar honorário nos relatórios.
+  companionEntryId Int?            @unique
+  companionEntry   FinancialEntry? @relation("SettlementCompanion", fields: [companionEntryId], references: [id], onDelete: Restrict)
+
+  /// Estorno: a liquidação continua gravada, marcada como estornada.
+  reversedAt    DateTime?
+  reversedById  Int?
+  reversedBy    User?     @relation("FinancialSettlementReversedBy", fields: [reversedById], references: [id], onDelete: SetNull)
+  reverseReason String?
+
+  requestKey  String?
+  createdById Int?
+  createdBy   User?    @relation("FinancialSettlementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, requestKey])
+  @@index([financialEntryId])
+  @@index([tenantId, settledAt])
+}
+
+/// Conta financeira do escritório (banco, caixa, aplicação). Opcional: sem
+/// conta conciliada, a tela nunca mostra "saldo bancário".
+model FinancialAccount {
+  id             Int       @id @default(autoincrement())
+  tenantId       String
+  tenant         Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  name           String
+  /// banco | caixa | aplicacao (CHECK)
+  kind           String    @default("banco")
+  openingBalance Decimal   @default(0) @db.Decimal(14, 2)
+  openingDate    DateTime? @db.Date
+  /// Só com conciliação marcada o saldo da conta aparece como saldo.
+  reconciled     Boolean   @default(false)
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  settlements FinancialSettlement[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId, active])
+}
+
+/// Sócio do escritório (Fase 6). Dado pessoal mínimo: CPF não é pedido na v1.
+/// Regras em src/lib/socios.
+model OfficePartner {
+  id           Int       @id @default(autoincrement())
+  tenantId     String
+  tenant       Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  /// Usuário do sistema, quando o sócio também usa o LegisPro.
+  userId       Int?
+  user         User?     @relation("OfficePartnerUser", fields: [userId], references: [id], onDelete: SetNull)
+  name         String
+  /// Participação societária em % (0–100, CHECK).
+  sharePercent Decimal   @db.Decimal(5, 2)
+  startDate    DateTime  @db.Date
+  endDate      DateTime? @db.Date
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  proLaborePlans  ProLaborePlan[]
+  proLaboreEvents ProLaboreEvent[]
+  distributions   ProfitDistribution[]
+
+  @@index([tenantId])
+}
+
+/// Plano de pró-labore versionado por vigência — nunca editado depois de
+/// usado: mudança = novo plano. Sem valor sugerido pelo sistema.
+model ProLaborePlan {
+  id               Int           @id @default(autoincrement())
+  tenantId         String
+  tenant           Tenant        @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  partnerId        Int
+  partner          OfficePartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  /// fixo | percentual_referencia (CHECK)
+  mode             String
+  amount           Decimal?      @db.Decimal(14, 2)
+  referencePercent Decimal?      @db.Decimal(5, 2)
+  /// Do que é o percentual (ex.: "salário mínimo") — informado pelo usuário.
+  referenceLabel   String?
+  /// Alíquotas informadas (padrão 11% INSS do sócio, 20% patronal).
+  inssRate         Decimal       @default(11) @db.Decimal(5, 2)
+  employerRate     Decimal       @default(20) @db.Decimal(5, 2)
+  validFrom        DateTime      @db.Date
+  validTo          DateTime?     @db.Date
+  /// Autor (o AuditLog guarda o rastro completo).
+  createdById      Int?
+  createdAt        DateTime      @default(now())
+
+  events ProLaboreEvent[]
+
+  @@index([tenantId, partnerId, validFrom])
+}
+
+/// Pró-labore de uma competência: valores congelados no lançamento e os
+/// títulos gerados (líquido ao sócio, INSS retido, IRRF, patronal).
+/// Custo do escritório = bruto + patronal; retenções não são custo extra.
+model ProLaboreEvent {
+  id              Int            @id @default(autoincrement())
+  tenantId        String
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  partnerId       Int
+  partner         OfficePartner  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  planId          Int?
+  plan            ProLaborePlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  competenceMonth DateTime       @db.Date
+  paymentDate     DateTime       @db.Date
+  grossAmount     Decimal        @db.Decimal(14, 2)
+  inssWithheld    Decimal        @db.Decimal(14, 2)
+  irrfWithheld    Decimal        @db.Decimal(14, 2)
+  employerCharge  Decimal        @db.Decimal(14, 2)
+  netAmount       Decimal        @db.Decimal(14, 2)
+
+  netEntryId      Int?            @unique
+  netEntry        FinancialEntry? @relation("ProLaboreNetEntry", fields: [netEntryId], references: [id], onDelete: Restrict)
+  inssEntryId     Int?            @unique
+  inssEntry       FinancialEntry? @relation("ProLaboreInssEntry", fields: [inssEntryId], references: [id], onDelete: Restrict)
+  irrfEntryId     Int?            @unique
+  irrfEntry       FinancialEntry? @relation("ProLaboreIrrfEntry", fields: [irrfEntryId], references: [id], onDelete: Restrict)
+  employerEntryId Int?            @unique
+  employerEntry   FinancialEntry? @relation("ProLaboreEmployerEntry", fields: [employerEntryId], references: [id], onDelete: Restrict)
+
+  requestKey  String
+  createdById Int?
+  createdAt   DateTime @default(now())
+
+  @@unique([tenantId, requestKey])
+  @@index([tenantId, partnerId, competenceMonth])
+}
+
+/// Distribuição de lucros a um sócio — natureza `distribuicao_lucro`, fora
+/// do resultado. Alertas: > R$ 50 mil/mês por sócio (retenção de 10% sobre
+/// o total, Lei 15.270/2025) e R$ 600 mil no ano. Acima do lucro apurado
+/// só com confirmação explícita e motivo.
+model ProfitDistribution {
+  id                   Int            @id @default(autoincrement())
+  tenantId             String
+  tenant               Tenant         @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  partnerId            Int
+  partner              OfficePartner  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  financialEntryId     Int            @unique
+  financialEntry       FinancialEntry @relation(fields: [financialEntryId], references: [id], onDelete: Restrict)
+  amount               Decimal        @db.Decimal(14, 2)
+  distributionDate     DateTime       @db.Date
+  aboveProfitConfirmed Boolean        @default(false)
+  aboveProfitReason    String?
+  notes                String?
+  requestKey           String
+  createdById          Int?
+  createdAt            DateTime       @default(now())
+
+  @@unique([tenantId, requestKey])
+  @@index([tenantId, partnerId, distributionDate])
+}
+
+/// Regra tributária GLOBAL versionada por vigência (sem tenantId). Dados em
+/// prisma/tax-rules/*.json, revisados e carregados por
+/// scripts/tributario-regras.ts — nunca em componentes. O motor só usa
+/// `publicado`; versão publicada não muda (correção = nova versão).
+model TaxRuleSet {
+  id            Int       @id @default(autoincrement())
+  /// Ex.: "simples_anexo_iv".
+  code          String
+  version       Int
+  /// simples_nacional | presumido | real | pf
+  regime        String
+  annex         String?
+  /// Ex.: "DAS".
+  tax           String
+  uf            String?
+  municipality  String?
+  /// Faixas: [{ "upTo": 180000, "rate": 4.5, "deduction": 0 }] (reais, %).
+  brackets      Json
+  /// Repartição por tributo da tabela oficial do exercício; nula enquanto
+  /// não publicada.
+  apportionment Json?
+  /// Ex.: "receita_bruta_competencia".
+  base          String
+  legalSource   String
+  validFrom     DateTime  @db.Date
+  validTo       DateTime? @db.Date
+  /// rascunho | validado | publicado (CHECK)
+  status        String    @default("rascunho")
+  notes         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  assessments TaxPeriodAssessment[]
+
+  @@unique([code, version])
+  @@index([code, status, validFrom])
+}
+
+/// Perfil tributário do escritório, versionado por vigência (novo perfil
+/// encerra o anterior). Estimativa só como apoio: o contador é a fonte.
+model TenantTaxProfile {
+  id                  Int       @id @default(autoincrement())
+  tenantId            String
+  tenant              Tenant    @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  /// simples_iv | simples_iv_ibs_cbs_fora | presumido | real | pf | personalizado
+  regime              String
+  uf                  String?
+  municipality        String?
+  /// dentro | fora | a_confirmar (CHECK)
+  ibsCbsCollection    String    @default("a_confirmar")
+  /// Alíquota IBS+CBS informada pelo contador (sem padrão no código).
+  ibsCbsRatePercent   Decimal?  @db.Decimal(5, 2)
+  /// reserva_percentual | estimativa | apurado_contador (CHECK)
+  mode                String
+  reservePercent      Decimal?  @db.Decimal(5, 2)
+  /// Redução de 30% do art. 127 LC 214 (só IBS/CBS, nunca o DAS) —
+  /// confirmada pelo contador, com vigência.
+  art127Eligible      Boolean   @default(false)
+  art127ConfirmedAt   DateTime? @db.Date
+  art127ValidFrom     DateTime? @db.Date
+  art127ValidTo       DateTime? @db.Date
+  /// Início das atividades — RBT12 completo só 12 meses depois.
+  openedAt            DateTime? @db.Date
+  /// Receita bruta mensal informada pelo contador (sobrepõe o sistema):
+  /// { "2026-01": 25000.5, ... }.
+  priorMonthlyRevenue Json?
+  validFrom           DateTime  @db.Date
+  validTo             DateTime? @db.Date
+  createdById         Int?
+  createdAt           DateTime  @default(now())
+
+  assessments TaxPeriodAssessment[]
+
+  @@index([tenantId, validFrom])
+}
+
+/// Apuração mensal: snapshot da regra, do perfil e das entradas; estimado,
+/// apurado pelo contador, vencimento e título de pagamento. Fechada não
+/// recalcula; reabrir exige finance:APPROVE e fica no AuditLog.
+model TaxPeriodAssessment {
+  id              Int               @id @default(autoincrement())
+  tenantId        String
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  /// Dia 1 do mês (CHECK).
+  periodMonth     DateTime          @db.Date
+  profileId       Int?
+  profile         TenantTaxProfile? @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  ruleSetId       Int?
+  ruleSet         TaxRuleSet?       @relation(fields: [ruleSetId], references: [id], onDelete: Restrict)
+  mode            String
+  snapshot        Json
+  revenueBase     Decimal           @db.Decimal(14, 2)
+  rbt12           Decimal?          @db.Decimal(14, 2)
+  effectiveRate   Decimal?          @db.Decimal(9, 6)
+  estimatedAmount Decimal?          @db.Decimal(14, 2)
+  assessedAmount  Decimal?          @db.Decimal(14, 2)
+  dueDate         DateTime?         @db.Date
+  paymentEntryId  Int?              @unique
+  paymentEntry    FinancialEntry?   @relation("TaxAssessmentPayment", fields: [paymentEntryId], references: [id], onDelete: Restrict)
+  /// aberto | fechado (CHECK)
+  status          String            @default("aberto")
+  closedAt        DateTime?
+  closedById      Int?
+  reopenReason    String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([tenantId, periodMonth])
+}
+
+/// Configuração de sócios e reservas do escritório (uma por tenant).
+model PartnerFinanceSettings {
+  tenantId                 String   @id
+  tenant                   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  /// individual | unipessoal | multiplos (CHECK)
+  structure                String   @default("individual")
+  operationalReserveAmount Decimal  @default(0) @db.Decimal(14, 2)
+  /// % da receita própria do ano guardado para impostos (até a apuração
+  /// tributária da Fase 7 substituir a estimativa).
+  taxReservePercent        Decimal  @default(0) @db.Decimal(5, 2)
+  marginTargetPercent      Decimal? @db.Decimal(5, 2)
+  /// Teto do INSS informado pelo escritório — nunca fixado no código.
+  inssCeiling              Decimal? @db.Decimal(14, 2)
+  updatedById              Int?
+  updatedAt                DateTime @updatedAt
 }
 
 /// Regra de despesa recorrente do escritório (F2 — Gestão Financeira):
@@ -2067,11 +2428,34 @@ model Lawyer {
 /// por processo permite combinar modalidades (ex.: entrada fixa + percentual).
 /// "Sem honorários cadastrados" é apenas a ausência de qualquer linha.
 model FeeConfiguration {
-  id        Int     @id @default(autoincrement())
-  processId Int
-  process   Process @relation(fields: [processId], references: [id], onDelete: Cascade)
+  id        Int      @id @default(autoincrement())
+  /// Nulo = honorário independente do processo (cliente obrigatório).
+  processId Int?
+  process   Process? @relation(fields: [processId], references: [id], onDelete: Cascade)
 
-  kind String // percentual | fixo | recorrente
+  /// Honorário independente: escritório e cliente gravados aqui (CHECK:
+  /// processId ou clientId). Contrato opcional.
+  tenantId   String?
+  tenant     Tenant?   @relation(fields: [tenantId], references: [id], onDelete: Restrict)
+  clientId   Int?
+  client     Client?   @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  contractId Int?
+  contract   Contract? @relation(fields: [contractId], references: [id], onDelete: SetNull)
+
+  /// percentual | fixo | recorrente | hora | etapa | exito | mista (CHECK)
+  kind String
+
+  // Hora — valor da hora e estimativa (opcional).
+  hourlyRate        Decimal? @db.Decimal(14, 2)
+  estimatedHours    Decimal? @db.Decimal(8, 2)
+  // Etapa — valor fixo (`fixedAmount`) devido ao concluir a etapa descrita.
+  stageLabel        String?
+  // Êxito — percentual sobre a base escolhida; nunca assumida.
+  /// causa | condenacao | acordo | proveito | manual (CHECK)
+  successBase       String?
+  successBaseAmount Decimal? @db.Decimal(14, 2)
+  /// Condicionado ao resultado: fica fora da receita até ser reconhecido.
+  isContingent      Boolean  @default(false)
 
   // Percentual — sempre sobre o valor da causa do processo.
   percentage Decimal? @db.Decimal(5, 2) // 0 a 100
@@ -2098,6 +2482,7 @@ model FeeConfiguration {
   updatedAt DateTime @updatedAt
 
   @@index([processId])
+  @@index([tenantId, clientId])
 }
 
 /// Previsão/definição de honorários de sucumbência do processo (1:1) —
@@ -2199,6 +2584,14 @@ model Agreement {
   // editado pelos formulários normais — só pelo assistente de dados. Idem.
   externalCode String?
 
+  /// Chave de idempotência da criação: repetir a mesma chave devolve o
+  /// mesmo acordo, nunca cria outro.
+  requestKey String?
+
+  /// receber | pagar | sem_impacto (CHECK). Todo acordo antigo é `receber`.
+  /// Regras em src/lib/acordos/direction.ts.
+  direction String @default("receber")
+
   clientId Int
   client   Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
 
@@ -2218,6 +2611,7 @@ model Agreement {
 
   @@unique([tenantId, agreementNumber])
   @@unique([tenantId, externalCode])
+  @@unique([tenantId, requestKey])
   @@index([clientId])
   @@index([processId])
   @@index([responsibleId])
@@ -2243,6 +2637,8 @@ model AgreementInstallment {
   discountAmount   Decimal @default(0) @db.Decimal(14, 2)
   isCustomized     Boolean @default(false)
   customNote       String?
+  /// Entrada do acordo (primeira parcela, data e valor próprios).
+  isDownPayment    Boolean @default(false)
 
   // Composição financeira da parcela (valor do acordo continua sendo
   // baseAmount+adjustmentAmount-discountAmount, espelhado em
@@ -3512,23 +3908,23 @@ model PlatformCommand {
 /// `epoch` gravado é o atual. Reiniciar (nova contratação confirmada) é subir
 /// o ciclo — nada é apagado e vale para todas as pessoas de uma vez.
 model TenantLearningState {
-  tenantId    String   @id
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  epoch       Int      @default(0)
+  tenantId                String    @id
+  tenant                  Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  epoch                   Int       @default(0)
   /// Motivo e momento do último reinício (ex.: "hiring_confirmed").
-  resetReason String?
-  resetAt     DateTime?
+  resetReason             String?
+  resetAt                 DateTime?
   /// Última contratação confirmada informada pela LeadForge (identificador
   /// estável e o momento da confirmação). O ciclo só sobe quando chega uma
   /// contratação DIFERENTE e MAIS RECENTE; evento atrasado é ignorado.
-  lastHiringId String?
-  lastHiringAt DateTime?
+  lastHiringId            String?
+  lastHiringAt            DateTime?
   /// Primeira vez que a ponte trouxe o escritório com acesso ativo SEM contratação
   /// (teste). Só serve para distinguir a PRIMEIRA contratação depois do teste
   /// (confirmada depois disso: reinicia uma vez) de uma assinatura antiga que
   /// recebe o campo `hiring` pela primeira vez (confirmada antes: só registra).
   observedWithoutHiringAt DateTime?
-  updatedAt   DateTime @updatedAt
+  updatedAt               DateTime  @updatedAt
 }
 
 /// Preferência pessoal: ativar ou desativar as orientações automáticas.

@@ -11,6 +11,7 @@ import {
 } from "@/lib/financeiro/overview-client";
 import type { OverviewPeriodKind } from "@/lib/financeiro/overview-presentation";
 import CashFlowChart from "./CashFlowChart";
+import DreSection from "./DreSection";
 import ExpenseCategoryBars from "./ExpenseCategoryBars";
 import ForecastVsRealized from "./ForecastVsRealized";
 import {
@@ -32,6 +33,7 @@ export function FinanceOverviewView({
     <div className="space-y-4">
       <OverviewCards overview={overview} periodKind={periodKind} />
       <ResultComposition overview={overview} />
+      <DreSection dre={overview.dre} period={overview.period} />
       <PortfolioCards overview={overview} />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
         <div className="min-w-0 xl:col-span-3">

@@ -81,3 +81,20 @@ export function competencePeriodWhere(
     ],
   };
 }
+
+/** Eixo do "previsto": a Visão geral usa o vencimento; o resumo da lista de
+ * lançamentos, a competência. Os números divergem quando há competência
+ * diferente do mês do vencimento — a tela precisa dizer qual eixo usou. */
+export type ForecastAxis = "vencimento" | "competencia";
+
+export function forecastPeriodWhere(
+  axis: ForecastAxis,
+  from?: string,
+  to?: string,
+): Prisma.FinancialEntryWhereInput | undefined {
+  if (axis === "competencia") return competencePeriodWhere(from, to);
+  const validFrom = from && isValidDateKey(from) ? from : undefined;
+  const validTo = to && isValidDateKey(to) ? to : undefined;
+  if (!validFrom && !validTo) return undefined;
+  return { dueDate: dateOnlyRange(validFrom, validTo) };
+}

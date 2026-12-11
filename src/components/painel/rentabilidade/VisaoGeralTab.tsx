@@ -26,6 +26,71 @@ const RevenueSeriesChart = dynamic(() => import("./RevenueSeriesChart"), {
   loading: () => <Skeleton className="h-80 rounded-xl" />,
 });
 
+function MetaSpendOption({
+  summary,
+  onChanged,
+}: {
+  summary: ProfitabilitySummaryDTO;
+  onChanged: () => void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { metaSpendInFinance, metaForaDoFinanceiro } =
+    summary.marketingNoResultado;
+
+  async function toggle(value: boolean) {
+    setSaving(true);
+    setError(null);
+    const res = await fetch(
+      "/api/painel/rentabilidade/marketing/configuracao",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ metaSpendInFinance: value }),
+      },
+    ).catch(() => null);
+    setSaving(false);
+    if (!res?.ok) {
+      const body = await res?.json().catch(() => null);
+      setError(body?.error ?? "Não foi possível salvar a opção.");
+      return;
+    }
+    onChanged();
+  }
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4 text-sm">
+      <label className="flex min-h-11 cursor-pointer items-center gap-3">
+        <input
+          type="checkbox"
+          className="h-5 w-5"
+          checked={metaSpendInFinance}
+          disabled={saving}
+          onChange={(e) => toggle(e.target.checked)}
+        />
+        <span className="font-medium text-gray-800">
+          O gasto da Meta já está lançado no Financeiro
+        </span>
+        {saving && <Loader2 className="h-4 w-4 animate-spin text-gray-400" />}
+      </label>
+      <p className="mt-1 text-gray-500">
+        {metaSpendInFinance
+          ? "O resultado usa só os lançamentos de marketing do Financeiro; o gasto sincronizado da Meta não é somado de novo."
+          : metaForaDoFinanceiro > 0
+            ? `${formatBRL(metaForaDoFinanceiro)} da Meta estão fora do Financeiro e aparecem à parte em "Resultado com gasto da Meta".`
+            : "Sem gasto da Meta fora do Financeiro neste período."}{" "}
+        CAC e ROAS usam sempre o investimento por canal (Meta sincronizada +
+        lançamentos manuais).
+      </p>
+      {error && (
+        <p role="alert" className="mt-2 text-danger">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 export default function VisaoGeralTab({ query }: { query: string }) {
   const [summary, setSummary] = useState<ProfitabilitySummaryDTO | null>(null);
   const [series, setSeries] = useState<RevenueSeriesPoint[]>([]);
@@ -34,6 +99,7 @@ export default function VisaoGeralTab({ query }: { query: string }) {
     [],
   );
   const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -59,7 +125,7 @@ export default function VisaoGeralTab({ query }: { query: string }) {
     return () => {
       cancelled = true;
     };
-  }, [query]);
+  }, [query, reload]);
 
   if (loading || !summary) {
     return (
@@ -97,6 +163,17 @@ export default function VisaoGeralTab({ query }: { query: string }) {
           value={formatBRL(summary.resultado)}
           tone={summary.resultado >= 0 ? "default" : "danger"}
         />
+        {summary.marketingNoResultado.metaForaDoFinanceiro > 0 && (
+          <KpiCard
+            label="Resultado com gasto da Meta"
+            value={formatBRL(summary.marketingNoResultado.resultadoComMeta)}
+            tone={
+              summary.marketingNoResultado.resultadoComMeta >= 0
+                ? "default"
+                : "danger"
+            }
+          />
+        )}
         <KpiCard label="Margem" value={formatPercentOrNA(summary.margem)} />
         <KpiCard
           label="Honorários recebidos"
@@ -134,6 +211,11 @@ export default function VisaoGeralTab({ query }: { query: string }) {
         />
         <KpiCard label="ROAS" value={formatMultiplierOrNA(summary.roas)} />
       </div>
+
+      <MetaSpendOption
+        summary={summary}
+        onChanged={() => setReload((n) => n + 1)}
+      />
 
       <RevenueSeriesChart data={series} />
 

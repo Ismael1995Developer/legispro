@@ -33,6 +33,9 @@ const ClienteDocumentos = dynamic(() => import("./ClienteDocumentos"), {
 const ClienteAtendimentos = dynamic(() => import("./ClienteAtendimentos"), {
   loading: TabLoading,
 });
+const ClienteHonorarios = dynamic(() => import("./ClienteHonorarios"), {
+  loading: TabLoading,
+});
 const AcordosList = dynamic(() => import("./AcordosList"), {
   loading: TabLoading,
 });
@@ -365,10 +368,13 @@ export default function ClienteDetail({
         </ClientModule>
       )}
       {activeTab === "financeiro" && (
-        <ClienteFinanceiro
-          clienteId={clienteId}
-          highlightedEntryId={highlightedEntryId}
-        />
+        <div className="space-y-4">
+          <ClienteFinanceiro
+            clienteId={clienteId}
+            highlightedEntryId={highlightedEntryId}
+          />
+          <ClienteHonorarios clienteId={clienteId} />
+        </div>
       )}
       {activeTab === "documentos" && (
         <ClienteDocumentos clienteId={clienteId} />
