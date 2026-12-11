@@ -13,7 +13,9 @@ import type { LandingOffer, LandingPackage } from "@/lib/landing/offer";
 import { LandingPlans } from "./LandingPlans";
 import {
   LandingAddons,
+  LandingAudience,
   LandingBeforeAfter,
+  LandingServices,
   LandingBento,
   LandingFaq,
   LandingFinalCta,
@@ -27,7 +29,7 @@ import {
   LandingShowcase,
   LandingSteps,
 } from "./LandingSections";
-import { trialCta, trialNote } from "./content";
+import { trialBadge, trialCta, trialNote, whatsappUrl } from "./content";
 
 const BASE = "https://lf.test";
 
@@ -188,6 +190,16 @@ describe("Planos (Feature-032.2)", () => {
     );
   });
 
+  it("a comparação mostra os limites publicados de cada plano", () => {
+    const out = plans({ status: "ok", offer: OFFER });
+    const table = out.slice(out.indexOf("<table"));
+    expect(table).toContain("Usuários");
+    expect(table).toContain(">1<");
+    expect(table).toContain(">5<");
+    expect(table).toContain("20 GB");
+    expect(table).toContain("2 GB");
+  });
+
   it("plano sem preço publicado não tem botão de contratar", () => {
     const sem: LandingOffer = {
       ...OFFER,
@@ -211,7 +223,8 @@ describe("Planos (Feature-032.2)", () => {
   it("monitoramento pela OAB fica fora do Essencial e não usa a sigla SIJ", () => {
     const out = plans({ status: "ok", offer: OFFER });
     expect(out).not.toContain("SIJ");
-    expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(2);
+    // 2 cartões (Plus e Premium) + 1 linha na comparação.
+    expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(3);
     const basic = out.slice(0, out.indexOf("Assinar Basic"));
     expect(basic).not.toContain("Monitoramento de processos pela OAB");
   });
@@ -240,10 +253,84 @@ describe("Recursos adicionais", () => {
     expect(out).toContain("R$ 29,00");
   });
 
+  it("quantidade que contradiz o nome do extra não aparece", () => {
+    const out = html(
+      createElement(LandingAddons, {
+        offer: {
+          ...OFFER,
+          addons: [
+            {
+              key: "processos_extra_monitoramento",
+              label: "Processos Extra Monitoramento",
+              summary: "+50 Usuários",
+              packages: ["plus"],
+              monthlyCents: 1990,
+              yearlyCents: null,
+            },
+            {
+              key: "armazenamento_10_gb",
+              label: "Armazenamento 10 GB",
+              summary: "+10 GB de armazenamento",
+              packages: ["plus"],
+              monthlyCents: 1490,
+              yearlyCents: null,
+            },
+          ],
+        },
+      }),
+    );
+    expect(out).toContain("Processos Extra Monitoramento");
+    expect(out).not.toContain("+50 Usuários");
+    expect(out).toContain("+10 GB de armazenamento");
+  });
+
   it("sem extras publicados fica só o conceito, sem preço", () => {
     const out = html(createElement(LandingAddons, { offer: null }));
     expect(out).toContain("Usuários adicionais");
     expect(out).not.toMatch(/R\$/);
+  });
+});
+
+describe("Serviços de implantação", () => {
+  it("mostra o nome do serviço da oferta, sem preço; sem serviço, a seção some", () => {
+    const out = html(
+      createElement(LandingServices, {
+        offer: {
+          ...OFFER,
+          services: [
+            {
+              key: "treino",
+              label: "Treinamento individual",
+              amountCents: 9900,
+            },
+          ],
+        },
+      }),
+    );
+    expect(out).toContain("Treinamento individual");
+    expect(out).not.toMatch(/R\$/);
+    expect(html(createElement(LandingServices, { offer: OFFER }))).toBe("");
+    expect(html(createElement(LandingServices, { offer: null }))).toBe("");
+  });
+});
+
+describe("Teste no hero e WhatsApp", () => {
+  it("o hero anuncia só os dias publicados", () => {
+    const com = html(createElement(LandingHero, { trial: 10 }));
+    expect(com).toContain("10 dias grátis para testar");
+    expect(com).toContain("Começar meus 10 dias grátis");
+    const sem = html(createElement(LandingHero, { trial: "off" }));
+    expect(sem).not.toMatch(/grátis/i);
+    expect(sem).toContain("Ver planos");
+    expect(trialBadge(0)).toBeNull();
+    expect(trialBadge(1)).toBe("1 dia grátis para testar");
+  });
+
+  it("o link do WhatsApp vai para o número comercial com a mensagem fixa", () => {
+    const url = new URL(whatsappUrl());
+    expect(url.origin).toBe("https://wa.me");
+    expect(url.pathname).toBe("/5554994480488");
+    expect(url.searchParams.get("text")).toContain("LegisPro");
   });
 });
 
@@ -262,6 +349,14 @@ describe("Página inteira: marca, navegação e promessas", () => {
         base: BASE,
       }),
       createElement(LandingAddons, { key: 8, offer: OFFER }),
+      createElement(LandingAudience, { key: 16 }),
+      createElement(LandingServices, {
+        key: 17,
+        offer: {
+          ...OFFER,
+          services: [{ key: "imp", label: "Importação", amountCents: 7900 }],
+        },
+      }),
       createElement(LandingWaitlist, {
         key: 10,
         list: {
@@ -344,7 +439,7 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page).toContain('id="wl-instagram"');
     expect(page).toContain("Perguntas frequentes");
     expect(page).toContain('id="atendimento"');
-    expect(page).toContain("O que cada plano publicado inclui");
+    expect(page).toContain("Compare os planos");
   });
 
   it("não promete o que o produto não faz", () => {

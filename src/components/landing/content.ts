@@ -16,17 +16,47 @@ export const SEO_TITLE =
   "LegisPro | Software Jurídico para Escritórios de Advocacia";
 
 export const HERO = {
-  eyebrow: "Gestão jurídica para advogados e escritórios",
+  eyebrow: "Gestão jurídica completa, com monitoramento de publicações",
   title: "Menos cadastros. Mais tempo para advogar.",
-  lead: "Acompanhe publicações e organize prazos, clientes e a rotina do escritório em um só sistema.",
+  lead: "Processos, prazos, clientes, documentos e financeiro em um só sistema. As publicações da sua OAB chegam para você conferir, sem começar cada cadastro do zero.",
   subtitle:
-    "O monitoramento consulta as fontes disponíveis para a OAB e a UF informadas. Você confere o que chegou antes de seguir com o caso.",
-  text: "O LegisPro reúne a rotina do escritório para você conferir o que chegou e seguir com o caso.",
-  secondary: "Ver demonstração",
+    "O monitoramento consulta as fontes oficiais disponíveis para a OAB e a UF informadas. Você confere o que chegou antes de seguir com o caso.",
+  secondary: "Conhecer o sistema",
+  proof: [
+    "Cadastro sem cobrança",
+    "Cancelamento na própria conta",
+    "Atendimento humano",
+  ],
 } as const;
+
+/** Selo do hero. Só existe com os dias que a oferta publicou. */
+export function trialBadge(days: number | null | undefined): string | null {
+  if (
+    typeof days !== "number" ||
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > 90
+  ) {
+    return null;
+  }
+  return days === 1
+    ? "1 dia grátis para testar"
+    : `${days} dias grátis para testar`;
+}
 
 /** E-mail institucional já usado pela agência. Não aparece como texto visível. */
 export const CONTACT_EMAIL = "contato@leadforgedigital.com.br";
+
+/** WhatsApp comercial da LeadForge Digital (`CONTATO_VENDAS` no repositório da agência). */
+export const WHATSAPP = {
+  number: "5554994480488",
+  message: "Olá! Vim pela página do LegisPro e quero conhecer o sistema.",
+  label: "Falar no WhatsApp",
+} as const;
+
+export function whatsappUrl(): string {
+  return `https://wa.me/${WHATSAPP.number}?text=${encodeURIComponent(WHATSAPP.message)}`;
+}
 
 const TRIAL_BILLING =
   "O cadastro não pede cartão e não faz cobrança. A assinatura só é cobrada quando você contrata, e o valor é confirmado pelo servidor. Assinatura ativa pode ser cancelada na conta: o uso segue até o fim do período já pago.";
@@ -123,7 +153,7 @@ export const MONITORING = {
   fieldsNote:
     "O cliente continua sendo escolhido por você. Valor da causa, assunto, polos e comarca não entram prontos no cadastro.",
   notice:
-    "A cobertura e a atualização dependem da integração com o SIJ e do plano contratado, e não substituem a conferência profissional. O advogado continua responsável por verificar as informações e os prazos processuais.",
+    "A cobertura e a atualização dependem das fontes oficiais disponíveis e do plano contratado, e não substituem a conferência profissional. O advogado continua responsável por verificar as informações e os prazos processuais.",
   mockLabel: "Demonstração ilustrativa, com dados fictícios",
   repeat: "Repetir demonstração",
 } as const;
@@ -377,9 +407,42 @@ export const WAITLIST = {
 
 export const FINAL_CTA = {
   title: "Sua rotina jurídica merece mais organização.",
-  text: "Veja os planos publicados e comece pelo período de teste, quando ele estiver ligado. Se preferir, fale com o atendimento antes.",
+  text: "Processos, prazos, publicações e financeiro no mesmo lugar. Escolha o plano e comece. Se preferir, tire as dúvidas com uma pessoa antes.",
   primary: "Ver planos",
 } as const;
+
+/** Para quem é. As faixas seguem os nomes dos planos da oferta, sem número inventado. */
+export const AUDIENCE = {
+  title: "Feito para a rotina de quem advoga",
+  lead: "Do advogado que trabalha sozinho ao escritório que está montando equipe.",
+  items: [
+    {
+      title: "Advogado autônomo",
+      text: "Pare de juntar planilha, agenda e e-mail. Processos, prazos e honorários ficam em um painel só, e as publicações chegam para você conferir.",
+      points: ["Prazos e agenda do dia", "Honorários e contas a receber"],
+    },
+    {
+      title: "Pequeno escritório",
+      text: "Cada pessoa vê o que o cargo permite. Tarefas com responsável e prazo, documentos ligados ao processo e o financeiro do escritório à vista.",
+      points: ["Equipe com permissões", "Quadro de tarefas por etapa"],
+    },
+    {
+      title: "Escritório em crescimento",
+      text: "Mais usuários, mais processos e mais espaço quando precisar, contratados como extras da oferta, sem trocar de sistema.",
+      points: ["Extras sob demanda", "Trilha de auditoria das ações"],
+    },
+  ],
+} as const;
+
+/** Serviços da oferta (implantação, treinamento, importação). Sem preço na landing. */
+export const SERVICES = {
+  title: "Ajuda para começar",
+  text: "Você não começa sozinho: treinamento da equipe e importação dos seus processos para o escritório começar a usar o LegisPro com tudo no lugar.",
+} as const;
+
+/** Formas de pagamento aceitas na assinatura (política de cobrança). */
+export const PAYMENT_NOTE =
+  "Assinatura por cartão de crédito, débito ou Pix. O valor é confirmado pelo servidor na contratação.";
 
 export const FAQ = [
   {
@@ -392,7 +455,7 @@ export const FAQ = [
   },
   {
     q: "Quais são as fontes e as limitações?",
-    a: "A cobertura e a atualização dependem da integração com o SIJ e do plano contratado. O advogado continua responsável por verificar as informações e os prazos processuais.",
+    a: "A consulta usa as fontes oficiais de publicações disponíveis para a OAB e a UF informadas. A cobertura e a atualização dependem dessas fontes e do plano contratado: nem tudo o que acontece no processo chega por publicação. O advogado continua responsável por verificar as informações e os prazos processuais.",
   },
   {
     q: "Preciso cadastrar os processos manualmente?",
@@ -443,7 +506,7 @@ export const OBJECTIONS = [
   },
   {
     title: "A cobertura é a mesma em todo lugar?",
-    text: "A cobertura e a atualização dependem da integração com o SIJ e do plano contratado.",
+    text: "A cobertura e a atualização dependem das fontes oficiais disponíveis e do plano contratado.",
   },
   {
     title: "E se eu não quiser o monitoramento?",
@@ -463,14 +526,18 @@ export const TRUST = {
   items: [
     "Cada escritório trabalha no próprio ambiente de dados, sem mistura com outros.",
     "Cada pessoa vê e altera apenas o que o cargo permite, com trilha de auditoria das ações.",
-    "A medição de anúncios só liga depois da sua escolha no aviso de cookies.",
+    "Funciona direto no navegador, sem instalar nada: é só entrar e trabalhar, do escritório ou de casa.",
     "O advogado continua responsável por verificar as informações e os prazos processuais.",
   ],
 } as const;
 
 export const PLAN_MATRIX = {
-  title: "O que cada plano publicado inclui",
-  resource: "Recurso publicado",
+  title: "Compare os planos",
+  lead: "Limites e módulos de cada plano, como estão publicados na oferta.",
+  swipe: "Deslize a tabela para ver todos os planos.",
+  limitsGroup: "Limites",
+  modulesGroup: "Módulos",
+  resource: "Recurso",
   included: "Incluído",
   planned: "Em breve",
   absent: "Não incluído",

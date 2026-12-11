@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
 import { env } from "@/config/env";
 import { GoogleTag } from "@/components/landing/GoogleTag";
+import { LandingAnchors } from "@/components/landing/LandingAnchors";
 import { LandingConsent } from "@/components/landing/LandingConsent";
 import { LandingDeferredLoader } from "@/components/landing/LandingDeferredLoader";
 import {
+  LandingOfferSections,
+  LandingWaitlistSlot,
+} from "@/components/landing/LandingOfferSections";
+import {
+  LandingAudience,
   LandingBeforeAfter,
   LandingFaq,
   LandingFinalCta,
@@ -13,18 +19,29 @@ import {
   LandingSupport,
   LandingTrust,
 } from "@/components/landing/LandingSections";
+import { LandingReveal } from "@/components/landing/LandingReveal";
 import { LandingMobileBar } from "@/components/landing/LandingTrialCta";
+import { LandingWhatsApp } from "@/components/landing/LandingWhatsApp";
 import { CANONICAL_SENTENCE, SEO_TITLE } from "@/components/landing/content";
 import { MetaPixelScript } from "@/components/landing/MetaPixel";
 import { buildLandingJsonLd } from "@/lib/landing/json-ld";
-import { readLeadforgeBase } from "@/lib/landing/offer";
+import {
+  fetchLandingOffer,
+  readLeadforgeBase,
+  trialAnnouncement,
+} from "@/lib/landing/offer";
 
-// Planos e lista chegam no cliente (`/api/landing/oferta` e
-// `/api/landing/lista-espera`). A página não lê cookie nem busca nada,
-// então o build pode guardá-la e a Cloudflare reutiliza o mesmo HTML.
-// O número precisa ser literal: o Next não aceita constante importada aqui.
-// Tem de bater com PUBLIC_PAGE_REVALIDATE_SECONDS (300).
+// A página não lê cookie: o HTML é o mesmo para todos e a Cloudflare reutiliza.
+// Planos e extras entram no HTML com a oferta lida no servidor; a cada 5 min a
+// página se refaz. O número precisa ser literal: o Next não aceita constante
+// importada aqui. Tem de bater com PUBLIC_PAGE_REVALIDATE_SECONDS (300).
 export const revalidate = 300;
+
+// `cache: "no-store"` da busca tornaria a página dinâmica e sem cache.
+const pageFetch: typeof fetch = (input, init) => {
+  const { cache: _cache, ...rest } = init ?? {};
+  return fetch(input, { ...rest, next: { revalidate: 300 } });
+};
 
 const TITLE = SEO_TITLE;
 const DESCRIPTION = CANONICAL_SENTENCE;
@@ -62,9 +79,12 @@ export const metadata: Metadata = {
   },
 };
 
-export default function LandingPage() {
+export default async function LandingPage() {
   const base = readLeadforgeBase();
-  const jsonLd = buildLandingJsonLd(env.SITE_URL, null);
+  const result = await fetchLandingOffer(pageFetch);
+  const offer = result.status === "ok" ? result.offer : null;
+  const trial = trialAnnouncement(offer);
+  const jsonLd = buildLandingJsonLd(env.SITE_URL, offer);
 
   return (
     <main id="main-content">
@@ -76,19 +96,25 @@ export default function LandingPage() {
       <GoogleTag initial={null} />
       <script
         type="application/ld+json"
-        // JSON-LD do produto, sem preço ao vivo e sem dado de visitante.
+        // JSON-LD do produto com os preços da oferta publicada, sem dado de visitante.
         dangerouslySetInnerHTML={{ __html: jsonLd }}
       />
-      <LandingHero />
+      <LandingHero trial={trial} />
       <LandingBeforeAfter />
+      <LandingAudience />
       <LandingMonitoring />
       <LandingDeferredLoader />
+      <LandingOfferSections initial={result} base={base} />
+      <LandingWaitlistSlot />
       <LandingTrust />
       <LandingSupport />
-      <LandingFaq />
-      <LandingFinalCta />
+      <LandingFaq trial={trial} />
+      <LandingFinalCta trial={trial} />
       <LandingFooter legalBase={base} />
-      <LandingMobileBar />
+      <LandingMobileBar trial={trial} />
+      <LandingWhatsApp />
+      <LandingAnchors />
+      <LandingReveal />
     </main>
   );
 }
