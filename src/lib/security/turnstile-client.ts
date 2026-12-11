@@ -137,6 +137,18 @@ async function requestToken(siteKey: string): Promise<string | undefined> {
   }
 }
 
+/** Widget do login montado. Sem widget (sem chave ou script), tudo é no-op. */
+export interface LoginTurnstileWidget {
+  remove: () => void;
+  /** Descarta o token atual e pede outro ao Cloudflare (uso único). */
+  reset: () => void;
+}
+
+const NO_LOGIN_WIDGET: LoginTurnstileWidget = {
+  remove: () => undefined,
+  reset: () => undefined,
+};
+
 /**
  * Widget visível só na tela de login. O restante do painel continua sem
  * Turnstile (`getTurnstileToken` recusa `/painel`). Agentes entram pela API,
@@ -145,16 +157,16 @@ async function requestToken(siteKey: string): Promise<string | undefined> {
 export async function mountLoginTurnstile(
   host: HTMLElement,
   onToken: (token: string | null) => void,
-): Promise<() => void> {
+): Promise<LoginTurnstileWidget> {
   const siteKey = (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "").trim();
-  if (!siteKey) return () => undefined;
+  if (!siteKey) return NO_LOGIN_WIDGET;
   try {
     await loadScript();
   } catch {
-    return () => undefined;
+    return NO_LOGIN_WIDGET;
   }
   const turnstile = getTurnstileApi();
-  if (!turnstile) return () => undefined;
+  if (!turnstile) return NO_LOGIN_WIDGET;
   const widgetId = turnstile.render(host, {
     sitekey: siteKey,
     appearance: "always",
@@ -162,7 +174,17 @@ export async function mountLoginTurnstile(
     "expired-callback": () => onToken(null),
     "error-callback": () => onToken(null),
   });
-  return () => turnstile.remove?.(widgetId);
+  return {
+    remove: () => turnstile.remove?.(widgetId),
+    reset: () => {
+      onToken(null);
+      try {
+        turnstile.reset(widgetId);
+      } catch {
+        // Widget já removido: o próximo envio avisa que falta a verificação.
+      }
+    },
+  };
 }
 
 /** Retorna um token Turnstile válido, ou undefined se indisponível/sem chave. */
