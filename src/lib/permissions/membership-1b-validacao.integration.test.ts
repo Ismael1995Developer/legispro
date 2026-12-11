@@ -342,6 +342,65 @@ describe.skipIf(!isLocalDb)(
           authorizeInTenant(user!, "clients", "VIEW"),
         ).rejects.toMatchObject({ status: 403 });
       });
+
+      // PR 1C: a garantia não depende de quem chama passar pela sessão.
+      // Cálculo feito fora dela (lista de responsáveis, distribuição,
+      // integrações futuras) também não vê permissão em escritório parado.
+      it("escritório suspenso ou cancelado não tem permissão efetiva nem consultado direto", async () => {
+        const roleS = await prisma.role.create({
+          data: {
+            tenantId: S,
+            name: `Advogado S ${suffix}`,
+            permissions: {
+              create: [
+                {
+                  permissionId: await permission("processes", "VIEW"),
+                  scope: "ALL",
+                },
+              ],
+            },
+          },
+        });
+        await makeUser("suspensoCargo");
+        await makeUser("suspensoAdmin");
+        await link(S, "suspensoCargo", { roleId: roleS.id });
+        await link(S, "suspensoAdmin", { legacyRole: "ADMIN" });
+
+        const direct = async () => ({
+          cargo: can(
+            await getEffectivePermissions(ids.suspensoCargo, S),
+            "processes",
+            "VIEW",
+          ),
+          admin: await tenantGrant(ids.suspensoAdmin, S, "users", "MANAGE"),
+        });
+
+        try {
+          expect(await direct()).toEqual({ cargo: null, admin: null });
+
+          await prisma.tenant.update({
+            where: { id: S },
+            data: { status: "CANCELED" },
+          });
+          expect(await direct()).toEqual({ cargo: null, admin: null });
+
+          // Reativado, o mesmo vínculo volta a valer: o bloqueio é o status.
+          await prisma.tenant.update({
+            where: { id: S },
+            data: { status: "ACTIVE" },
+          });
+          expect(await direct()).toMatchObject({
+            cargo: { scope: "ALL" },
+            admin: { scope: "ALL" },
+          });
+        } finally {
+          await prisma.tenant.update({
+            where: { id: S },
+            data: { status: "SUSPENDED" },
+          });
+        }
+        expect(await direct()).toEqual({ cargo: null, admin: null });
+      });
     });
 
     describe("isolamento de ADMIN", () => {
