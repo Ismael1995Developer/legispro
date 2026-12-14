@@ -9,6 +9,7 @@
  * Quem entrou fica na trilha: `SupportEntry.kind = DEMO` e, em `masterEmail`,
  * o identificador do afiliado que a LeadForge assinou (`afiliado:<código>`).
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { demoTenantSlug, demoViewerEmail } from "./demo-config";
@@ -61,7 +62,11 @@ export async function consumeDemoToken(
   if (!tenant) return { ok: false, status: 404, error: "TENANT_NOT_FOUND" };
 
   const user = await prisma.user.findFirst({
-    where: { email: demoViewerEmail(slug), status: "ACTIVE" },
+    where: {
+      email: demoViewerEmail(slug),
+      status: "ACTIVE",
+      ...HUMAN_ONLY,
+    },
     select: { id: true, email: true, role: true },
   });
   if (!user) return { ok: false, status: 404, error: "DEMO_USER_NOT_FOUND" };

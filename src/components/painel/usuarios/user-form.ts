@@ -13,10 +13,13 @@ import type { UserDetailDTO } from "@/lib/users/types";
 import {
   effectivePermissionsToMap,
   grantMapToDesiredUserGrants,
+  grantMapToRoleGrants,
   type GrantMap,
 } from "./PermissionMatrix";
 
 export interface UserFormState {
+  /** Pessoa ou agente de IA; não muda depois de criado. */
+  kind: "HUMAN" | "AI";
   name: string;
   email: string;
   phone: string;
@@ -62,7 +65,13 @@ export const USER_TABS: readonly UserTabDefinition[] = [
 
 export const VISIBLE_USER_TABS = USER_TABS.filter((tab) => tab.available);
 
+/** Agente de IA não tem login: a aba Segurança não existe para ele. */
+export const AGENT_USER_TABS = VISIBLE_USER_TABS.filter(
+  (tab) => tab.id !== "seguranca",
+);
+
 export const EMPTY_USER_FORM: UserFormState = {
+  kind: "HUMAN",
   name: "",
   email: "",
   phone: "",
@@ -79,6 +88,7 @@ export const EMPTY_USER_FORM: UserFormState = {
 
 export function formFromDetail(u: UserDetailDTO): UserFormState {
   return {
+    kind: u.kind === "AI" ? "AI" : "HUMAN",
     name: u.name,
     email: u.email,
     phone: u.phone ?? "",
@@ -111,6 +121,40 @@ export function buildUserPayload(f: UserFormState) {
     status: f.status,
     password: f.password || undefined,
     permissions: grantMapToDesiredUserGrants(f.grants),
+  };
+}
+
+/** Corpo do POST/PUT de agente de IA: só o que o agente tem. O departamento
+ * principal vem primeiro; as permissões são só as concedidas. */
+export function buildAgentPayload(f: UserFormState) {
+  const primary = Number(f.primaryDepartmentId);
+  return {
+    kind: "AI" as const,
+    name: f.name,
+    adminNotes: f.adminNotes || undefined,
+    departmentIds: [
+      primary,
+      ...f.additionalDepartmentIds.filter((id) => id !== primary),
+    ],
+    permissions: grantMapToRoleGrants(f.grants),
+  };
+}
+
+/** Troca o tipo no cadastro novo. Cargo, permissões e acesso são limpos: o
+ * que valia para um tipo não passa despercebido para o outro. */
+export function withKind(
+  f: UserFormState,
+  kind: UserFormState["kind"],
+): UserFormState {
+  if (f.kind === kind) return f;
+  return {
+    ...EMPTY_USER_FORM,
+    kind,
+    status: kind === "AI" ? "SUSPENDED" : EMPTY_USER_FORM.status,
+    name: f.name,
+    adminNotes: f.adminNotes,
+    primaryDepartmentId: f.primaryDepartmentId,
+    additionalDepartmentIds: f.additionalDepartmentIds,
   };
 }
 
@@ -156,7 +200,17 @@ export function dirtyTabs(
             : current[k],
         ),
     );
-  if (changed(["name", "email", "phone", "status", "bookable", "adminNotes"]))
+  if (
+    changed([
+      "kind",
+      "name",
+      "email",
+      "phone",
+      "status",
+      "bookable",
+      "adminNotes",
+    ])
+  )
     out.add("geral");
   if (
     changed([
@@ -178,7 +232,7 @@ export function dirtyTabs(
 
 export interface UserFormError {
   tab: UserTabId;
-  field: "name" | "email" | "password";
+  field: "name" | "email" | "password" | "departamento";
   message: string;
 }
 
@@ -189,6 +243,15 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function validateUserForm(f: UserFormState): UserFormError | null {
   if (!f.name.trim()) {
     return { tab: "geral", field: "name", message: "Informe o nome." };
+  }
+  if (f.kind === "AI") {
+    return f.primaryDepartmentId
+      ? null
+      : {
+          tab: "organizacao",
+          field: "departamento",
+          message: "Escolha o departamento principal do agente.",
+        };
   }
   if (!EMAIL_RE.test(f.email.trim())) {
     return {

@@ -7,6 +7,7 @@
  * → uso único (`OwnerEntry.jti` único; repetir o token é recusado). O mesmo
  * usuário em OUTRO escritório não entra neste.
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { verifyOwnerToken } from "./owner-token";
@@ -48,6 +49,7 @@ export async function consumeOwnerToken(
     where: {
       email: { equals: payload.userEmail, mode: "insensitive" },
       status: { in: ["ACTIVE", "INVITED"] },
+      ...HUMAN_ONLY,
       tenantMemberships: {
         some: { tenantId: tenant.id, role: "owner", active: true },
       },

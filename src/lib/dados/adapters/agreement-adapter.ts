@@ -10,6 +10,7 @@
  * A exportação ainda mostra o total e a situação das parcelas, só como
  * referência de leitura (reimportar essas colunas não faz nada).
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { formatInstantDateBR } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import {
@@ -307,7 +308,11 @@ async function resolveResponsibleValue(
   // Fase 1.2E (MT-4) — só usuários MEMBROS deste tenant (ID direto ou nome);
   // ver mesma justificativa em process-adapter.ts.
   const users = await prisma.user.findMany({
-    where: { active: true, tenantMemberships: { some: { tenantId } } },
+    where: {
+      active: true,
+      ...HUMAN_ONLY,
+      tenantMemberships: { some: { tenantId } },
+    },
     select: { id: true, name: true },
   });
   const direct = parseIntCell(raw);

@@ -130,6 +130,7 @@ describe("POST /api/website/booking", () => {
         id: REAL_LAWYER.id,
         active: true,
         bookable: true,
+        kind: "HUMAN",
         tenantMemberships: { some: { tenantId: "t1", active: true } },
       },
       select: { id: true, name: true, email: true },

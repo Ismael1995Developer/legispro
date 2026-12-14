@@ -29,6 +29,7 @@ function membershipRow(
     roleTenantId: string | null;
     primaryDepartmentId: number | null;
     departmentTenantId: string | null;
+    kind: string;
   }> = {},
 ) {
   const tenantId = overrides.tenantId ?? "t1";
@@ -39,6 +40,7 @@ function membershipRow(
       : overrides.primaryDepartmentId;
   return {
     id: overrides.id ?? "m1",
+    user: { kind: overrides.kind ?? "HUMAN" },
     tenantId,
     rbacStatus: overrides.rbacStatus ?? "ACTIVE",
     legacyRole: overrides.legacyRole ?? "AUTHOR",

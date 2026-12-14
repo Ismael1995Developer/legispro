@@ -34,6 +34,7 @@ function membership(
   return {
     id: "m1",
     tenantId: "t1",
+    user: { kind: "HUMAN" },
     rbacStatus: overrides.rbacStatus ?? "ACTIVE",
     legacyRole: overrides.legacyRole ?? "AUTHOR",
     roleId: jobRole ? 10 : null,
@@ -389,7 +390,7 @@ describe("requireStaff/requirePermission — BUG-009 (continuação): mustChange
     await expect(requireAuth()).resolves.toMatchObject({ adultPending: true });
   });
 
-  it("Feature-049: conta de IA nunca fica pendente", async () => {
+  it("agente de IA não tem sessão, nem com cookie válido e conta ativa", async () => {
     mockSession(1);
     userMock.findUnique.mockResolvedValue({
       ...baseUserRow,
@@ -397,7 +398,7 @@ describe("requireStaff/requirePermission — BUG-009 (continuação): mustChange
       adultDeclaredAt: null,
     });
 
-    await expect(requireAuth()).resolves.toMatchObject({ adultPending: false });
+    await expect(requireAuth()).rejects.toMatchObject({ status: 401 });
   });
 
   it("mustChangePassword=true: requireAuth() puro NÃO bloqueia — é o que mantém /api/painel/perfil/senha acessível para o usuário conseguir trocar a senha", async () => {

@@ -232,6 +232,10 @@ interface PermissionMatrixProps {
   grants: GrantMap;
   onChange: (next: GrantMap) => void;
   disabled?: boolean;
+  /** Recursos oferecidos (agente de IA recebe menos). Padrão: todos. */
+  catalog?: ResourceDefinition[];
+  /** Alcances oferecidos. Padrão: todos. */
+  scopes?: readonly PermissionScope[];
 }
 
 /**
@@ -244,12 +248,17 @@ export default function PermissionMatrix({
   grants,
   onChange,
   disabled = false,
+  catalog = RESOURCE_CATALOG,
+  scopes = PERMISSION_SCOPES,
 }: PermissionMatrixProps) {
   const baseId = useId();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set());
 
-  const visible = useMemo(() => filterCatalog(query), [query]);
+  const visible = useMemo(
+    () => filterCatalog(query, catalog),
+    [query, catalog],
+  );
   const filtering = query.trim().length > 0;
 
   const groups = useMemo(() => {
@@ -263,11 +272,11 @@ export default function PermissionMatrix({
   }, [visible]);
 
   const allGroups = useMemo(
-    () => Array.from(new Set(RESOURCE_CATALOG.map((d) => d.group))),
-    [],
+    () => Array.from(new Set(catalog.map((d) => d.group))),
+    [catalog],
   );
 
-  const summary = summarizeGrants(grants);
+  const summary = summarizeGrants(grants, catalog);
   const grantedCountOf = (defs: ResourceDefinition[]) =>
     defs.reduce(
       (sum, def) =>
@@ -376,9 +385,7 @@ export default function PermissionMatrix({
               if (el) el.indeterminate = someGranted;
             }}
             disabled={disabled}
-            onChange={() =>
-              onChange(withToggledResources(grants, RESOURCE_CATALOG))
-            }
+            onChange={() => onChange(withToggledResources(grants, catalog))}
             className="rounded"
           />
           Selecionar todas as permissões
@@ -515,7 +522,7 @@ export default function PermissionMatrix({
                             aria-label={`Alcance de ${def.label}`}
                             aria-describedby={scopeHelpId}
                           >
-                            {PERMISSION_SCOPES.map((s) => (
+                            {scopes.map((s) => (
                               <option key={s} value={s}>
                                 {SCOPE_LABELS[s]}
                               </option>
@@ -543,7 +550,7 @@ export default function PermissionMatrix({
           O que significa cada alcance?
         </summary>
         <dl className="mt-2 space-y-1">
-          {PERMISSION_SCOPES.map((s) => (
+          {scopes.map((s) => (
             <div key={s} className="flex flex-wrap gap-x-1">
               <dt className="font-semibold">{SCOPE_LABELS[s]}:</dt>
               <dd>{SCOPE_DESCRIPTIONS[s]}</dd>

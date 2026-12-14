@@ -5,6 +5,7 @@
  * títulos ABERTOS no Financeiro (a baixa segue pelas liquidações).
  * AuditLog obrigatório em toda escrita.
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
@@ -106,7 +107,7 @@ function settingsDTO(
 
 async function assertUserInTenant(tenantId: string, userId: number) {
   const member = await prisma.tenantMembership.findFirst({
-    where: { tenantId, userId, active: true },
+    where: { tenantId, userId, active: true, user: HUMAN_ONLY },
     select: { id: true },
   });
   if (!member)

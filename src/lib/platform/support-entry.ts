@@ -6,6 +6,7 @@
  * ativa, na allowlist `PLATFORM_ADMIN_USER_IDS`) → escritório ativo → uso
  * único (`SupportEntry.jti` único; repetir o token é recusado).
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { isPlatformAdmin } from "./admins";
@@ -44,6 +45,7 @@ export async function consumeSupportToken(
     where: {
       email: { equals: payload.masterEmail, mode: "insensitive" },
       status: "ACTIVE",
+      ...HUMAN_ONLY,
     },
     select: { id: true, email: true, role: true },
   });

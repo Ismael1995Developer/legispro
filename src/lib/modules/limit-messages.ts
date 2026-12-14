@@ -4,13 +4,15 @@
  */
 
 export type LimitResource =
-  "users" | "activeProcesses" | "storage" | "djenOabs" | "sijOabs";
+  "users" | "aiAgents" | "activeProcesses" | "storage" | "djenOabs" | "sijOabs";
 
 /** Mensagem de limite atingido, com o caminho de contratação. */
 export function limitReachedMessage(resource: LimitResource): string {
   switch (resource) {
     case "users":
       return "O plano não inclui mais usuários. Contrate um usuário adicional ou faça upgrade para continuar.";
+    case "aiAgents":
+      return "O plano não inclui mais agentes de IA. Revogue um agente que não é mais usado ou amplie o plano para continuar.";
     case "activeProcesses":
       return "O plano não inclui mais processos ativos. Arquive processos encerrados, contrate monitoramento adicional ou faça upgrade para continuar.";
     case "storage":

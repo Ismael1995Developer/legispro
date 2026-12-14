@@ -17,6 +17,7 @@
  * nunca são alterados.
  */
 
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
 import { tenantGrant } from "@/lib/permissions/repository";
@@ -85,7 +86,7 @@ export async function loadTenantOabRoutes(
           tenantId,
           userId,
           active: true,
-          user: { status: { notIn: ["INACTIVE", "SUSPENDED"] } },
+          user: { ...HUMAN_ONLY, status: { notIn: ["INACTIVE", "SUSPENDED"] } },
         },
         select: { id: true },
       });

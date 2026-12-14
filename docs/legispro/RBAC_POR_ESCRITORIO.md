@@ -181,6 +181,10 @@ Remover as colunas `User.roleId`, `primaryDepartmentId`, `managerId` e o uso de 
 | `legacyMirrorFor` / `mirrorLegacyUserRbac`                   | Espelho do vínculo no `User`, só para o rollback.                        |
 | `planLegacyMirror` / `applyLegacyMirror`                     | Plano e aplicação do espelho em lote (script da seção 7).                |
 
+### Agentes de IA
+
+O vínculo de um agente (`User.kind = AI`) segue as mesmas tabelas, com um teto: um vínculo só, sem cargo, papel `AUTHOR`, sem titularidade e sem gestor (trigger `TenantMembership_ai_guard`). Na leitura, `toMembershipAuthz` marca `isAgent` e `permissionsForMembership` descarta o que passa do teto. Regras em [AGENTES-IA.md](AGENTES-IA.md).
+
 ## 7. Espelho legado e rollback do PR 1B
 
 O código do PR 1A autoriza pelos campos globais do `User`. Para que voltar ao PR 1A nunca amplie acesso, o PR 1B grava nesses campos um **espelho** do vínculo, na mesma transação de toda mudança de vínculo (`mirrorLegacyUserRbac`):

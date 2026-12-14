@@ -1,3 +1,4 @@
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { NextRequest, NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { mailFrom } from "@/lib/email/mailer";
@@ -177,6 +178,7 @@ export async function POST(request: NextRequest) {
         id: lawyerId!,
         active: true,
         bookable: true,
+        ...HUMAN_ONLY,
         tenantMemberships: {
           some: { tenantId: tenant.tenantId, active: true },
         },

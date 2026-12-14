@@ -10,6 +10,7 @@ import {
   ensureDefaultPaymentMethods,
 } from "@/lib/config/options-repository";
 import type { ModuleKey } from "@/lib/modules/catalog";
+import type { FeatureKey, PlanLimits } from "@/lib/modules/entitlements";
 import { ensurePrimaryDepartment } from "@/lib/organizacao/departamentos";
 import { membershipRbacData } from "@/lib/permissions/membership-rbac";
 
@@ -49,13 +50,10 @@ export interface ProvisionTenantInput {
   syncedAt?: Date | null;
   /** A5.6: `read_only` quando a LeadForge decidiu somente leitura. */
   mode?: CommercialMode;
-  /** Cotas do plano: OABs, usuários, armazenamento e processos ativos. */
-  limits?: {
-    djenOabs?: number;
-    users?: number;
-    storageGb?: number;
-    activeProcesses?: number;
-  };
+  /** Cotas do plano: OABs, usuários, agentes, armazenamento e processos. */
+  limits?: PlanLimits;
+  /** Recursos avulsos ligados (ex.: `ai_connect`); ausente = nenhum. */
+  features?: FeatureKey[];
 }
 
 export type ProvisionTenantResult =
@@ -91,8 +89,9 @@ export async function provisionTenant(
   const entitlements = {
     modules,
     ...(input.limits && Object.keys(input.limits).length > 0
-      ? { limits: input.limits }
+      ? { limits: input.limits as Record<string, number> }
       : {}),
+    ...(input.features?.length ? { features: input.features } : {}),
     ...(input.mode === "read_only" ? { mode: "read_only" as const } : {}),
     ...(input.syncedAt ? { sync: { at: input.syncedAt.toISOString() } } : {}),
   };
@@ -130,7 +129,11 @@ export async function provisionTenant(
         .$transaction((tx) =>
           applyBridgeEntitlements(tx, {
             tenantId: existingTenant.id,
-            next: { modules, limits: input.limits },
+            next: {
+              modules,
+              limits: input.limits,
+              features: input.features,
+            },
             mode: input.mode,
             syncedAt: input.syncedAt ?? null,
             source: "provision",

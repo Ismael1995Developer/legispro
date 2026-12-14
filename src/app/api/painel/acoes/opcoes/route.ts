@@ -1,3 +1,4 @@
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireTenantPermission } from "@/lib/tenant/context";
@@ -23,6 +24,7 @@ export async function GET() {
       prisma.user.findMany({
         where: {
           active: true,
+          ...HUMAN_ONLY,
           tenantMemberships: {
             some: { tenantId: tenant.tenantId, active: true },
           },

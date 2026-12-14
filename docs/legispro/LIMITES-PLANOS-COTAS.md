@@ -12,6 +12,7 @@ A LeadForge é a fonte oficial de planos, módulos, extras, isenções e limites
    `PUT /api/platform/tenants/:slug/entitlements`.
 2. O LegisPro grava o JSON (`src/lib/modules/bridge-sync.ts`) e **audita** a mudança
    (`AuditLog`, ação `tenant.entitlements.sync`, só módulos e números).
+   Recursos avulsos vêm em `features` (hoje só `ai_connect`); ausente = desligado.
 3. Cada criação consulta o limite gravado e o consumo, dentro de transação com trava
    (`pg_advisory_xact_lock` por escritório e recurso).
 
@@ -21,15 +22,16 @@ nunca vira ilimitado).
 
 ## Matriz de recursos
 
-| Recurso          | Chave da ponte    | Unidade            | Consumo contado                                                           | Onde é aplicado                                                                                                         |
-| ---------------- | ----------------- | ------------------ | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Usuários         | `users`           | usuários           | vínculo ativo com usuário não `INACTIVE` (convite e suspenso ocupam vaga) | `createUser`, reativação em `updateUser` (`assertUserSeat`)                                                             |
-| Processos ativos | `activeProcesses` | processos          | processos fora de `arquivado`/`finalizado`                                | `createProcess`, desarquivar, contrato assinado, importação                                                             |
-| Armazenamento    | `storageGb`       | bytes (GB × 1024³) | modelos e documentos gerados, com o snapshot (`octet_length`)             | `createTemplate`, `updateTemplate` (só o acréscimo), `duplicateTemplate`, `generateDocument` (`withStorageReservation`) |
-| OABs no DJEN     | `djenOabs`        | OABs               | `MonitoredOab.djenEnabled`                                                | ligar DJEN, cadastro em lote                                                                                            |
-| OABs no SIJ      | `sijOabs`         | OABs               | `sijStatus` em `REQUESTED`, `REGISTERED`, `ACTIVE`                        | pedido de ativação                                                                                                      |
-| Retroativo SIJ   | `sijRetroMonths`  | meses              | n/a (teto do pedido)                                                      | pedido de ativação                                                                                                      |
-| Módulos          | `modules`         | —                  | n/a                                                                       | `assertResourceEnabled` / `isResourceEnabled` por recurso RBAC                                                          |
+| Recurso          | Chave da ponte    | Unidade            | Consumo contado                                                          | Onde é aplicado                                                                                                         |
+| ---------------- | ----------------- | ------------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Usuários         | `users`           | usuários           | vínculo ativo com pessoa não `INACTIVE` (convite e suspenso ocupam vaga) | `createUser`, reativação em `updateUser` (`assertUserSeat`)                                                             |
+| Agentes de IA    | `aiAgents`        | agentes            | agente não `INACTIVE` (revogado libera); não ocupa vaga de usuário       | `createAgent` (`assertAgentSeat`), junto com `ai_connect` ([AGENTES-IA.md](AGENTES-IA.md))                              |
+| Processos ativos | `activeProcesses` | processos          | processos fora de `arquivado`/`finalizado`                               | `createProcess`, desarquivar, contrato assinado, importação                                                             |
+| Armazenamento    | `storageGb`       | bytes (GB × 1024³) | modelos e documentos gerados, com o snapshot (`octet_length`)            | `createTemplate`, `updateTemplate` (só o acréscimo), `duplicateTemplate`, `generateDocument` (`withStorageReservation`) |
+| OABs no DJEN     | `djenOabs`        | OABs               | `MonitoredOab.djenEnabled`                                               | ligar DJEN, cadastro em lote                                                                                            |
+| OABs no SIJ      | `sijOabs`         | OABs               | `sijStatus` em `REQUESTED`, `REGISTERED`, `ACTIVE`                       | pedido de ativação                                                                                                      |
+| Retroativo SIJ   | `sijRetroMonths`  | meses              | n/a (teto do pedido)                                                     | pedido de ativação                                                                                                      |
+| Módulos          | `modules`         | —                  | n/a                                                                      | `assertResourceEnabled` / `isResourceEnabled` por recurso RBAC                                                          |
 
 Consulta centralizada (só leitura): `tenantLimitStatus(tenantId)` em
 `src/lib/modules/limits.ts` devolve limite, uso, folga, `over` (consumo acima do teto) e
@@ -54,6 +56,8 @@ a política de regularização trata esse escritório como não regularizado.
   ponte e recusa quem já tem plano. Fora de banco local exige `--confirmar=<banco>`.
 - A ponte da LeadForge continua sendo a fonte: ao sincronizar, ela substitui qualquer
   regularização manual.
+- Agentes de IA não seguem o legado: sem `ai_connect` e `aiAgents` gravados, ficam
+  desligados mesmo com a política `open`.
 - JSON presente porém malformado, ou plano gravado sem a cota, **fecha** (cota 0).
 
 ## Modo somente leitura (backend)

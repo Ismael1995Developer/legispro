@@ -123,6 +123,7 @@ describe("SEC-003 — lembrete da agenda só para membros do escritório", () =>
     const args = agendaEvent.findFirst.mock.calls[0][0];
     expect(args.where).toMatchObject({ id: 9, tenantId: "tenant-a" });
     expect(args.include.participants.where).toEqual({
+      kind: "HUMAN",
       tenantMemberships: { some: { tenantId: "tenant-a", active: true } },
     });
     expect(args.include.responsible.select.tenantMemberships.where).toEqual({

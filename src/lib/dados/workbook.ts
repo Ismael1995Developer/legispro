@@ -6,6 +6,7 @@
  * Sem macros/scripts — só estilo, dropdowns (data validation) e fórmulas de
  * referência de intervalo, que não disparam alerta de segurança do Excel.
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { listOptions } from "@/lib/config/options-repository";
@@ -107,6 +108,7 @@ export async function buildAuxiliaryLists(
       const users = await prisma.user.findMany({
         where: {
           active: true,
+          ...HUMAN_ONLY,
           tenantMemberships: { some: { tenantId, active: true } },
         },
         select: { id: true, name: true },
