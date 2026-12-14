@@ -52,6 +52,14 @@ export function cacheControlFor(pathname: string): string {
   if (pathname.startsWith("/uploads/")) {
     return "private, max-age=300";
   }
+  // Em desenvolvimento o chunk não tem hash no nome: com `immutable`, o
+  // navegador seguia com a tela antiga depois de mudar o código.
+  if (
+    process.env.NODE_ENV === "development" &&
+    pathname.startsWith("/_next/static/")
+  ) {
+    return noStore;
+  }
   if (
     pathname.startsWith("/_next/static/") ||
     pathname.startsWith("/fonts/") ||

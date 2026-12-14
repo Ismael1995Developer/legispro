@@ -94,6 +94,8 @@ export default function FinanceiroForm({
   const [requestKey] = useState(newRequestKey);
 
   const type = watch("type");
+  // Cliente e processo só se vinculam a receita; despesa é do escritório.
+  const canLinkClient = type === "receita";
   const amount = watch("amount");
   const installmentCount = watch("installmentCount");
 
@@ -204,6 +206,9 @@ export default function FinanceiroForm({
     setSubmitError(null);
     setClientError(null);
 
+    // Despesa não envia vínculo: na criação nasce sem cliente; na edição, um
+    // vínculo antigo fica como está em vez de ser apagado sem aviso.
+    const linksClient = values.type === "receita";
     const schema = isEdit ? updateEntrySchema : createEntrySchema;
     const payload = isEdit
       ? {
@@ -213,14 +218,13 @@ export default function FinanceiroForm({
           category: values.category,
           paymentMethod: values.paymentMethod,
           notes: values.notes,
-          clientId,
-          processId: processId || null,
+          ...(linksClient ? { clientId, processId: processId || null } : {}),
           competenceMonth: values.competenceMonth.trim() || null,
         }
       : {
           ...values,
-          clientId: clientId ?? undefined,
-          processId: processId || undefined,
+          clientId: linksClient ? (clientId ?? undefined) : undefined,
+          processId: linksClient ? processId || undefined : undefined,
           installmentCount: parcelar ? values.installmentCount : undefined,
           requestKey,
         };
@@ -324,64 +328,66 @@ export default function FinanceiroForm({
       )}
 
       <div className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Cliente opcional. Processo, quando informado, continua exigindo
+        {/* Só receita. Cliente opcional. Processo, quando informado, continua exigindo
             cliente — a API recusa o vínculo sem ele. */}
-        <div className="sm:col-span-2">
-          <label className="block text-sm font-medium text-gray-700 mb-1">
-            Cliente (opcional)
-          </label>
-          {clientId ? (
-            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
-              <span className="text-sm text-gray-800">{clientName}</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setClientId(null);
-                  setClientName("");
-                }}
-                className="text-gray-400 hover:text-gray-700"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
-            <div className="relative">
-              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                value={clientQuery}
-                onChange={(e) => setClientQuery(e.target.value)}
-                placeholder="Buscar cliente… (deixe em branco se não houver)"
-                className={`${inputClass} pl-9`}
-              />
-              {clientResults.length > 0 && (
-                <ul className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-56 overflow-auto">
-                  {clientResults.map((c) => (
-                    <li key={c.id}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setClientId(c.id);
-                          setClientName(c.name);
-                          setClientQuery("");
-                          setClientResults([]);
-                        }}
-                        className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                      >
-                        {c.name}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          {clientError && (
-            <p className="mt-1 text-xs text-red-600">{clientError}</p>
-          )}
-        </div>
+        {canLinkClient && (
+          <div className="sm:col-span-2">
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Cliente (opcional)
+            </label>
+            {clientId ? (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
+                <span className="text-sm text-gray-800">{clientName}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClientId(null);
+                    setClientName("");
+                  }}
+                  className="text-gray-400 hover:text-gray-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="relative">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  value={clientQuery}
+                  onChange={(e) => setClientQuery(e.target.value)}
+                  placeholder="Buscar cliente… (deixe em branco se não houver)"
+                  className={`${inputClass} pl-9`}
+                />
+                {clientResults.length > 0 && (
+                  <ul className="absolute z-20 mt-1 w-full bg-white border border-gray-200 rounded-lg shadow-lg max-h-56 overflow-auto">
+                    {clientResults.map((c) => (
+                      <li key={c.id}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setClientId(c.id);
+                            setClientName(c.name);
+                            setClientQuery("");
+                            setClientResults([]);
+                          }}
+                          className="w-full text-left px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
+                        >
+                          {c.name}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+            {clientError && (
+              <p className="mt-1 text-xs text-red-600">{clientError}</p>
+            )}
+          </div>
+        )}
 
         {/* Processo (opcional, se há cliente e processos) */}
-        {clientId != null && processes.length > 0 && (
+        {canLinkClient && clientId != null && processes.length > 0 && (
           <Field full label="Processo vinculado (opcional)">
             <Select
               value={processId}

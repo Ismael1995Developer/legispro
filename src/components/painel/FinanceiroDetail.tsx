@@ -13,6 +13,7 @@ import {
   Loader2,
   CircleCheck,
   CircleDashed,
+  History,
   Repeat,
 } from "lucide-react";
 import {
@@ -24,6 +25,11 @@ import {
 } from "@/lib/financeiro/labels";
 import type { EntryDetailResult, EntryDTO } from "@/lib/financeiro/types";
 import { formatDateBR } from "@/lib/datas";
+import {
+  entryStatusLabel,
+  formatSignedBRL,
+  settleActionLabel,
+} from "@/lib/financeiro/entry-presentation";
 import { fetchWithConfirmation } from "@/lib/financeiro/confirm-client";
 import LiquidacaoModal from "@/components/painel/LiquidacaoModal";
 import { OCCURRENCE_CANCEL_NOTE } from "@/lib/financeiro/recurrence/presentation";
@@ -219,11 +225,11 @@ Motivo do cancelamento:`
             <span
               className={`px-2 py-0.5 rounded-full text-xs font-medium ${meta.badge}`}
             >
-              {meta.label}
+              {entryStatusLabel(entry)}
             </span>
           </div>
           <p className="text-sm text-gray-500 mt-1">
-            {isReceita ? "+" : "−"} {formatBRL(entry.amount)}
+            {formatSignedBRL(entry, entry.amount)}
             {isTitle &&
               ` · parcela ${entry.installmentNumber}/${entry.installmentTotal}`}
           </p>
@@ -257,15 +263,11 @@ Motivo do cancelamento:`
               className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 rounded-lg bg-primary text-white text-sm font-medium hover:bg-primary-dark transition-colors disabled:opacity-50"
             >
               {entry.status === "pago" ? (
-                <CircleCheck className="w-4 h-4" aria-hidden />
+                <History className="w-4 h-4" aria-hidden />
               ) : (
-                <CircleDashed className="w-4 h-4" aria-hidden />
+                <CircleCheck className="w-4 h-4" aria-hidden />
               )}
-              {entry.status === "pago"
-                ? "Liquidações"
-                : entry.status === "parcial"
-                  ? "Completar pagamento"
-                  : "Dar baixa"}
+              {settleActionLabel(entry) ?? "Histórico e estorno"}
             </button>
           )}
           <Link
@@ -370,9 +372,9 @@ Motivo do cancelamento:`
               </dd>
             </div>
           )}
-          {/* Despesa recorrente é do escritório por definição (sem cliente):
-              o aviso de "vincular cliente" não se aplica a ela. */}
-          {!entry.clientId && !isRecurrent && (
+          {/* Despesa é do escritório (sem cliente): o aviso de "vincular
+              cliente" só se aplica a receita. */}
+          {!entry.clientId && entry.type === "receita" && !isRecurrent && (
             <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50 p-3">
               <dt className="text-xs font-semibold uppercase tracking-wide text-amber-700">
                 Cliente não vinculado
