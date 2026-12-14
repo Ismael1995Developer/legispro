@@ -93,6 +93,41 @@ O cron do LegisPro reconcilia as OABs pedidas, cadastradas ou ativas. Quando o e
 
 O parser da LeadForge (`parseLegisproFacts`) ignora chaves extras, então é compatível com a versão atual.
 
+## Consumo dos provedores (A6.1, Feature-068)
+
+`GET /api/platform/providers/v1/usage?from=AAAA-MM-DD&to=AAAA-MM-DD[&tenantSlug=<slug>]`
+
+Só leitura do banco do LegisPro: nunca chama um provedor. Responde só números, datas e códigos. Não sai nome, OAB, CNJ, conteúdo, mensagem de erro, conta do fornecedor nem preço. O exemplo completo é [`usage-v1.example.json`](../../src/lib/providers/__fixtures__/usage-v1.example.json), o mesmo arquivo nos dois repositórios, conferido por teste em cada lado.
+
+- **Período:** inclusivo, no fuso de São Paulo, até 92 dias e sem data futura. O dia é o do início da execução. O dia de hoje ainda pode crescer.
+- **Erros:** `400 INVALID_PERIOD`, `400 INVALID_SLUG`, `401 UNAUTHORIZED`, `404 NOT_FOUND`, `500 INTERNAL` e `503 PLATFORM_BRIDGE_DISABLED`.
+
+**Sem `tenantSlug` (`scope: "PLATFORM"`):** o total da conta, por provedor e por dia.
+
+| `measurement` | Significado                                            | `calls`            |
+| ------------- | ------------------------------------------------------ | ------------------ |
+| `MEASURED`    | Todas as chamadas foram contadas. Dia sem execução = 0 | Número exato       |
+| `PARTIAL`     | Há execução sem contagem                               | O mínimo conhecido |
+| `UNAVAILABLE` | Nada foi contado                                       | `null`, nunca zero |
+
+| `reasons`                 | Quando                                                                                     |
+| ------------------------- | ------------------------------------------------------------------------------------------ |
+| `LEGACY_SYNC_NOT_METERED` | Sincronização antiga, por escritório (`SIJ_CENTRAL_SYNC` desligada): não conta as chamadas |
+| `RUN_ABANDONED`           | O processo parou no meio e não gravou as chamadas feitas                                   |
+| `RUN_IN_PROGRESS`         | Execução ainda aberta                                                                      |
+| `NOT_METERED`             | Provedor sem medição (DJEN: gratuito e com cache)                                          |
+| `SHARED_CALLS`            | Chamada da conta da plataforma, que não pertence a um escritório                           |
+
+**Com `tenantSlug` (`scope: "TENANT"`):** OABs ativas, entregas por dia e chamadas do retroativo daquele escritório. `calls` é sempre `null` (`SHARED_CALLS`).
+
+**Para não contar em dobro:**
+
+- O total de chamadas é só o de `scope: "PLATFORM"`. Ele já inclui o retroativo (`callsByTrigger.retro`). O `retro.callsAllTime` do escritório é acumulado, não é do período, e vem com `includedInPlatformTotal: true`: não some.
+- Custo por OAB usa `oabs.activeDistinct`. A mesma inscrição ativa em dois escritórios conta 2 em `activeLinks` e 1 em `activeDistinct`. Somar `sijOabsActive` dos fatos, escritório a escritório, conta a compartilhada duas vezes.
+- `oabs` é a foto do instante `generatedAt`, não do período.
+
+**Evolução:** a LeadForge recusa o pacote inteiro se houver campo desconhecido. Campo novo exige publicar a LeadForge antes, ou um `/v2/`.
+
 ## Estados
 
 | Entidade                 | Estados                                                                                                                               |

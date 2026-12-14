@@ -12,6 +12,9 @@
 - **A3 implementado (Etapa 3A, 01/12/2026)** na branch `feat/etapa3a-cadastro-cnj`, sem merge e sem deploy. Usa só dados locais (o `PROVIDER-HUB` não foi necessário, porque não há chamada externa). Detalhes e limitações em [DATA-MAPPING.md → "Cadastro pelo CNJ"](./DATA-MAPPING.md#cadastro-pelo-cnj-etapa-3a). A4, A5 e A6 não foram iniciados.
 - **A5 implementado (Etapa 3C, 02/12/2026)** na branch `feat/etapa3c-notificacoes`, empilhada sobre a A4 (PR #92), sem merge e sem deploy. Avisos jurídicos na Central de notificações existente, sem canal externo. Detalhes em [DATA-MAPPING.md → "Notificações jurídicas"](./DATA-MAPPING.md#notificações-jurídicas-etapa-3c-a5). A6 não foi iniciado.
 - **A4 implementado (Etapa 3B, 01/12/2026)** na branch `feat/etapa3b-descoberta-processos`, empilhada sobre a A3 (PR #91), sem merge e sem deploy. "Processos identificados" usa só as comunicações já recebidas. Detalhes em [DATA-MAPPING.md → "Processos identificados"](./DATA-MAPPING.md#processos-identificados-etapa-3b-a4). A5 e A6 não foram iniciados.
+- **A6 dividido em três (Feature-068 da LeadForge, 14/12/2026).** Sem merge e sem deploy:
+  - **A6.1, contrato de consumo:** implementado na branch `feat/feature-068-consumo-provedores`. Ver [LEADFORGE-CONTRACT.md](./LEADFORGE-CONTRACT.md#consumo-dos-provedores-a61-feature-068).
+  - **A6.2, histórico e custos** e **A6.3, painel:** do lado da LeadForge, não iniciados.
 
 Histórico (27/11/2026):
 

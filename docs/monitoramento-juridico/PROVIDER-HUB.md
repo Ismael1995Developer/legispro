@@ -1,6 +1,6 @@
 # Legal Provider Hub: arquitetura mínima (proposta)
 
-**Estado:** proposta para aprovação, sem código ainda. A matriz de provedores está em [PROVIDERS.md](./PROVIDERS.md).
+**Estado:** proposta. Só o contrato de consumo (A6.1) tem código. A matriz de provedores está em [PROVIDERS.md](./PROVIDERS.md).
 
 ## Princípios
 
@@ -97,36 +97,11 @@ Cada campo consolidado guarda `{ valor, origem, atualizadoEm }`. As origens poss
 
 ## Contrato para a Gestão SaaS (A6)
 
-`GET /api/platform/providers`, autenticado com `x-platform-secret`. Retorna só números e status, sem conteúdo jurídico, nome ou OAB.
+**Implementado na A6.1 (Feature-068):** `GET /api/platform/providers/v1/usage`, descrito em [LEADFORGE-CONTRACT.md → "Consumo dos provedores"](./LEADFORGE-CONTRACT.md#consumo-dos-provedores-a61-feature-068). Substitui o `GET /api/platform/providers` proposto antes, que nunca existiu.
 
-```json
-{
-  "providers": [
-    {
-      "id": "sij",
-      "status": "ACTIVE",
-      "paid": true,
-      "enabled": false,
-      "health": {
-        "available": true,
-        "lastSuccessAt": "…",
-        "consecutiveFailures": 0
-      },
-      "usage": {
-        "today": { "calls": 2, "failures": 0 },
-        "last30d": { "calls": 61 }
-      },
-      "costPerUnit": null,
-      "oabsMonitored": 12,
-      "processesFound": 3,
-      "lastSyncAt": "…",
-      "alerts": ["OAB_CONFLICT"]
-    }
-  ]
-}
-```
-
-O custo fica `null` até o contrato do SIJ informar a unidade de cobrança. O LegisPro nunca estima preço.
+- Lê `SijIngestRun`, que já conta cada requisição. Não precisou de `ProviderUsageDaily` nem de migration.
+- O custo não faz parte do contrato: o LegisPro nunca estima nem informa preço.
+- Saúde do provedor (`ProviderHealth`, disjuntor) continua só proposta.
 
 ## Planos
 

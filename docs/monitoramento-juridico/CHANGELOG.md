@@ -1,5 +1,13 @@
 # Changelog — monitoramento jurídico
 
+## 14/12/2026 — A6.1: contrato de consumo dos provedores (branch, não publicado)
+
+- **Branch** `feat/feature-068-consumo-provedores`, sobre a `main`. Sem merge, sem deploy, sem migration e sem chamada ao fornecedor.
+- **Novo:** `GET /api/platform/providers/v1/usage`, para a Gestão SaaS da LeadForge. Só números, datas e códigos.
+- **Nunca zero falso:** execução sem contagem sai como parcial ou indisponível, com o motivo.
+- **Sem dobra:** o retroativo entra uma vez e a OAB compartilhada é contada por inscrição (`activeDistinct`).
+- **Limite conhecido:** com `SIJ_CENTRAL_SYNC` desligada, as chamadas da sincronização antiga não são medidas e aparecem como indisponíveis.
+
 ## 02/12/2026 — Identificação de processos: cliente primeiro, CNJ copiável (branch, não publicado)
 
 - Componentes `ProcessIdentity` e `ProcessNumberCopy` (`src/components/painel/identificacao/`, com README e exemplos fictícios).
