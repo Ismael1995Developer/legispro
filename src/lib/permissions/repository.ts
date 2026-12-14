@@ -22,6 +22,7 @@ import {
 import type { PermissionScope } from "./catalog";
 import type { ScopeContext } from "./scope-filters";
 import { effectiveLegacyRole, type LegacyRole } from "./membership-rbac";
+import { HUMAN_ONLY, isAgentGrantAllowed, isAgentKind } from "./agent-policy";
 
 /** O RBAC de uma pessoa num escritório, já validado contra o escritório. */
 export interface MembershipAuthz {
@@ -37,6 +38,9 @@ export interface MembershipAuthz {
   primaryDepartmentId: number | null;
   primaryDepartmentName: string | null;
   managerUserId: number | null;
+  /** Conta de agente de IA: sem cargo nem `ADMIN`, e as permissões passam
+   * pelo teto de `agent-policy.ts`. */
+  isAgent: boolean;
 }
 
 export const membershipAuthzSelect = {
@@ -49,6 +53,7 @@ export const membershipAuthzSelect = {
   primaryDepartmentId: true,
   primaryDepartment: { select: { tenantId: true, name: true } },
   managerUserId: true,
+  user: { select: { kind: true } },
 } satisfies Prisma.TenantMembershipSelect;
 
 export type MembershipAuthzRow = Prisma.TenantMembershipGetPayload<{
@@ -58,12 +63,18 @@ export type MembershipAuthzRow = Prisma.TenantMembershipGetPayload<{
 /**
  * Converte a linha do vínculo no RBAC efetivo. Tudo o que não pertence ao
  * escritório do vínculo é descartado (cargo ou departamento de outro
- * escritório nunca valem, mesmo que um dado legado aponte para eles).
+ * escritório nunca valem, mesmo que um dado legado aponte para eles). Agente
+ * de IA nunca tem cargo, papel privilegiado nem gestor, mesmo que o vínculo
+ * gravado diga o contrário (segunda barreira, além do banco).
  */
 export function toMembershipAuthz(row: MembershipAuthzRow): MembershipAuthz {
   const granted = row.rbacStatus === "ACTIVE";
+  const isAgent = isAgentKind(row.user.kind);
   const roleValid =
-    granted && row.roleId !== null && row.jobRole?.tenantId === row.tenantId;
+    granted &&
+    !isAgent &&
+    row.roleId !== null &&
+    row.jobRole?.tenantId === row.tenantId;
   const departmentValid =
     granted &&
     row.primaryDepartmentId !== null &&
@@ -72,7 +83,7 @@ export function toMembershipAuthz(row: MembershipAuthzRow): MembershipAuthz {
     membershipId: row.id,
     tenantId: row.tenantId,
     rbacStatus: row.rbacStatus,
-    legacyRole: effectiveLegacyRole(row),
+    legacyRole: isAgent ? "AUTHOR" : effectiveLegacyRole(row),
     roleId: roleValid ? row.roleId : null,
     jobRoleName:
       roleValid && row.jobRole?.isActive ? (row.jobRole.name ?? null) : null,
@@ -80,7 +91,8 @@ export function toMembershipAuthz(row: MembershipAuthzRow): MembershipAuthz {
     primaryDepartmentName: departmentValid
       ? (row.primaryDepartment?.name ?? null)
       : null,
-    managerUserId: granted ? row.managerUserId : null,
+    managerUserId: granted && !isAgent ? row.managerUserId : null,
+    isAgent,
   };
 }
 
@@ -130,7 +142,7 @@ async function permissionsForMembership(
     }),
   ]);
 
-  return computeEffectivePermissions(
+  const effective = computeEffectivePermissions(
     roleGrants.map((g) => ({
       resource: g.permission.resource,
       action: g.permission.action,
@@ -142,6 +154,13 @@ async function permissionsForMembership(
       effect: o.effect as "ALLOW" | "DENY",
       scope: o.scope,
     })),
+  );
+  if (!authz.isAgent) return effective;
+  return new Map(
+    [...effective].filter(([key, grant]) => {
+      const [resource, action] = key.split(":");
+      return isAgentGrantAllowed(resource, action, grant.scope);
+    }),
   );
 }
 
@@ -383,7 +402,7 @@ async function countActiveUsersWithEffectivePermission(
       tenantId,
       active: true,
       rbacStatus: "ACTIVE",
-      user: { status: "ACTIVE" },
+      user: { ...HUMAN_ONLY, status: "ACTIVE" },
       ...(excludeUserId ? { userId: { not: excludeUserId } } : {}),
     },
     select: { id: true, roleId: true },

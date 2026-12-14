@@ -5,7 +5,8 @@
  *
  * Autenticação de máquina (header `x-platform-secret` == LEGISPRO_PLATFORM_SECRET).
  * Sem o segredo configurado a rota fica desativada (503). Idempotente: repetir
- * o mesmo corpo não muda nada. O `essencial` é sempre incluído. Nunca é uma
+ * o mesmo corpo não muda nada. `features` (opcional) liga recursos avulsos,
+ * como `ai_connect`; ausente = desligado. O `essencial` é sempre incluído. Nunca é uma
  * rota de usuário: não passa por sessão nem por cookie.
  */
 import { NextRequest, NextResponse } from "next/server";
@@ -20,6 +21,7 @@ import {
   platformSecretConfigured,
 } from "@/lib/modules/platform-secret";
 import {
+  normalizeFeatures,
   normalizeLimits,
   normalizeModuleList,
 } from "@/lib/modules/entitlements";
@@ -84,11 +86,21 @@ export async function PUT(
       { status: 400 },
     );
   }
+  const features = normalizeFeatures(
+    (body as { features?: unknown } | null)?.features,
+  );
+  if (!features) {
+    return NextResponse.json(
+      { ok: false, error: "INVALID_FEATURES" },
+      { status: 400 },
+    );
+  }
   const finalModules = Array.from(new Set(["essencial", ...modules]));
-  const entitlements =
-    Object.keys(limits).length > 0
-      ? { modules: finalModules, limits }
-      : { modules: finalModules };
+  const entitlements = {
+    modules: finalModules,
+    ...(Object.keys(limits).length > 0 ? { limits } : {}),
+    ...(features.length > 0 ? { features } : {}),
+  };
   const syncedAt = parseSyncedAt(
     (body as { syncedAt?: unknown } | null)?.syncedAt,
   );

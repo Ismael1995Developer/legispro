@@ -18,6 +18,7 @@ import {
   platformSecretConfigured,
 } from "@/lib/modules/platform-secret";
 import {
+  normalizeFeatures,
   normalizeLimits,
   normalizeModuleList,
   parseEntitlements,
@@ -99,6 +100,8 @@ export async function POST(
   // Feature-042: limites do plano. Inválido vira "sem limite gravado" (1 OAB
   // inclusa): nunca libera a mais e nunca recusa o provision.
   const limits = normalizeLimits(body?.limits) ?? {};
+  // Recursos avulsos (ex.: `ai_connect`). Ausente ou inválido = desligado.
+  const features = normalizeFeatures(body?.features) ?? [];
   if (
     !name ||
     !ownerName ||
@@ -132,6 +135,7 @@ export async function POST(
       modules,
       owner: { name: ownerName, email: ownerEmail, ...ownerAdult },
       limits,
+      features,
       syncedAt: parseSyncedAt(body?.syncedAt),
       mode: parseCommercialMode(body?.commercialMode) ?? "normal",
     });

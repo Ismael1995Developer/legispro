@@ -16,6 +16,7 @@
  * evento do Google e excluir apaga o evento do Google.
  */
 
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { prisma } from "@/lib/prisma";
 import type { GoogleCalendarEvent } from "@/lib/integracoes/google";
 import { classifyGoogleEvent } from "./classify-google-event";
@@ -194,6 +195,7 @@ async function matchResponsibleByEmail(
     where: {
       email: { equals: email, mode: "insensitive" },
       active: true,
+      ...HUMAN_ONLY,
       tenantMemberships: { some: { tenantId, active: true } },
     },
     select: { id: true },

@@ -1,3 +1,4 @@
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
@@ -21,7 +22,7 @@ export async function GET() {
       where: {
         tenantId: tenant.tenantId,
         active: true,
-        user: { active: true },
+        user: { active: true, ...HUMAN_ONLY },
       },
       orderBy: { user: { name: "asc" } },
       select: {

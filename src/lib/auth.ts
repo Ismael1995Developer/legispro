@@ -1,3 +1,4 @@
+import { isAgentKind } from "@/lib/permissions/agent-policy";
 import { accessBlockForUser } from "@/lib/platform/access-block";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
@@ -396,6 +397,8 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     },
   });
   if (!user) return null;
+  // Agente de IA não tem sessão de navegador, nem com um cookie válido.
+  if (isAgentKind(user.kind)) return null;
   if (user.status === "INACTIVE" || user.status === "SUSPENDED") return null;
   if ((user.sessionRevocations?.length ?? 0) > 0) return null;
   // Feature-048.6: reembolso ou contratação pendente derrubam a sessão aberta

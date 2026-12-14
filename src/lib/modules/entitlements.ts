@@ -132,6 +132,53 @@ export function sijPlanLimits(raw: unknown): {
   };
 }
 
+/**
+ * Recursos avulsos do contrato (`entitlements.features`), fora da lista de
+ * módulos de propósito: escritório sem plano gravado (`null`) recebe TODOS os
+ * módulos, e um recurso avulso precisa nascer desligado para ele também.
+ * - `ai_connect`: cadastro e ativação de agentes de IA
+ *   (docs/legispro/AGENTES-IA.md).
+ */
+export const FEATURE_KEYS = ["ai_connect"] as const;
+export type FeatureKey = (typeof FEATURE_KEYS)[number];
+
+function isFeatureKey(value: unknown): value is FeatureKey {
+  return (
+    typeof value === "string" &&
+    (FEATURE_KEYS as readonly string[]).includes(value)
+  );
+}
+
+/** O recurso foi contratado? Nulo, ausente ou malformado = não. */
+export function hasFeature(raw: unknown, feature: FeatureKey): boolean {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+  const features = (raw as { features?: unknown }).features;
+  return Array.isArray(features) && features.includes(feature);
+}
+
+/**
+ * Recursos avulsos enviados pela ponte. Ausente = `[]` (tudo desligado, como
+ * a ponte antiga). Valor desconhecido = inválido (`null`).
+ */
+export function normalizeFeatures(input: unknown): FeatureKey[] | null {
+  if (input === undefined) return [];
+  if (!Array.isArray(input) || !input.every(isFeatureKey)) return null;
+  return Array.from(new Set(input)).sort();
+}
+
+/**
+ * Quantos agentes de IA o escritório pode manter (`limits.aiAgents`). Cota
+ * própria: não usa vaga de usuário. Só vale número inteiro gravado; nulo,
+ * ausente ou malformado = 0, inclusive no escritório sem plano gravado.
+ */
+export function aiAgentLimit(raw: unknown): number {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return 0;
+  const limits = (raw as { limits?: unknown }).limits;
+  if (!limits || typeof limits !== "object" || Array.isArray(limits)) return 0;
+  const value = (limits as { aiAgents?: unknown }).aiAgents;
+  return isQuota(value) ? value : 0;
+}
+
 export interface PlanLimits {
   sijOabs?: number;
   sijRetroMonths?: number;
@@ -139,6 +186,7 @@ export interface PlanLimits {
   users?: number;
   storageGb?: number;
   activeProcesses?: number;
+  aiAgents?: number;
 }
 
 const QUOTA_KEYS = ["users", "storageGb", "activeProcesses"] as const;
@@ -225,6 +273,10 @@ export function normalizeLimits(input: unknown): PlanLimits | null {
         return null;
       }
       out[key] = value;
+      continue;
+    }
+    if (key === "aiAgents" && isQuota(value)) {
+      out.aiAgents = value;
       continue;
     }
     if ((QUOTA_KEYS as readonly string[]).includes(key) && isQuota(value)) {

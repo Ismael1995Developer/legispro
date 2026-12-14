@@ -24,6 +24,11 @@ export const RESOURCE_COPY: Record<LimitResource, ResourceCopy> = {
     unit: "usuários",
     hint: "Cada pessoa ativa ou convidada ocupa uma vaga.",
   },
+  aiAgents: {
+    label: "Agentes de IA",
+    unit: "agentes",
+    hint: "Agentes ativos e suspensos contam; revogados não.",
+  },
   activeProcesses: {
     label: "Processos ativos",
     unit: "processos",

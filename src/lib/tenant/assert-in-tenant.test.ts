@@ -24,7 +24,12 @@ describe("assertActiveMembers (Feature-031.1)", () => {
     const { db, findMany } = dbWithMembers([4, 5]);
     await assertActiveMembers(db, "t1", [4, 5, 4, null]);
     expect(findMany).toHaveBeenCalledWith({
-      where: { userId: { in: [4, 5] }, tenantId: "t1", active: true },
+      where: {
+        userId: { in: [4, 5] },
+        tenantId: "t1",
+        active: true,
+        user: { kind: "HUMAN" },
+      },
       select: { userId: true },
     });
   });

@@ -56,7 +56,12 @@ describe("SEC-022 — responsável do acordo precisa ser do escritório", () => 
       ),
     ).rejects.toBeInstanceOf(UserNotInTenantError);
     expect(db.tenantMembership.findMany).toHaveBeenCalledWith({
-      where: { userId: { in: [OUTSIDER] }, tenantId: TENANT_A, active: true },
+      where: {
+        userId: { in: [OUTSIDER] },
+        tenantId: TENANT_A,
+        active: true,
+        user: { kind: "HUMAN" },
+      },
       select: { userId: true },
     });
     expect(db.agreement.create).not.toHaveBeenCalled();

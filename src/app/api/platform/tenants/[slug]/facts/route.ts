@@ -13,6 +13,7 @@ import {
   isValidPlatformSecret,
   platformSecretConfigured,
 } from "@/lib/modules/platform-secret";
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { getDjenOabs } from "@/lib/djen/client";
 
 export const runtime = "nodejs";
@@ -70,10 +71,14 @@ export async function GET(
       sijOabsActive,
       sijOabsPending,
     ] = await Promise.all([
-      prisma.tenantMembership.count({ where: { tenantId, active: true } }),
+      // Agente de IA não é pessoa: não conta como membro em uso.
+      prisma.tenantMembership.count({
+        where: { tenantId, active: true, user: HUMAN_ONLY },
+      }),
       prisma.user.aggregate({
         _max: { lastLoginAt: true },
         where: {
+          ...HUMAN_ONLY,
           tenantMemberships: { some: { tenantId, active: true } },
         },
       }),

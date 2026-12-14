@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertCanGrantAll } from "@/lib/auth";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { handleApiError, parsePositiveId } from "@/lib/api";
-import { updateUserSchema } from "@/lib/users/validation";
+import { agentSchema, updateUserSchema } from "@/lib/users/validation";
+import { isAgentKind } from "@/lib/permissions/agent-policy";
+import { updateAgent } from "@/lib/users/agents";
 import {
   deleteUser,
   getUserDetail,
@@ -35,13 +37,26 @@ export async function GET(_req: NextRequest, { params }: Params) {
   }
 }
 
-/** Edita perfil, cargo, organização, status e permissões de um usuário. */
+/** Edita perfil, cargo, organização, status e permissões de um usuário ou,
+ * com `kind: "AI"`, o cadastro de um agente (status: `status-agente`). */
 export async function PUT(req: NextRequest, { params }: Params) {
   try {
     const { user, tenant } = await requireTenantPermission("users", "MANAGE");
     const { id } = await params;
     const numId = parsePositiveId(id);
     const body = await req.json();
+    if (isAgentKind(body?.kind)) {
+      const agent = agentSchema.safeParse(body);
+      if (!agent.success) {
+        return NextResponse.json(
+          { error: agent.error.issues[0]?.message ?? "Dados inválidos" },
+          { status: 400 },
+        );
+      }
+      await updateAgent(numId, agent.data, user, tenant.tenantId);
+      const updated = await getUserDetail(numId, tenant.tenantId);
+      return NextResponse.json({ user: updated });
+    }
     const parsed = updateUserSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

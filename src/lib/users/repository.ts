@@ -15,6 +15,7 @@ import {
   SEAT_FREE_USER_STATUSES,
 } from "@/lib/modules/quotas";
 import { getEffectivePermissions } from "@/lib/permissions/repository";
+import { HUMAN_ONLY, isAgentKind } from "@/lib/permissions/agent-policy";
 import { RESOURCE_CATALOG, permissionKey } from "@/lib/permissions/catalog";
 import { resolvePermissionIds } from "@/lib/permissions/resolve";
 import {
@@ -50,6 +51,11 @@ export class UserRepositoryError extends Error {
  * QUALQUER outro tenant só sabendo o `id` — o achado mais grave desta fase.
  * Nunca `findUnique({ id })` cru a partir daqui: sempre confirma a
  * membership ativa no tenant do admin ANTES de tocar no usuário-alvo.
+ *
+ * Tudo aqui é para PESSOA: senha, sessão, cargo, vínculo, exclusão e
+ * transferência não existem para agente de IA, que é mantido só por
+ * `./agents.ts`. Agente do próprio escritório: 409. De outro: 404, como
+ * qualquer conta.
  */
 async function assertUserInTenant(
   userId: number,
@@ -57,10 +63,16 @@ async function assertUserInTenant(
 ): Promise<void> {
   const membership = await prisma.tenantMembership.findFirst({
     where: { userId, tenantId, active: true },
-    select: { id: true },
+    select: { id: true, user: { select: { kind: true } } },
   });
   if (!membership) {
     throw new UserRepositoryError("Usuário não encontrado.", 404);
+  }
+  if (isAgentKind(membership.user.kind)) {
+    throw new UserRepositoryError(
+      "Esta ação não existe para agentes de IA. Use editar, suspender ou revogar.",
+      409,
+    );
   }
 }
 
@@ -71,7 +83,7 @@ async function assertUserInTenant(
  * existe). Departamentos são listados na tela sempre por `tenantId`, então a
  * mesma regra vale aqui.
  */
-async function assertUserRelationsInTenant(
+export async function assertUserRelationsInTenant(
   tenantId: string,
   input: {
     managerId?: number | null;
@@ -88,7 +100,12 @@ async function assertUserRelationsInTenant(
 ): Promise<void> {
   if (input.managerId && input.managerId !== unchanged.managerId) {
     const manager = await prisma.tenantMembership.findFirst({
-      where: { userId: input.managerId, tenantId, active: true },
+      where: {
+        userId: input.managerId,
+        tenantId,
+        active: true,
+        user: HUMAN_ONLY,
+      },
       select: { id: true },
     });
     if (!manager) {
@@ -183,6 +200,7 @@ const listSelect = {
   user: {
     select: {
       id: true,
+      kind: true,
       name: true,
       email: true,
       status: true,
@@ -201,6 +219,7 @@ function toListDTO(row: ListRow, tenantId: string): UserListItemDTO {
     row.primaryDepartment?.tenantId === tenantId ? row.primaryDepartment : null;
   return {
     id: row.user.id,
+    kind: row.user.kind,
     name: row.user.name,
     email: row.user.email,
     jobRoleId: jobRole?.id ?? null,
@@ -272,6 +291,7 @@ export async function getUserDetail(
       user: {
         select: {
           id: true,
+          kind: true,
           name: true,
           email: true,
           phone: true,
@@ -320,6 +340,7 @@ export async function getUserDetail(
 
   return {
     id: user.id,
+    kind: user.kind,
     name: user.name,
     email: user.email,
     phone: user.phone,
@@ -352,7 +373,7 @@ export async function getUserDetail(
  * (Épico 25/27): só cria override onde o desejado diverge do template do
  * cargo — nunca grava "ruído" idêntico ao template (isso é o que faz
  * `hasCustomizations` funcionar como indicador confiável, Épico 29). */
-async function syncUserPermissionOverrides(
+export async function syncUserPermissionOverrides(
   userId: number,
   jobRoleId: number | null,
   desired: CreateUserInput["permissions"],
@@ -905,9 +926,10 @@ export async function changeOwnPassword(
 ): Promise<Date> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { passwordHash: true },
+    select: { passwordHash: true, kind: true },
   });
-  if (!user) throw new UserRepositoryError("Usuário não encontrado.", 404);
+  if (!user || isAgentKind(user.kind))
+    throw new UserRepositoryError("Usuário não encontrado.", 404);
 
   const ok = await verifyPassword(currentPassword, user.passwordHash);
   if (!ok) throw new UserRepositoryError("Senha atual incorreta.", 401);
@@ -1040,7 +1062,7 @@ async function countOtherActiveMemberships(
 }
 
 /** Trava por usuário na transação: exclusão e remoção de vínculo não competem. */
-async function lockUserMemberships(
+export async function lockUserMemberships(
   tx: Prisma.TransactionClient,
   userId: number,
 ): Promise<void> {

@@ -3,6 +3,10 @@ import {
   PERMISSION_ACTIONS,
   PERMISSION_SCOPES,
 } from "@/lib/permissions/catalog";
+import {
+  AGENT_SCOPES,
+  isAgentGrantAllowed,
+} from "@/lib/permissions/agent-policy";
 
 const optStr = (max: number) =>
   z.preprocess(
@@ -25,7 +29,10 @@ const desiredGrantSchema = z.object({
   scope: z.enum(PERMISSION_SCOPES).default("ALL"),
 });
 
+/** Estes dois esquemas são de PESSOA; agente de IA usa `agentSchema`. Outro
+ * valor em `kind` é erro, para nunca virar uma conta com login por engano. */
 export const createUserSchema = z.object({
+  kind: z.literal("HUMAN").optional(),
   name: z.string().trim().min(2, "Informe o nome").max(120),
   email: z.string().trim().email("E-mail inválido"),
   phone: optStr(30),
@@ -45,6 +52,7 @@ export const createUserSchema = z.object({
 });
 
 export const updateUserSchema = z.object({
+  kind: z.literal("HUMAN").optional(),
   name: z.string().trim().min(2, "Informe o nome").max(120),
   email: z.string().trim().email("E-mail inválido"),
   phone: optStr(30),
@@ -60,6 +68,59 @@ export const updateUserSchema = z.object({
   password: optStr(200),
   permissions: z.array(desiredGrantSchema).default([]),
 });
+
+/**
+ * Agente de IA (`kind: "AI"`). Esquema estrito: e-mail, senha, cargo, gestor,
+ * status e agenda não existem para agente, e mandar qualquer um deles é erro
+ * (não é ignorado em silêncio). O que ele pode fazer está em
+ * `permissions/agent-policy.ts`; aqui a permissão fora do teto já é recusada.
+ */
+const agentGrantSchema = z
+  .object({
+    resource: z.string().min(1),
+    action: z.enum(PERMISSION_ACTIONS),
+    scope: z.enum(AGENT_SCOPES, {
+      message: "Alcance não permitido para agente de IA",
+    }),
+  })
+  .strict()
+  .refine((g) => isAgentGrantAllowed(g.resource, g.action, g.scope), {
+    message: "Permissão não permitida para agente de IA",
+  });
+
+export const agentSchema = z
+  .object({
+    kind: z.literal("AI"),
+    name: z.string().trim().min(2, "Informe o nome").max(120),
+    adminNotes: optStr(2000),
+    /** Departamentos autorizados; o primeiro é o principal. */
+    departmentIds: z
+      .array(z.coerce.number().int().positive())
+      .min(1, "Escolha ao menos um departamento")
+      .max(100)
+      .refine((ids) => new Set(ids).size === ids.length, {
+        message: "Departamento repetido",
+      }),
+    /** Só o que foi concedido. Lista vazia = nenhuma permissão. */
+    permissions: z
+      .array(agentGrantSchema)
+      .max(200)
+      .refine(
+        (grants) =>
+          new Set(grants.map((g) => `${g.resource}:${g.action}`)).size ===
+          grants.length,
+        { message: "Permissão repetida" },
+      )
+      .default([]),
+  })
+  .strict();
+
+export const agentStatusSchema = z
+  .object({ action: z.enum(["activate", "suspend", "revoke"]) })
+  .strict();
+
+export type AgentInput = z.infer<typeof agentSchema>;
+export type AgentStatusAction = z.infer<typeof agentStatusSchema>["action"];
 
 export const transferResponsibilitiesSchema = z.object({
   toUserId: z.coerce.number().int().positive(),

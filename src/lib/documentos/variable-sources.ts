@@ -13,6 +13,7 @@
  * Registro de outro escritório vira 404 (nunca 403): não confirma que o id
  * existe (MULTITENANCY_SECURITY.md).
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { prisma } from "@/lib/prisma";
 import { decimalToNumberOrNull } from "@/lib/money";
 import {
@@ -67,7 +68,7 @@ export async function listLawyerOptions(
 ): Promise<LawyerOption[]> {
   const [members, registered] = await Promise.all([
     prisma.tenantMembership.findMany({
-      where: { tenantId, active: true, user: { active: true } },
+      where: { tenantId, active: true, user: { active: true, ...HUMAN_ONLY } },
       select: {
         user: {
           select: { id: true, name: true, oabNumber: true, oabState: true },

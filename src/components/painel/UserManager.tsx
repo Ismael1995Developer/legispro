@@ -18,6 +18,8 @@ import {
   AlertTriangle,
   Search,
   UserRound,
+  Ban,
+  Bot,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
@@ -28,20 +30,29 @@ import PermissionMatrix, {
 } from "@/components/painel/usuarios/PermissionMatrix";
 import UserTabs from "@/components/painel/usuarios/UserTabs";
 import {
+  AGENT_USER_TABS,
   EMPTY_USER_FORM,
   VISIBLE_USER_TABS,
+  buildAgentPayload,
   buildUserPayload,
   dirtyTabs,
   formFromDetail,
   initialsOf,
   isFormDirty,
   validateUserForm,
+  withKind,
   type UserFormError,
   type UserFormState,
   type UserTabId,
 } from "@/components/painel/usuarios/user-form";
 import {
+  AGENT_RESOURCE_CATALOG,
+  AGENT_SCOPES,
+  isAgentKind,
+} from "@/lib/permissions/agent-policy";
+import {
   DELETABLE_STATUSES,
+  type AgentCapabilityDTO,
   type PendingItemsSummary,
   type UserDetailDTO,
   type UserListItemDTO,
@@ -50,7 +61,7 @@ import type { RoleDTO, RoleSummaryDTO } from "@/lib/roles/types";
 import type { DepartmentDTO } from "@/lib/departments/types";
 
 const inputCls =
-  "w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent";
+  "w-full disabled:bg-gray-100 disabled:text-gray-700 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-2 focus:ring-primary focus:border-transparent";
 
 interface BasicUser {
   id: number;
@@ -76,6 +87,38 @@ const STATUS_LABEL: Record<string, string> = {
   INACTIVE: "Inativo",
   SUSPENDED: "Suspenso",
   INVITED: "Convidado",
+};
+
+/** Revogar é definitivo: o agente nunca aparece só como "inativo". */
+function statusLabel(kind: string, status: string): string {
+  if (isAgentKind(kind) && status === "INACTIVE") return "Revogado";
+  return STATUS_LABEL[status] ?? status;
+}
+
+type AgentAction = "activate" | "suspend" | "revoke";
+
+const AGENT_ACTION_COPY: Record<
+  AgentAction,
+  { verb: string; message: string; variant: "danger" | "warning" | "info" }
+> = {
+  activate: {
+    verb: "Ativar",
+    message:
+      "O agente passa a constar como ativo, com os departamentos e as permissões do cadastro.",
+    variant: "info",
+  },
+  suspend: {
+    verb: "Suspender",
+    message:
+      "O agente perde o acesso até ser ativado de novo. O cadastro e as permissões continuam guardados.",
+    variant: "warning",
+  },
+  revoke: {
+    verb: "Revogar",
+    message:
+      "A revogação é definitiva: este agente não volta a ser ativado nem editado. O cadastro continua na lista, para histórico.",
+    variant: "danger",
+  },
 };
 
 const TRANSFER_ITEMS: Array<{ key: keyof PendingItemsSummary; label: string }> =
@@ -106,12 +149,70 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
     content: { posts: number; leadNotes: number };
   } | null>(null);
 
+  const [agents, setAgents] = useState<AgentCapabilityDTO | null>(null);
+  const [agentAction, setAgentAction] = useState<{
+    user: UserListItemDTO;
+    action: AgentAction;
+  } | null>(null);
+  const [agentBusy, setAgentBusy] = useState(false);
+  const [agentError, setAgentError] = useState("");
+  const [agentNotice, setAgentNotice] = useState("");
+
   const loadUsers = useCallback(() => {
     fetch("/api/painel/usuarios")
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setUsers(d?.users ?? []))
+      .then((d) => {
+        setUsers(d?.users ?? []);
+        setAgents(d?.agents ?? null);
+      })
       .catch(() => setUsers([]));
   }, []);
+
+  // O botão que abriu a confirmação recebe o foco de volta ao fechar.
+  const agentTrigger = useRef<HTMLElement | null>(null);
+  const askAgentAction = (user: UserListItemDTO, action: AgentAction) => {
+    agentTrigger.current = document.activeElement as HTMLElement | null;
+    setAgentError("");
+    setAgentNotice("");
+    setAgentAction({ user, action });
+  };
+  const closeAgentAction = () => {
+    setAgentAction(null);
+    requestAnimationFrame(() => agentTrigger.current?.focus());
+  };
+
+  async function runAgentAction() {
+    if (!agentAction) return;
+    const { user, action } = agentAction;
+    setAgentBusy(true);
+    setAgentError("");
+    try {
+      const res = await fetch(`/api/painel/usuarios/${user.id}/status-agente`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setAgentError(data.error || "Não foi possível mudar o agente.");
+        return;
+      }
+      const done = {
+        activate: "ativado",
+        suspend: "suspenso",
+        revoke: "revogado",
+      };
+      setAgentNotice(`Agente "${user.name}" ${done[action]}.`);
+      closeAgentAction();
+      loadUsers();
+    } catch {
+      setAgentError(
+        "Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.",
+      );
+    } finally {
+      setAgentBusy(false);
+    }
+  }
 
   const toggleActive = useCallback(
     async (u: UserListItemDTO) => {
@@ -229,7 +330,9 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
     if (!q) return true;
     return (
       u.name.toLowerCase().includes(q) ||
-      u.email.toLowerCase().includes(q) ||
+      (isAgentKind(u.kind)
+        ? "agente de ia".includes(q)
+        : u.email.toLowerCase().includes(q)) ||
       (u.jobRoleName ?? "").toLowerCase().includes(q) ||
       (u.primaryDepartmentName ?? "").toLowerCase().includes(q)
     );
@@ -256,6 +359,13 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
           Novo usuário
         </Button>
       </div>
+
+      <p
+        role="status"
+        className={agentNotice ? "mb-3 text-sm text-gray-800" : "sr-only"}
+      >
+        {agentNotice}
+      </p>
 
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
         <table className="w-full text-sm">
@@ -296,14 +406,20 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                           você
                         </span>
                       )}
+                      {isAgentKind(u.kind) && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
+                          <Bot className="h-3 w-3" aria-hidden="true" />
+                          agente de IA
+                        </span>
+                      )}
                       {u.status !== "ACTIVE" && (
                         <span
                           className={`rounded-full px-1.5 py-0.5 text-[10px] ${STATUS_PILL[u.status] ?? "bg-gray-200 text-gray-600"}`}
                         >
-                          {STATUS_LABEL[u.status] ?? u.status}
+                          {statusLabel(u.kind, u.status)}
                         </span>
                       )}
-                      {u.hasCustomPermissions && (
+                      {u.hasCustomPermissions && !isAgentKind(u.kind) && (
                         <span
                           title="Tem permissões personalizadas além do cargo"
                           className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] text-amber-700"
@@ -320,7 +436,11 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                         </span>
                       )}
                     </div>
-                    <p className="break-all text-xs text-gray-600">{u.email}</p>
+                    <p
+                      className={`text-xs text-gray-600 ${isAgentKind(u.kind) ? "" : "break-all"}`}
+                    >
+                      {isAgentKind(u.kind) ? "Conta sem login" : u.email}
+                    </p>
                     {u.primaryDepartmentName ? (
                       <p className="text-xs text-gray-600 md:hidden">
                         {u.primaryDepartmentName}
@@ -353,7 +473,16 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                       >
                         <Pencil className="h-4 w-4" />
                       </button>
-                      {u.id !== currentUserId && (
+                      {isAgentKind(u.kind) ? (
+                        agents?.canManage &&
+                        u.status !== "INACTIVE" && (
+                          <AgentRowActions
+                            user={u}
+                            canActivate={agents.enabled}
+                            onAction={(action) => askAgentAction(u, action)}
+                          />
+                        )
+                      ) : u.id !== currentUserId ? (
                         <>
                           <button
                             onClick={() => toggleActive(u)}
@@ -396,7 +525,7 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
                             )}
                           </button>
                         </>
-                      )}
+                      ) : null}
                     </div>
                   </td>
                 </tr>
@@ -413,12 +542,32 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
           roles={roles}
           departments={departments}
           basicUsers={basicUsers}
+          agents={agents}
           onClose={() => setEditingId(null)}
           onSaved={() => {
             setEditingId(null);
             loadUsers();
           }}
         />
+      )}
+
+      {agentAction && (
+        <ConfirmDialog
+          isOpen
+          onClose={closeAgentAction}
+          onConfirm={runAgentAction}
+          title={`${AGENT_ACTION_COPY[agentAction.action].verb} o agente "${agentAction.user.name}"?`}
+          message={AGENT_ACTION_COPY[agentAction.action].message}
+          confirmText={AGENT_ACTION_COPY[agentAction.action].verb}
+          variant={AGENT_ACTION_COPY[agentAction.action].variant}
+          loading={agentBusy}
+        >
+          {agentError ? (
+            <p role="alert" className="mt-3 text-sm font-medium text-red-700">
+              {agentError}
+            </p>
+          ) : null}
+        </ConfirmDialog>
       )}
 
       {transferTarget && (
@@ -431,6 +580,51 @@ export default function UserManager({ currentUserId }: UserManagerProps) {
         />
       )}
     </div>
+  );
+}
+
+const AGENT_BUTTON =
+  "inline-flex h-11 w-11 items-center justify-center rounded-lg text-gray-600 hover:bg-gray-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-secondary-dark disabled:cursor-not-allowed disabled:opacity-50";
+
+/** Ativar/suspender e revogar um agente de IA na lista. */
+function AgentRowActions({
+  user,
+  canActivate,
+  onAction,
+}: {
+  user: UserListItemDTO;
+  canActivate: boolean;
+  onAction: (action: AgentAction) => void;
+}) {
+  const active = user.status === "ACTIVE";
+  const toggle = active ? "Suspender" : "Ativar";
+  const unavailable = !active && !canActivate;
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => onAction(active ? "suspend" : "activate")}
+        disabled={unavailable}
+        title={
+          unavailable
+            ? "Agentes de IA não estão incluídos no plano"
+            : `${toggle} agente`
+        }
+        aria-label={`${toggle} ${user.name}`}
+        className={`${AGENT_BUTTON} hover:text-amber-700`}
+      >
+        <Power className="h-4 w-4" aria-hidden="true" />
+      </button>
+      <button
+        type="button"
+        onClick={() => onAction("revoke")}
+        title="Revogar agente (definitivo)"
+        aria-label={`Revogar ${user.name}`}
+        className={`${AGENT_BUTTON} hover:text-red-700`}
+      >
+        <Ban className="h-4 w-4" aria-hidden="true" />
+      </button>
+    </>
   );
 }
 
@@ -590,6 +784,7 @@ export function UserDrawer({
   roles,
   departments,
   basicUsers,
+  agents = null,
   onClose,
   onSaved,
 }: {
@@ -598,6 +793,8 @@ export function UserDrawer({
   roles: RoleSummaryDTO[];
   departments: DepartmentDTO[];
   basicUsers: BasicUser[];
+  /** Cadastro de agentes de IA: plano e permissão de quem está na tela. */
+  agents?: AgentCapabilityDTO | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -637,12 +834,22 @@ export function UserDrawer({
     value: UserFormState[K],
   ) => {
     setForm((current) => ({ ...current, [key]: value }));
-    if (formError && key === formError.field) setFormError(null);
+    const field = key === "primaryDepartmentId" ? "departamento" : key;
+    if (formError && field === formError.field) setFormError(null);
   };
 
   const dirty = !createdTempPassword && isFormDirty(initial, form);
   const changedTabs = dirtyTabs(initial, form);
   const summary = summarizeGrants(form.grants);
+  const isAgent = form.kind === "AI";
+  const offerAgent = isNew && !!agents?.enabled && agents.canManage;
+  const agentLocked = !isAgent
+    ? null
+    : form.status === "INACTIVE"
+      ? "Este agente foi revogado. O cadastro fica aqui só para consulta."
+      : agents?.canManage
+        ? null
+        : "Só um administrador do escritório pode alterar agentes de IA.";
 
   useEffect(() => {
     if (isNew) return;
@@ -793,13 +1000,15 @@ export function UserDrawer({
         {
           method: isNew ? "POST" : "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(buildUserPayload(form)),
+          body: JSON.stringify(
+            isAgent ? buildAgentPayload(form) : buildUserPayload(form),
+          ),
         },
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setQuotaHit(data.code === "QUOTA_EXCEEDED");
-        setError(data.error || "Não foi possível salvar o usuário.");
+        setError(data.error || "Não foi possível salvar o cadastro.");
         return;
       }
       if (isNew && data.tempPassword) {
@@ -862,7 +1071,18 @@ export function UserDrawer({
   const departmentName = departments.find(
     (d) => d.id.toString() === form.primaryDepartmentId,
   )?.name;
-  const displayName = form.name.trim() || (isNew ? "Novo usuário" : "");
+  const newLabel = isAgent ? "Novo agente de IA" : "Novo usuário";
+  const displayName = form.name.trim() || (isNew ? newLabel : "");
+  // Agente só recebe departamento ativo; um desativado que ele já tem continua
+  // visível, para não sumir sem aviso.
+  const selectableDepartments = isAgent
+    ? departments.filter(
+        (d) =>
+          d.isActive ||
+          d.id.toString() === initial.primaryDepartmentId ||
+          initial.additionalDepartmentIds.includes(d.id),
+      )
+    : departments;
   const fieldId = (name: string) => `${idPrefix}-${name}`;
   const invalidProps = (field: UserFormError["field"]) =>
     formError?.field === field
@@ -913,7 +1133,9 @@ export function UserDrawer({
             aria-hidden="true"
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-bold text-white ring-2 ring-secondary/60"
           >
-            {form.name.trim() ? (
+            {isAgent ? (
+              <Bot className="h-5 w-5" />
+            ) : form.name.trim() ? (
               initialsOf(form.name)
             ) : (
               <UserRound className="h-5 w-5" />
@@ -921,7 +1143,11 @@ export function UserDrawer({
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium uppercase tracking-wide text-gray-600">
-              {isNew ? "Novo usuário" : "Editar usuário"}
+              {isNew
+                ? newLabel
+                : isAgent
+                  ? "Editar agente de IA"
+                  : "Editar usuário"}
             </p>
             <h2
               id={titleId}
@@ -930,7 +1156,7 @@ export function UserDrawer({
             >
               {displayName || "Usuário"}
             </h2>
-            {!isNew && form.email ? (
+            {!isNew && !isAgent && form.email ? (
               <p className="truncate text-sm text-gray-600" title={form.email}>
                 {form.email}
               </p>
@@ -939,7 +1165,7 @@ export function UserDrawer({
               <span
                 className={`rounded-full px-2 py-0.5 ring-1 ${STATUS_HEADER_PILL[form.status] ?? STATUS_HEADER_PILL.INACTIVE}`}
               >
-                {STATUS_LABEL[form.status] ?? form.status}
+                {statusLabel(form.kind, form.status)}
               </span>
               {isSelf && (
                 <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-800 ring-1 ring-blue-200">
@@ -948,13 +1174,15 @@ export function UserDrawer({
               )}
               <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 text-gray-800 ring-1 ring-gray-200">
                 <ShieldCheck className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span className="truncate">{roleName ?? "Sem cargo"}</span>
+                <span className="truncate">
+                  {isAgent ? "Conta sem login" : (roleName ?? "Sem cargo")}
+                </span>
               </span>
               <span className="max-w-full truncate rounded-full bg-gray-100 px-2 py-0.5 text-gray-800 ring-1 ring-gray-200">
                 {departmentName ?? "Sem departamento"}
               </span>
             </div>
-            {detail && (
+            {detail && !isAgent && (
               <p className="mt-1 text-xs text-gray-600">
                 {detail.lastLoginAt
                   ? `Último acesso: ${new Date(detail.lastLoginAt).toLocaleString("pt-BR")}`
@@ -1010,7 +1238,7 @@ export function UserDrawer({
             className="flex min-h-0 flex-1 overflow-hidden [flex-direction:column]"
           >
             <UserTabs
-              tabs={VISIBLE_USER_TABS}
+              tabs={isAgent ? AGENT_USER_TABS : VISIBLE_USER_TABS}
               active={tab}
               onChange={setTab}
               idPrefix={idPrefix}
@@ -1022,7 +1250,10 @@ export function UserDrawer({
             <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
               {error && quotaHit ? (
                 <div className="mb-4">
-                  <LimitReachedNotice resource="users" message={error} />
+                  <LimitReachedNotice
+                    resource={isAgent ? "aiAgents" : "users"}
+                    message={error}
+                  />
                 </div>
               ) : error ? (
                 <div
@@ -1033,7 +1264,67 @@ export function UserDrawer({
                 </div>
               ) : null}
 
+              {agentLocked ? (
+                <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                  {agentLocked}
+                </p>
+              ) : null}
+
               <div {...panelProps("geral")}>
+                {offerAgent && (
+                  <fieldset>
+                    <legend className="mb-1 text-sm font-medium text-gray-800">
+                      Tipo de conta
+                    </legend>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      {(
+                        [
+                          ["HUMAN", "Pessoa", "Entra com e-mail e senha."],
+                          [
+                            "AI",
+                            "Agente de IA",
+                            `Sem login. ${agents.used} de ${agents.limit} em uso.`,
+                          ],
+                        ] as const
+                      ).map(([kind, label, hint]) => (
+                        <label
+                          key={kind}
+                          className={`flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm focus-within:ring-2 focus-within:ring-secondary-dark ${
+                            form.kind === kind
+                              ? "border-primary bg-primary/5"
+                              : "border-gray-300"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name={fieldId("kind")}
+                            value={kind}
+                            checked={form.kind === kind}
+                            onChange={() => {
+                              setForm((current) => withKind(current, kind));
+                              setFormError(null);
+                            }}
+                            className="mt-0.5"
+                          />
+                          <span>
+                            <span className="font-medium text-gray-900">
+                              {label}
+                            </span>
+                            <span className="block text-xs text-gray-600">
+                              {hint}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+                {isAgent && isNew && (
+                  <p className="text-xs text-gray-600">
+                    O agente nasce suspenso e sem nenhuma permissão. Depois de
+                    salvar, ative-o na lista.
+                  </p>
+                )}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label
@@ -1046,6 +1337,7 @@ export function UserDrawer({
                       id={fieldId("name")}
                       value={form.name}
                       onChange={(e) => set("name", e.target.value)}
+                      disabled={agentLocked !== null}
                       required
                       autoComplete="off"
                       className={inputCls}
@@ -1053,72 +1345,76 @@ export function UserDrawer({
                     />
                     {fieldError("name")}
                   </div>
-                  <div>
-                    <label
-                      htmlFor={fieldId("email")}
-                      className="mb-1 block text-sm font-medium text-gray-800"
-                    >
-                      E-mail <span className="text-red-700">*</span>
-                    </label>
-                    <input
-                      id={fieldId("email")}
-                      type="email"
-                      value={form.email}
-                      onChange={(e) => set("email", e.target.value)}
-                      required
-                      autoComplete="off"
-                      className={inputCls}
-                      {...invalidProps("email")}
-                    />
-                    {fieldError("email")}
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={fieldId("phone")}
-                      className="mb-1 block text-sm font-medium text-gray-800"
-                    >
-                      Telefone{" "}
-                      <span className="font-normal text-gray-600">
-                        (opcional)
-                      </span>
-                    </label>
-                    <input
-                      id={fieldId("phone")}
-                      type="tel"
-                      value={form.phone}
-                      onChange={(e) => set("phone", e.target.value)}
-                      className={inputCls}
-                    />
-                  </div>
-                  <div>
-                    <label
-                      htmlFor={fieldId("status")}
-                      className="mb-1 block text-sm font-medium text-gray-800"
-                    >
-                      Status
-                    </label>
-                    <Select
-                      id={fieldId("status")}
-                      value={form.status}
-                      onChange={(e) => set("status", e.target.value)}
-                      disabled={isSelf}
-                      placeholder=""
-                    >
-                      {STATUS_OPTIONS.map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.label}
-                        </option>
-                      ))}
-                    </Select>
-                    {isSelf && (
-                      <p className="mt-1 text-xs text-gray-600">
-                        Você não pode desativar/suspender a si mesmo.
-                      </p>
-                    )}
-                  </div>
+                  {!isAgent && (
+                    <>
+                      <div>
+                        <label
+                          htmlFor={fieldId("email")}
+                          className="mb-1 block text-sm font-medium text-gray-800"
+                        >
+                          E-mail <span className="text-red-700">*</span>
+                        </label>
+                        <input
+                          id={fieldId("email")}
+                          type="email"
+                          value={form.email}
+                          onChange={(e) => set("email", e.target.value)}
+                          required
+                          autoComplete="off"
+                          className={inputCls}
+                          {...invalidProps("email")}
+                        />
+                        {fieldError("email")}
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={fieldId("phone")}
+                          className="mb-1 block text-sm font-medium text-gray-800"
+                        >
+                          Telefone{" "}
+                          <span className="font-normal text-gray-600">
+                            (opcional)
+                          </span>
+                        </label>
+                        <input
+                          id={fieldId("phone")}
+                          type="tel"
+                          value={form.phone}
+                          onChange={(e) => set("phone", e.target.value)}
+                          className={inputCls}
+                        />
+                      </div>
+                      <div>
+                        <label
+                          htmlFor={fieldId("status")}
+                          className="mb-1 block text-sm font-medium text-gray-800"
+                        >
+                          Status
+                        </label>
+                        <Select
+                          id={fieldId("status")}
+                          value={form.status}
+                          onChange={(e) => set("status", e.target.value)}
+                          disabled={isSelf}
+                          placeholder=""
+                        >
+                          {STATUS_OPTIONS.map((o) => (
+                            <option key={o.value} value={o.value}>
+                              {o.label}
+                            </option>
+                          ))}
+                        </Select>
+                        {isSelf && (
+                          <p className="mt-1 text-xs text-gray-600">
+                            Você não pode desativar/suspender a si mesmo.
+                          </p>
+                        )}
+                      </div>
+                    </>
+                  )}
                 </div>
 
-                {pendingTotal > 0 && form.status !== "ACTIVE" && (
+                {!isAgent && pendingTotal > 0 && form.status !== "ACTIVE" && (
                   <p className="flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                     <AlertTriangle
                       className="h-3.5 w-3.5 shrink-0"
@@ -1137,15 +1433,17 @@ export function UserDrawer({
                   </p>
                 )}
 
-                <label className="flex items-start gap-2 text-sm text-gray-800">
-                  <input
-                    type="checkbox"
-                    checked={form.bookable}
-                    onChange={(e) => set("bookable", e.target.checked)}
-                    className="mt-0.5 rounded"
-                  />
-                  Disponível para agendamento (seleção de advogados)
-                </label>
+                {!isAgent && (
+                  <label className="flex items-start gap-2 text-sm text-gray-800">
+                    <input
+                      type="checkbox"
+                      checked={form.bookable}
+                      onChange={(e) => set("bookable", e.target.checked)}
+                      className="mt-0.5 rounded"
+                    />
+                    Disponível para agendamento (seleção de advogados)
+                  </label>
+                )}
 
                 <div>
                   <label
@@ -1154,13 +1452,16 @@ export function UserDrawer({
                   >
                     Observações administrativas{" "}
                     <span className="font-normal text-gray-600">
-                      (opcional, não visível ao usuário)
+                      {isAgent
+                        ? "(opcional)"
+                        : "(opcional, não visível ao usuário)"}
                     </span>
                   </label>
                   <textarea
                     id={fieldId("notes")}
                     value={form.adminNotes}
                     onChange={(e) => set("adminNotes", e.target.value)}
+                    disabled={agentLocked !== null}
                     rows={3}
                     className={inputCls}
                   />
@@ -1169,41 +1470,44 @@ export function UserDrawer({
 
               <div {...panelProps("organizacao")}>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor={fieldId("cargo")}
-                      className="mb-1 block text-sm font-medium text-gray-800"
-                    >
-                      Cargo
-                    </label>
-                    <Select
-                      id={fieldId("cargo")}
-                      value={form.jobRoleId}
-                      onChange={(e) => handleJobRoleChange(e.target.value)}
-                      disabled={isSelf}
-                      placeholder="Nenhum (sem permissões)"
-                    >
-                      {roles.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {r.name}
-                          {!r.isActive ? " (inativo)" : ""}
-                        </option>
-                      ))}
-                    </Select>
-                    <p className="mt-1 text-xs text-gray-600">
-                      {isSelf
-                        ? "Você não pode alterar o próprio cargo."
-                        : isNew
-                          ? "O cargo traz as permissões padrão; elas aparecem na aba Permissões para você revisar antes de salvar."
-                          : "Trocar o cargo não muda as permissões já definidas. Para aplicar o padrão do cargo, use a aba Permissões."}
-                    </p>
-                  </div>
+                  {!isAgent && (
+                    <div className="sm:col-span-2">
+                      <label
+                        htmlFor={fieldId("cargo")}
+                        className="mb-1 block text-sm font-medium text-gray-800"
+                      >
+                        Cargo
+                      </label>
+                      <Select
+                        id={fieldId("cargo")}
+                        value={form.jobRoleId}
+                        onChange={(e) => handleJobRoleChange(e.target.value)}
+                        disabled={isSelf}
+                        placeholder="Nenhum (sem permissões)"
+                      >
+                        {roles.map((r) => (
+                          <option key={r.id} value={r.id}>
+                            {r.name}
+                            {!r.isActive ? " (inativo)" : ""}
+                          </option>
+                        ))}
+                      </Select>
+                      <p className="mt-1 text-xs text-gray-600">
+                        {isSelf
+                          ? "Você não pode alterar o próprio cargo."
+                          : isNew
+                            ? "O cargo traz as permissões padrão; elas aparecem na aba Permissões para você revisar antes de salvar."
+                            : "Trocar o cargo não muda as permissões já definidas. Para aplicar o padrão do cargo, use a aba Permissões."}
+                      </p>
+                    </div>
+                  )}
                   <div>
                     <label
                       htmlFor={fieldId("departamento")}
                       className="mb-1 block text-sm font-medium text-gray-800"
                     >
                       Departamento principal
+                      {isAgent && <span className="text-red-700"> *</span>}
                     </label>
                     <Select
                       id={fieldId("departamento")}
@@ -1211,57 +1515,70 @@ export function UserDrawer({
                       onChange={(e) =>
                         set("primaryDepartmentId", e.target.value)
                       }
-                      placeholder="Nenhum"
+                      placeholder={isAgent ? "Selecione…" : "Nenhum"}
+                      disabled={agentLocked !== null}
+                      {...invalidProps("departamento")}
                     >
-                      {departments.map((d) => (
+                      {selectableDepartments.map((d) => (
                         <option key={d.id} value={d.id}>
                           {d.name}
                           {!d.isActive ? " (inativo)" : ""}
                         </option>
                       ))}
                     </Select>
+                    {fieldError("departamento")}
                   </div>
-                  <div>
-                    <label
-                      htmlFor={fieldId("superior")}
-                      className="mb-1 block text-sm font-medium text-gray-800"
-                    >
-                      Superior
-                    </label>
-                    <Select
-                      id={fieldId("superior")}
-                      value={form.managerId}
-                      onChange={(e) => set("managerId", e.target.value)}
-                      placeholder="Nenhum"
-                    >
-                      {basicUsers
-                        .filter((u) => u.id !== userId)
-                        .map((u) => (
-                          <option key={u.id} value={u.id}>
-                            {u.name}
-                          </option>
-                        ))}
-                    </Select>
-                  </div>
+                  {!isAgent && (
+                    <div>
+                      <label
+                        htmlFor={fieldId("superior")}
+                        className="mb-1 block text-sm font-medium text-gray-800"
+                      >
+                        Superior
+                      </label>
+                      <Select
+                        id={fieldId("superior")}
+                        value={form.managerId}
+                        onChange={(e) => set("managerId", e.target.value)}
+                        placeholder="Nenhum"
+                      >
+                        {basicUsers
+                          .filter((u) => u.id !== userId)
+                          .map((u) => (
+                            <option key={u.id} value={u.id}>
+                              {u.name}
+                            </option>
+                          ))}
+                      </Select>
+                    </div>
+                  )}
                 </div>
 
-                {departments.length > 0 && (
+                {isAgent && (
+                  <p className="text-xs text-gray-600">
+                    O agente só alcança os departamentos marcados aqui, dentro
+                    das permissões concedidas.
+                  </p>
+                )}
+                {selectableDepartments.length > 0 && (
                   <fieldset>
                     <legend className="mb-1 text-sm font-medium text-gray-800">
-                      Departamentos adicionais{" "}
+                      {isAgent
+                        ? "Outros departamentos autorizados"
+                        : "Departamentos adicionais"}{" "}
                       <span className="font-normal text-gray-600">
                         (opcional)
                       </span>
                     </legend>
                     <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
-                      {departments
+                      {selectableDepartments
                         .filter(
                           (d) => d.id.toString() !== form.primaryDepartmentId,
                         )
                         .map((d) => (
                           <label
                             key={d.id}
-                            className="flex min-h-8 items-center gap-2 text-sm text-gray-800"
+                            className={`flex items-center gap-2 text-sm text-gray-800 ${isAgent ? "min-h-11" : "min-h-8"}`}
                           >
                             <input
                               type="checkbox"
@@ -1269,6 +1586,7 @@ export function UserDrawer({
                                 d.id,
                               )}
                               onChange={() => toggleAdditionalDept(d.id)}
+                              disabled={agentLocked !== null}
                               className="rounded"
                             />
                             {d.name}
@@ -1282,10 +1600,11 @@ export function UserDrawer({
               <div {...panelProps("permissoes")}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="max-w-md text-xs text-gray-600">
-                    O que estiver marcado aqui é o acesso desta pessoa. Nada é
-                    aplicado até você salvar.
+                    {isAgent
+                      ? "O agente só faz o que estiver marcado aqui. Usuários, cargos, configurações e importação de dados não podem ser concedidos."
+                      : "O que estiver marcado aqui é o acesso desta pessoa. Nada é aplicado até você salvar."}
                   </p>
-                  {!isNew && (
+                  {!isNew && !isAgent && (
                     <button
                       type="button"
                       disabled={!form.jobRoleId}
@@ -1299,100 +1618,109 @@ export function UserDrawer({
                 <PermissionMatrix
                   grants={form.grants}
                   onChange={(next) => set("grants", next)}
+                  {...(isAgent
+                    ? {
+                        catalog: AGENT_RESOURCE_CATALOG,
+                        scopes: AGENT_SCOPES,
+                        disabled: agentLocked !== null,
+                      }
+                    : {})}
                 />
               </div>
 
-              <div {...panelProps("seguranca")}>
-                <div>
-                  <label
-                    htmlFor={fieldId("password")}
-                    className="mb-1 block text-sm font-medium text-gray-800"
-                  >
-                    {isNew ? "Senha inicial" : "Nova senha"}{" "}
-                    <span className="font-normal text-gray-600">
-                      (opcional)
-                    </span>
-                  </label>
-                  <input
-                    id={fieldId("password")}
-                    type="password"
-                    value={form.password}
-                    onChange={(e) => set("password", e.target.value)}
-                    minLength={8}
-                    autoComplete="new-password"
-                    placeholder={
-                      isNew
-                        ? "Deixe em branco para gerar uma temporária"
-                        : "Deixe em branco para manter a atual"
-                    }
-                    className={inputCls}
-                    {...invalidProps("password")}
-                  />
-                  {fieldError("password") ?? (
-                    <p className="mt-1 text-xs text-gray-600">
-                      Mínimo de 8 caracteres.
-                      {isNew
-                        ? " Sem senha, o LegisPro gera uma temporária e a mostra uma única vez."
-                        : ""}
-                    </p>
-                  )}
-                </div>
-
-                {!isNew && detail && (
-                  <div className="space-y-3 border-t border-gray-100 pt-4">
-                    <h3 className="text-sm font-semibold text-gray-900">
-                      Acesso e pendências
-                    </h3>
-                    {resetPasswordReveal && (
-                      <TempPasswordPanel password={resetPasswordReveal} />
+              {!isAgent && (
+                <div {...panelProps("seguranca")}>
+                  <div>
+                    <label
+                      htmlFor={fieldId("password")}
+                      className="mb-1 block text-sm font-medium text-gray-800"
+                    >
+                      {isNew ? "Senha inicial" : "Nova senha"}{" "}
+                      <span className="font-normal text-gray-600">
+                        (opcional)
+                      </span>
+                    </label>
+                    <input
+                      id={fieldId("password")}
+                      type="password"
+                      value={form.password}
+                      onChange={(e) => set("password", e.target.value)}
+                      minLength={8}
+                      autoComplete="new-password"
+                      placeholder={
+                        isNew
+                          ? "Deixe em branco para gerar uma temporária"
+                          : "Deixe em branco para manter a atual"
+                      }
+                      className={inputCls}
+                      {...invalidProps("password")}
+                    />
+                    {fieldError("password") ?? (
+                      <p className="mt-1 text-xs text-gray-600">
+                        Mínimo de 8 caracteres.
+                        {isNew
+                          ? " Sem senha, o LegisPro gera uma temporária e a mostra uma única vez."
+                          : ""}
+                      </p>
                     )}
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<KeyRound className="h-4 w-4" />}
-                        loading={resetting}
-                        onClick={handleResetPassword}
-                      >
-                        Redefinir senha
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        leftIcon={<ShieldOff className="h-4 w-4" />}
-                        loading={revoking}
-                        onClick={handleRevokeSessions}
-                      >
-                        Revogar sessões
-                      </Button>
-                      {pendingTotal > 0 && (
+                  </div>
+
+                  {!isNew && detail && (
+                    <div className="space-y-3 border-t border-gray-100 pt-4">
+                      <h3 className="text-sm font-semibold text-gray-900">
+                        Acesso e pendências
+                      </h3>
+                      {resetPasswordReveal && (
+                        <TempPasswordPanel password={resetPasswordReveal} />
+                      )}
+                      <div className="flex flex-wrap gap-2">
                         <Button
                           type="button"
                           variant="secondary"
                           size="sm"
-                          leftIcon={<ArrowRightLeft className="h-4 w-4" />}
-                          onClick={() => setShowTransfer(true)}
+                          leftIcon={<KeyRound className="h-4 w-4" />}
+                          loading={resetting}
+                          onClick={handleResetPassword}
                         >
-                          Transferir responsabilidades ({pendingTotal})
+                          Redefinir senha
                         </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<ShieldOff className="h-4 w-4" />}
+                          loading={revoking}
+                          onClick={handleRevokeSessions}
+                        >
+                          Revogar sessões
+                        </Button>
+                        {pendingTotal > 0 && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            leftIcon={<ArrowRightLeft className="h-4 w-4" />}
+                            onClick={() => setShowTransfer(true)}
+                          >
+                            Transferir responsabilidades ({pendingTotal})
+                          </Button>
+                        )}
+                      </div>
+                      {pendingTotal > 0 && form.status !== "ACTIVE" && (
+                        <p className="flex items-center gap-1.5 text-xs text-amber-800">
+                          <AlertTriangle
+                            className="h-3.5 w-3.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          Este usuário ainda tem {pendingTotal} item(ns) sob
+                          responsabilidade. Considere transferir antes de salvar
+                          a desativação.
+                        </p>
                       )}
                     </div>
-                    {pendingTotal > 0 && form.status !== "ACTIVE" && (
-                      <p className="flex items-center gap-1.5 text-xs text-amber-800">
-                        <AlertTriangle
-                          className="h-3.5 w-3.5 shrink-0"
-                          aria-hidden="true"
-                        />
-                        Este usuário ainda tem {pendingTotal} item(ns) sob
-                        responsabilidade. Considere transferir antes de salvar a
-                        desativação.
-                      </p>
-                    )}
-                  </div>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
             <div
@@ -1431,7 +1759,7 @@ export function UserDrawer({
                 <Button
                   type="submit"
                   loading={saving}
-                  disabled={!isNew && !dirty}
+                  disabled={agentLocked !== null || (!isNew && !dirty)}
                   title={
                     !isNew && !dirty
                       ? "Nenhuma alteração para salvar"

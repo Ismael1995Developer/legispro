@@ -16,6 +16,7 @@
  * Sem ela a ativação é recusada; e, se existir sem aprovação (dado antigo), a
  * ingestão marca CONFLICT e não entrega a ninguém.
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
@@ -793,6 +794,7 @@ export async function backfillMonitoredOabs(
     db.user.findMany({
       where: {
         status: "ACTIVE",
+        ...HUMAN_ONLY,
         // PR 1B: advogado ou administrador NESTE escritório (papel do vínculo).
         tenantMemberships: {
           some: {

@@ -4,6 +4,8 @@ export const DEACTIVATE_FIRST_MESSAGE = "Desative o usuário antes de excluir.";
 
 export interface UserListItemDTO {
   id: number;
+  /** HUMAN | AI (agente de IA). */
+  kind: string;
   name: string;
   email: string;
   jobRoleId: number | null;
@@ -31,6 +33,8 @@ export interface PendingItemsSummary {
 
 export interface UserDetailDTO {
   id: number;
+  /** HUMAN | AI (agente de IA). */
+  kind: string;
   name: string;
   email: string;
   phone: string | null;
@@ -58,6 +62,17 @@ export interface UserDetailDTO {
     { granted: boolean; scope: string; isOverride: boolean }
   >;
   pendingItems: PendingItemsSummary;
+}
+
+/** O que a tela precisa saber para oferecer (ou não) o cadastro de agentes.
+ * Só orienta a interface: o servidor decide de novo em cada gravação. */
+export interface AgentCapabilityDTO {
+  /** Recurso contratado (`ai_connect`). */
+  enabled: boolean;
+  /** Quem pergunta é administrador do escritório. */
+  canManage: boolean;
+  limit: number;
+  used: number;
 }
 
 export interface DesiredPermissionGrant {

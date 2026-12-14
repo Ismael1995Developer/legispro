@@ -1,3 +1,4 @@
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { runInTransaction, type DbClient } from "@/lib/db-transaction";
@@ -330,7 +331,12 @@ async function assertRelations(
   // tenant corrente; não basta existir como User.
   if (responsibleId) {
     const membership = await db.tenantMembership.findFirst({
-      where: { userId: responsibleId, tenantId, active: true },
+      where: {
+        userId: responsibleId,
+        tenantId,
+        active: true,
+        user: HUMAN_ONLY,
+      },
       select: { id: true },
     });
     if (!membership)
