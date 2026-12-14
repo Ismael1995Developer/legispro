@@ -192,5 +192,6 @@ describe("contorno do limite por IP (SEC-004)", () => {
     expect(rateLimitKeyCountForTests()).toBeLessThanOrEqual(
       RATE_LIMIT_MAX_KEYS,
     );
-  });
+    // São 55 mil chaves: com a suíte inteira em paralelo passa dos 5 s padrão.
+  }, 30_000);
 });
