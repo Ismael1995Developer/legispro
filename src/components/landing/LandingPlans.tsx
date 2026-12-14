@@ -241,7 +241,7 @@ function PlanMatrix({ packages }: { packages: LandingPackage[] }) {
       <p className="mt-1 text-sm text-legis-muted sm:hidden">
         {PLAN_MATRIX.swipe}
       </p>
-      <div className="mt-6 overflow-x-auto rounded-2xl border border-neutral-light bg-neutral-white shadow-sm">
+      <div className="relative mt-6 overflow-x-auto rounded-2xl border border-neutral-light bg-neutral-white shadow-sm">
         <table className="w-full min-w-[34rem] sm:min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{PLAN_MATRIX.title}</caption>
           <thead>

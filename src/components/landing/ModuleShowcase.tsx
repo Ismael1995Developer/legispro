@@ -120,7 +120,7 @@ export default function ModuleShowcase() {
                           .getElementById(`aba-${MODULES[next].id}`)
                           ?.focus();
                       }}
-                      className={`flex shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-200 motion-reduce:transition-none lg:w-full ${FOCUS} ${
+                      className={`flex min-h-11 shrink-0 items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-200 motion-reduce:transition-none lg:w-full ${FOCUS} ${
                         selected
                           ? "bg-white/10 font-semibold text-legis-gold-light shadow-[inset_3px_0_0_#C9A227]"
                           : "font-medium text-legis-mist hover:bg-white/10 hover:text-neutral-white"

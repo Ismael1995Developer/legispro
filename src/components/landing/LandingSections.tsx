@@ -52,6 +52,9 @@ const BTN_PRIMARY = `inline-flex min-h-12 items-center justify-center rounded-xl
 const BTN_SECONDARY = `inline-flex min-h-12 items-center justify-center rounded-xl border border-legis-mist/40 px-6 py-3 text-base text-neutral-white transition hover:border-legis-gold-light hover:text-legis-gold-light ${FOCUS}`;
 const BTN_QUIET = `inline-flex min-h-12 items-center justify-center rounded-xl border border-legis-navy/20 px-6 py-3 text-base text-legis-navy transition hover:border-legis-gold ${FOCUS}`;
 
+/** Mesma caixa do botão de cookies: os itens do rodapé ficam na mesma linha. */
+const FOOTER_LINK = `inline-flex min-h-11 items-center rounded px-1 hover:text-legis-gold-light hover:underline ${FOCUS}`;
+
 const SECTION = "scroll-mt-4 px-4 py-16 sm:px-6 sm:py-24";
 const INNER = "mx-auto w-full max-w-6xl";
 const H2 =
@@ -140,13 +143,13 @@ export function LandingHero({
           <span className="flex items-center gap-3">
             <a
               href="#planos"
-              className={`hidden rounded-lg px-3 py-2 text-sm text-legis-mist hover:text-legis-gold-light sm:inline ${FOCUS}`}
+              className={`hidden min-h-11 items-center rounded-lg px-3 text-sm text-legis-mist hover:text-legis-gold-light sm:inline-flex ${FOCUS}`}
             >
               Planos
             </a>
             <a
               href="/painel/login"
-              className={`rounded-lg px-3 py-2 text-sm text-legis-mist underline-offset-4 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+              className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-legis-mist underline-offset-4 hover:text-legis-gold-light hover:underline ${FOCUS}`}
             >
               Entrar
             </a>
@@ -709,14 +712,14 @@ export function LandingFaq({
           {FAQ.map((item) => (
             <details
               key={item.q}
-              className="land-reveal rounded-2xl border border-neutral-light bg-neutral-white p-4"
+              className="land-reveal rounded-2xl border border-neutral-light bg-neutral-white"
             >
               <summary
-                className={`cursor-pointer text-base font-semibold text-legis-ink ${FOCUS}`}
+                className={`cursor-pointer rounded-2xl p-4 text-base font-semibold text-legis-ink ${FOCUS}`}
               >
                 {item.q}
               </summary>
-              <p className="mt-3 text-base leading-relaxed text-legis-muted">
+              <p className="mb-0 px-4 pb-4 text-base leading-relaxed text-legis-muted">
                 {item.q === "Como funciona o teste gratuito?" ? (
                   <LandingTrialFaqAnswer initial={trial} />
                 ) : (
@@ -755,7 +758,7 @@ export function LandingFinalCta({
           />
           <a
             href="#atendimento"
-            className={`text-sm text-legis-mist underline-offset-4 hover:underline ${FOCUS}`}
+            className={`inline-flex min-h-11 items-center px-3 text-sm text-legis-mist underline-offset-4 hover:underline ${FOCUS}`}
           >
             {SUPPORT.human}
           </a>
@@ -765,40 +768,37 @@ export function LandingFinalCta({
   );
 }
 
-/** Não usa a tag de rodapé: o CSS global força a cor dela. */
+/**
+ * Não usa a tag de rodapé: o CSS global força a cor dela.
+ * A folga embaixo deixa o botão fixo do WhatsApp fora dos links; a partir de
+ * 1640px ele já cabe na margem lateral.
+ */
 export function LandingFooter({ legalBase }: { legalBase: string | null }) {
   const year = new Date().getFullYear();
   return (
-    <div className="border-t border-legis-mist/20 bg-legis-navy-dark px-4 py-8 sm:px-6">
+    <div className="border-t border-legis-mist/20 bg-legis-navy-dark px-4 pb-20 pt-8 sm:px-6 sm:pb-24 min-[1640px]:pb-8">
       <div
-        className={`${INNER} flex flex-col items-center justify-between gap-4 text-sm text-legis-mist sm:flex-row`}
+        className={`${INNER} flex flex-col items-center justify-between gap-4 text-sm text-legis-mist xl:flex-row`}
       >
-        <p>© {year} LegisPro. Desenvolvido pela LeadForge Digital.</p>
+        <p className="mb-0 text-center xl:text-left">
+          © {year} LegisPro. Desenvolvido pela LeadForge Digital.
+        </p>
         <ul
-          className="flex flex-wrap justify-center gap-x-6 gap-y-2"
+          className="flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-6 xl:justify-end"
           aria-label="Mapa da página"
         >
           <li>
-            <a
-              href="#planos"
-              className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
-            >
+            <a href="#planos" className={FOOTER_LINK}>
               Planos
             </a>
           </li>
           <li>
-            <a
-              href="/painel/login"
-              className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
-            >
+            <a href="/painel/login" className={FOOTER_LINK}>
               Entrar
             </a>
           </li>
           <li>
-            <a
-              href={`mailto:${CONTACT_EMAIL}`}
-              className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
-            >
+            <a href={`mailto:${CONTACT_EMAIL}`} className={FOOTER_LINK}>
               Suporte
             </a>
           </li>
@@ -810,7 +810,7 @@ export function LandingFooter({ legalBase }: { legalBase: string | null }) {
               <li>
                 <a
                   href={`${legalBase}/politicas/termos`}
-                  className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+                  className={FOOTER_LINK}
                 >
                   Termos de Uso
                 </a>
@@ -818,7 +818,7 @@ export function LandingFooter({ legalBase }: { legalBase: string | null }) {
               <li>
                 <a
                   href={`${legalBase}/politicas/privacidade`}
-                  className={`rounded px-1 py-2 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+                  className={FOOTER_LINK}
                 >
                   Política de Privacidade
                 </a>

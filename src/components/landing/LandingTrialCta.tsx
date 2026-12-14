@@ -153,7 +153,7 @@ export function LandingMobileBar({
 
   return (
     <>
-      <div className="h-16 sm:hidden" aria-hidden="true" />
+      <div className="h-16 bg-legis-navy-dark sm:hidden" aria-hidden="true" />
       <div
         role="region"
         aria-label="Continuar para os planos"
@@ -163,11 +163,11 @@ export function LandingMobileBar({
         <div className="mx-auto flex max-w-6xl items-center gap-2">
           <TrialCta
             initial={trial}
-            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-legis-gold px-3 text-sm text-legis-navy-dark"
+            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-legis-gold px-3 text-center text-sm leading-tight text-legis-navy-dark"
           />
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/20 px-3 text-sm text-neutral-white"
+            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/20 px-3 text-center text-sm leading-tight text-neutral-white"
           >
             {SUPPORT.human}
           </a>

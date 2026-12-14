@@ -245,7 +245,7 @@ export function LandingCookieSettings() {
   return (
     <button
       type="button"
-      className={`rounded px-1 py-2 text-sm text-legis-mist hover:text-legis-gold-light hover:underline ${FOCUS}`}
+      className={`inline-flex min-h-11 items-center rounded px-1 text-sm text-legis-mist hover:text-legis-gold-light hover:underline ${FOCUS}`}
       onClick={() => window.dispatchEvent(new Event(OPEN_CONSENT_EVENT))}
     >
       Preferências de cookies
