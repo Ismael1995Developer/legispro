@@ -115,7 +115,12 @@ describe("SEC-003 — agenda só aceita membros do escritório", () => {
     );
 
     expect(db.tenantMembership.findMany).toHaveBeenCalledWith({
-      where: { userId: { in: [10, 11, 12] }, tenantId: TENANT_A, active: true },
+      where: {
+        userId: { in: [10, 11, 12] },
+        tenantId: TENANT_A,
+        active: true,
+        user: { kind: "HUMAN" },
+      },
       select: { userId: true },
     });
     expect(db.agendaEvent.create).toHaveBeenCalledTimes(1);

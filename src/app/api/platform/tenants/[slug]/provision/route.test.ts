@@ -230,7 +230,7 @@ describe("POST /api/platform/tenants/:slug/provision — limites (Feature-042)",
     });
   });
 
-  const callLimits = (limits: unknown) =>
+  const callLimits = (limits: unknown, features?: unknown) =>
     POST(
       new NextRequest("http://localhost/api/platform/tenants/x/provision", {
         method: "POST",
@@ -243,6 +243,7 @@ describe("POST /api/platform/tenants/:slug/provision — limites (Feature-042)",
           modules: ["processos"],
           owner: { name: "Titular", email: "titular@exemplo.test" },
           limits,
+          features,
         }),
       }),
       { params: Promise.resolve({ slug: "escritorio-exemplo" }) },
@@ -260,5 +261,17 @@ describe("POST /api/platform/tenants/:slug/provision — limites (Feature-042)",
     expect(mocks.provisionTenant.mock.calls[0][1]).toMatchObject({
       limits: {},
     });
+  });
+
+  it("ai_connect: repassa quando válido; ausente ou inválido fica desligado", async () => {
+    const sent = async (features?: unknown) => {
+      mocks.provisionTenant.mockClear();
+      expect((await callLimits({}, features)).status).toBe(200);
+      return mocks.provisionTenant.mock.calls[0][1].features;
+    };
+    expect(await sent(["ai_connect"])).toEqual(["ai_connect"]);
+    expect(await sent()).toEqual([]);
+    expect(await sent(["outro"])).toEqual([]);
+    expect(await sent("ai_connect")).toEqual([]);
   });
 });

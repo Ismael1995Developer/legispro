@@ -12,6 +12,7 @@
  *   permissão de edição e escopo sobre o registro, e ficam na auditoria.
  */
 
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
@@ -301,7 +302,7 @@ export async function listEligibleResponsibles(
       tenantId,
       active: true,
       rbacStatus: "ACTIVE",
-      user: { status: { notIn: ["INACTIVE", "SUSPENDED"] } },
+      user: { ...HUMAN_ONLY, status: { notIn: ["INACTIVE", "SUSPENDED"] } },
     },
     select: {
       ...membershipAuthzSelect,
@@ -309,6 +310,7 @@ export async function listEligibleResponsibles(
         select: {
           id: true,
           name: true,
+          kind: true,
           additionalDepartments: {
             where: { department: { tenantId } },
             select: { departmentId: true },
@@ -349,7 +351,7 @@ export async function assertEligibleResponsible(
       tenantId,
       userId,
       active: true,
-      user: { status: { notIn: ["INACTIVE", "SUSPENDED"] } },
+      user: { ...HUMAN_ONLY, status: { notIn: ["INACTIVE", "SUSPENDED"] } },
     },
     select: { id: true },
   });

@@ -21,11 +21,14 @@ de entrada das contas de agente.
 
 ## Agentes e outras IAs
 
-Algumas contas de agente vão ter um código de acesso próprio. Elas **não**
-entram por este formulário e **não** passam pelo campo invisível nem pelo
-Turnstile. O acesso delas é pela API, com a chave da conta (`User.kind = AI`,
-modelo `UserApiKey`, prefixo visível `lpk_`). A chave completa aparece uma
-vez, na geração; no banco fica só o hash.
+Conta de agente de IA (`User.kind = AI`) **não entra** por este formulário. A
+resposta é a mesma de uma conta inexistente, nenhum código é enviado, e a
+recuperação de senha, o link para definir a senha e o desbloqueio também a
+recusam. Um cookie de sessão de agente não vale. Regras em
+[AGENTES-IA.md](AGENTES-IA.md).
+
+Ainda não existe acesso por chave de API: o modelo `UserApiKey` está no banco,
+mas nada emite nem aceita chave.
 
 Não use o login da equipe para automatizar. Não grave a senha de uma pessoa
 num agente.

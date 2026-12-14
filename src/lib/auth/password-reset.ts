@@ -6,9 +6,11 @@
  * - Vale 15 min, uso único; 5 erros invalidam; no máximo 3 pedidos por hora por
  *   conta; um pedido novo invalida os anteriores.
  * - `requestPasswordReset` NUNCA revela se o e-mail existe: o resultado é o mesmo.
- * - Conta INACTIVE/SUSPENDED não recebe código.
+ * - Conta INACTIVE/SUSPENDED não recebe código. Agente de IA também não: não
+ *   tem senha, e nenhum caminho deste arquivo cria uma para ele.
  * - Trocar a senha encerra as sessões antigas e limpa `mustChangePassword`.
  */
+import { isAgentKind } from "@/lib/permissions/agent-policy";
 import {
   createHmac,
   randomBytes,
@@ -47,6 +49,18 @@ function safeEqualHex(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
+/** Conta que pode ter senha: pessoa, e não desativada nem suspensa. */
+function canUsePassword<T extends { status: string; kind: string }>(
+  user: T | null,
+): user is T {
+  return (
+    !!user &&
+    !isAgentKind(user.kind) &&
+    user.status !== "INACTIVE" &&
+    user.status !== "SUSPENDED"
+  );
+}
+
 export type RequestResetResult =
   | { delivered: true; email: string; name: string; code: string }
   | { delivered: false };
@@ -66,9 +80,9 @@ export async function requestPasswordReset(
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, name: true, email: true, status: true },
+    select: { id: true, name: true, email: true, status: true, kind: true },
   });
-  if (!user || user.status === "INACTIVE" || user.status === "SUSPENDED") {
+  if (!canUsePassword(user)) {
     return { delivered: false };
   }
 
@@ -202,9 +216,9 @@ export async function confirmPasswordReset(
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, status: true },
+    select: { id: true, status: true, kind: true },
   });
-  if (!user || user.status === "INACTIVE" || user.status === "SUSPENDED") {
+  if (!canUsePassword(user)) {
     return { ok: false, reason: "INVALID_CODE" };
   }
 
@@ -270,6 +284,13 @@ export async function issueSetPasswordLink(
 ): Promise<string> {
   const secret = randomBytes(32).toString("base64url");
   await prisma.$transaction(async (tx) => {
+    const user = await tx.user.findUnique({
+      where: { id: userId },
+      select: { kind: true },
+    });
+    if (isAgentKind(user?.kind)) {
+      throw new Error("Agente de IA não define senha.");
+    }
     await tx.passwordResetCode.updateMany({
       where: { userId, usedAt: null },
       data: { usedAt: now },
@@ -301,9 +322,9 @@ export async function confirmSetPasswordLink(
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, kind: true },
   });
-  if (!user || user.status === "INACTIVE" || user.status === "SUSPENDED") {
+  if (!canUsePassword(user)) {
     return { ok: false, reason: "INVALID_CODE" };
   }
 
@@ -359,9 +380,9 @@ export async function confirmLoginUnlock(
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, status: true },
+    select: { id: true, status: true, kind: true },
   });
-  if (!user || user.status === "INACTIVE" || user.status === "SUSPENDED") {
+  if (!canUsePassword(user)) {
     return false;
   }
 

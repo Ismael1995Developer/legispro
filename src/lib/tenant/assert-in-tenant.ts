@@ -8,6 +8,7 @@
  * que são privados e específicos dos seus módulos.
  */
 
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import type { Prisma, PrismaClient } from "@prisma/client";
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -28,15 +29,20 @@ function uniqueIds(ids: ReadonlyArray<number | null | undefined>): number[] {
   return [...new Set(ids.filter((id): id is number => typeof id === "number"))];
 }
 
-/** SEC-003 — filtro Prisma de `User` para "membro ativo deste escritório".
+/** SEC-003 — filtro Prisma de `User` para "membro ativo deste escritório"
+ * (pessoa: agente de IA não é responsável, participante nem destinatário).
  * Usado na LEITURA (destinatários de lembrete, detalhe do evento) como
  * defesa em profundidade: um vínculo antigo com usuário de outro escritório
  * deixa de ser exibido ou notificado, mesmo antes da limpeza dos dados. */
 export function activeMemberOf(tenantId: string) {
-  return { tenantMemberships: { some: { tenantId, active: true } } };
+  return {
+    ...HUMAN_ONLY,
+    tenantMemberships: { some: { tenantId, active: true } },
+  };
 }
 
-/** Todos os usuários informados precisam ter membership ATIVA no escritório.
+/** Todos os usuários informados precisam ser pessoas com membership ATIVA no
+ * escritório.
  * `null`/`undefined` são ignorados (campo opcional). */
 export async function assertActiveMembers(
   db: Db,
@@ -47,7 +53,7 @@ export async function assertActiveMembers(
   const ids = uniqueIds(userIds);
   if (ids.length === 0) return;
   const found = await db.tenantMembership.findMany({
-    where: { userId: { in: ids }, tenantId, active: true },
+    where: { userId: { in: ids }, tenantId, active: true, user: HUMAN_ONLY },
     select: { userId: true },
   });
   if (new Set(found.map((m) => m.userId)).size !== ids.length) {

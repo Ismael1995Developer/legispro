@@ -18,18 +18,26 @@ import PermissionMatrix, {
 } from "./PermissionMatrix";
 import UserTabs from "./UserTabs";
 import {
+  AGENT_USER_TABS,
   EMPTY_USER_FORM,
   USER_TABS,
   VISIBLE_USER_TABS,
+  buildAgentPayload,
   buildUserPayload,
   dirtyTabs,
   formFromDetail,
   initialsOf,
   isFormDirty,
   validateUserForm,
+  withKind,
   type UserFormState,
 } from "./user-form";
 import { UserDrawer } from "../UserManager";
+import {
+  AGENT_RESOURCE_CATALOG,
+  AGENT_SCOPES,
+} from "@/lib/permissions/agent-policy";
+import { agentSchema } from "@/lib/users/validation";
 
 const TOTAL_ACTIONS = RESOURCE_CATALOG.reduce(
   (sum, def) => sum + def.actions.length,
@@ -59,6 +67,7 @@ function legacyPayload(s: UserFormState) {
 function detail(overrides: Partial<UserDetailDTO> = {}): UserDetailDTO {
   return {
     id: 7,
+    kind: "HUMAN",
     name: "Pessoa Teste",
     email: "pessoa@example.test",
     phone: null,
@@ -267,6 +276,88 @@ describe("matriz de permissões", () => {
   });
 });
 
+describe("agente de IA no formulário", () => {
+  const agent: UserFormState = {
+    ...EMPTY_USER_FORM,
+    kind: "AI",
+    name: "Agente Exemplo",
+    primaryDepartmentId: "3",
+    additionalDepartmentIds: [5, 3],
+    grants: { [matrixKey("processes", "VIEW")]: "DEPARTMENT" },
+  };
+
+  it("envia só o que o agente tem, com o principal primeiro e sem repetir", () => {
+    const payload = buildAgentPayload(agent);
+    expect(payload).toEqual({
+      kind: "AI",
+      name: "Agente Exemplo",
+      adminNotes: undefined,
+      departmentIds: [3, 5],
+      permissions: [
+        { resource: "processes", action: "VIEW", scope: "DEPARTMENT" },
+      ],
+    });
+    // O servidor aceita exatamente este corpo.
+    expect(agentSchema.safeParse(payload).success).toBe(true);
+  });
+
+  it("trocar o tipo limpa cargo, acesso e permissões", () => {
+    const person: UserFormState = {
+      ...EMPTY_USER_FORM,
+      name: "Nome",
+      email: "p@example.test",
+      jobRoleId: "1",
+      managerId: "2",
+      password: "Senha#Exemplo1",
+      grants: { [matrixKey("users", "MANAGE")]: "ALL" },
+    };
+    const next = withKind(person, "AI");
+    expect(next).toMatchObject({
+      kind: "AI",
+      name: "Nome",
+      email: "",
+      jobRoleId: "",
+      managerId: "",
+      password: "",
+      status: "SUSPENDED",
+      grants: {},
+    });
+    expect(withKind(next, "HUMAN")).toMatchObject({ status: "INVITED" });
+  });
+
+  it("exige departamento, não e-mail", () => {
+    expect(validateUserForm(agent)).toBeNull();
+    expect(
+      validateUserForm({ ...agent, primaryDepartmentId: "" }),
+    ).toMatchObject({ tab: "organizacao", field: "departamento" });
+  });
+
+  it("não tem aba Segurança", () => {
+    expect(AGENT_USER_TABS.map((t) => t.id)).toEqual([
+      "geral",
+      "organizacao",
+      "permissoes",
+    ]);
+  });
+
+  it("a matriz do agente só oferece os recursos e alcances permitidos", () => {
+    const html = renderToStaticMarkup(
+      createElement(PermissionMatrix, {
+        grants: {},
+        onChange: () => {},
+        catalog: AGENT_RESOURCE_CATALOG,
+        scopes: AGENT_SCOPES,
+      }),
+    );
+    const total = AGENT_RESOURCE_CATALOG.reduce(
+      (sum, def) => sum + def.actions.length,
+      0,
+    );
+    expect(html).toContain(`${total} permissões concedidas`);
+    expect(html).not.toContain("Todos os registros do escritório");
+  });
+});
+
 describe("gaveta de usuário", () => {
   const props = {
     userId: null,
@@ -295,5 +386,23 @@ describe("gaveta de usuário", () => {
       expect(html).toContain(label);
     }
     expect(html).toMatch(/<label for="[^"]+-name"/);
+  });
+
+  it("só oferece agente de IA com o recurso contratado e para administrador", () => {
+    const render = (agents: object | null) =>
+      renderToStaticMarkup(
+        createElement(UserDrawer, { ...props, agents: agents as never }),
+      );
+    const base = { limit: 2, used: 1 };
+    expect(render({ ...base, enabled: true, canManage: true })).toContain(
+      "Agente de IA",
+    );
+    for (const agents of [
+      null,
+      { ...base, enabled: false, canManage: true },
+      { ...base, enabled: true, canManage: false },
+    ]) {
+      expect(render(agents)).not.toContain("Agente de IA");
+    }
   });
 });

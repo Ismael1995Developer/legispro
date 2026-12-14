@@ -26,6 +26,7 @@
  * - nenhum prazo é criado e nenhum aviso é marcado como urgente.
  */
 
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import type { DbClient } from "@/lib/db-transaction";
@@ -128,7 +129,7 @@ async function activeMembers(
       tenantId,
       active: true,
       ...(only ? { userId: { in: only } } : {}),
-      user: { status: { notIn: ["INACTIVE", "SUSPENDED"] } },
+      user: { ...HUMAN_ONLY, status: { notIn: ["INACTIVE", "SUSPENDED"] } },
     },
     // PR 1B: papel do vínculo deste escritório (fora de `ACTIVE` = AUTHOR).
     select: { userId: true, legacyRole: true, rbacStatus: true },

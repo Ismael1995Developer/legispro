@@ -20,6 +20,8 @@ import { commercialModeOf, type CommercialMode } from "./read-only";
 export type StoredEntitlements = {
   modules: string[];
   limits?: Record<string, number>;
+  /** Recursos avulsos ligados (ex.: `ai_connect`); ausente = nenhum. */
+  features?: string[];
   /** Somente leitura decidido pela LeadForge; ausente = normal. */
   mode?: "read_only";
   sync?: { at: string };
@@ -52,6 +54,7 @@ export function isStaleSync(stored: unknown, incoming: Date | null): boolean {
 function canonical(e: unknown): string {
   if (!e || typeof e !== "object" || Array.isArray(e)) return "null";
   const body = e as { modules?: unknown; limits?: unknown };
+  const features = featuresOf(e).sort();
   const modules = Array.isArray(body.modules)
     ? [...(body.modules as string[])].sort()
     : [];
@@ -63,7 +66,17 @@ function canonical(e: unknown): string {
           ),
         )
       : {};
-  return JSON.stringify({ modules, limits, mode: commercialModeOf(e) });
+  return JSON.stringify({
+    modules,
+    limits,
+    features,
+    mode: commercialModeOf(e),
+  });
+}
+
+function featuresOf(e: object): string[] {
+  const features = (e as { features?: unknown }).features;
+  return Array.isArray(features) ? [...(features as string[])] : [];
 }
 
 export function sameEntitlements(a: unknown, b: unknown): boolean {
@@ -80,7 +93,7 @@ export async function applyBridgeEntitlements(
   tx: Prisma.TransactionClient,
   input: {
     tenantId: string;
-    next: { modules: string[]; limits?: object };
+    next: { modules: string[]; limits?: object; features?: string[] };
     /** Modo comercial enviado pela ponte; ausente = normal. */
     mode?: CommercialMode;
     syncedAt: Date | null;
@@ -100,6 +113,7 @@ export async function applyBridgeEntitlements(
     ...(input.next.limits && Object.keys(input.next.limits).length > 0
       ? { limits: input.next.limits as Record<string, number> }
       : {}),
+    ...(input.next.features?.length ? { features: input.next.features } : {}),
     ...(input.mode === "read_only" ? { mode: "read_only" as const } : {}),
     ...(input.syncedAt ? { sync: { at: input.syncedAt.toISOString() } } : {}),
   };
@@ -142,5 +156,6 @@ function summarize(e: unknown): Prisma.InputJsonValue | null {
       body.limits && typeof body.limits === "object"
         ? (body.limits as Record<string, number>)
         : {},
+    features: featuresOf(e),
   };
 }

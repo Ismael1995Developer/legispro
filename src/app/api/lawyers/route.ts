@@ -1,3 +1,4 @@
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
@@ -64,6 +65,7 @@ export async function GET(request: NextRequest) {
       where: {
         active: true,
         bookable: true,
+        ...HUMAN_ONLY,
         tenantMemberships: {
           some: { tenantId: tenant.tenantId, active: true },
         },

@@ -133,7 +133,8 @@ async function backfillExistingUsers() {
   const authorBackfillRoleId = roleIdByName.get("Editor do Blog");
 
   const users = await prisma.user.findMany({
-    where: { roleId: null },
+    // Agente de IA não tem cargo (docs/legispro/AGENTES-IA.md).
+    where: { roleId: null, kind: "HUMAN" },
     select: { id: true, role: true, active: true },
   });
 

@@ -8,6 +8,7 @@
  *  - só grava a publicação que cita a OAB de um advogado DESTE escritório
  *    (fail closed: item sem OAB identificável é ignorado, não atribuído).
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import type { DbClient } from "@/lib/db-transaction";
 
 export type NormalizedOab = string; // "RS:137760"
@@ -94,6 +95,7 @@ export async function getTenantOabSummary(
     db.user.findMany({
       where: {
         status: "ACTIVE",
+        ...HUMAN_ONLY,
         // PR 1B: advogado ou administrador NESTE escritório (papel do vínculo).
         tenantMemberships: {
           some: {

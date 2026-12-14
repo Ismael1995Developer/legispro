@@ -188,7 +188,12 @@ describe("createLegalAction — Fase 1.2G (Achado 2): responsibleId cross-tenant
     );
     await createLegalAction(baseCreateInput({ responsibleId: 42 }), TENANT, 5);
     expect(tenantMembership.findFirst).toHaveBeenCalledWith({
-      where: { userId: 42, tenantId: TENANT, active: true },
+      where: {
+        userId: 42,
+        tenantId: TENANT,
+        active: true,
+        user: { kind: "HUMAN" },
+      },
       select: { id: true },
     });
   });

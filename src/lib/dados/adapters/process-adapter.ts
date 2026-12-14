@@ -4,6 +4,7 @@
  * `src/lib/processos/*`. O vínculo com o cliente é resolvido por ID/código
  * externo/CPF-CNPJ do CLIENTE (nunca pelo nome) — ver `resolveClientReference`.
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import { formatInstantDateBR } from "@/lib/datas";
 import { prisma } from "@/lib/prisma";
 import {
@@ -318,7 +319,11 @@ async function resolveResponsibleValue(
   // planilha poderia atribuir como responsável um advogado de outro
   // escritório — seja por ID numérico direto, seja por nome coincidindo.
   const users = await prisma.user.findMany({
-    where: { active: true, tenantMemberships: { some: { tenantId } } },
+    where: {
+      active: true,
+      ...HUMAN_ONLY,
+      tenantMemberships: { some: { tenantId } },
+    },
     select: { id: true, name: true },
   });
   const direct = parseIntCell(raw);

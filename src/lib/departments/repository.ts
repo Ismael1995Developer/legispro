@@ -4,6 +4,7 @@
  * `deleteDepartment()` faz a exclusão física de verdade, exigindo que o
  * departamento não esteja em uso — ver as guardas nela.
  */
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { recordAudit } from "@/lib/audit";
@@ -35,7 +36,7 @@ async function assertDepartmentManagerInTenant(
 ): Promise<void> {
   if (!managerId || managerId === unchanged) return;
   const member = await prisma.tenantMembership.findFirst({
-    where: { userId: managerId, tenantId, active: true },
+    where: { userId: managerId, tenantId, active: true, user: HUMAN_ONLY },
     select: { id: true },
   });
   if (!member) throw new DepartmentError("Gestor não encontrado.", 400);

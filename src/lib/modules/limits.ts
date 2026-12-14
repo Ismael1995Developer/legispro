@@ -14,8 +14,11 @@
  */
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { HUMAN_ONLY } from "@/lib/permissions/agent-policy";
 import {
+  aiAgentLimit,
   djenOabLimit,
+  hasFeature,
   planQuota,
   sijPlanLimits,
   type PlanQuotaKey,
@@ -24,6 +27,7 @@ import {
   BYTES_PER_GB,
   INACTIVE_PROCESS,
   SEAT_FREE_USER_STATUSES,
+  countAgentSeats,
   usedStorageBytes,
 } from "./quotas";
 import { limitReachedMessage } from "./limit-messages";
@@ -35,7 +39,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 import type { LimitResource } from "./limit-messages";
 export type { LimitResource };
 
-export type LimitUnit = "usuários" | "processos" | "bytes" | "OABs";
+export type LimitUnit = "usuários" | "agentes" | "processos" | "bytes" | "OABs";
 
 export interface LimitRule {
   resource: LimitResource;
@@ -45,7 +49,8 @@ export interface LimitRule {
   /** Onde a regra é aplicada no servidor. */
   enforcedAt: string;
   /** O que acontece com tenant sem plano gravado (`entitlements` nulo). */
-  legacyWithoutPlan: "sem teto" | "teto legado" | "mínimo incluso";
+  legacyWithoutPlan:
+    "sem teto" | "teto legado" | "mínimo incluso" | "desligado";
 }
 
 export const LIMIT_RULES: Record<LimitResource, LimitRule> = {
@@ -55,6 +60,13 @@ export const LIMIT_RULES: Record<LimitResource, LimitRule> = {
     bridgeKey: "users",
     enforcedAt: "users/repository (createUser, updateUser) · assertUserSeat",
     legacyWithoutPlan: "sem teto",
+  },
+  aiAgents: {
+    resource: "aiAgents",
+    unit: "agentes",
+    bridgeKey: "aiAgents",
+    enforcedAt: "users/agents (createAgent) · assertAgentSeat",
+    legacyWithoutPlan: "desligado",
   },
   activeProcesses: {
     resource: "activeProcesses",
@@ -146,30 +158,37 @@ export async function tenantLimitStatus(
   if (!tenant) return [];
   const raw = tenant.entitlements ?? null;
 
-  const [users, processes, storageBytes, djen, sij] = await Promise.all([
-    db.tenantMembership.count({
-      where: {
-        tenantId,
-        active: true,
-        user: { status: { notIn: SEAT_FREE_USER_STATUSES } },
-      },
-    }),
-    db.process.count({
-      where: { tenantId, status: { notIn: INACTIVE_PROCESS } },
-    }),
-    usedStorageBytes(tenantId, db),
-    db.monitoredOab.count({ where: { tenantId, djenEnabled: true } }),
-    db.monitoredOab.count({
-      where: {
-        tenantId,
-        sijStatus: { in: ["REQUESTED", "REGISTERED", "ACTIVE"] },
-      },
-    }),
-  ]);
+  const [users, agents, processes, storageBytes, djen, sij] = await Promise.all(
+    [
+      db.tenantMembership.count({
+        where: {
+          tenantId,
+          active: true,
+          user: { ...HUMAN_ONLY, status: { notIn: SEAT_FREE_USER_STATUSES } },
+        },
+      }),
+      countAgentSeats(tenantId, db),
+      db.process.count({
+        where: { tenantId, status: { notIn: INACTIVE_PROCESS } },
+      }),
+      usedStorageBytes(tenantId, db),
+      db.monitoredOab.count({ where: { tenantId, djenEnabled: true } }),
+      db.monitoredOab.count({
+        where: {
+          tenantId,
+          sijStatus: { in: ["REQUESTED", "REGISTERED", "ACTIVE"] },
+        },
+      }),
+    ],
+  );
 
   const storageGb = planQuota(raw, "storageGb");
   const out: LimitStatus[] = [
     status("users", planQuota(raw, "users"), users),
+    // Só aparece para quem contratou ou ainda tem agente cadastrado.
+    ...(hasFeature(raw, "ai_connect") || agents > 0
+      ? [status("aiAgents", aiAgentLimit(raw), agents)]
+      : []),
     status("activeProcesses", planQuota(raw, "activeProcesses"), processes),
     status(
       "storage",

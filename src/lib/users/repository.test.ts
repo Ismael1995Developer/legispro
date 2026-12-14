@@ -13,7 +13,7 @@ const leadNote = vi.hoisted(() => ({ count: vi.fn(), updateMany: vi.fn() }));
 // operação; por padrão resolve "é membro" para não exigir em cada teste que
 // não é o foco (os testes de isolamento por tenant sobrescrevem para null).
 const tenantMembership = vi.hoisted(() => ({
-  findFirst: vi.fn().mockResolvedValue({ id: "m1" }),
+  findFirst: vi.fn().mockResolvedValue({ id: "m1", user: { kind: "HUMAN" } }),
   // PR 1B: vínculos geridos pela pessoa e espelho legado do `User`.
   findMany: vi.fn().mockResolvedValue([]),
   count: vi.fn().mockResolvedValue(0),
@@ -84,7 +84,9 @@ beforeEach(() => {
   user.findUnique.mockReset();
   user.update.mockReset();
   role.findFirst.mockReset().mockResolvedValue(null);
-  tenantMembership.findFirst.mockReset().mockResolvedValue({ id: "m1" });
+  tenantMembership.findFirst
+    .mockReset()
+    .mockResolvedValue({ id: "m1", user: { kind: "HUMAN" } });
   tenantMembership.findMany.mockReset().mockResolvedValue([]);
   tenantMembership.count.mockReset().mockResolvedValue(0);
   $transaction.mockReset().mockImplementation(runTx);
@@ -106,7 +108,7 @@ function currentMembership(over: Record<string, unknown> = {}) {
 /** Vínculo do alvo: 1) `assertUserInTenant`, 2) o papel/RBAC do vínculo. */
 function targetMembership(over: Record<string, unknown> = {}) {
   tenantMembership.findFirst
-    .mockResolvedValueOnce({ id: "m1" })
+    .mockResolvedValueOnce({ id: "m1", user: { kind: "HUMAN" } })
     .mockResolvedValueOnce(currentMembership(over));
 }
 
@@ -204,7 +206,7 @@ describe("isolamento por tenant (MT-4) — TenantAdmin A não administra User B"
     );
     expect(tenantMembership.findFirst).toHaveBeenCalledWith({
       where: { userId: 5, tenantId: "t1", active: true },
-      select: { id: true },
+      select: { id: true, user: { select: { kind: true } } },
     });
     expect(user.update).not.toHaveBeenCalled();
     expect($transaction).not.toHaveBeenCalled();
@@ -324,7 +326,10 @@ describe("deleteUser — BUG-022 (sem mais audit fantasma antes do delete)", () 
 describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em administrador", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    tenantMembership.findFirst.mockResolvedValue({ id: "m1" });
+    tenantMembership.findFirst.mockResolvedValue({
+      id: "m1",
+      user: { kind: "HUMAN" },
+    });
   });
 
   it("resetUserPassword: quem não é ADMIN não reseta a senha de um administrador", async () => {
@@ -444,7 +449,10 @@ describe("Feature-031.1 — users:MANAGE não vira administrador nem mexe em adm
 describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    tenantMembership.findFirst.mockResolvedValue({ id: "m1" });
+    tenantMembership.findFirst.mockResolvedValue({
+      id: "m1",
+      user: { kind: "HUMAN" },
+    });
     userDepartment.findMany.mockResolvedValue([]);
   });
 
@@ -473,7 +481,12 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
       ),
     ).rejects.toMatchObject({ status: 400, message: "Gestor não encontrado." });
     expect(tenantMembership.findFirst).toHaveBeenCalledWith({
-      where: { userId: 99, tenantId: "tenant-a", active: true },
+      where: {
+        userId: 99,
+        tenantId: "tenant-a",
+        active: true,
+        user: { kind: "HUMAN" },
+      },
       select: { id: true },
     });
     expect($transaction).not.toHaveBeenCalled();
@@ -557,7 +570,11 @@ describe("SEC-013 — gestor e departamentos precisam ser do mesmo escritório",
 describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    tenantMembership.findFirst.mockResolvedValue({ id: "m1", role: "member" });
+    tenantMembership.findFirst.mockResolvedValue({
+      id: "m1",
+      user: { kind: "HUMAN" },
+      role: "member",
+    });
     tenantMembership.count.mockResolvedValue(0);
     role.findFirst.mockResolvedValue(null);
     post.count.mockResolvedValue(0);
@@ -629,7 +646,7 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
       status: "ACTIVE",
     });
     tenantMembership.findFirst
-      .mockResolvedValueOnce({ id: "m-assert" }) // assertUserInTenant
+      .mockResolvedValueOnce({ id: "m-assert", user: { kind: "HUMAN" } }) // assertUserInTenant
       .mockResolvedValueOnce({
         id: "m-t1",
         role: "member",
@@ -677,7 +694,7 @@ describe("multi-tenant — exclusão global vs vínculo do escritório", () => {
       status: "ACTIVE",
     });
     tenantMembership.findFirst
-      .mockResolvedValueOnce({ id: "m-assert" })
+      .mockResolvedValueOnce({ id: "m-assert", user: { kind: "HUMAN" } })
       .mockResolvedValueOnce({
         id: "m-owner",
         role: "owner",

@@ -1,3 +1,4 @@
+import { isAgentKind } from "@/lib/permissions/agent-policy";
 import {
   BLOCK_CODE,
   BLOCK_MESSAGE,
@@ -190,8 +191,13 @@ export async function POST(req: NextRequest) {
     // verdade que `getCurrentUser()` (auth.ts) já usa: `status`, não o
     // booleano legado. INVITED precisa logar para cair no fluxo obrigatório
     // de troca de senha (BUG-009); só INACTIVE/SUSPENDED bloqueiam aqui.
+    // Agente de IA nunca entra por login: mesma resposta e mesmo custo de uma
+    // conta inexistente, e nenhum código por e-mail.
     const usable =
-      user && user.status !== "INACTIVE" && user.status !== "SUSPENDED";
+      user &&
+      !isAgentKind(user.kind) &&
+      user.status !== "INACTIVE" &&
+      user.status !== "SUSPENDED";
     const ok = usable
       ? await verifyPassword(String(password), user.passwordHash)
       : (await verifyPassword(String(password), await getDummyHash()), false);

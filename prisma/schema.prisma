@@ -284,7 +284,7 @@ model TenantMembership {
 /// da chave (`keyHash`) e o começo visível (`prefix`, ex.: `lpk_1a2b3c4d`)
 /// ficam gravados — o segredo aparece uma única vez, na geração. A chave vale
 /// só no tenant em que foi gerada. Revogar é definitivo; a linha fica para
-/// auditoria. Ver src/lib/api-keys/.
+/// auditoria. Nada emite nem aceita chave ainda.
 model UserApiKey {
   id       String @id @default(cuid())
   tenantId String
@@ -398,7 +398,7 @@ model User {
   /// HUMAN | AI — pessoa ou agente de IA, definido na criação e nunca trocado
   /// depois. IA não tem senha nem entra pelo login: acessa a API com chave
   /// própria (`UserApiKey`), com as permissões do cargo dela e nunca nada de
-  /// administração (ver docs/agentes-ia-api.md).
+  /// administração (ver docs/legispro/AGENTES-IA.md).
   kind    String       @default("HUMAN")
   apiKeys UserApiKey[]
 

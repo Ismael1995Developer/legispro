@@ -1,6 +1,12 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { planQuota, withinQuota, type PlanQuotaKey } from "./entitlements";
+import { HUMAN_ONLY, AGENT_KIND } from "@/lib/permissions/agent-policy";
+import {
+  aiAgentLimit,
+  planQuota,
+  withinQuota,
+  type PlanQuotaKey,
+} from "./entitlements";
 import { limitReachedMessage, type LimitResource } from "./limit-messages";
 
 /**
@@ -53,7 +59,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 export async function lockTenantQuota(
   tx: Prisma.TransactionClient,
   tenantId: string,
-  key: PlanQuotaKey,
+  key: PlanQuotaKey | "aiAgents",
 ): Promise<void> {
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`legispro:quota:${key}`}), hashtext(${tenantId}))`;
 }
@@ -81,6 +87,7 @@ export const SEAT_FREE_USER_STATUSES = ["INACTIVE"];
  * Recusa o membro novo quando as vagas já estão ocupadas (`limits.users`).
  * Ocupa vaga o vínculo ativo de usuário que não está desativado — antes
  * contava também quem foi desativado, que nunca liberava a vaga.
+ * Agente de IA não ocupa vaga de usuário: tem cota própria (`assertAgentSeat`).
  * Chamar com `db` = transação já travada (`lockTenantQuota`) para valer sob
  * concorrência; sem ela é só uma checagem antecipada.
  */
@@ -94,11 +101,41 @@ export async function assertUserSeat(
     where: {
       tenantId,
       active: true,
-      user: { status: { notIn: SEAT_FREE_USER_STATUSES } },
+      user: { ...HUMAN_ONLY, status: { notIn: SEAT_FREE_USER_STATUSES } },
     },
   });
   if (!withinQuota(limit, used)) {
     throw new QuotaError(limitReachedMessage("users"), "users");
+  }
+}
+
+/** Agentes de IA do escritório que ocupam a cota: todos menos os revogados. */
+export function countAgentSeats(
+  tenantId: string,
+  db: Db = prisma,
+): Promise<number> {
+  return db.tenantMembership.count({
+    where: {
+      tenantId,
+      active: true,
+      user: { kind: AGENT_KIND, status: { notIn: SEAT_FREE_USER_STATUSES } },
+    },
+  });
+}
+
+/**
+ * Recusa agente de IA novo quando `limits.aiAgents` já está ocupado. Sem
+ * número gravado o limite é 0. Chamar com a transação já travada
+ * (`lockTenantQuota(tx, tenantId, "aiAgents")`).
+ */
+export async function assertAgentSeat(tenantId: string, db: Db): Promise<void> {
+  const tenant = await db.tenant.findUnique({
+    where: { id: tenantId },
+    select: { entitlements: true },
+  });
+  const used = await countAgentSeats(tenantId, db);
+  if (!withinQuota(aiAgentLimit(tenant?.entitlements ?? null), used)) {
+    throw new QuotaError(limitReachedMessage("aiAgents"), "aiAgents");
   }
 }
 

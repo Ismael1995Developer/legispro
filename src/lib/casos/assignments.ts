@@ -17,6 +17,7 @@
  * tarefas abertas que ainda estavam na atribuição AUTOMÁTICA anterior
  * (delegação manual é preservada) → AuditLog.
  */
+import { isAgentKind } from "@/lib/permissions/agent-policy";
 import type { CaseAssignment, WorkflowInstance } from "@prisma/client";
 import { recordAudit } from "@/lib/audit";
 import { runInTransaction, type DbClient } from "@/lib/db-transaction";
@@ -166,6 +167,7 @@ export async function validateCasePerson(
       where: { id: person.userId },
       select: {
         status: true,
+        kind: true,
         tenantMemberships: {
           where: { tenantId, active: true },
           select: { id: true },
@@ -174,6 +176,12 @@ export async function validateCasePerson(
     });
     if (!user) {
       throw invalid(`${role}: usuário #${person.userId} não existe.`, {
+        role,
+        ...person,
+      });
+    }
+    if (isAgentKind(user.kind)) {
+      throw invalid(`${role}: um agente de IA não assume casos.`, {
         role,
         ...person,
       });
