@@ -12,6 +12,10 @@ const nextConfig: NextConfig = {
   // Evita o Next escolher o root errado quando há múltiplos lockfiles
   outputFileTracingRoot: path.join(__dirname),
 
+  // Fica fora do bundle: o `unzipper` (dependência do exceljs) cita o SDK da
+  // AWS, opcional e não instalado, e o webpack não resolve esse import.
+  serverExternalPackages: ["exceljs"],
+
   // Otimizações de performance
   compress: true,
   poweredByHeader: false,
