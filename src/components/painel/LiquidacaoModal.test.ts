@@ -74,7 +74,9 @@ describe("LiquidacaoModal", () => {
     expect(html).toContain('for="liq-valor"');
     expect(html).toContain('for="liq-data"');
     expect(html).toContain("min-h-11");
-    expect(html).toContain("Registrar");
+    expect(html).toContain("Completar recebimento");
+    expect(html).toContain("Confirmar recebimento");
+    expect(html).toContain("Não faz transferência bancária");
     expect(html).not.toContain("prompt");
   });
 });

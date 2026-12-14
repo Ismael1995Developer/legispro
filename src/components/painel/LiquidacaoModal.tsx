@@ -8,12 +8,13 @@
  * A mesma `requestKey` acompanha a tentativa até dar certo: duplo clique ou
  * reenvio depois de queda de rede devolvem a MESMA liquidação.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CurrencyInput } from "@/components/ui/CurrencyInput";
 import { BrDateInput } from "@/components/ui/BrDateInput";
 import { Button } from "@/components/ui/button";
 import { formatDateBR, saoPauloDateKey } from "@/lib/datas";
+import { settleActionLabel } from "@/lib/financeiro/entry-presentation";
 import { formatBRL, PAYMENT_METHOD_LABELS } from "@/lib/financeiro/labels";
 import { PAYMENT_METHODS, type EntryDTO } from "@/lib/financeiro/types";
 import {
@@ -56,12 +57,16 @@ export default function LiquidacaoModal({
   entry,
   onClose,
   onChanged,
+  onRecorded,
   onUndoLegacy,
 }: {
   entry: EntryDTO | null;
   onClose: () => void;
   /** Recarrega a lista depois de gravar (o modal continua aberto). */
   onChanged: (updated: EntryDTO) => void;
+  /** Registro confirmado pelo servidor. Quem recebe decide fechar e avisar;
+   * sem ele, o modal continua aberto e avisa aqui mesmo. */
+  onRecorded?: (updated: EntryDTO, kind: SettlementKind) => void;
   /** Baixa antiga sem histórico: desfaz pelo fluxo antigo. */
   onUndoLegacy: (e: EntryDTO) => void;
 }) {
@@ -75,6 +80,9 @@ export default function LiquidacaoModal({
   const [requestKey, setRequestKey] = useState(newRequestKey);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  // O estado só trava o botão no próximo render; a ref trava na hora.
+  const savingRef = useRef(false);
   const [reversing, setReversing] = useState<number | null>(null);
   const [reason, setReason] = useState("");
 
@@ -104,6 +112,7 @@ export default function LiquidacaoModal({
     setHistory(null);
     setReversing(null);
     setReason("");
+    setDone(null);
     if (entry) {
       resetForm(entry);
       setSettledAt(saoPauloDateKey());
@@ -124,6 +133,8 @@ export default function LiquidacaoModal({
   const paid = current.paidAmount ?? (current.paidAt ? current.amount : 0);
 
   const submit = async () => {
+    if (savingRef.current) return;
+    setDone(null);
     if (amount <= 0) {
       setError("Informe um valor maior que zero.");
       return;
@@ -132,6 +143,7 @@ export default function LiquidacaoModal({
       setError("Informe a data no formato DD/MM/AAAA.");
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -158,18 +170,27 @@ export default function LiquidacaoModal({
         setError(data.error ?? "Não foi possível registrar. Tente de novo.");
         return;
       }
+      onChanged(data.entry);
+      if (onRecorded) {
+        onRecorded(data.entry, kind);
+        return;
+      }
       setCurrent(data.entry);
       resetForm(data.entry);
-      onChanged(data.entry);
+      setDone("Registro salvo.");
       await loadHistory(data.entry.id);
     } catch {
       setError("Sem conexão. Tente de novo: o registro não será duplicado.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const reverse = async (settlementId: number) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setDone(null);
     setSaving(true);
     setError(null);
     try {
@@ -194,18 +215,27 @@ export default function LiquidacaoModal({
       setCurrent(data.entry);
       resetForm(data.entry);
       onChanged(data.entry);
+      setDone("Estorno registrado.");
       await loadHistory(data.entry.id);
+    } catch {
+      setError("Sem conexão. Confira o histórico antes de tentar de novo.");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
+  const noun = current.type === "receita" ? "recebimento" : "pagamento";
   const summary = [
+    current.description,
+    `Vencimento: ${formatDateBR(current.dueDate)}`,
     current.originalAmount !== null
       ? `Valor original: ${formatBRL(current.originalAmount)}`
       : null,
     `Valor devido: ${formatBRL(current.amount)}`,
-    `Pago: ${formatBRL(paid)}`,
+    paid > 0
+      ? `${current.type === "receita" ? "Recebido" : "Pago"}: ${formatBRL(paid)}`
+      : null,
     `Saldo: ${formatBRL(current.remainingAmount)}`,
   ]
     .filter(Boolean)
@@ -216,111 +246,121 @@ export default function LiquidacaoModal({
       isOpen
       onClose={onClose}
       onConfirm={submit}
-      title={`Liquidação — ${current.description}`}
+      title={settleActionLabel(current) ?? "Histórico e estorno"}
       message={summary}
-      confirmText="Registrar"
+      confirmText={kind === "pagamento" ? `Confirmar ${noun}` : "Registrar"}
       cancelText="Fechar"
       variant="info"
       loading={saving}
       confirmDisabled={kinds.length === 0 || reversing !== null}
     >
-      <div className="mt-4 space-y-4 text-left">
-        <section aria-label="Histórico de liquidações">
-          <h4 className="text-sm font-medium text-gray-800">Histórico</h4>
-          {history === null ? (
-            <p className="text-sm text-gray-500">Carregando…</p>
-          ) : !hasHistory ? (
-            <p className="text-sm text-gray-500">
-              {legacyPaid
-                ? `Baixa registrada em ${formatDateBR(current.paidAt!)} (antes do histórico de liquidações).`
-                : "Nenhuma liquidação registrada."}
-            </p>
-          ) : (
-            <ul className="divide-y divide-gray-100 text-sm">
-              {history!.map((s) => (
-                <li key={s.id} className="py-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span
-                      className={
-                        s.reversedAt ? "text-gray-400 line-through" : ""
-                      }
-                    >
-                      {formatDateBR(s.settledAt)} · {s.kindLabel} ·{" "}
-                      {formatBRL(s.amount)}
-                    </span>
-                    {s.reversedAt ? (
-                      <span className="text-xs text-gray-500">
-                        Estornada{s.reverseReason ? `: ${s.reverseReason}` : ""}
+      <div className="mt-4 space-y-4 text-left sm:w-96">
+        {(hasHistory || current.paidAt !== null) && (
+          <section aria-label="Histórico de liquidações">
+            <h4 className="text-sm font-medium text-gray-800">Histórico</h4>
+            {history === null ? (
+              <p className="text-sm text-gray-500">Carregando…</p>
+            ) : !hasHistory ? (
+              <p className="text-sm text-gray-500">
+                {legacyPaid
+                  ? `Baixa registrada em ${formatDateBR(current.paidAt!)} (antes do histórico de liquidações).`
+                  : "Nenhuma liquidação registrada."}
+              </p>
+            ) : (
+              <ul className="divide-y divide-gray-100 text-sm">
+                {history!.map((s) => (
+                  <li key={s.id} className="py-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={
+                          s.reversedAt ? "text-gray-400 line-through" : ""
+                        }
+                      >
+                        {formatDateBR(s.settledAt)} · {s.kindLabel} ·{" "}
+                        {formatBRL(s.amount)}
                       </span>
-                    ) : reversing !== s.id ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="min-h-11"
-                        onClick={() => {
-                          setReversing(s.id);
-                          setReason("");
-                        }}
-                      >
-                        Estornar
-                      </Button>
-                    ) : null}
-                  </div>
-                  {reversing === s.id && (
-                    <div className="mt-2 space-y-2">
-                      <label
-                        className="block text-sm text-gray-700"
-                        htmlFor={`motivo-${s.id}`}
-                      >
-                        Motivo do estorno
-                      </label>
-                      <input
-                        id={`motivo-${s.id}`}
-                        className={fieldClass}
-                        value={reason}
-                        maxLength={500}
-                        onChange={(ev) => setReason(ev.target.value)}
-                      />
-                      <div className="flex gap-2">
+                      {s.reversedAt ? (
+                        <span className="text-xs text-gray-500">
+                          Estornada
+                          {s.reverseReason ? `: ${s.reverseReason}` : ""}
+                        </span>
+                      ) : reversing !== s.id ? (
                         <Button
                           type="button"
-                          variant="danger"
+                          variant="outline"
                           className="min-h-11"
-                          disabled={reason.trim().length < 3 || saving}
-                          onClick={() => reverse(s.id)}
+                          onClick={() => {
+                            setReversing(s.id);
+                            setReason("");
+                          }}
                         >
-                          Confirmar estorno
+                          Estornar
                         </Button>
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="min-h-11"
-                          onClick={() => setReversing(null)}
-                        >
-                          Voltar
-                        </Button>
-                      </div>
+                      ) : null}
                     </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-          {legacyPaid && (
-            <Button
-              type="button"
-              variant="outline"
-              className="mt-2 min-h-11"
-              onClick={() => onUndoLegacy(current)}
-            >
-              Desfazer baixa
-            </Button>
-          )}
-        </section>
+                    {reversing === s.id && (
+                      <div className="mt-2 space-y-2">
+                        <label
+                          className="block text-sm text-gray-700"
+                          htmlFor={`motivo-${s.id}`}
+                        >
+                          Motivo do estorno
+                        </label>
+                        <input
+                          id={`motivo-${s.id}`}
+                          className={fieldClass}
+                          value={reason}
+                          maxLength={500}
+                          onChange={(ev) => setReason(ev.target.value)}
+                        />
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            variant="danger"
+                            className="min-h-11"
+                            disabled={reason.trim().length < 3 || saving}
+                            onClick={() => reverse(s.id)}
+                          >
+                            Confirmar estorno
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="min-h-11"
+                            onClick={() => setReversing(null)}
+                          >
+                            Voltar
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {legacyPaid && (
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-2 min-h-11"
+                onClick={() => onUndoLegacy(current)}
+              >
+                Desfazer baixa
+              </Button>
+            )}
+          </section>
+        )}
 
         {kinds.length > 0 && reversing === null && (
           <section aria-label="Nova liquidação" className="space-y-3">
-            <h4 className="text-sm font-medium text-gray-800">Registrar</h4>
+            <h4 className="text-sm font-medium text-gray-800">
+              {current.remainingAmount > 0
+                ? `Dados do ${noun}`
+                : "Registrar acréscimo"}
+            </h4>
+            <p className="text-xs text-gray-600">
+              Registra a baixa no LegisPro. Não faz transferência bancária.
+            </p>
             <div>
               <label
                 className="mb-1 block text-sm font-medium text-gray-700"
@@ -367,7 +407,7 @@ export default function LiquidacaoModal({
                 id="liq-data"
                 value={settledAt}
                 onChange={setSettledAt}
-                className="min-h-11"
+                className={fieldClass}
               />
             </div>
             <div>
@@ -410,6 +450,9 @@ export default function LiquidacaoModal({
           </section>
         )}
 
+        <p role="status" className="text-sm text-emerald-700 empty:hidden">
+          {done}
+        </p>
         {error && (
           <p role="alert" className="text-sm text-red-600">
             {error}

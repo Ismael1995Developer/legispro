@@ -1,8 +1,8 @@
 "use client";
 
-import { useDebouncedLoad } from "@/hooks/useDebouncedLoad";
-import { SkeletonTableRows } from "@/components/ui/Loading";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { isAbortError, useDebouncedLoad } from "@/hooks/useDebouncedLoad";
+import { Skeleton } from "@/components/ui/Loading";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -11,21 +11,16 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  CircleCheck,
-  CircleDashed,
-  Eye,
-  Trash2,
+  CircleAlert,
+  FileSearch,
   Loader2,
   Repeat,
   Users,
   Landmark,
   Download,
+  X,
 } from "lucide-react";
-import {
-  ENTRY_STATUS_META,
-  CATEGORY_LABELS,
-  formatBRL,
-} from "@/lib/financeiro/labels";
+import { CATEGORY_LABELS, formatBRL } from "@/lib/financeiro/labels";
 import type {
   EntryDetailResult,
   EntryDTO,
@@ -33,6 +28,7 @@ import type {
   InstallmentGroupSummary,
 } from "@/lib/financeiro/types";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FilterSelect } from "@/components/ui/Select";
 import RentabilidadeHome from "@/components/painel/rentabilidade/RentabilidadeHome";
 import PeriodFilter from "@/components/painel/PeriodFilter";
@@ -60,13 +56,34 @@ import {
 } from "@/lib/financeiro/nature";
 import { formatDateBR, saoPauloDateKey } from "@/lib/datas";
 import { fetchWithConfirmation } from "@/lib/financeiro/confirm-client";
+import {
+  formatSignedBRL,
+  overdueLabel,
+} from "@/lib/financeiro/entry-presentation";
+import type { FinanceUiPermissions } from "@/lib/financeiro/recurrence/presentation";
+import type { SettlementKind } from "@/lib/financeiro/settlement-rules";
 import LiquidacaoModal from "@/components/painel/LiquidacaoModal";
+import {
+  EntryActions,
+  EntryStatusBadge,
+  EntryTypeIcon,
+  FinanceNoticeRegion,
+  ViewEntryLink,
+  type FinanceNotice,
+} from "@/components/painel/FinanceEntryParts";
 import { RecurrentEntryBadge } from "@/components/painel/recorrencias/RecurrenceBadges";
 import FinanceOverviewSection from "@/components/painel/financeiro-overview/FinanceOverviewSection";
 
-export default function FinanceiroList() {
+export default function FinanceiroList({
+  permissions,
+}: {
+  /** Calculadas no servidor; só escondem ações. A API é a autoridade. */
+  permissions: FinanceUiPermissions;
+}) {
   const [data, setData] = useState<EntryListResult | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [notice, setNotice] = useState<FinanceNotice | null>(null);
   // Aba, período, filtros e página vivem na URL (page-state.ts): voltar do
   // detalhe, recarregar ou copiar o link reabre a tela como estava. Um só
   // período comanda a tela inteira (indicadores, tabela e Rentabilidade).
@@ -119,7 +136,9 @@ export default function FinanceiroList() {
   const load = useCallback(
     async (signal?: AbortSignal) => {
       if (!needsList) return;
-      setLoading(true);
+      // Sem `signal` é atualização depois de uma ação: as linhas continuam na
+      // tela até o servidor responder, sem piscar.
+      if (signal) setLoading(true);
       try {
         const params = new URLSearchParams();
         if (type) params.set("type", type);
@@ -134,8 +153,15 @@ export default function FinanceiroList() {
           signal,
         });
         if (signal?.aborted) return;
-        if (res.ok) setData(await res.json());
+        if (!res.ok) {
+          setLoadError(true);
+          return;
+        }
+        setData(await res.json());
+        setLoadError(false);
         setExpandedGroups({});
+      } catch (error) {
+        if (!isAbortError(error)) setLoadError(true);
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
@@ -159,11 +185,13 @@ export default function FinanceiroList() {
       const res = await fetch(`/api/painel/financeiro/exportar?${params}`);
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        alert(
-          res.status === 403
-            ? "Seu cargo não tem permissão para exportar o Financeiro."
-            : d.error || "Não foi possível exportar.",
-        );
+        setNotice({
+          tone: "error",
+          text:
+            res.status === 403
+              ? "Seu cargo não tem permissão para exportar o Financeiro."
+              : d.error || "Não foi possível exportar.",
+        });
         return;
       }
       const url = URL.createObjectURL(await res.blob());
@@ -172,6 +200,12 @@ export default function FinanceiroList() {
       link.download = "financeiro-lancamentos.csv";
       link.click();
       URL.revokeObjectURL(url);
+      setNotice({ tone: "success", text: "CSV exportado." });
+    } catch {
+      setNotice({
+        tone: "error",
+        text: "Sem conexão. Tente exportar de novo.",
+      });
     } finally {
       setExporting(false);
     }
@@ -229,7 +263,38 @@ export default function FinanceiroList() {
   // Baixa, pagamento parcial, abatimento, acréscimo e estorno: modal de
   // liquidação (histórico N por título, chave de idempotência).
   const [settling, setSettling] = useState<EntryDTO | null>(null);
-  const togglePaid = (e: EntryDTO) => setSettling(e);
+  // Ao fechar um diálogo, o foco volta para o botão que o abriu.
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const rememberFocus = () => {
+    returnFocusRef.current = document.activeElement as HTMLElement | null;
+  };
+  const restoreFocus = () => {
+    const target = returnFocusRef.current;
+    requestAnimationFrame(() => {
+      if (target?.isConnected) target.focus();
+    });
+  };
+  const togglePaid = (e: EntryDTO) => {
+    rememberFocus();
+    setSettling(e);
+  };
+  const closeSettlement = () => {
+    setSettling(null);
+    restoreFocus();
+  };
+  const onRecorded = (updated: EntryDTO, kind: SettlementKind) => {
+    const noun = updated.type === "receita" ? "Recebimento" : "Pagamento";
+    setNotice({
+      tone: "success",
+      text:
+        kind !== "pagamento"
+          ? `Registro salvo em “${updated.description}”.`
+          : updated.remainingAmount > 0
+            ? `${noun} parcial registrado em “${updated.description}”. Falta ${formatBRL(updated.remainingAmount)}.`
+            : `${noun} de “${updated.description}” registrado.`,
+    });
+    closeSettlement();
+  };
 
   const afterSettlementChange = async (e: EntryDTO) => {
     setOverviewVersion((v) => v + 1);
@@ -246,33 +311,76 @@ export default function FinanceiroList() {
     );
     if (declined) return;
     if (res.ok) {
-      setSettling(null);
+      closeSettlement();
+      setNotice({ tone: "success", text: "Baixa desfeita." });
       await afterSettlementChange(e);
     } else
-      alert(
-        (data.error as string) || "Não foi possível atualizar o lançamento.",
-      );
+      setNotice({
+        tone: "error",
+        text:
+          (data.error as string) || "Não foi possível atualizar o lançamento.",
+      });
   };
 
-  const remove = async (e: EntryDTO) => {
-    if (!confirm(`Excluir o lançamento "${e.description}"?`)) return;
-    const res = await fetch(`/api/painel/financeiro/${e.id}`, {
-      method: "DELETE",
-    });
-    if (res.ok) {
+  const [removing, setRemoving] = useState<EntryDTO | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const remove = (e: EntryDTO) => {
+    rememberFocus();
+    setRemoveError(null);
+    setRemoving(e);
+  };
+  const closeRemove = () => {
+    setRemoving(null);
+    restoreFocus();
+  };
+  const confirmRemove = async () => {
+    if (!removing || deleting) return;
+    setDeleting(true);
+    setRemoveError(null);
+    try {
+      const res = await fetch(`/api/painel/financeiro/${removing.id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        // 409 traz a orientação do domínio (ex.: lançamento pago → cancelar).
+        const d = await res.json().catch(() => ({}));
+        setRemoveError(
+          res.status === 403
+            ? "Seu cargo não tem permissão para excluir lançamentos."
+            : res.status === 409 && d.error
+              ? d.error
+              : "Não foi possível excluir o lançamento.",
+        );
+        return;
+      }
+      setNotice({
+        tone: "success",
+        text: `“${removing.description}” foi excluído.`,
+      });
+      closeRemove();
       setOverviewVersion((v) => v + 1);
-      load();
-    } else if (res.status === 403)
-      alert("Apenas administradores podem excluir lançamentos.");
-    else {
-      // 409 traz a orientação do domínio (ex.: lançamento pago → cancelar).
-      const d = await res.json().catch(() => ({}));
-      alert(
-        res.status === 409 && d.error
-          ? d.error
-          : "Não foi possível excluir o lançamento.",
-      );
+      void load();
+    } catch {
+      setRemoveError("Sem conexão. Tente de novo.");
+    } finally {
+      setDeleting(false);
     }
+  };
+
+  const hasFilters = Boolean(type || status || natureKey || pageState.q);
+  const clearFilters = () => {
+    setQ("");
+    navigate({ type: "", status: "", nature: [], q: "", page: 1 });
+  };
+  const rowProps = {
+    expandedGroups,
+    expandingGroup,
+    toggleExpand,
+    togglePaid,
+    remove,
+    permissions,
+    detailHref: (id: number) => entryDetailHref(id, listQuery),
   };
 
   const totalPages = data
@@ -311,11 +419,13 @@ export default function FinanceiroList() {
                 <Landmark className="w-4 h-4" aria-hidden /> Impostos
               </Link>
             </Button>
-            <Button asChild>
-              <Link href="/painel/financeiro/novo">
-                <Plus className="w-4 h-4" aria-hidden /> Novo lançamento
-              </Link>
-            </Button>
+            {permissions.canCreate && (
+              <Button asChild>
+                <Link href="/painel/financeiro/novo">
+                  <Plus className="w-4 h-4" aria-hidden /> Novo lançamento
+                </Link>
+              </Button>
+            )}
           </div>
         </div>
       </header>
@@ -362,7 +472,10 @@ export default function FinanceiroList() {
       {/* 4. Por competência — outra pergunta, outro eixo: "o que é DESTE
           mês?" (competência; sem ela, o vencimento), não "o que entrou no
           caixa?". Rótulos dizem isso para não colidir com a Visão geral. */}
-      {tab === "competencia" && data && (
+      {tab === "competencia" && loadError && !loading && (
+        <LoadError onRetry={() => void load(new AbortController().signal)} />
+      )}
+      {tab === "competencia" && data && !loadError && (
         <section aria-labelledby="competencia-titulo" className="space-y-3">
           <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-blue-900">
             <h2 id="competencia-titulo" className="font-semibold">
@@ -472,9 +585,10 @@ export default function FinanceiroList() {
       {/* 6/7. Lançamentos: filtros + tabela */}
       {tab === "lancamentos" && (
         <section aria-label="Lançamentos" className="space-y-4">
-          <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap items-center gap-3">
+          <div className="bg-white rounded-xl border border-gray-200 p-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
             <FilterSelect
               aria-label="Tipo de lançamento"
+              className="min-h-11 text-sm"
               placeholder="Receitas e despesas"
               value={type}
               onChange={(e) =>
@@ -490,6 +604,7 @@ export default function FinanceiroList() {
 
             <FilterSelect
               aria-label="Status do lançamento"
+              className="min-h-11 text-sm"
               placeholder="Todos os status"
               value={status}
               onChange={(e) =>
@@ -512,6 +627,7 @@ export default function FinanceiroList() {
 
             <FilterSelect
               aria-label="Natureza do lançamento"
+              className="min-h-11 text-sm"
               placeholder="Todas as naturezas"
               value={
                 (pageState.nature?.length ?? 0) > 1
@@ -539,75 +655,121 @@ export default function FinanceiroList() {
               ))}
             </FilterSelect>
 
-            <div className="relative flex-1 min-w-[200px]">
-              <Search
-                className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2"
-                aria-hidden
-              />
-              <input
-                type="search"
-                aria-label="Buscar lançamentos por descrição ou cliente"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="Buscar por descrição ou cliente…"
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-gray-200 text-sm"
-              />
+            <div className="flex flex-wrap items-center gap-3 sm:col-span-3">
+              <div className="relative min-w-[12rem] flex-1">
+                <Search
+                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500"
+                  aria-hidden
+                />
+                <input
+                  type="search"
+                  aria-label="Buscar lançamentos por descrição ou cliente"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  placeholder="Buscar por descrição ou cliente…"
+                  className="min-h-11 w-full rounded-lg border border-gray-300 py-2 pl-9 pr-3 text-sm"
+                />
+              </div>
+              {hasFilters && (
+                <Button
+                  variant="ghost"
+                  className="min-h-11"
+                  onClick={clearFilters}
+                >
+                  <X className="h-4 w-4" aria-hidden /> Limpar filtros
+                </Button>
+              )}
+              <Button
+                variant="outline"
+                className="min-h-11"
+                loading={exporting}
+                onClick={() => void exportCsv()}
+              >
+                {!exporting && <Download className="h-4 w-4" aria-hidden />}
+                {exporting ? "Exportando…" : "Exportar CSV"}
+              </Button>
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              className="min-h-11"
-              disabled={exporting}
-              onClick={() => void exportCsv()}
-            >
-              <Download className="w-4 h-4" aria-hidden />
-              {exporting ? "Exportando…" : "Exportar CSV"}
-            </Button>
           </div>
 
           {/* 7. Lançamentos */}
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 text-gray-500 text-left">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Descrição</th>
-                    <th className="px-4 py-3 font-medium">Cliente/Vínculo</th>
-                    <th className="px-4 py-3 font-medium">Categoria</th>
-                    <th className="px-4 py-3 font-medium">Vencimento</th>
-                    <th className="px-4 py-3 font-medium text-right">Valor</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                    <th className="px-4 py-3 font-medium text-right">Ações</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {loading && <SkeletonTableRows cols={7} />}
-                  {!loading && data?.entries.length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={7}
-                        className="px-4 py-10 text-center text-gray-400"
-                      >
-                        Nenhum lançamento encontrado com esses filtros.
-                      </td>
-                    </tr>
-                  )}
-                  {!loading &&
-                    data &&
-                    renderRows({
-                      data,
-                      expandedGroups,
-                      expandingGroup,
-                      toggleExpand,
-                      togglePaid,
-                      remove,
-                      detailHref: (id) => entryDetailHref(id, listQuery),
-                    })}
-                </tbody>
-              </table>
-            </div>
+            <p role="status" className="sr-only">
+              {loading
+                ? "Carregando lançamentos…"
+                : loadError
+                  ? ""
+                  : `${data?.total ?? 0} lançamentos encontrados`}
+            </p>
+            {loading ? (
+              <EntriesSkeleton />
+            ) : loadError ? (
+              <LoadError
+                onRetry={() => void load(new AbortController().signal)}
+              />
+            ) : data?.entries.length === 0 ? (
+              <EmptyEntries
+                filtered={hasFilters}
+                onClear={clearFilters}
+                canCreate={permissions.canCreate}
+              />
+            ) : data ? (
+              <>
+                {/* Tabela a partir de 1100 px (com a barra lateral, 1024 não cabe); abaixo disso, cards. */}
+                <div className="hidden overflow-x-auto min-[1100px]:block">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-gray-200 bg-gray-50 text-left text-xs text-gray-600">
+                      <tr>
+                        <th scope="col" className="px-4 py-3 font-semibold">
+                          Descrição
+                        </th>
+                        <th
+                          scope="col"
+                          className="hidden px-3 py-3 font-semibold xl:table-cell"
+                        >
+                          Cliente/Vínculo
+                        </th>
+                        <th scope="col" className="px-3 py-3 font-semibold">
+                          Vencimento
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-3 py-3 text-right font-semibold"
+                        >
+                          Valor
+                        </th>
+                        <th scope="col" className="px-3 py-3 font-semibold">
+                          Status
+                        </th>
+                        <th
+                          scope="col"
+                          className="px-4 py-3 text-right font-semibold"
+                        >
+                          Ações
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {renderEntries({
+                        data,
+                        ...rowProps,
+                        Entry: EntryRow,
+                        Group: GroupRow,
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                <ul className="divide-y divide-gray-200 min-[1100px]:hidden">
+                  {renderEntries({
+                    data,
+                    ...rowProps,
+                    Entry: EntryCard,
+                    Group: GroupCard,
+                  })}
+                </ul>
+              </>
+            ) : null}
 
-            {data && data.total > data.pageSize && (
+            {data && !loadError && data.total > data.pageSize && (
               <div className="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-sm text-gray-500">
                 <span>
                   {data.total} lançamentos · página {data.page} de {totalPages}
@@ -618,7 +780,7 @@ export default function FinanceiroList() {
                     aria-label="Página anterior"
                     disabled={page <= 1}
                     onClick={() => setPage(Math.max(1, page - 1))}
-                    className="p-1.5 rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
                   >
                     <ChevronLeft className="w-4 h-4" aria-hidden />
                   </button>
@@ -627,7 +789,7 @@ export default function FinanceiroList() {
                     aria-label="Próxima página"
                     disabled={page >= totalPages}
                     onClick={() => setPage(Math.min(totalPages, page + 1))}
-                    className="p-1.5 rounded-lg border border-gray-200 disabled:opacity-40 hover:bg-gray-50"
+                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-gray-200 hover:bg-gray-50 disabled:opacity-40"
                   >
                     <ChevronRight className="w-4 h-4" aria-hidden />
                   </button>
@@ -639,78 +801,108 @@ export default function FinanceiroList() {
       )}
       <LiquidacaoModal
         entry={settling}
-        onClose={() => setSettling(null)}
+        onClose={closeSettlement}
         onChanged={(updated) => void afterSettlementChange(updated)}
+        onRecorded={onRecorded}
         onUndoLegacy={(e) => void undoLegacyPaid(e)}
       />
+      <ConfirmDialog
+        isOpen={removing !== null}
+        onClose={closeRemove}
+        onConfirm={() => void confirmRemove()}
+        title="Excluir lançamento"
+        message={
+          removing
+            ? `“${removing.description}”, ${formatBRL(removing.amount)}, vencimento ${formatDateBR(removing.dueDate)}.\nEsta ação não pode ser desfeita.`
+            : ""
+        }
+        confirmText="Excluir"
+        loading={deleting}
+      >
+        {removeError && (
+          <p role="alert" className="mt-3 text-sm text-rose-800">
+            {removeError}
+          </p>
+        )}
+      </ConfirmDialog>
+      <FinanceNoticeRegion notice={notice} onDismiss={() => setNotice(null)} />
     </div>
   );
 }
 
-function renderRows({
+interface EntryViewProps {
+  e: EntryDTO;
+  indented?: boolean;
+  togglePaid: (e: EntryDTO) => void;
+  remove: (e: EntryDTO) => void;
+  permissions: FinanceUiPermissions;
+  /** Link do detalhe levando o estado da lista (voltar sem perder filtros). */
+  detailHref?: (entryId: number) => string;
+}
+
+interface GroupViewProps {
+  entry: EntryDTO;
+  summary: InstallmentGroupSummary | undefined;
+  expanded: boolean;
+  loading: boolean;
+  onToggle: () => void;
+  detailHref?: (entryId: number) => string;
+}
+
+/** Percorre a página uma vez só para tabela e cards: cada título parcelado
+ * vira um grupo, com as parcelas logo abaixo quando aberto. */
+function renderEntries({
   data,
   expandedGroups,
   expandingGroup,
   toggleExpand,
-  togglePaid,
-  remove,
+  Entry,
+  Group,
   detailHref,
+  ...entryProps
 }: {
   data: EntryListResult;
   expandedGroups: Record<string, EntryDTO[] | undefined>;
   expandingGroup: string | null;
   toggleExpand: (groupId: string, sampleEntryId: number) => void;
-  togglePaid: (e: EntryDTO) => void;
-  remove: (e: EntryDTO) => void;
-  /** Link do detalhe levando o estado da lista (voltar sem perder filtros). */
-  detailHref: (entryId: number) => string;
-}) {
+  Entry: React.ComponentType<EntryViewProps>;
+  Group: React.ComponentType<GroupViewProps>;
+} & Omit<EntryViewProps, "e" | "indented">) {
   const rendered = new Set<string>();
   const rows: React.ReactNode[] = [];
 
   for (const e of data.entries) {
     const gid = e.installmentGroupId;
-    if (gid) {
-      if (rendered.has(gid)) continue;
-      rendered.add(gid);
-      const summary = data.groupSummaries[gid];
-      const isExpanded = Boolean(expandedGroups[gid]);
+    if (!gid) {
       rows.push(
-        <GroupRow
-          key={`group-${gid}`}
-          entry={e}
-          summary={summary}
-          expanded={isExpanded}
-          loading={expandingGroup === gid}
-          onToggle={() => toggleExpand(gid, e.id)}
-          detailHref={detailHref}
-        />,
+        <Entry key={e.id} e={e} detailHref={detailHref} {...entryProps} />,
       );
-      if (isExpanded) {
-        for (const parcel of expandedGroups[gid] ?? []) {
-          rows.push(
-            <EntryRow
-              key={parcel.id}
-              e={parcel}
-              indented
-              togglePaid={togglePaid}
-              remove={remove}
-              detailHref={detailHref}
-            />,
-          );
-        }
-      }
       continue;
     }
+    if (rendered.has(gid)) continue;
+    rendered.add(gid);
     rows.push(
-      <EntryRow
-        key={e.id}
-        e={e}
-        togglePaid={togglePaid}
-        remove={remove}
+      <Group
+        key={`group-${gid}`}
+        entry={e}
+        summary={data.groupSummaries[gid]}
+        expanded={Boolean(expandedGroups[gid])}
+        loading={expandingGroup === gid}
+        onToggle={() => toggleExpand(gid, e.id)}
         detailHref={detailHref}
       />,
     );
+    for (const parcel of expandedGroups[gid] ?? []) {
+      rows.push(
+        <Entry
+          key={parcel.id}
+          e={parcel}
+          indented
+          detailHref={detailHref}
+          {...entryProps}
+        />,
+      );
+    }
   }
 
   return rows;
@@ -719,7 +911,19 @@ function renderRows({
 const defaultDetailHref = (entryId: number) =>
   `${FINANCE_LIST_PATH}/${entryId}`;
 
-function ClienteVinculoCell({
+const amountClass = (e: Pick<EntryDTO, "type" | "status">) =>
+  `whitespace-nowrap font-semibold tabular-nums ${
+    e.status === "cancelado"
+      ? "text-gray-500 line-through"
+      : e.type === "receita"
+        ? "text-emerald-700"
+        : "text-rose-800"
+  }`;
+
+const categoryLabel = (e: Pick<EntryDTO, "category">) =>
+  e.category ? (CATEGORY_LABELS[e.category] ?? e.category) : null;
+
+function ClienteVinculo({
   e,
 }: {
   e: Pick<EntryDTO, "clientId" | "clientName" | "id" | "type">;
@@ -735,18 +939,50 @@ function ClienteVinculoCell({
     );
   }
   return (
-    <span className="text-gray-400">
+    <span className="text-gray-600">
       {e.type === "despesa" ? "Escritório" : "—"}
     </span>
   );
 }
 
-const settleLabel = (e: Pick<EntryDTO, "status">) =>
-  e.status === "pago"
-    ? "Liquidações"
-    : e.status === "parcial"
-      ? "Completar pagamento"
-      : "Dar baixa";
+function DueDate({ e }: { e: Pick<EntryDTO, "status" | "dueDate"> }) {
+  const overdue = overdueLabel(e);
+  return (
+    <>
+      <span className="whitespace-nowrap tabular-nums text-gray-700">
+        {formatDateBR(e.dueDate)}
+      </span>
+      {overdue && (
+        <span className="block whitespace-nowrap text-xs text-rose-800">
+          {overdue}
+        </span>
+      )}
+    </>
+  );
+}
+
+function InstallmentTag({ e }: { e: EntryDTO }) {
+  if (e.installmentTotal <= 1) return null;
+  return (
+    <span className="whitespace-nowrap text-xs text-gray-600">
+      Parcela {e.installmentNumber}/{e.installmentTotal}
+    </span>
+  );
+}
+
+function StatusNote({ e }: { e: EntryDTO }) {
+  const note =
+    e.status === "parcial"
+      ? `falta ${formatBRL(e.remainingAmount)}`
+      : e.status === "pago" && e.paidAt
+        ? `em ${formatDateBR(e.paidAt)}`
+        : null;
+  return note ? (
+    <span className="mt-0.5 block whitespace-nowrap text-xs text-gray-600">
+      {note}
+    </span>
+  ) : null;
+}
 
 /** Linha de lançamento (exportada para os testes de marcação). */
 export function EntryRow({
@@ -754,197 +990,315 @@ export function EntryRow({
   indented,
   togglePaid,
   remove,
+  permissions,
   detailHref = defaultDetailHref,
-}: {
-  e: EntryDTO;
-  indented?: boolean;
-  togglePaid: (e: EntryDTO) => void;
-  remove: (e: EntryDTO) => void;
-  detailHref?: (entryId: number) => string;
-}) {
-  const meta = ENTRY_STATUS_META[e.status];
-  const isReceita = e.type === "receita";
+}: EntryViewProps) {
+  const category = categoryLabel(e);
   return (
     <tr
-      className={
-        indented ? "bg-gray-50/60 hover:bg-gray-50" : "hover:bg-gray-50"
-      }
-      title={e.description}
+      className={`transition-colors hover:bg-gray-50 motion-reduce:transition-none ${indented ? "bg-gray-50/60" : ""}`}
     >
-      <td className="px-4 py-3">
-        <span
-          className={
-            indented ? "pl-6 text-gray-600" : "font-medium text-gray-900"
-          }
-        >
-          {indented && "↳ "}
-          {e.description}
-        </span>
-        {e.installmentTotal > 1 && (
-          <span className="ml-2 text-xs text-gray-400">
-            Parcela {e.installmentNumber}/{e.installmentTotal}
-          </span>
-        )}
-        {e.recurrenceId && (
-          <RecurrentEntryBadge recurrenceId={e.recurrenceId} />
-        )}
+      <td className="px-4 py-2">
+        <div className={`flex items-center gap-3 ${indented ? "pl-6" : ""}`}>
+          <EntryTypeIcon type={e.type} />
+          <div className="min-w-0">
+            <div className="break-words text-sm font-medium text-gray-900">
+              {e.description} <InstallmentTag e={e} />
+              {e.recurrenceId && (
+                <RecurrentEntryBadge recurrenceId={e.recurrenceId} />
+              )}
+            </div>
+            <div className="text-xs text-gray-600">
+              {category ?? "Sem categoria"}
+              <span className="xl:hidden">
+                {" · "}
+                <ClienteVinculo e={e} />
+              </span>
+            </div>
+          </div>
+        </div>
       </td>
-      <td className="px-4 py-3">
-        <ClienteVinculoCell e={e} />
+      <td className="hidden px-3 py-2 xl:table-cell">
+        <ClienteVinculo e={e} />
       </td>
-      <td className="px-4 py-3 text-gray-500">
-        {e.category ? (CATEGORY_LABELS[e.category] ?? e.category) : "—"}
+      <td className="px-3 py-2">
+        <DueDate e={e} />
       </td>
-      <td className="px-4 py-3 text-gray-500">{formatDateBR(e.dueDate)}</td>
-      <td
-        className={`px-4 py-3 text-right font-medium ${isReceita ? "text-emerald-700" : "text-red-600"}`}
-      >
-        {isReceita ? "+" : "−"} {formatBRL(e.amount)}
+      <td className="px-3 py-2 text-right">
+        <span className={amountClass(e)}>{formatSignedBRL(e, e.amount)}</span>
         {e.originalAmount != null && (
-          <span className="block text-[11px] font-normal text-gray-500">
+          <span className="block whitespace-nowrap text-xs text-gray-600">
             original {formatBRL(e.originalAmount)}
           </span>
         )}
       </td>
-      <td className="px-4 py-3">
-        <span
-          className={`px-2 py-0.5 rounded-full text-xs font-medium ${meta.badge}`}
-        >
-          {meta.label}
-        </span>
-        {e.status === "parcial" && (
-          <span className="mt-0.5 block text-[11px] text-gray-500">
-            falta {formatBRL(e.remainingAmount)}
-          </span>
-        )}
+      <td className="px-3 py-2">
+        <EntryStatusBadge e={e} />
+        <StatusNote e={e} />
       </td>
-      <td className="px-4 py-3">
-        <div className="flex items-center justify-end gap-1">
-          <Link
-            href={detailHref(e.id)}
-            title="Abrir"
-            className="text-gray-400 hover:text-primary p-1"
-          >
-            <Eye className="w-4 h-4" />
-          </Link>
-          <button
-            type="button"
-            onClick={() => togglePaid(e)}
-            disabled={e.status === "cancelado"}
-            title={settleLabel(e)}
-            aria-label={`${settleLabel(e)}: ${e.description}`}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center text-gray-400 hover:text-emerald-600 disabled:opacity-40"
-          >
-            {e.status === "pago" ? (
-              <CircleCheck className="w-5 h-5 text-emerald-500" />
-            ) : (
-              <CircleDashed className="w-5 h-5" />
-            )}
-          </button>
-          {/* Ocorrência de recorrência não é excluída (o período seria
-              recriado) — cancela-se pelo detalhe do lançamento. */}
-          {!e.recurrenceId && (
-            <button
-              onClick={() => remove(e)}
-              title="Excluir"
-              className="text-gray-400 hover:text-primary p-1"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+      <td className="px-4 py-2">
+        <EntryActions
+          e={e}
+          onSettle={togglePaid}
+          onRemove={remove}
+          permissions={permissions}
+          detailHref={detailHref(e.id)}
+        />
       </td>
     </tr>
   );
 }
 
-function GroupRow({
+/** O mesmo lançamento em card, para tablet e celular. */
+function EntryCard({
+  e,
+  indented,
+  togglePaid,
+  remove,
+  permissions,
+  detailHref = defaultDetailHref,
+}: EntryViewProps) {
+  return (
+    <li className={`space-y-3 p-4 ${indented ? "bg-gray-50/60 pl-8" : ""}`}>
+      <div className="flex items-start gap-3">
+        <EntryTypeIcon type={e.type} />
+        <div className="min-w-0 flex-1">
+          <div className="break-words text-sm font-medium text-gray-900">
+            {e.description} <InstallmentTag e={e} />
+            {e.recurrenceId && (
+              <RecurrentEntryBadge recurrenceId={e.recurrenceId} />
+            )}
+          </div>
+          <div className="text-xs text-gray-600">
+            {categoryLabel(e) ?? "Sem categoria"}
+            {" · "}
+            <ClienteVinculo e={e} />
+          </div>
+        </div>
+        <div className="text-right text-sm">
+          <span className={amountClass(e)}>{formatSignedBRL(e, e.amount)}</span>
+          {e.originalAmount != null && (
+            <span className="block whitespace-nowrap text-xs text-gray-600">
+              original {formatBRL(e.originalAmount)}
+            </span>
+          )}
+        </div>
+      </div>
+      <div className="flex items-start justify-between gap-3 text-sm">
+        <div>
+          <span className="text-gray-600">Vencimento </span>
+          <DueDate e={e} />
+        </div>
+        <div className="text-right">
+          <EntryStatusBadge e={e} />
+          <StatusNote e={e} />
+        </div>
+      </div>
+      <EntryActions
+        e={e}
+        stretch
+        onSettle={togglePaid}
+        onRemove={remove}
+        permissions={permissions}
+        detailHref={detailHref(e.id)}
+      />
+    </li>
+  );
+}
+
+function groupTotals(
+  entry: EntryDTO,
+  summary: InstallmentGroupSummary | undefined,
+) {
+  const totalCount = summary?.totalCount ?? entry.installmentTotal;
+  const pendingCount = summary?.pendingCount ?? 0;
+  return {
+    totalCount,
+    paidCount: summary?.paidCount ?? 0,
+    pendingCount,
+    totalAmount: summary?.totalAmount ?? entry.amount,
+    settled: pendingCount === 0 && totalCount > 0,
+  };
+}
+
+function GroupToggle({
   entry,
   summary,
   expanded,
   loading,
   onToggle,
-  detailHref = defaultDetailHref,
-}: {
-  entry: EntryDTO;
-  summary: InstallmentGroupSummary | undefined;
-  expanded: boolean;
-  loading: boolean;
-  onToggle: () => void;
-  detailHref?: (entryId: number) => string;
-}) {
-  const isReceita = entry.type === "receita";
-  const totalCount = summary?.totalCount ?? entry.installmentTotal;
-  const paidCount = summary?.paidCount ?? 0;
-  const pendingCount = summary?.pendingCount ?? 0;
-  const totalAmount = summary?.totalAmount ?? entry.amount;
-
+}: GroupViewProps) {
+  const { totalCount, paidCount, pendingCount } = groupTotals(entry, summary);
+  const Chevron = loading ? Loader2 : expanded ? ChevronDown : ChevronRight;
   return (
-    <tr className="bg-gray-50/40 hover:bg-gray-50">
-      <td className="px-4 py-3">
+    <div className="flex min-w-0 items-center gap-3">
+      <EntryTypeIcon type={entry.type} />
+      <div className="min-w-0">
         <button
           type="button"
           onClick={onToggle}
-          className="inline-flex items-center gap-1.5 font-medium text-gray-900 hover:text-primary-dark"
+          aria-expanded={expanded}
+          className="inline-flex min-h-11 items-center gap-1.5 text-left font-medium text-gray-900 hover:text-primary-dark"
         >
-          {loading ? (
-            <Loader2 className="w-4 h-4 animate-spin text-gray-400" />
-          ) : expanded ? (
-            <ChevronDown className="w-4 h-4 text-gray-400" />
-          ) : (
-            <ChevronRight className="w-4 h-4 text-gray-400" />
-          )}
-          {entry.description}
+          <span className="break-words">{entry.description}</span>
+          <Chevron
+            className={`h-4 w-4 shrink-0 text-gray-500 ${loading ? "animate-spin motion-reduce:animate-none" : ""}`}
+            aria-hidden
+          />
         </button>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 pl-6 text-xs text-gray-500">
-          <span>{totalCount} parcelas</span>
-          {paidCount > 0 && (
-            <span className="text-emerald-600">{paidCount} pagas</span>
-          )}
-          {pendingCount > 0 && (
-            <span className="text-amber-600">{pendingCount} pendentes</span>
-          )}
+        <div className="text-xs text-gray-600">
+          {totalCount} parcelas
+          {paidCount > 0 &&
+            ` · ${paidCount} ${entry.type === "receita" ? "recebida" : "paga"}${paidCount > 1 ? "s" : ""}`}
+          {pendingCount > 0 && ` · ${pendingCount} em aberto`}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function GroupStatus({
+  entry,
+  settled,
+}: {
+  entry: EntryDTO;
+  settled: boolean;
+}) {
+  return settled ? (
+    <EntryStatusBadge e={{ type: entry.type, status: "pago" }} />
+  ) : (
+    <span className="inline-flex whitespace-nowrap rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+      Em aberto
+    </span>
+  );
+}
+
+function GroupRow(props: GroupViewProps) {
+  const { entry, summary, detailHref = defaultDetailHref } = props;
+  const { totalAmount, settled } = groupTotals(entry, summary);
+  return (
+    <tr className="transition-colors hover:bg-gray-50 motion-reduce:transition-none">
+      <td className="px-4 py-2">
+        <GroupToggle {...props} />
       </td>
-      <td className="px-4 py-3">
-        <ClienteVinculoCell e={entry} />
+      <td className="hidden px-3 py-2 xl:table-cell">
+        <ClienteVinculo e={entry} />
       </td>
-      <td className="px-4 py-3 text-gray-500">
-        {entry.category
-          ? (CATEGORY_LABELS[entry.category] ?? entry.category)
-          : "—"}
-      </td>
-      <td className="px-4 py-3 text-gray-500">
+      <td className="whitespace-nowrap px-3 py-2 tabular-nums text-gray-700">
         {summary?.nextDueDate ? formatDateBR(summary.nextDueDate) : "—"}
       </td>
-      <td
-        className={`px-4 py-3 text-right font-medium ${isReceita ? "text-emerald-700" : "text-red-600"}`}
-      >
-        {isReceita ? "+" : "−"} {formatBRL(totalAmount)}
-      </td>
-      <td className="px-4 py-3">
-        <span
-          className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-            pendingCount === 0 && totalCount > 0
-              ? "bg-emerald-100 text-emerald-700"
-              : "bg-amber-100 text-amber-700"
-          }`}
-        >
-          {pendingCount === 0 && totalCount > 0 ? "Pago" : "Em aberto"}
+      <td className="px-3 py-2 text-right">
+        <span className={amountClass({ type: entry.type, status: "pendente" })}>
+          {formatSignedBRL(entry, totalAmount)}
         </span>
       </td>
-      <td className="px-4 py-3">
-        <div className="flex items-center justify-end gap-1">
-          <Link
-            href={detailHref(entry.id)}
-            title="Abrir título"
-            className="text-gray-400 hover:text-primary p-1"
-          >
-            <Eye className="w-4 h-4" />
-          </Link>
-        </div>
+      <td className="px-3 py-2">
+        <GroupStatus entry={entry} settled={settled} />
+      </td>
+      <td className="px-4 py-2 text-right">
+        <ViewEntryLink
+          href={detailHref(entry.id)}
+          description={entry.description}
+        />
       </td>
     </tr>
+  );
+}
+
+function GroupCard(props: GroupViewProps) {
+  const { entry, summary, detailHref = defaultDetailHref } = props;
+  const { totalAmount, settled } = groupTotals(entry, summary);
+  return (
+    <li className="space-y-2 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <GroupToggle {...props} />
+        <span
+          className={`pt-3 text-sm ${amountClass({ type: entry.type, status: "pendente" })}`}
+        >
+          {formatSignedBRL(entry, totalAmount)}
+        </span>
+      </div>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="text-gray-600">
+          {summary?.nextDueDate
+            ? `Próximo vencimento ${formatDateBR(summary.nextDueDate)}`
+            : ""}
+        </span>
+        <span className="flex items-center gap-1">
+          <GroupStatus entry={entry} settled={settled} />
+          <ViewEntryLink
+            href={detailHref(entry.id)}
+            description={entry.description}
+          />
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function EntriesSkeleton() {
+  return (
+    <div aria-hidden className="divide-y divide-gray-100">
+      {Array.from({ length: 6 }, (_, i) => (
+        <div key={i} className="flex items-center gap-3 px-4 py-4">
+          <Skeleton className="h-8 w-8 motion-reduce:animate-none" />
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-2/5 motion-reduce:animate-none" />
+            <Skeleton className="h-3 w-1/4 motion-reduce:animate-none" />
+          </div>
+          <Skeleton className="h-4 w-20 motion-reduce:animate-none" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function LoadError({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex flex-col items-center gap-3 px-4 py-10 text-center"
+    >
+      <CircleAlert className="h-8 w-8 text-rose-800" aria-hidden />
+      <p className="text-sm text-gray-700">
+        Não foi possível carregar os lançamentos.
+      </p>
+      <Button variant="outline" className="min-h-11" onClick={onRetry}>
+        Tentar de novo
+      </Button>
+    </div>
+  );
+}
+
+function EmptyEntries({
+  filtered,
+  onClear,
+  canCreate,
+}: {
+  filtered: boolean;
+  onClear: () => void;
+  canCreate: boolean;
+}) {
+  return (
+    <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
+      <FileSearch className="h-8 w-8 text-gray-500" aria-hidden />
+      <p className="text-sm text-gray-700">
+        {filtered
+          ? "Nenhum lançamento encontrado com esses filtros."
+          : "Nenhum lançamento neste período."}
+      </p>
+      {filtered ? (
+        <Button variant="outline" className="min-h-11" onClick={onClear}>
+          Limpar filtros
+        </Button>
+      ) : canCreate ? (
+        <Button asChild variant="outline" className="min-h-11">
+          <Link href="/painel/financeiro/novo">
+            <Plus className="h-4 w-4" aria-hidden /> Novo lançamento
+          </Link>
+        </Button>
+      ) : null}
+    </div>
   );
 }
 

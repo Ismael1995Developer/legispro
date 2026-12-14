@@ -26,6 +26,7 @@ import type {
 } from "@/lib/financeiro/recurrence/presentation";
 import type { RecurrenceFormValues } from "@/lib/financeiro/recurrence/form";
 import type { RecurrenceDetailDTO } from "@/lib/financeiro/recurrence/types";
+import { entryActions } from "@/lib/financeiro/entry-presentation";
 import type { EntryDTO } from "@/lib/financeiro/types";
 import RecorrenciaDetail from "./RecorrenciaDetail";
 import RecorrenciaForm from "./RecorrenciaForm";
@@ -635,7 +636,12 @@ describe("20. lançamento recorrente na lista do Financeiro", () => {
         createElement(
           "tbody",
           null,
-          createElement(EntryRow, { e, togglePaid: vi.fn(), remove: vi.fn() }),
+          createElement(EntryRow, {
+            e,
+            togglePaid: vi.fn(),
+            remove: vi.fn(),
+            permissions: ALL,
+          }),
         ),
       ),
     );
@@ -644,7 +650,7 @@ describe("20. lançamento recorrente na lista do Financeiro", () => {
     const html = row(entry({ recurrenceId: 7, recurrencePeriod: "2026-10" }));
     expect(text(html)).toContain("Recorrente");
     expect(html).toContain('href="/painel/financeiro/recorrencias/7"');
-    expect(html).not.toContain('title="Excluir"');
+    expect(entryActions(entry({ recurrenceId: 7 }), ALL).delete).toBe(false);
     expect(text(html)).toContain("OpenAI");
     expect(text(html)).toContain("20/10/2026");
     expect(text(html)).toContain("R$ 100,00");
@@ -653,6 +659,7 @@ describe("20. lançamento recorrente na lista do Financeiro", () => {
   it("lançamento comum: sem selo e com excluir, como antes", () => {
     const html = row(entry({}));
     expect(text(html)).not.toContain("Recorrente");
-    expect(html).toContain('title="Excluir"');
+    expect(html).toContain('aria-label="Mais ações: OpenAI"');
+    expect(entryActions(entry({}), ALL).delete).toBe(true);
   });
 });
