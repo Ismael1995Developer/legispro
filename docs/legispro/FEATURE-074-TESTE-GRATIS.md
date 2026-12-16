@@ -17,6 +17,7 @@ LegisPro aplica e mostra.
 | 074.8 | DJEN com estado da consulta (`sem_configuracao`, `sem_resultados`, `atualizado`, `parcial`, `indisponivel`, `limite`), fonte, período e última consulta bem-sucedida; uma página por OAB; 429 respeita `Retry-After`; falha mantém o último resultado válido da OAB, marcado como defasado (memória do processo, chave começa pelo escritório). Sigilo: texto do DJEN e da caixa não vai ao navegador ("Conteúdo restrito. Consulte o tribunal com seu acesso autorizado."), e a IA recusa comunicação classificada como sigilosa. |
 | 074.9 | Planos: "Monitoramento de processos pela OAB" só quando a oferta declara (`oabMonitoring` da LeadForge; de LeadForge antiga, o módulo do fornecedor publicado no pacote). Acabou a dedução pela presença de "Processos" e pelo código do plano. A marca do fornecedor não aparece. Extra com `onSale: false` não é anunciado. |
 | 074.10 | `FirstValueEvent` (migration aditiva `20261216140000_first_value_event_074`): primeira análise e primeira tarefa confirmada por escritório, separando exemplo (`exemplo`) de uso real (`usuario`). Sem pessoa, texto, CNJ ou OAB; suporte e administradores da plataforma não contam. `countFirstValue` dá o relatório. |
+| 074.11 | Entrada do titular pela LeadForge com a senha provisória da ponte (decisão do dono, 2026-12-16): `/api/platform/owner/enter` grava a marca `lp_owner_setpw` (HMAC, httpOnly, 15 min, mesmo usuário) e `/painel/trocar-senha` vira "Defina sua senha", sem a senha atual. `POST /api/painel/perfil/senha` sem `currentPassword` só passa com a marca e `mustChangePassword`; `setOwnPasswordAfterOwnerEntry` encerra as outras sessões, fecha links de definir senha abertos e audita `PASSWORD_SET_OWNER_ENTRY`. Login comum e senha temporária dada por administrador seguem pedindo a senha atual. |
 
 ## Primeira publicação (074.7)
 
@@ -59,7 +60,10 @@ período e retomada incremental; decisão jurídica sobre os termos.
   declaração: conta suspensa, dados preservados, `USER_BLOCKED_UNDERAGE` na
   auditoria sem a data. Menor já identificado continua suspenso.
 
-## Privacidade (proposta para revisão jurídica)
+## Privacidade
+
+Aprovada pelo dono em 2026-12-16 como está: data opcional e declaração
+de maioridade obrigatória, sem nova versão de aceite de Termos e Privacidade.
 
 - **Finalidade:** calcular a idade da pessoa usuária, como reforço da regra de
   uso só por maiores de 18 anos (ECA Digital). A declaração de maioridade

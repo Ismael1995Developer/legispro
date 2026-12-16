@@ -15,7 +15,13 @@ import { verifyOwnerToken } from "./owner-token";
 export type OwnerEntryResult =
   | {
       ok: true;
-      user: { id: number; email: string; role: string };
+      user: {
+        id: number;
+        email: string;
+        role: string;
+        /** Feature-074: senha provisória da ponte ainda não trocada. */
+        mustChangePassword: boolean;
+      };
       tenantId: string;
     }
   | {
@@ -54,7 +60,7 @@ export async function consumeOwnerToken(
         some: { tenantId: tenant.id, role: "owner", active: true },
       },
     },
-    select: { id: true, email: true, role: true },
+    select: { id: true, email: true, role: true, mustChangePassword: true },
   });
   if (!user) return { ok: false, status: 403, error: "NOT_OWNER" };
 
