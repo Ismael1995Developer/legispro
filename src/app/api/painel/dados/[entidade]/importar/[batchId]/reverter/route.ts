@@ -6,6 +6,7 @@ import { rollbackBatch } from "@/lib/dados/rollback";
 import {
   parseBatchId,
   requireBatchForEntity,
+  assertEntityModule,
   resolveEntityFromSlug,
 } from "@/lib/dados/route-helpers";
 
@@ -25,6 +26,7 @@ export async function POST(_req: NextRequest, { params }: Params) {
     const tenant = await resolveTenantContext(user);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
+    assertEntityModule(tenant, entityType);
     const batchId = parseBatchId(batchIdParam);
     const batch = await requireBatchForEntity(
       batchId,

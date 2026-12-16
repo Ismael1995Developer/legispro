@@ -97,11 +97,19 @@ interface LooseUpgrade {
   cycle?: "monthly" | "yearly";
 }
 
+interface LoosePlanPrice {
+  code?: string;
+  monthlyCents?: number | null;
+  yearlyCents?: number | null;
+}
+
 interface LooseExtras {
   upgrade?: LooseUpgrade | null;
   upgrades?: LooseUpgrade[];
   addons?: LooseAddon[];
   services?: LooseService[];
+  /** Preço de cada plano na versão do escritório (LeadForge nova). */
+  plans?: LoosePlanPrice[];
 }
 
 interface LoosePlano {
@@ -244,6 +252,50 @@ function mergeByKey<T extends { key: string }>(lists: T[][]): T[] {
   return [...seen.values()];
 }
 
+/**
+ * Planos com o preço da versão do escritório quando a LeadForge o informa.
+ * A oferta pública é a do cadastro novo: depois que o dono muda o preço, ela
+ * deixa de ser o que este escritório paga (a cobrança usa a versão dele).
+ */
+function packagesWithOwnPrices(
+  packages: LandingPackage[],
+  plans: LoosePlanPrice[] | undefined,
+): LandingPackage[] {
+  if (!plans?.length) return packages;
+  const byCode = new Map(plans.map((plan) => [plan.code, plan]));
+  return packages.map((pkg) => {
+    const own = byCode.get(pkg.code);
+    if (!own) return pkg;
+    return {
+      ...pkg,
+      monthlyCents: own.monthlyCents ?? null,
+      yearlyCents: own.yearlyCents ?? null,
+    };
+  });
+}
+
+/**
+ * Extras da oferta pública que este escritório pode contratar: à venda e do
+ * plano atual, mais os que ele já contratou (seguem visíveis). Só vale quando
+ * a LeadForge não respondeu os extras da versão do escritório (ela já devolve
+ * a lista filtrada e com o preço certo).
+ */
+function publicAddonsFor(
+  offer: LandingOffer | null,
+  current: PackageCode | null,
+  plano: LoosePlano | null,
+): LandingOffer["addons"] {
+  const owned = new Set(
+    (plano?.addons ?? []).map((addon) => addon.label.trim().toLowerCase()),
+  );
+  return (offer?.addons ?? []).filter(
+    (item) =>
+      owned.has(item.label.trim().toLowerCase()) ||
+      (item.onSale !== false &&
+        (current === null || item.packages.includes(current))),
+  );
+}
+
 export function composeUpgradeCatalog(input: {
   offer: LandingOffer | null;
   extras: LooseExtras | null;
@@ -252,7 +304,10 @@ export function composeUpgradeCatalog(input: {
   planoUrl: string | null;
   checkoutBase: string | null;
 }): UpgradeCatalog {
-  const packages = input.offer?.packages ?? [];
+  const packages = packagesWithOwnPrices(
+    input.offer?.packages ?? [],
+    input.extras?.plans,
+  );
   const current = currentCode(input.plano, packages);
   const preferred = new Map<string, string | null>();
   const upgradesFromExtras = [
@@ -310,7 +365,13 @@ export function composeUpgradeCatalog(input: {
     }
   }
 
-  const offerAddons = (input.offer?.addons ?? []).map((item) => ({
+  // Com a resposta da LeadForge, valem só os extras e serviços da versão do
+  // escritório (filtrados pelo plano dele, sem item fora de venda, com o
+  // preço que será cobrado). A oferta pública é só a reserva sem resposta.
+  const bridged = input.extras !== null;
+  const offerAddons = (
+    bridged ? [] : publicAddonsFor(input.offer, current, input.plano)
+  ).map((item) => ({
     key: item.key,
     label: item.label,
     summary: item.summary,
@@ -348,14 +409,16 @@ export function composeUpgradeCatalog(input: {
     };
   });
 
-  const offerServices = (input.offer?.services ?? []).map((item) => ({
-    key: item.key,
-    label: item.label,
-    amountCents: item.amountCents,
-    path: item.path ?? null,
-    active: false,
-    status: undefined as string | undefined,
-  }));
+  const offerServices = (bridged ? [] : (input.offer?.services ?? [])).map(
+    (item) => ({
+      key: item.key,
+      label: item.label,
+      amountCents: item.amountCents,
+      path: item.path ?? null,
+      active: false,
+      status: undefined as string | undefined,
+    }),
+  );
   const extraServices = (input.extras?.services ?? [])
     .filter((item) => item.key && item.label && item.amountCents != null)
     .map((item) => ({

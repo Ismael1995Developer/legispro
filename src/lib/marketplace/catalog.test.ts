@@ -178,4 +178,50 @@ describe("marketplace do cliente", () => {
       href: null,
     });
   });
+
+  it("esconde extra fora de venda e usa o preço da versão do escritório", () => {
+    const result = buildMarketplace({
+      offer: {
+        ...offer,
+        addons: [
+          ...offer.addons,
+          {
+            key: "monitoramento",
+            label: "Monitoramento avançado",
+            summary: null,
+            packages: ["plus"],
+            monthlyCents: 9900,
+            yearlyCents: null,
+            onSale: false,
+          },
+        ],
+      },
+      plan: {
+        packageCode: "plus",
+        packageLabel: "Profissional",
+        addonLabels: [],
+      },
+      ownAddons: [{ key: "storage", monthlyCents: 1490, yearlyCents: null }],
+    });
+    const keys = result.cards.map((card) => card.key);
+    expect(keys).not.toContain("monitoramento");
+    const storage = result.cards.find((card) => card.key === "storage");
+    expect(storage?.priceCents).toBe(1490);
+    expect(storage?.state).toBe("disponivel");
+  });
+
+  it("extra que a LeadForge não oferece a este escritório fica incompatível", () => {
+    const result = buildMarketplace({
+      offer,
+      plan: {
+        packageCode: "plus",
+        packageLabel: "Profissional",
+        addonLabels: [],
+      },
+      ownAddons: [],
+    });
+    expect(result.cards.find((card) => card.key === "storage")?.state).toBe(
+      "incompativel",
+    );
+  });
 });

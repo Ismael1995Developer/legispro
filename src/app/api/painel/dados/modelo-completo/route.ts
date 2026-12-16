@@ -7,7 +7,7 @@ import {
   buildFullTemplateWorkbook,
   workbookToBuffer,
 } from "@/lib/dados/workbook";
-import { xlsxResponse } from "@/lib/dados/route-helpers";
+import { xlsxResponse, assertFullBaseModules } from "@/lib/dados/route-helpers";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,6 +17,7 @@ export async function GET(_req: NextRequest) {
   try {
     const user = await requireImportAccess();
     const tenant = await resolveTenantContext(user);
+    assertFullBaseModules(tenant);
     const workbook = await buildFullTemplateWorkbook(
       ALL_ADAPTERS,
       tenant.tenantId,

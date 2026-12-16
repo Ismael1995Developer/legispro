@@ -50,9 +50,22 @@ function limitsOf(
   );
 }
 
+/** Extras da versão do escritório, como a LeadForge os devolve. */
+export interface OwnAddonPrice {
+  key: string;
+  monthlyCents: number;
+  yearlyCents: number | null;
+}
+
 export function buildMarketplace(input: {
   offer: LandingOffer | null;
   plan: MarketplacePlan | null;
+  /**
+   * Extras que a LeadForge diz que ESTE escritório pode contratar, com o
+   * preço da versão dele. `null`/ausente = a LeadForge não respondeu: vale
+   * a oferta pública (sem os itens fora de venda).
+   */
+  ownAddons?: readonly OwnAddonPrice[] | null;
 }): { available: boolean; cards: MarketplaceCard[] } {
   const offer = input.offer;
   if (!offer) return { available: false, cards: [] };
@@ -87,21 +100,29 @@ export function buildMarketplace(input: {
     (input.plan?.addonLabels ?? []).map((label) => label.trim().toLowerCase()),
   );
 
+  const own = input.ownAddons
+    ? new Map(input.ownAddons.map((item) => [item.key, item]))
+    : null;
+
   for (const addon of offer.addons) {
-    const compatible =
-      input.plan?.packageCode == null ||
-      addon.packages.includes(
-        input.plan.packageCode as LandingOffer["packages"][number]["code"],
-      );
     const hired = contracted.has(addon.label.trim().toLowerCase());
+    // Fora de venda (Feature-074.9): só aparece para quem já contratou.
+    if (addon.onSale === false && !hired) continue;
+    const mine = own?.get(addon.key);
+    const compatible = own
+      ? mine !== undefined
+      : input.plan?.packageCode == null ||
+        addon.packages.includes(
+          input.plan.packageCode as LandingOffer["packages"][number]["code"],
+        );
     cards.push({
       key: addon.key,
       name: addon.label,
       summary: addon.summary,
       category: "Complemento",
       state: hired ? "contratado" : compatible ? "disponivel" : "incompativel",
-      priceCents: addon.monthlyCents,
-      yearlyCents: addon.yearlyCents,
+      priceCents: mine?.monthlyCents ?? addon.monthlyCents,
+      yearlyCents: mine ? mine.yearlyCents : addon.yearlyCents,
       cycle: "mensal",
       plans: addon.packages,
       limits: addon.summary ? [addon.summary] : [],

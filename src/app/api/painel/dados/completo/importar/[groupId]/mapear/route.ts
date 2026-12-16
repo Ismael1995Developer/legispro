@@ -2,6 +2,7 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
 import { requireImportAccess } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
+import { assertFullBaseModules } from "@/lib/dados/route-helpers";
 import { handleApiError, ApiInputError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { getGroupBatches, runGroupValidation } from "@/lib/dados/full-import";
@@ -33,6 +34,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   try {
     const user = await requireImportAccess();
     const tenant = await resolveTenantContext(user);
+    assertFullBaseModules(tenant);
     const { groupId } = await params;
     const batches = await getGroupBatches(groupId, tenant.tenantId);
     if (batches.length !== 3) {

@@ -15,7 +15,9 @@ const authMock = vi.hoisted(() => ({
 vi.mock("@/lib/auth", () => authMock);
 
 const tenantMock = vi.hoisted(() => ({
-  resolveTenantContext: vi.fn().mockResolvedValue({ tenantId: "t1" }),
+  resolveTenantContext: vi
+    .fn()
+    .mockResolvedValue({ tenantId: "t1", modules: null }),
 }));
 vi.mock("@/lib/tenant/context", () => tenantMock);
 

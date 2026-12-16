@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
+import { assertFullBaseModules } from "@/lib/dados/route-helpers";
 import { handleApiError } from "@/lib/api";
 import { rejectOversizedUpload } from "@/lib/uploads/body-limit";
 import { ALL_ADAPTERS } from "@/lib/dados/adapters";
@@ -36,6 +37,7 @@ export async function POST(req: NextRequest) {
   try {
     const user = await requireImportAccess();
     const tenant = await resolveTenantContext(user);
+    assertFullBaseModules(tenant);
 
     const tooLarge = rejectOversizedUpload(
       req,

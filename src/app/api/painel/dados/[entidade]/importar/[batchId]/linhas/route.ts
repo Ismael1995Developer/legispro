@@ -6,6 +6,7 @@ import { listImportRows } from "@/lib/dados/repository";
 import {
   parseBatchId,
   requireBatchForEntity,
+  assertEntityModule,
   resolveEntityFromSlug,
 } from "@/lib/dados/route-helpers";
 import { ROW_STATUSES, type RowStatus } from "@/lib/dados/types";
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     const tenant = await resolveTenantContext(user);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
+    assertEntityModule(tenant, entityType);
     const batchId = parseBatchId(batchIdParam);
     await requireBatchForEntity(batchId, entityType, tenant.tenantId);
 

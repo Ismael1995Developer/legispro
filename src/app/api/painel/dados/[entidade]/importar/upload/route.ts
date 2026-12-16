@@ -16,7 +16,10 @@ import {
   setBatchStatus,
 } from "@/lib/dados/repository";
 import { saveImportFile, hashFile } from "@/lib/dados/storage";
-import { resolveEntityFromSlug } from "@/lib/dados/route-helpers";
+import {
+  assertEntityModule,
+  resolveEntityFromSlug,
+} from "@/lib/dados/route-helpers";
 import {
   ALLOWED_UPLOAD_EXTENSION,
   ALLOWED_UPLOAD_MIME,
@@ -39,6 +42,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const user = await requireImportAccess();
     const tenant = await resolveTenantContext(user);
     const entityType = resolveEntityFromSlug((await params).entidade);
+    assertEntityModule(tenant, entityType);
     const adapter = getAdapter(entityType);
 
     const tooLarge = rejectOversizedUpload(

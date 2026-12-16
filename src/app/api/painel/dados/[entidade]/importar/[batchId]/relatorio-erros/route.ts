@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import {
   parseBatchId,
   requireBatchForEntity,
+  assertEntityModule,
   resolveEntityFromSlug,
   xlsxResponse,
 } from "@/lib/dados/route-helpers";
@@ -25,6 +26,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     const tenant = await resolveTenantContext(user);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
+    assertEntityModule(tenant, entityType);
     const batchId = parseBatchId(batchIdParam);
     await requireBatchForEntity(batchId, entityType, tenant.tenantId);
     const adapter = getAdapter(entityType as EntityKind);
