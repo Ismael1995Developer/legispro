@@ -12,6 +12,7 @@ import {
   resetOfferCache,
   subscribeUrl,
   trialAnnouncement,
+  trialStartUrl,
   visibleTrialDays,
   type LandingPackage,
 } from "./offer";
@@ -70,6 +71,49 @@ describe("visibleTrialDays", () => {
     expect(trialAnnouncement({ trialDays: 0, promotionDays: 14 })).toBe("off");
     expect(visibleTrialDays({ trialDays: 7, promotionDays: 14 })).toBe(7);
     expect(trialAnnouncement({ trialDays: 7, promotionDays: 14 })).toBe(7);
+  });
+
+  it("Feature-074: estado explícito nunca cai no teto da versão", () => {
+    // Falha de leitura na LeadForge: 0 dias + unknown não é "desligado".
+    expect(
+      trialAnnouncement({
+        trialDays: 0,
+        promotionDays: 90,
+        trialStatus: "unknown",
+      }),
+    ).toBe("unknown");
+    expect(
+      trialAnnouncement({
+        trialDays: 0,
+        promotionDays: 90,
+        trialStatus: "off",
+      }),
+    ).toBe("off");
+    expect(
+      trialAnnouncement({ trialDays: 7, promotionDays: 90, trialStatus: "on" }),
+    ).toBe(7);
+    // "on" sem dias válidos não anuncia o teto.
+    expect(
+      trialAnnouncement({ trialDays: 0, promotionDays: 90, trialStatus: "on" }),
+    ).toBe("unknown");
+  });
+
+  it("Feature-074: schema aceita trialStatus e ignora valor estranho", () => {
+    expect(
+      landingOfferSchema.parse({ ...OFFER, trialStatus: "unknown" })
+        .trialStatus,
+    ).toBe("unknown");
+    expect(
+      landingOfferSchema.parse({ ...OFFER, trialStatus: "talvez" }).trialStatus,
+    ).toBeUndefined();
+    expect(landingOfferSchema.parse(OFFER).trialStatus).toBeUndefined();
+  });
+
+  it("Feature-074: link do teste vai ao cadastro de teste, sem dado na URL", () => {
+    expect(trialStartUrl("https://leadforge.example")).toBe(
+      "https://leadforge.example/testar?produto=erp_juridico",
+    );
+    expect(trialStartUrl(null)).toBeNull();
   });
 
   it("API antiga, sem trialDays, usa a promoção publicada", () => {

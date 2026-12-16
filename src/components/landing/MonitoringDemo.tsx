@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { DEMO_STEPS, MONITORING } from "./content";
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
+import { EXAMPLE_ANCHOR } from "@/lib/landing/offer";
 
 /**
  * Demonstração ilustrativa. Não consulta monitoramento nem publicação real.
@@ -32,7 +33,10 @@ export default function MonitoringDemo() {
   }, [run]);
 
   return (
-    <div className="rounded-2xl border border-legis-mist/30 bg-neutral-cream p-4 text-legis-ink sm:p-5">
+    <div
+      id={EXAMPLE_ANCHOR}
+      className="scroll-mt-4 rounded-2xl border border-legis-mist/30 bg-neutral-cream p-4 text-legis-ink sm:p-5"
+    >
       <ol className="space-y-2" aria-label="Etapas da demonstração">
         {DEMO_STEPS.map((item, index) => {
           const on = index <= step;

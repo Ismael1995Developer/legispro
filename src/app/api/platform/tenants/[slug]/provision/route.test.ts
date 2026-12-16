@@ -6,8 +6,11 @@ const mocks = vi.hoisted(() => ({
   issueSetPasswordLink: vi.fn(),
   sendTemplatedEmail: vi.fn(),
   OwnerWelcomeEmail: vi.fn((props: unknown) => ({ props })),
+  tenantUpdateMany: vi.fn(async () => ({ count: 1 })),
 }));
-vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("@/lib/prisma", () => ({
+  prisma: { tenant: { updateMany: mocks.tenantUpdateMany } },
+}));
 vi.mock("@/config/env", () => ({
   env: { SITE_URL: "https://legispro.exemplo.test" },
 }));
@@ -31,7 +34,10 @@ import type { OwnerWelcomeEmailProps } from "@/lib/email/templates/owner-welcome
 const SECRET = "segredo-de-teste-da-ponte";
 const TOKEN = "42." + "a".repeat(43);
 
-function call(ownerExtra: Record<string, unknown> = {}) {
+function call(
+  ownerExtra: Record<string, unknown> = {},
+  bodyExtra: Record<string, unknown> = {},
+) {
   return POST(
     new NextRequest("http://localhost/api/platform/tenants/x/provision", {
       method: "POST",
@@ -47,6 +53,7 @@ function call(ownerExtra: Record<string, unknown> = {}) {
           email: "Titular@Exemplo.test",
           ...ownerExtra,
         },
+        ...bodyExtra,
       }),
     }),
     { params: Promise.resolve({ slug: "escritorio-exemplo" }) },
@@ -81,7 +88,10 @@ describe("POST /api/platform/tenants/:slug/provision — boas-vindas", () => {
     });
     expect(JSON.stringify(body)).not.toContain(TOKEN);
 
-    expect(mocks.issueSetPasswordLink).toHaveBeenCalledWith({}, 42);
+    expect(mocks.issueSetPasswordLink).toHaveBeenCalledWith(
+      expect.anything(),
+      42,
+    );
     const sent = mocks.sendTemplatedEmail.mock.calls[0]![0] as { to: string };
     expect(sent.to).toBe("titular@exemplo.test");
     const props = mocks.OwnerWelcomeEmail.mock
@@ -122,6 +132,47 @@ describe("POST /api/platform/tenants/:slug/provision — boas-vindas", () => {
         email: "Titular@Exemplo.test",
       });
     }
+  });
+
+  it("Feature-074: grava o fim do teste; null apaga; ausente ou envio atrasado não mexe", async () => {
+    const provisioned = (stale = false) => ({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: false,
+      ownerCreated: false,
+      ownerUserId: 42,
+      stale,
+    });
+    mocks.provisionTenant.mockResolvedValue(provisioned());
+    await call({}, { trialEndsAt: "2026-12-23T13:00:00.000Z" });
+    expect(mocks.tenantUpdateMany).toHaveBeenLastCalledWith({
+      where: { id: "t1" },
+      data: { trialEndsAt: new Date("2026-12-23T13:00:00.000Z") },
+    });
+    await call({}, { trialEndsAt: null });
+    expect(mocks.tenantUpdateMany).toHaveBeenLastCalledWith({
+      where: { id: "t1" },
+      data: { trialEndsAt: null },
+    });
+    mocks.tenantUpdateMany.mockClear();
+    await call();
+    await call({}, { trialEndsAt: "lixo" });
+    mocks.provisionTenant.mockResolvedValue(provisioned(true));
+    await call({}, { trialEndsAt: "2026-12-30T13:00:00.000Z" });
+    expect(mocks.tenantUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("Feature-074: falha ao gravar o aviso não derruba o provision", async () => {
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: false,
+      ownerCreated: false,
+      ownerUserId: 42,
+    });
+    mocks.tenantUpdateMany.mockRejectedValueOnce(new Error("db"));
+    const res = await call({}, { trialEndsAt: "2026-12-23T13:00:00.000Z" });
+    expect(res.status).toBe(200);
   });
 
   it("titular que já existia não recebe link nem e-mail", async () => {

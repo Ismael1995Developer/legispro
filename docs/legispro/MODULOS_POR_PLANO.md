@@ -48,6 +48,18 @@ já existe em outro escritório → 409 sem alterar nada; escritório suspenso n
 reativado; nenhuma senha é enviada, logada ou devolvida. A rota mais simples
 `PUT /api/platform/tenants/:slug/entitlements` continua para ajustar só os módulos.
 
+**Teste grátis (Feature-074 da LeadForge), campos opcionais do provision:**
+
+- `trialEndsAt` (ISO ou `null`): fim do teste grátis decidido pela LeadForge.
+  O LegisPro grava em `Tenant.trialEndsAt` e mostra ao titular, no painel
+  inicial, "Teste grátis até dd/mm/aaaa às hh:mm (horário de Brasília)".
+  `null` apaga o aviso (já pagou ou nunca houve teste). Ausente ou inválido não
+  muda nada. Envio atrasado (`syncedAt` mais antigo) é ignorado, como o resto.
+  É só aviso: o acesso continua decidido por `access`.
+- `owner.birthDateKnown` (booleano): a LeadForge conhece a data de nascimento
+  do titular. Nunca vem a data. Encerra os lembretes opcionais de data de
+  nascimento do titular (Feature-074, etapa 074.5).
+
 **Recuperação de acesso (Feature-026.1):** se o e-mail de boas-vindas falhar
 (`ownerEmailSent: false`, registrado na trilha) ou o titular esquecer a senha, ele
 usa "Esqueci minha senha" em `/painel/login`: o Legispro envia um código de 6

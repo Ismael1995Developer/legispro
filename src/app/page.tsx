@@ -99,7 +99,7 @@ export default async function LandingPage() {
         // JSON-LD do produto com os preços da oferta publicada, sem dado de visitante.
         dangerouslySetInnerHTML={{ __html: jsonLd }}
       />
-      <LandingHero trial={trial} />
+      <LandingHero trial={trial} base={base} />
       <LandingBeforeAfter />
       <LandingAudience />
       <LandingMonitoring />
@@ -109,9 +109,9 @@ export default async function LandingPage() {
       <LandingTrust />
       <LandingSupport />
       <LandingFaq trial={trial} />
-      <LandingFinalCta trial={trial} />
+      <LandingFinalCta trial={trial} base={base} />
       <LandingFooter legalBase={base} />
-      <LandingMobileBar trial={trial} />
+      <LandingMobileBar trial={trial} base={base} />
       <LandingWhatsApp />
       <LandingAnchors />
       <LandingReveal />
