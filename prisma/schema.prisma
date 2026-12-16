@@ -119,6 +119,23 @@ model BirthDatePrompt {
   updatedAt        DateTime  @updatedAt
 }
 
+/// Feature-074.7: primeira vez que o escritório concluiu uma etapa do
+/// primeiro valor (análise de publicação, tarefa confirmada), separando o
+/// exemplo fictício do uso real. Uma linha por escritório, etapa e origem
+/// (deduplicação pela chave). Sem pessoa, texto, CNJ ou OAB.
+model FirstValueEvent {
+  tenantId String
+  tenant   Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  /// analysis_done | task_confirmed (CHECK)
+  kind     String
+  /// exemplo | usuario (CHECK)
+  origin   String
+  firstAt  DateTime @default(now())
+
+  @@id([tenantId, kind, origin])
+  @@index([firstAt])
+}
+
 model Tenant {
   id          String    @id @default(cuid())
   slug        String    @unique
@@ -216,6 +233,7 @@ model Tenant {
   partnerFinanceSettings PartnerFinanceSettings?
   taxProfiles            TenantTaxProfile[]
   taxAssessments         TaxPeriodAssessment[]
+  firstValueEvents       FirstValueEvent[]
 
   @@index([status])
 }

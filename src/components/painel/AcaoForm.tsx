@@ -42,15 +42,21 @@ function isoInput(value: string | null) {
 export default function AcaoForm({
   actionId,
   initialClientId,
+  initialTitle,
+  fromPublication = false,
 }: {
   actionId?: number;
   initialClientId?: number;
+  /** Feature-074.7: título sugerido pela análise de uma publicação. */
+  initialTitle?: string;
+  /** Feature-074.7: veio de "Conferir e criar tarefa". */
+  fromPublication?: boolean;
 }) {
   const router = useRouter();
   const editing = actionId != null;
   const [loading, setLoading] = useState(editing);
   const [client, setClient] = useState<ComboboxOption | null>(null);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState(initialTitle ?? "");
   const [actionType, setActionType] = useState("");
   // "Outro tipo": texto livre (também para tipos antigos fora da lista).
   const [customActionType, setCustomActionType] = useState(false);
@@ -293,6 +299,15 @@ export default function AcaoForm({
       if (!response.ok)
         throw new Error(result.error || "Não foi possível salvar a ação");
       notifyDataChanged("acoes:salvar");
+      if (!editing && fromPublication) {
+        // Feature-074.10: só etapa e origem, sem título nem processo.
+        void fetch("/api/painel/primeira-publicacao/evento", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "task_confirmed", origin: "usuario" }),
+          keepalive: true,
+        }).catch(() => undefined);
+      }
       router.push(`/painel/acoes/${result.action.id}`);
       router.refresh();
     } catch (cause) {
@@ -376,6 +391,12 @@ export default function AcaoForm({
           />
         </div>
       </div>
+      {fromPublication && !editing && (
+        <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+          Sugestão da análise da publicação. Confira o processo, o responsável e
+          a data antes de salvar: nenhum prazo foi calculado.
+        </p>
+      )}
       {error && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
           {error}
