@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { hasOtherOpenModal } from "./panel-shell-behavior";
 import Link from "next/link";
 import { BrDateInput } from "@/components/ui/BrDateInput";
 
@@ -26,6 +27,9 @@ export const BIRTH_DATE_PROMPT_TITLE = "Quer informar sua data de nascimento?";
 export const BIRTH_DATE_PROMPT_TEXT =
   "Usamos essa informação para calcular sua idade. O preenchimento é opcional. Você também pode fazer isso pelo perfil.";
 
+/** Espera as outras janelas do painel abrirem antes de decidir. */
+const SETTLE_MS = 2500;
+
 export default function BirthDatePromptDialog() {
   const [token, setToken] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -38,19 +42,26 @@ export default function BirthDatePromptDialog() {
   const busyRef = useRef(false);
 
   // Reserva no servidor (uma aba só). Falha = não mostra nada.
+  // Nunca por cima de outra janela (configuração inicial, permissões...): a
+  // primeira experiência não é interrompida. Sem exibição, nada é consumido;
+  // a reserva vence sozinha e a pergunta fica para o próximo uso.
   useEffect(() => {
     let cancel = false;
-    post({ op: "reservar" })
-      .then((r) => (r.ok ? r.json() : { token: null }))
-      .then((b: { token?: string | null }) => {
-        if (!cancel && b.token) {
-          setToken(b.token);
-          setOpen(true);
-        }
-      })
-      .catch(() => undefined);
+    const timer = window.setTimeout(() => {
+      if (cancel || hasOtherOpenModal(document)) return;
+      post({ op: "reservar" })
+        .then((r) => (r.ok ? r.json() : { token: null }))
+        .then((b: { token?: string | null }) => {
+          if (!cancel && b.token && !hasOtherOpenModal(document)) {
+            setToken(b.token);
+            setOpen(true);
+          }
+        })
+        .catch(() => undefined);
+    }, SETTLE_MS);
     return () => {
       cancel = true;
+      window.clearTimeout(timer);
     };
   }, []);
 

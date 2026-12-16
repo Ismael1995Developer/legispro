@@ -12,23 +12,25 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Um ramo por `op` (o discriminatedUnion recusa `op` repetido). "salvar"
+// exige a data; os outros não a aceitam.
 const bodySchema = z.discriminatedUnion("op", [
   z.object({ op: z.literal("reservar") }).strict(),
   z.object({ op: z.literal("exibido"), token: z.string().max(64) }).strict(),
   z
     .object({
       op: z.literal("responder"),
-      acao: z.enum(["depois", "recusar"]),
-    })
-    .strict(),
-  z
-    .object({
-      op: z.literal("responder"),
-      acao: z.literal("salvar"),
-      data: z.string().max(10),
+      acao: z.enum(["depois", "recusar", "salvar"]),
+      data: z.string().max(10).optional(),
     })
     .strict(),
 ]);
+
+function validAnswer(body: { acao: string; data?: string }): boolean {
+  return body.acao === "salvar"
+    ? typeof body.data === "string"
+    : body.data === undefined;
+}
 
 async function viewer() {
   const user = await requireAuth();
@@ -60,6 +62,9 @@ export async function POST(req: NextRequest) {
     }
     const now = new Date();
     const body = parsed.data;
+    if (body.op === "responder" && !validAnswer(body)) {
+      return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
+    }
     if (body.op === "reservar") {
       return NextResponse.json({ token: await reserveBirthDatePrompt(v, now) });
     }
@@ -71,7 +76,7 @@ export async function POST(req: NextRequest) {
     const result = await answerBirthDatePrompt(
       v,
       body.acao === "salvar"
-        ? { acao: "salvar", data: body.data }
+        ? { acao: "salvar", data: body.data ?? "" }
         : { acao: body.acao },
       now,
     );
