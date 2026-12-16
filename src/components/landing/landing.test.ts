@@ -221,8 +221,38 @@ describe("Planos (Feature-032.2)", () => {
     expect(out).toContain("Contratação indisponível");
   });
 
-  it("monitoramento pela OAB fica fora do Essencial e não usa a sigla SIJ", () => {
+  it("Feature-074.9: sem indicação explícita, Processos não vira monitoramento", () => {
     const out = plans({ status: "ok", offer: OFFER });
+    expect(out).not.toContain("Monitoramento de processos pela OAB");
+  });
+
+  it("LeadForge antiga: o módulo do fornecedor publicado conta, sem a marca", () => {
+    const sij = {
+      label: "Publicações SIJ (tribunais)",
+      write: true,
+      planned: false,
+      limits: [],
+    };
+    const legado: LandingOffer = {
+      ...OFFER,
+      packages: OFFER.packages.map((p) =>
+        p.code === "free" ? p : { ...p, modules: [...p.modules, sij] },
+      ),
+    };
+    const out = plans({ status: "ok", offer: legado });
+    expect(out).not.toContain("SIJ");
+    expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(3);
+  });
+
+  it("monitoramento pela OAB fica fora do Essencial e não usa a sigla SIJ", () => {
+    const explicito: LandingOffer = {
+      ...OFFER,
+      packages: OFFER.packages.map((p) => ({
+        ...p,
+        oabMonitoring: p.code !== "free",
+      })),
+    };
+    const out = plans({ status: "ok", offer: explicito });
     expect(out).not.toContain("SIJ");
     // 2 cartões (Plus e Premium) + 1 linha na comparação.
     expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(3);
@@ -232,6 +262,28 @@ describe("Planos (Feature-032.2)", () => {
 });
 
 describe("Recursos adicionais", () => {
+  it("Feature-074.9: extra fora de venda não aparece", () => {
+    const out = html(
+      createElement(LandingAddons, {
+        offer: {
+          ...OFFER,
+          addons: [
+            {
+              key: "oab_monitoramento",
+              label: "OAB no monitoramento",
+              summary: null,
+              packages: ["plus"],
+              monthlyCents: 4900,
+              yearlyCents: null,
+              onSale: false,
+            },
+          ],
+        },
+      }),
+    );
+    expect(out).not.toContain("OAB no monitoramento");
+  });
+
   it("com extras publicados mostra nome e preço da oferta", () => {
     const out = html(
       createElement(LandingAddons, {

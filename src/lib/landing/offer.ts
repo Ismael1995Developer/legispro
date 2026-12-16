@@ -31,9 +31,16 @@ const packageSchema = z.object({
   monthlyCents: priceCents,
   yearlyCents: priceCents,
   modules: z.array(moduleSchema).max(12),
+  /**
+   * Feature-074.9: a LeadForge diz explicitamente se o pacote inclui o
+   * monitoramento avançado pela OAB. Ausente = LeadForge antiga.
+   */
+  oabMonitoring: z.boolean().optional().catch(undefined),
 });
 
 const addonSchema = z.object({
+  /** Feature-074.9: `false` = fora de venda (não aparece). */
+  onSale: z.boolean().optional().catch(undefined),
   key: z.string().min(1).max(60),
   label: z.string().min(1).max(80),
   summary: z.string().max(120).nullable(),
@@ -396,6 +403,22 @@ export function trialStartUrl(base: string | null): string | null {
 
 /** Âncora da demonstração ilustrativa da landing ("Ver exemplo de publicação"). */
 export const EXAMPLE_ANCHOR = "exemplo";
+
+/**
+ * Feature-074.9: o pacote inclui o monitoramento avançado pela OAB? Só pelo
+ * que a oferta declara: o campo explícito ou, de uma LeadForge antiga, o
+ * módulo do fornecedor publicado no próprio pacote. Nunca pelo nome do
+ * plano nem pela presença de "Processos".
+ */
+export function includesOabMonitoring(pkg: LandingPackage): boolean {
+  if (typeof pkg.oabMonitoring === "boolean") return pkg.oabMonitoring;
+  return pkg.modules.some((m) => isProviderModule(m.label) && !m.planned);
+}
+
+/** Módulo do fornecedor de monitoramento: a marca não aparece na página. */
+export function isProviderModule(label: string): boolean {
+  return /\bsij\b/i.test(label);
+}
 
 /** O plano inclui um módulo pelo nome (ex.: "Processos")? Só o que a oferta traz. */
 export function hasModule(pkg: LandingPackage, label: string): boolean {

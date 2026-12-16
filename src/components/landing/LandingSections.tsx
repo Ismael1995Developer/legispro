@@ -511,7 +511,8 @@ export function LandingSteps() {
 }
 
 export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
-  const addons = offer?.addons ?? [];
+  // Feature-074.9: extra fora de venda não é anunciado.
+  const addons = (offer?.addons ?? []).filter((a) => a.onSale !== false);
   return (
     <section
       className={`${SECTION} bg-neutral-white`}
