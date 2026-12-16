@@ -12,8 +12,9 @@ import {
 } from "@/lib/auth/age";
 
 /**
- * Feature-049 (ECA Digital): data de nascimento + declaração. A data de
- * menor de 18 é ENVIADA: o servidor suspende a conta (decisão do dono).
+ * Feature-049 (ECA Digital): declaração de maioridade obrigatória. A data de
+ * nascimento é OPCIONAL (Feature-074); informada, a de menor de 18 é ENVIADA
+ * e o servidor suspende a conta (decisão do dono).
  */
 export default function CompletarCadastroForm({
   termsUrl,
@@ -32,7 +33,8 @@ export default function CompletarCadastroForm({
   // Mensagem assim que a data é preenchida (não ao sair do campo): no "ao
   // sair", ela surgia no meio do clique na caixa e o clique se perdia.
   const dateWarning = check && !check.ok ? check.message : null;
-  const ready = declared && parseBirthDate(birthDate) !== null;
+  const ready =
+    declared && (birthDate.trim() === "" || parseBirthDate(birthDate) !== null);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => null);
@@ -50,7 +52,7 @@ export default function CompletarCadastroForm({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          birthDate,
+          ...(birthDate.trim() ? { birthDate } : {}),
           adultDeclaration: declared,
           adultDeclarationVersion: ADULT_DECLARATION_VERSION,
         }),
@@ -109,7 +111,8 @@ export default function CompletarCadastroForm({
           htmlFor="birthDate"
           className="mb-1 block text-sm font-medium text-gray-700"
         >
-          Data de nascimento
+          Data de nascimento{" "}
+          <span className="font-normal text-gray-500">(opcional)</span>
         </label>
         <BrDateInput
           id="birthDate"

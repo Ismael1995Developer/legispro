@@ -1,5 +1,6 @@
 import DashboardHome from "@/components/painel/DashboardHome";
 import TrialEndNotice from "@/components/painel/TrialEndNotice";
+import BirthDatePromptDialog from "@/components/painel/BirthDatePromptDialog";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { resolveTenantContext } from "@/lib/tenant/context";
@@ -33,6 +34,11 @@ export default async function DashboardPage() {
     <>
       <TrialEndNotice endsAt={trialEndsAt} now={new Date()} />
       <DashboardHome userName={userName} />
+      {/* Feature-074: lembrete opcional; o servidor decide se é hora. Nunca
+          no modo suporte. */}
+      {user?.membershipId && user.kind === "HUMAN" ? (
+        <BirthDatePromptDialog />
+      ) : null}
     </>
   );
 }

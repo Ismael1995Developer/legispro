@@ -23,9 +23,9 @@ export default async function CompletarCadastroPage() {
               Complete seu cadastro
             </h1>
             <p className="mt-1 text-sm text-gray-500">
-              Para continuar usando o sistema, informe sua data de nascimento e
-              confirme a declaração. O uso é permitido apenas para pessoas com
-              18 anos ou mais.
+              Para continuar usando o sistema, confirme a declaração. O uso é
+              permitido apenas para pessoas com 18 anos ou mais. A data de
+              nascimento é opcional.
             </p>
           </div>
           <CompletarCadastroForm

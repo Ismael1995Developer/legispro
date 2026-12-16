@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   sendTemplatedEmail: vi.fn(),
   OwnerWelcomeEmail: vi.fn((props: unknown) => ({ props })),
   tenantUpdateMany: vi.fn(async () => ({ count: 1 })),
+  closeKnown: vi.fn(async () => undefined),
+}));
+vi.mock("@/lib/auth/birth-date-prompt-repository", () => ({
+  closeBirthDatePromptKnownByEmail: mocks.closeKnown,
 }));
 vi.mock("@/lib/prisma", () => ({
   prisma: { tenant: { updateMany: mocks.tenantUpdateMany } },
@@ -160,6 +164,26 @@ describe("POST /api/platform/tenants/:slug/provision — boas-vindas", () => {
     mocks.provisionTenant.mockResolvedValue(provisioned(true));
     await call({}, { trialEndsAt: "2026-12-30T13:00:00.000Z" });
     expect(mocks.tenantUpdateMany).not.toHaveBeenCalled();
+  });
+
+  it("Feature-074: birthDateKnown=true encerra os lembretes do titular; sem a data", async () => {
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: false,
+      ownerCreated: false,
+      ownerUserId: null,
+    });
+    await call({ birthDateKnown: false });
+    expect(mocks.closeKnown).not.toHaveBeenCalled();
+    await call({ birthDateKnown: true });
+    expect(mocks.closeKnown).toHaveBeenCalledWith(
+      "titular@exemplo.test",
+      expect.any(Date),
+    );
+    const owner = mocks.provisionTenant.mock.calls.at(-1)![1].owner;
+    expect(owner).not.toHaveProperty("birthDate");
+    expect(owner).not.toHaveProperty("birthDateKnown");
   });
 
   it("Feature-074: falha ao gravar o aviso não derruba o provision", async () => {

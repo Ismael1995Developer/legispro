@@ -95,11 +95,35 @@ model OwnerEntry {
   @@index([userId])
 }
 
+/// Feature-074 (LeadForge): lembrete OPCIONAL da data de nascimento no
+/// painel. Uma linha por pessoa (a identidade é global: `User.email` é único
+/// entre escritórios). Guarda só o estado do lembrete: nunca a data, a idade
+/// nem o motivo além de `closedReason`. Nada daqui vai para log, auditoria ou
+/// análise.
+model BirthDatePrompt {
+  id               String    @id @default(cuid())
+  userId           Int       @unique
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Primeiro momento em que pode aparecer (relógio do servidor).
+  eligibleFrom     DateTime
+  shownCount       Int       @default(0)
+  lastShownAt      DateTime?
+  deferredAt       DateTime?
+  /// Reserva de 2 min para uma aba só mostrar (duas abas não mostram juntas).
+  reservedUntil    DateTime?
+  reservationToken String?
+  closedAt         DateTime?
+  /// saved | declined | max | known
+  closedReason     String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+}
+
 model Tenant {
-  id          String  @id @default(cuid())
-  slug        String  @unique
+  id          String    @id @default(cuid())
+  slug        String    @unique
   name        String
-  status      String  @default("ACTIVE") // ACTIVE | SUSPENDED | CANCELED
+  status      String    @default("ACTIVE") // ACTIVE | SUSPENDED | CANCELED
   /// Feature-048.6 (LeadForge): acesso decidido pela LeadForge, à parte do status.
   /// null = liberado; "refund" = reembolso concluído; "awaiting_payment" = contratação pendente.
   accessBlock String?
@@ -321,6 +345,8 @@ model User {
   ownerEntries         OwnerEntry[]
   announcementReceipts AnnouncementReceipt[]
   officePartners       OfficePartner[]       @relation("OfficePartnerUser")
+  /// Feature-074: lembrete opcional da data de nascimento.
+  birthDatePrompt      BirthDatePrompt?
   /// LEGADO — mantido em sincronia automática com `jobRole`/`status` sempre
   /// que estes mudam (nunca editado direto fora dessa sincronia). Existe
   /// porque dezenas de rotas (`requireAdmin`/`requireStaff`) e componentes
