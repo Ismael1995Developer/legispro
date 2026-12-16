@@ -31,9 +31,16 @@ const packageSchema = z.object({
   monthlyCents: priceCents,
   yearlyCents: priceCents,
   modules: z.array(moduleSchema).max(12),
+  /**
+   * Feature-074.9: a LeadForge diz explicitamente se o pacote inclui o
+   * monitoramento avançado pela OAB. Ausente = LeadForge antiga.
+   */
+  oabMonitoring: z.boolean().optional().catch(undefined),
 });
 
 const addonSchema = z.object({
+  /** Feature-074.9: `false` = fora de venda (não aparece). */
+  onSale: z.boolean().optional().catch(undefined),
   key: z.string().min(1).max(60),
   label: z.string().min(1).max(80),
   summary: z.string().max(120).nullable(),
@@ -76,6 +83,12 @@ export const landingOfferSchema = z.object({
    * a landing cai em `promotionDays`.
    */
   trialDays: z.number().int().min(0).max(90).optional(),
+  /**
+   * Feature-074: estado do teste dito pela LeadForge. `unknown` = a LeadForge
+   * não conseguiu ler a política (vem com `trialDays: 0`, que aí NÃO quer
+   * dizer desligado). Ausente = API antiga. Valor estranho vira ausente.
+   */
+  trialStatus: z.enum(["on", "off", "unknown"]).optional().catch(undefined),
   packages: z.array(packageSchema).min(1).max(3),
   addons: z.array(addonSchema).max(40).default([]),
   services: z
@@ -111,9 +124,19 @@ function inTrialRange(days: number | null | undefined): days is number {
  * (API antiga) usa `promotionDays`. Sem nenhum dos dois, a página não afirma.
  */
 export function trialAnnouncement(
-  offer: { trialDays?: number | null; promotionDays?: number | null } | null,
+  offer: {
+    trialDays?: number | null;
+    promotionDays?: number | null;
+    trialStatus?: "on" | "off" | "unknown";
+  } | null,
 ): TrialAnnouncement {
   if (!offer) return "unknown";
+  // Feature-074: com o estado explícito, nunca cai no teto da versão.
+  if (offer.trialStatus === "unknown") return "unknown";
+  if (offer.trialStatus === "off") return "off";
+  if (offer.trialStatus === "on") {
+    return inTrialRange(offer.trialDays) ? offer.trialDays : "unknown";
+  }
   if (typeof offer.trialDays === "number") {
     return inTrialRange(offer.trialDays) ? offer.trialDays : "off";
   }
@@ -122,7 +145,7 @@ export function trialAnnouncement(
 
 /** Dias que o CTA pode anunciar. Desligado ou desconhecido vira `null`. */
 export function visibleTrialDays(
-  offer: { trialDays?: number | null; promotionDays?: number | null } | null,
+  offer: Parameters<typeof trialAnnouncement>[0],
 ): number | null {
   const state = trialAnnouncement(offer);
   return typeof state === "number" ? state : null;
@@ -366,6 +389,35 @@ export function planLimitRows(
       return limit.unit ? `${amount} ${limit.unit}` : amount;
     }),
   }));
+}
+
+/**
+ * Feature-074: "Testar grátis" leva ao cadastro de teste da LeadForge (só
+ * e-mail e senha). Nada na URL concede o teste: a LeadForge confere a política
+ * no servidor ao cadastrar e de novo ao criar o escritório.
+ */
+export function trialStartUrl(base: string | null): string | null {
+  if (!base) return null;
+  return `${base}/testar?produto=erp_juridico`;
+}
+
+/** Âncora da demonstração ilustrativa da landing ("Ver exemplo de publicação"). */
+export const EXAMPLE_ANCHOR = "exemplo";
+
+/**
+ * Feature-074.9: o pacote inclui o monitoramento avançado pela OAB? Só pelo
+ * que a oferta declara: o campo explícito ou, de uma LeadForge antiga, o
+ * módulo do fornecedor publicado no próprio pacote. Nunca pelo nome do
+ * plano nem pela presença de "Processos".
+ */
+export function includesOabMonitoring(pkg: LandingPackage): boolean {
+  if (typeof pkg.oabMonitoring === "boolean") return pkg.oabMonitoring;
+  return pkg.modules.some((m) => isProviderModule(m.label) && !m.planned);
+}
+
+/** Módulo do fornecedor de monitoramento: a marca não aparece na página. */
+export function isProviderModule(label: string): boolean {
+  return /\bsij\b/i.test(label);
 }
 
 /** O plano inclui um módulo pelo nome (ex.: "Processos")? Só o que a oferta traz. */

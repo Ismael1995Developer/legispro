@@ -968,6 +968,61 @@ export async function changeOwnPassword(
   return sessionsInvalidatedAt;
 }
 
+/**
+ * Feature-074: o titular que entrou pela LeadForge define a senha sem a
+ * atual (quem chama confere a marca da entrada por ticket). Só vale enquanto
+ * a senha provisória não foi trocada; links de definir senha ainda abertos
+ * deixam de valer.
+ */
+export async function setOwnPasswordAfterOwnerEntry(
+  userId: number,
+  newPassword: string,
+): Promise<Date> {
+  if (newPassword.length < 8) {
+    throw new UserRepositoryError(
+      "A nova senha deve ter ao menos 8 caracteres.",
+      400,
+    );
+  }
+  const passwordHash = await hashPassword(newPassword);
+  const sessionsInvalidatedAt = new Date();
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.user.updateMany({
+      where: {
+        id: userId,
+        mustChangePassword: true,
+        status: { in: ["ACTIVE", "INVITED"] },
+        ...HUMAN_ONLY,
+      },
+      data: {
+        passwordHash,
+        mustChangePassword: false,
+        sessionsInvalidatedAt,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new UserRepositoryError(
+        "Informe a senha atual para trocar a senha.",
+        409,
+      );
+    }
+    await tx.passwordResetCode.updateMany({
+      where: { userId, usedAt: null },
+      data: { usedAt: sessionsInvalidatedAt },
+    });
+    await recordAudit(
+      {
+        actorId: userId,
+        action: "PASSWORD_SET_OWNER_ENTRY",
+        entityType: "User",
+        entityId: userId,
+      },
+      tx,
+    );
+  });
+  return sessionsInvalidatedAt;
+}
+
 export async function revokeUserSessions(
   id: number,
   actorId: number,

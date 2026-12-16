@@ -1,5 +1,10 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import {
+  OWNER_SETPW_COOKIE,
+  verifyOwnerSetPassword,
+} from "@/lib/auth/owner-set-password";
 import TrocarSenhaForm from "./TrocarSenhaForm";
 
 // Rota IRMÃ de `(protected)`, de propósito — não fica dentro do grupo
@@ -11,6 +16,13 @@ export const dynamic = "force-dynamic";
 export default async function TrocarSenhaPage() {
   const user = await getCurrentUser();
   if (!user) redirect("/painel/login");
+  // Feature-074: titular que entrou pela LeadForge com a senha provisória.
+  const ownerEntry =
+    user.mustChangePassword &&
+    verifyOwnerSetPassword(
+      (await cookies()).get(OWNER_SETPW_COOKIE)?.value,
+      user.id,
+    );
 
   return (
     <div className="flex min-h-[100vh] items-center justify-center bg-gradient-to-br from-legis-navy to-legis-blue px-4 py-16 md:py-24">
@@ -35,15 +47,17 @@ export default async function TrocarSenhaPage() {
               </svg>
             </div>
             <h1 className="text-2xl font-bold text-gray-900">
-              Troque sua senha
+              {ownerEntry ? "Defina sua senha" : "Troque sua senha"}
             </h1>
             <p className="text-gray-500 text-sm mt-1">
-              {user.mustChangePassword
-                ? "Por segurança, defina uma nova senha antes de continuar."
-                : "Defina uma nova senha para sua conta."}
+              {ownerEntry
+                ? "Você entrou pela LeadForge. Crie a senha para entrar direto no LegisPro quando quiser."
+                : user.mustChangePassword
+                  ? "Por segurança, defina uma nova senha antes de continuar."
+                  : "Defina uma nova senha para sua conta."}
             </p>
           </div>
-          <TrocarSenhaForm />
+          <TrocarSenhaForm askCurrent={!ownerEntry} />
         </div>
       </div>
     </div>

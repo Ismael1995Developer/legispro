@@ -99,8 +99,9 @@ const plans = (
 
 describe("Texto do teste gratuito", () => {
   it("usa o número da oferta e não inventa 7 nem cartão", () => {
-    expect(trialCta(7)).toBe("Começar meus 7 dias grátis");
-    expect(trialCta(90)).toBe("Começar meus 90 dias grátis");
+    expect(trialCta(7)).toBe("Testar grátis por 7 dias");
+    expect(trialCta(90)).toBe("Testar grátis por 90 dias");
+    expect(trialCta(1)).toBe("Testar grátis por 1 dia");
     expect(trialCta(null)).toBeNull();
     expect(trialCta(0)).toBeNull();
     expect(trialCta(120)).toBeNull();
@@ -220,8 +221,38 @@ describe("Planos (Feature-032.2)", () => {
     expect(out).toContain("Contratação indisponível");
   });
 
-  it("monitoramento pela OAB fica fora do Essencial e não usa a sigla SIJ", () => {
+  it("Feature-074.9: sem indicação explícita, Processos não vira monitoramento", () => {
     const out = plans({ status: "ok", offer: OFFER });
+    expect(out).not.toContain("Monitoramento de processos pela OAB");
+  });
+
+  it("LeadForge antiga: o módulo do fornecedor publicado conta, sem a marca", () => {
+    const sij = {
+      label: "Publicações SIJ (tribunais)",
+      write: true,
+      planned: false,
+      limits: [],
+    };
+    const legado: LandingOffer = {
+      ...OFFER,
+      packages: OFFER.packages.map((p) =>
+        p.code === "free" ? p : { ...p, modules: [...p.modules, sij] },
+      ),
+    };
+    const out = plans({ status: "ok", offer: legado });
+    expect(out).not.toContain("SIJ");
+    expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(3);
+  });
+
+  it("monitoramento pela OAB fica fora do Essencial e não usa a sigla SIJ", () => {
+    const explicito: LandingOffer = {
+      ...OFFER,
+      packages: OFFER.packages.map((p) => ({
+        ...p,
+        oabMonitoring: p.code !== "free",
+      })),
+    };
+    const out = plans({ status: "ok", offer: explicito });
     expect(out).not.toContain("SIJ");
     // 2 cartões (Plus e Premium) + 1 linha na comparação.
     expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(3);
@@ -231,6 +262,28 @@ describe("Planos (Feature-032.2)", () => {
 });
 
 describe("Recursos adicionais", () => {
+  it("Feature-074.9: extra fora de venda não aparece", () => {
+    const out = html(
+      createElement(LandingAddons, {
+        offer: {
+          ...OFFER,
+          addons: [
+            {
+              key: "oab_monitoramento",
+              label: "OAB no monitoramento",
+              summary: null,
+              packages: ["plus"],
+              monthlyCents: 4900,
+              yearlyCents: null,
+              onSale: false,
+            },
+          ],
+        },
+      }),
+    );
+    expect(out).not.toContain("OAB no monitoramento");
+  });
+
   it("com extras publicados mostra nome e preço da oferta", () => {
     const out = html(
       createElement(LandingAddons, {
@@ -316,12 +369,40 @@ describe("Serviços de implantação", () => {
 
 describe("Teste no hero e WhatsApp", () => {
   it("o hero anuncia só os dias publicados", () => {
-    const com = html(createElement(LandingHero, { trial: 10 }));
+    const com = html(
+      createElement(LandingHero, {
+        trial: 10,
+        base: "https://leadforge.example",
+      }),
+    );
     expect(com).toContain("10 dias grátis para testar");
-    expect(com).toContain("Começar meus 10 dias grátis");
-    const sem = html(createElement(LandingHero, { trial: "off" }));
+    expect(com).toContain("Testar grátis por 10 dias");
+    // Feature-074: vai ao cadastro de teste da LeadForge, não aos planos.
+    expect(com).toContain(
+      'href="https://leadforge.example/testar?produto=erp_juridico"',
+    );
+    const sem = html(
+      createElement(LandingHero, {
+        trial: "off",
+        base: "https://leadforge.example",
+      }),
+    );
     expect(sem).not.toMatch(/grátis/i);
-    expect(sem).toContain("Ver planos");
+    expect(sem).toContain("Ver exemplo de publicação");
+    expect(sem).toContain('href="#exemplo"');
+    // Estado desconhecido também não promete teste.
+    const incerto = html(
+      createElement(LandingHero, {
+        trial: "unknown",
+        base: "https://leadforge.example",
+      }),
+    );
+    expect(incerto).not.toContain("/testar");
+    expect(incerto).toContain("Ver exemplo de publicação");
+    // Sem LeadForge configurada não há cadastro de teste a abrir.
+    const semBase = html(createElement(LandingHero, { trial: 10 }));
+    expect(semBase).not.toContain("/testar");
+    expect(semBase).toContain("Ver exemplo de publicação");
     expect(trialBadge(0)).toBeNull();
     expect(trialBadge(1)).toBe("1 dia grátis para testar");
   });
@@ -397,13 +478,15 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page).toContain('href="#em-funcionamento"');
     expect(page).toContain('id="planos"');
     expect(page).toContain('id="em-funcionamento"');
+    // Feature-074: "Ver exemplo de publicação" aponta para a demonstração.
+    expect(page).toContain('id="exemplo"');
   });
 
-  it("não usa a frase antiga de espaço e o CTA final vai para os planos", () => {
+  it("não usa a frase antiga de espaço e o CTA final, sem teste, vai ao exemplo", () => {
     expect(page).not.toContain("Cada escritório no seu espaço");
     const cta = html(createElement(LandingFinalCta));
-    expect(cta).toContain("Ver planos");
-    expect(cta).toContain('href="#planos"');
+    expect(cta).toContain("Ver exemplo de publicação");
+    expect(cta).toContain('href="#exemplo"');
     expect(cta).not.toContain("mailto:");
     expect(cta).not.toContain("Conhecer os planos");
   });

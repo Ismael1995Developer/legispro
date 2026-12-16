@@ -116,7 +116,9 @@ export function trialCta(days: number | null | undefined): string | null {
   ) {
     return null;
   }
-  return `Começar meus ${days} dias grátis`;
+  return days === 1
+    ? "Testar grátis por 1 dia"
+    : `Testar grátis por ${days} dias`;
 }
 
 export const HERO_DEMO = {
@@ -409,6 +411,8 @@ export const FINAL_CTA = {
   title: "Sua rotina jurídica merece mais organização.",
   text: "Processos, prazos, publicações e financeiro no mesmo lugar. Escolha o plano e comece. Se preferir, tire as dúvidas com uma pessoa antes.",
   primary: "Ver planos",
+  /** Feature-074: sem teste confirmado, o destaque é a demonstração. */
+  example: "Ver exemplo de publicação",
 } as const;
 
 /** Para quem é. As faixas seguem os nomes dos planos da oferta, sem número inventado. */

@@ -17,8 +17,10 @@ import {
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
 import { fetchOfferOnce } from "@/lib/landing/offer-client";
 import {
+  EXAMPLE_ANCHOR,
   landingOfferSchema,
   trialAnnouncement,
+  trialStartUrl,
   type TrialAnnouncement,
 } from "@/lib/landing/offer";
 
@@ -47,35 +49,54 @@ function usePublishedTrial(initial: TrialAnnouncement): TrialAnnouncement {
   return state;
 }
 
-function ctaLabel(state: TrialAnnouncement): string {
-  return (
-    trialCta(typeof state === "number" ? state : null) ?? FINAL_CTA.primary
-  );
+/**
+ * Destino e texto do botão principal (Feature-074). Só com dias confirmados
+ * pela LeadForge e a base configurada o botão leva ao cadastro de teste; fora
+ * disso, à demonstração. "Planos" e "Assinar" seguem no menu e nos planos.
+ * Puro.
+ */
+export function trialCtaTarget(
+  state: TrialAnnouncement,
+  base: string | null,
+): { href: string; label: string; trial: boolean } {
+  const days = typeof state === "number" ? state : null;
+  const label = trialCta(days);
+  const href = trialStartUrl(base);
+  if (label && href) return { href, label, trial: true };
+  return { href: `#${EXAMPLE_ANCHOR}`, label: FINAL_CTA.example, trial: false };
 }
 
 /**
- * Sem oferta, o botão diz "Ver planos". Com dias publicados, anuncia esses
- * dias, nunca um número fixo.
+ * Com dias publicados, "Testar grátis por N dias" leva ao cadastro de teste
+ * da LeadForge; nunca um número fixo. Sem teste confirmado, "Ver exemplo de
+ * publicação". "Assinar" continua nos planos.
  */
 export function TrialCta({
   className,
   describedBy,
   initial = "unknown",
+  base = null,
 }: {
   className: string;
   describedBy?: string;
   initial?: TrialAnnouncement;
+  /** Base da LeadForge; nula = não configurada. */
+  base?: string | null;
 }) {
-  const label = ctaLabel(usePublishedTrial(initial));
+  const target = trialCtaTarget(usePublishedTrial(initial), base);
 
   return (
     <a
-      href="#planos"
+      href={target.href}
       className={className}
       aria-describedby={describedBy}
-      onClick={() => trackLandingInteraction("start_trial_click")}
+      onClick={() =>
+        trackLandingInteraction(
+          target.trial ? "start_trial_click" : "landing_example_click",
+        )
+      }
     >
-      <span aria-live="polite">{label}</span>
+      <span aria-live="polite">{target.label}</span>
     </a>
   );
 }
@@ -127,8 +148,10 @@ export function LandingTrialFaqAnswer({
  */
 export function LandingMobileBar({
   trial = "unknown",
+  base = null,
 }: {
   trial?: TrialAnnouncement;
+  base?: string | null;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -163,6 +186,7 @@ export function LandingMobileBar({
         <div className="mx-auto flex max-w-6xl items-center gap-2">
           <TrialCta
             initial={trial}
+            base={base}
             className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-legis-gold px-3 text-center text-sm leading-tight text-legis-navy-dark"
           />
           <a

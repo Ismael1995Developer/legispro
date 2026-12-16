@@ -19,7 +19,8 @@ import {
 import {
   annualSavings,
   formatBRL,
-  hasModule,
+  includesOabMonitoring,
+  isProviderModule,
   packageLimits,
   planLimitRows,
   priceFor,
@@ -185,27 +186,16 @@ function PlansGrid({
   );
 }
 
-function offerModules(pkg: LandingPackage) {
-  return pkg.modules.flatMap((module) => {
-    if (!/sij/i.test(module.label)) return [module];
-    if (pkg.code === "free") return [];
-    return [{ ...module, label: "Monitoramento de processos pela OAB" }];
-  });
-}
+const OAB_MONITORING = "Monitoramento de processos pela OAB";
 
+/** Feature-074.9: o módulo do fornecedor nunca aparece pelo nome; o
+ * monitoramento entra só quando a oferta o declara. */
 function cardModules(pkg: LandingPackage) {
-  const modules = offerModules(pkg);
-  const showsOabMonitoring =
-    pkg.code !== "free" &&
-    hasModule(pkg, "Processos") &&
-    !modules.some(
-      (module) => module.label === "Monitoramento de processos pela OAB",
-    );
-  return showsOabMonitoring
-    ? [
-        ...modules,
-        { label: "Monitoramento de processos pela OAB", planned: false },
-      ]
+  const modules = pkg.modules.filter(
+    (module) => !isProviderModule(module.label),
+  );
+  return includesOabMonitoring(pkg)
+    ? [...modules, { label: OAB_MONITORING, planned: false }]
     : modules;
 }
 

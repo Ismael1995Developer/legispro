@@ -8,8 +8,11 @@ import {
   ExternalLink,
   FileText,
   Loader2,
+  Lock,
 } from "lucide-react";
-import type { Publicacao } from "@/lib/djen/client";
+import type { DjenQueryState, Publicacao } from "@/lib/djen/client";
+import { djenStatusText } from "@/lib/djen/status-text";
+import { RESTRICTED_CONTENT_MESSAGE } from "@/lib/publicacoes/text";
 import { FONTE_PUBLICACOES_JUDICIAIS, TERMOS } from "@/lib/ui/termos-juridicos";
 
 const KIND_LABELS: Record<Publicacao["contentKind"], string> = {
@@ -30,15 +33,27 @@ export default function AtualizacoesProcessuais({
   compact?: boolean;
 }) {
   const [publications, setPublications] = useState<Publicacao[] | null>(null);
+  // Feature-074.8: estado da consulta; nulo = a própria tela não alcançou a API.
+  const [estado, setEstado] = useState<DjenQueryState | null>(null);
+  const [requestFailed, setRequestFailed] = useState(false);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [visible, setVisible] = useState(compact ? 5 : 15);
 
   useEffect(() => {
     fetch(`/api/painel/publicacoes?limit=${compact ? 5 : 50}`)
       .then((response) => (response.ok ? response.json() : null))
-      .then((result) => setPublications(result?.publicacoes ?? []))
-      .catch(() => setPublications([]));
+      .then((result) => {
+        setRequestFailed(!result);
+        setEstado(result?.estado ?? null);
+        setPublications(result?.publicacoes ?? []);
+      })
+      .catch(() => {
+        setRequestFailed(true);
+        setPublications([]);
+      });
   }, [compact]);
+
+  const status = estado ? djenStatusText(estado) : null;
 
   const items = useMemo(
     () => publications?.slice(0, visible) ?? [],
@@ -67,6 +82,7 @@ export default function AtualizacoesProcessuais({
           </p>
           <p className="mt-0.5 text-[11px] text-gray-500">
             Fonte: {FONTE_PUBLICACOES_JUDICIAIS}.
+            {estado ? ` Período: ${estado.periodo.toLowerCase()}.` : ""}
           </p>
         </div>
         {compact && (
@@ -79,6 +95,20 @@ export default function AtualizacoesProcessuais({
         )}
       </div>
 
+      {status && (
+        <div
+          role="status"
+          className={`border-b px-4 py-2 text-xs ${
+            status.tone === "warning"
+              ? "border-amber-100 bg-amber-50 text-amber-900"
+              : "border-gray-100 bg-gray-50 text-gray-600"
+          }`}
+        >
+          <p>{status.message}</p>
+          <p className="text-[11px] opacity-80">{status.lastSuccess}</p>
+        </div>
+      )}
+
       {publications === null ? (
         <div className="flex items-center justify-center gap-2 py-10 text-sm text-gray-400">
           <Loader2 className="h-4 w-4 animate-spin" />{" "}
@@ -88,7 +118,11 @@ export default function AtualizacoesProcessuais({
         <div className="py-10 text-center">
           <FileText className="mx-auto mb-2 h-6 w-6 text-gray-300" />
           <p className="text-sm text-gray-400">
-            Nenhuma publicação encontrada para a OAB configurada.
+            {requestFailed
+              ? "Não foi possível consultar agora. Tente de novo mais tarde."
+              : estado?.status === "sem_resultados"
+                ? "Nenhuma publicação encontrada para a OAB configurada."
+                : "Nenhuma publicação para exibir."}
           </p>
         </div>
       ) : (
@@ -128,6 +162,15 @@ export default function AtualizacoesProcessuais({
                         ? ` · ${publication.dateLabel}`
                         : ""}
                     </p>
+                    {publication.restricted && (
+                      <p className="mt-1 flex items-start gap-1.5 text-xs text-gray-700">
+                        <Lock
+                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                          aria-hidden
+                        />
+                        {RESTRICTED_CONTENT_MESSAGE}
+                      </p>
+                    )}
                     {publication.text && (
                       <p
                         className={`mt-1 text-xs leading-5 text-gray-600 ${isExpanded ? "whitespace-pre-wrap" : "line-clamp-2"}`}

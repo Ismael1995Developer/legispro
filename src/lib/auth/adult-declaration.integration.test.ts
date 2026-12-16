@@ -93,6 +93,25 @@ describe.skipIf(!isLocalDb)(
       ).toBe("already_declared");
     });
 
+    it("Feature-074: sem data, grava só a declaração; nada presume a idade", async () => {
+      const u = await pessoa();
+      for (const birthDate of [undefined, ""]) {
+        const r = await completeAdultDeclaration({
+          userId: u.id,
+          birthDate,
+          now: NOW,
+        });
+        expect(["declared", "already_declared"]).toContain(r.outcome);
+      }
+      const gravado = await prisma.user.findUniqueOrThrow({
+        where: { id: u.id },
+      });
+      expect(gravado.birthDate).toBeNull();
+      expect(gravado.adultDeclaredAt?.toISOString()).toBe(NOW.toISOString());
+      expect(gravado.adultDeclarationVersion).toBe(ADULT_DECLARATION_VERSION);
+      expect(gravado.status).toBe("ACTIVE");
+    });
+
     it("menor de 18: suspenso, sessões revogadas, data travada e auditoria sem a data", async () => {
       const u = await pessoa();
       const r = await completeAdultDeclaration({

@@ -7,6 +7,7 @@
 import { getSettings } from "@/lib/integracoes/settings";
 import { prisma } from "@/lib/prisma";
 import { djenOabLimit } from "@/lib/modules/entitlements";
+import { isRestrictedText } from "@/lib/publicacoes/text";
 
 const BASE = "https://comunicaapi.pje.jus.br/api/v1/comunicacao";
 
@@ -80,6 +81,8 @@ export interface Publicacao {
   originType: "TRIBUNAL" | "NAO_IDENTIFICADA";
   originLabel: string;
   contentKind: "PUBLICACAO" | "INTIMACAO" | "MOVIMENTACAO";
+  /** Feature-074: comunicação sigilosa; `text` vem vazio. */
+  restricted: boolean;
 }
 
 function stripHtml(html: string): string {
@@ -167,66 +170,237 @@ export async function getDjenOabs(tenantId: string): Promise<DjenOabsState> {
 }
 
 /**
- * Busca as publicações/intimações mais recentes das OABs do escritório, até o
- * limite do plano (as primeiras da lista), sem repetir item. Não lança —
- * retorna lista vazia em caso de falha.
+ * Feature-074.8: estado da consulta, para a tela não confundir falha com
+ * "nenhuma publicação".
+ * - `sem_configuracao`: o escritório não tem OAB para consultar;
+ * - `sem_resultados`: consultou e não há comunicação (zero legítimo);
+ * - `atualizado`: todas as OABs responderam e não restam páginas;
+ * - `parcial`: alguma OAB falhou ou restam páginas além da primeira;
+ * - `indisponivel`: nenhuma OAB respondeu;
+ * - `limite`: o provedor pediu para esperar (HTTP 429) e nada respondeu.
  */
+export type DjenQueryStatus =
+  | "sem_configuracao"
+  | "sem_resultados"
+  | "atualizado"
+  | "parcial"
+  | "indisponivel"
+  | "limite";
+
+export type DjenOabOutcome =
+  | { kind: "ok"; items: Publicacao[]; total: number | null; pageSize: number }
+  | { kind: "limite"; retryAfterMs: number | null }
+  | { kind: "erro" };
+
+export interface DjenQueryState {
+  status: DjenQueryStatus;
+  fonte: "DJEN";
+  /** A API devolve as mais recentes; não há recorte de datas confirmado. */
+  periodo: string;
+  consultadoEm: string;
+  /** Última resposta válida usada (ISO); nula se nunca houve. */
+  ultimaConsultaOk: string | null;
+  /** Resultados antigos exibidos no lugar de uma OAB que falhou. */
+  defasado: boolean;
+}
+
+/** Função pura: estado agregado das OABs consultadas. */
+export function summarizeDjen(outcomes: DjenOabOutcome[]): DjenQueryStatus {
+  if (outcomes.length === 0) return "sem_configuracao";
+  const ok = outcomes.filter(
+    (o): o is Extract<DjenOabOutcome, { kind: "ok" }> => o.kind === "ok",
+  );
+  if (ok.length === 0) {
+    return outcomes.some((o) => o.kind === "limite")
+      ? "limite"
+      : "indisponivel";
+  }
+  if (ok.length < outcomes.length) return "parcial";
+  const morePages = ok.some((o) =>
+    o.total !== null ? o.total > o.items.length : o.items.length >= o.pageSize,
+  );
+  if (morePages) return "parcial";
+  return ok.some((o) => o.items.length > 0) ? "atualizado" : "sem_resultados";
+}
+
+/** Uma página por OAB: nunca percorre o diário inteiro. */
+export const DJEN_MAX_PAGE_SIZE = 50;
+const DEFAULT_RETRY_MS = 60_000;
+const MAX_RETRY_MS = 15 * 60_000;
+const MAX_REMEMBERED = 500;
+
+/** Última resposta válida e espera pedida pelo provedor, por escritório e
+ * OAB (memória do processo; a chave sempre começa pelo escritório). */
+const lastGood = new Map<string, { at: number; items: Publicacao[] }>();
+const waitUntil = new Map<string, number>();
+
+function remember(key: string, items: Publicacao[], at: number) {
+  lastGood.delete(key);
+  lastGood.set(key, { at, items });
+  if (lastGood.size > MAX_REMEMBERED) {
+    const oldest = lastGood.keys().next().value;
+    if (oldest !== undefined) lastGood.delete(oldest);
+  }
+}
+
+/** Só para testes: zera a memória entre casos. */
+export function resetDjenMemoryForTests() {
+  lastGood.clear();
+  waitUntil.clear();
+}
+
+function retryAfterMs(header: string | null): number | null {
+  if (!header) return null;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const date = Date.parse(header);
+  return Number.isNaN(date) ? null : Math.max(0, date - Date.now());
+}
+
+export interface DjenResult {
+  publicacoes: Publicacao[];
+  estado: DjenQueryState;
+}
+
+/**
+ * Busca as publicações/intimações mais recentes das OABs do escritório, até o
+ * limite do plano (as primeiras da lista), sem repetir item, e diz o estado
+ * da consulta. Não lança. Falha de uma OAB mantém o último resultado válido
+ * dela (marcado como defasado).
+ */
+export async function fetchPublicacoesComEstado(
+  tenantId: string,
+  limit = 15,
+  fetcher: typeof fetch = fetch,
+  now: () => number = Date.now,
+): Promise<DjenResult> {
+  const pageSize = Math.min(DJEN_MAX_PAGE_SIZE, Math.max(1, limit));
+  const { oabs, limit: maxOabs } = await getDjenOabs(tenantId);
+  const ativas = oabs.slice(0, maxOabs);
+  const startedAt = now();
+  let oldestUsed: number | null = null;
+  let defasado = false;
+  const outcomes = await Promise.all(
+    ativas.map(async (oab) => {
+      const key = `${tenantId}|${oab.uf}|${oab.numero}`;
+      const blocked = waitUntil.get(key);
+      const outcome: DjenOabOutcome =
+        blocked && blocked > startedAt
+          ? { kind: "limite", retryAfterMs: blocked - startedAt }
+          : await fetchPublicacoesDaOab(oab, pageSize, fetcher);
+      if (outcome.kind === "ok") {
+        remember(key, outcome.items, startedAt);
+        oldestUsed = Math.min(oldestUsed ?? startedAt, startedAt);
+        return { outcome, items: outcome.items };
+      }
+      if (outcome.kind === "limite" && !(blocked && blocked > startedAt)) {
+        const wait = Math.min(
+          MAX_RETRY_MS,
+          outcome.retryAfterMs ?? DEFAULT_RETRY_MS,
+        );
+        if (waitUntil.size >= MAX_REMEMBERED) {
+          for (const [k, until] of waitUntil) {
+            if (until <= startedAt) waitUntil.delete(k);
+          }
+        }
+        waitUntil.set(key, startedAt + wait);
+      }
+      const previous = lastGood.get(key);
+      if (previous) {
+        defasado = true;
+        oldestUsed = Math.min(oldestUsed ?? previous.at, previous.at);
+        return { outcome, items: previous.items };
+      }
+      return { outcome, items: [] as Publicacao[] };
+    }),
+  );
+  const porId = new Map<number, Publicacao>();
+  for (const item of outcomes.flatMap((o) => o.items)) {
+    if (!porId.has(item.id)) porId.set(item.id, item);
+  }
+  const used = oldestUsed as number | null;
+  return {
+    publicacoes: [...porId.values()]
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, limit),
+    estado: {
+      status: summarizeDjen(outcomes.map((o) => o.outcome)),
+      fonte: "DJEN",
+      periodo: `Comunicações mais recentes, até ${pageSize} por OAB`,
+      consultadoEm: new Date(startedAt).toISOString(),
+      ultimaConsultaOk: used !== null ? new Date(used).toISOString() : null,
+      defasado,
+    },
+  };
+}
+
+/** Compatível com o uso antigo: só a lista. */
 export async function fetchPublicacoes(
   tenantId: string,
   limit = 15,
 ): Promise<Publicacao[]> {
-  const { oabs, limit: maxOabs } = await getDjenOabs(tenantId);
-  const ativas = oabs.slice(0, maxOabs);
-  const listas = await Promise.all(
-    ativas.map((oab) => fetchPublicacoesDaOab(oab, limit)),
-  );
-  const porId = new Map<number, Publicacao>();
-  for (const item of listas.flat()) {
-    if (!porId.has(item.id)) porId.set(item.id, item);
-  }
-  return [...porId.values()]
-    .sort((a, b) => b.date.localeCompare(a.date))
-    .slice(0, limit);
+  return (await fetchPublicacoesComEstado(tenantId, limit)).publicacoes;
+}
+
+function toPublicacao(it: RawItem): Publicacao {
+  const tribunal = it.siglaTribunal?.trim() ?? "";
+  const tipo = it.tipoComunicacao?.trim() || "Comunicação";
+  const text = it.texto ? stripHtml(it.texto) : "";
+  // Feature-074: sigilo interrompe — nada do texto é exibido nem usado.
+  const restricted = isRestrictedText(text);
+  return {
+    id: it.id,
+    date: it.data_disponibilizacao ?? "",
+    dateLabel: it.datadisponibilizacao ?? "",
+    tribunal,
+    tipo,
+    orgao: it.nomeOrgao ?? "",
+    processo: it.numeroprocessocommascara ?? it.numero_processo ?? "",
+    text: restricted ? "" : text,
+    restricted,
+    link: it.link ?? null,
+    processId: null,
+    lookupSource: "OAB" as const,
+    originType: tribunal
+      ? ("TRIBUNAL" as const)
+      : ("NAO_IDENTIFICADA" as const),
+    originLabel: tribunal || "Origem não identificada",
+    contentKind: contentKind(tipo),
+  };
 }
 
 async function fetchPublicacoesDaOab(
   { numero, uf }: DjenOab,
-  limit: number,
-): Promise<Publicacao[]> {
-  const url = `${BASE}?numeroOab=${numero}&ufOab=${uf}&itensPorPagina=${limit}&pagina=1`;
+  pageSize: number,
+  fetcher: typeof fetch,
+): Promise<DjenOabOutcome> {
+  const url = `${BASE}?numeroOab=${numero}&ufOab=${uf}&itensPorPagina=${pageSize}&pagina=1`;
   try {
-    const res = await fetch(url, {
+    const res = await fetcher(url, {
       headers: { Accept: "application/json" },
-      // Feature-046.5: DJEN lento não prende a tela (leitura; erro vira lista vazia).
+      // Feature-046.5: DJEN lento não prende a tela.
       signal: AbortSignal.timeout(15_000),
       // Cache de borda do Next por 10 min (evita martelar a API a cada load).
       next: { revalidate: 600 },
-    });
-    if (!res.ok) return [];
-    const data = (await res.json()) as { items?: RawItem[] };
-    return (data.items ?? []).map((it) => {
-      const tribunal = it.siglaTribunal?.trim() ?? "";
-      const tipo = it.tipoComunicacao?.trim() || "Comunicação";
+    } as RequestInit);
+    if (res.status === 429) {
       return {
-        id: it.id,
-        date: it.data_disponibilizacao ?? "",
-        dateLabel: it.datadisponibilizacao ?? "",
-        tribunal,
-        tipo,
-        orgao: it.nomeOrgao ?? "",
-        processo: it.numeroprocessocommascara ?? it.numero_processo ?? "",
-        text: it.texto ? stripHtml(it.texto) : "",
-        link: it.link ?? null,
-        processId: null,
-        lookupSource: "OAB" as const,
-        originType: tribunal
-          ? ("TRIBUNAL" as const)
-          : ("NAO_IDENTIFICADA" as const),
-        originLabel: tribunal || "Origem não identificada",
-        contentKind: contentKind(tipo),
+        kind: "limite",
+        retryAfterMs: retryAfterMs(res.headers.get("retry-after")),
       };
-    });
+    }
+    if (!res.ok) return { kind: "erro" };
+    const data = (await res.json()) as { items?: unknown; count?: unknown };
+    if (!Array.isArray(data?.items)) return { kind: "erro" };
+    const items = (data.items as RawItem[])
+      .filter((it) => it && typeof it.id === "number")
+      .map(toPublicacao);
+    const total =
+      typeof data.count === "number" && Number.isFinite(data.count)
+        ? data.count
+        : null;
+    return { kind: "ok", items, total, pageSize };
   } catch {
-    return [];
+    return { kind: "erro" };
   }
 }

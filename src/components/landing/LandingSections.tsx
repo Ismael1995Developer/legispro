@@ -120,8 +120,11 @@ function HeroDemo() {
 
 export function LandingHero({
   trial = "unknown",
+  base = null,
 }: {
   trial?: TrialAnnouncement;
+  /** Base da LeadForge (Feature-074: destino de "Testar grátis"). */
+  base?: string | null;
 }) {
   return (
     <section
@@ -177,6 +180,7 @@ export function LandingHero({
             <div className="mt-5 flex flex-col gap-3 sm:mt-8 sm:flex-row">
               <TrialCta
                 initial={trial}
+                base={base}
                 className={`${BTN_PRIMARY} land-cta font-semibold shadow-lg shadow-legis-gold/20`}
                 describedBy="trial-note"
               />
@@ -507,7 +511,8 @@ export function LandingSteps() {
 }
 
 export function LandingAddons({ offer }: { offer: LandingOffer | null }) {
-  const addons = offer?.addons ?? [];
+  // Feature-074.9: extra fora de venda não é anunciado.
+  const addons = (offer?.addons ?? []).filter((a) => a.onSale !== false);
   return (
     <section
       className={`${SECTION} bg-neutral-white`}
@@ -736,8 +741,10 @@ export function LandingFaq({
 
 export function LandingFinalCta({
   trial = "unknown",
+  base = null,
 }: {
   trial?: TrialAnnouncement;
+  base?: string | null;
 }) {
   return (
     <section
@@ -754,6 +761,7 @@ export function LandingFinalCta({
         <div className="mt-8 flex flex-col items-center gap-3">
           <TrialCta
             initial={trial}
+            base={base}
             className={`${BTN_PRIMARY} land-cta font-semibold`}
           />
           <a

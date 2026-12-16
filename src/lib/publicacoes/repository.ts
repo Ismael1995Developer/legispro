@@ -97,7 +97,10 @@ export interface PublicationDTO {
   tipoComunicacao: string | null;
   tipoDocumento: string | null;
   link: string | null;
+  /** Vazio quando `restricted`: o texto sigiloso não vai ao navegador. */
   text: string;
+  /** Feature-074: comunicação sigilosa (mostra só o aviso de restrição). */
+  restricted: boolean;
   category: string;
   categoryLabel: string;
   status: string;
@@ -150,6 +153,7 @@ function hearingHintOf(
 }
 
 function toDTO(row: PublicationRow): PublicationDTO {
+  const restricted = row.category === "SIGILOSO";
   return {
     id: row.id,
     provider: row.provider,
@@ -164,7 +168,8 @@ function toDTO(row: PublicationRow): PublicationDTO {
     tipoComunicacao: row.tipoComunicacao,
     tipoDocumento: row.tipoDocumento,
     link: row.link,
-    text: row.text,
+    text: restricted ? "" : row.text,
+    restricted,
     category: row.category,
     categoryLabel: isPublicationCategory(row.category)
       ? PUBLICATION_CATEGORY_LABELS[row.category]

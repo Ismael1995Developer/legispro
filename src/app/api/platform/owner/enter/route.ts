@@ -11,7 +11,13 @@
  * motivo exato na URL.
  */
 import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import { setSessionCookie } from "@/lib/auth";
+import {
+  OWNER_SETPW_COOKIE,
+  OWNER_SETPW_TTL_S,
+  signOwnerSetPassword,
+} from "@/lib/auth/owner-set-password";
 import { platformSecretConfigured } from "@/lib/modules/platform-secret";
 import { consumeOwnerToken } from "@/lib/platform/owner-entry";
 import { setActiveTenantCookie } from "@/lib/tenant/context";
@@ -49,6 +55,21 @@ export async function GET(request: NextRequest) {
     email: result.user.email,
     role: result.user.role,
   });
+  // Feature-074: senha provisória da ponte → "Defina sua senha" sem a
+  // atual, por 15 min, só para este usuário (o ticket já provou a conta).
+  if (result.user.mustChangePassword) {
+    (await cookies()).set(
+      OWNER_SETPW_COOKIE,
+      signOwnerSetPassword(result.user.id),
+      {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax",
+        path: "/",
+        maxAge: OWNER_SETPW_TTL_S,
+      },
+    );
+  }
   try {
     await setActiveTenantCookie(result.tenantId);
   } catch {

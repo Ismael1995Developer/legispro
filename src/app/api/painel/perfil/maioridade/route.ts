@@ -10,7 +10,8 @@ export const dynamic = "force-dynamic";
 
 const bodySchema = z
   .object({
-    birthDate: z.string({ message: "Informe a data de nascimento." }).max(10),
+    // Feature-074: opcional. Informada, vale a regra completa (menor suspende).
+    birthDate: z.string().max(10).optional(),
     adultDeclaration: z.literal(true, {
       message: "Confirme que tem 18 anos ou mais e que conhece o ECA Digital.",
     }),
@@ -22,7 +23,8 @@ const bodySchema = z
 
 /**
  * POST /api/painel/perfil/maioridade — Feature-049 (ECA Digital): quem já
- * tinha conta informa a data de nascimento e declara maioridade. Usa só
+ * tinha conta declara maioridade; a data de nascimento é opcional
+ * (Feature-074). Usa só
  * `requireAuth()` (os guards de negócio barram quem está pendente).
  */
 export async function POST(req: NextRequest) {

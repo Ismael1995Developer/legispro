@@ -4,7 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Lock, Loader2 } from "lucide-react";
 
-export default function TrocarSenhaForm() {
+/**
+ * `askCurrent=false` (Feature-074): titular que entrou pela LeadForge com a
+ * senha provisória da ponte; o servidor confere a marca da entrada.
+ */
+export default function TrocarSenhaForm({
+  askCurrent = true,
+}: {
+  askCurrent?: boolean;
+}) {
   const router = useRouter();
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -30,7 +38,9 @@ export default function TrocarSenhaForm() {
       const res = await fetch("/api/painel/perfil/senha", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: JSON.stringify(
+          askCurrent ? { currentPassword, newPassword } : { newPassword },
+        ),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -54,27 +64,29 @@ export default function TrocarSenhaForm() {
         </div>
       )}
 
-      <div>
-        <label
-          htmlFor="currentPassword"
-          className="block text-sm font-medium text-gray-700 mb-1"
-        >
-          Senha atual
-        </label>
-        <div className="relative">
-          <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-          <input
-            id="currentPassword"
-            type="password"
-            autoComplete="current-password"
-            required
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
-            placeholder="••••••••"
-          />
+      {askCurrent && (
+        <div>
+          <label
+            htmlFor="currentPassword"
+            className="block text-sm font-medium text-gray-700 mb-1"
+          >
+            Senha atual
+          </label>
+          <div className="relative">
+            <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <input
+              id="currentPassword"
+              type="password"
+              autoComplete="current-password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
+              placeholder="••••••••"
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       <div>
         <label
@@ -128,7 +140,11 @@ export default function TrocarSenhaForm() {
         className="w-full bg-primary text-white py-3 rounded-lg font-semibold hover:bg-primary-dark transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
       >
         {loading && <Loader2 className="w-5 h-5 animate-spin" />}
-        {loading ? "Salvando..." : "Trocar senha"}
+        {loading
+          ? "Salvando..."
+          : askCurrent
+            ? "Trocar senha"
+            : "Definir senha"}
       </button>
     </form>
   );

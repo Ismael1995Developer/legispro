@@ -26,6 +26,8 @@ import {
 import { parseSyncedAt } from "@/lib/modules/bridge-sync";
 import { parseCommercialMode } from "@/lib/modules/read-only";
 import { parseAccess } from "@/lib/platform/access-block";
+import { parseTrialEndsAt } from "@/lib/platform/trial-end";
+import { closeBirthDatePromptKnownByEmail } from "@/lib/auth/birth-date-prompt-repository";
 import { applyAccessAndRegisterHiring } from "@/lib/aprendizado/hiring";
 import { presentGuidesForNewModules } from "@/lib/aprendizado/repository";
 import { provisionTenant } from "@/lib/platform/provision-tenant";
@@ -160,6 +162,24 @@ export async function POST(
         access,
         body?.hiring,
       );
+    }
+    // Feature-074: fim do teste (informativo). Ausente = LeadForge antiga,
+    // nada muda; `null` apaga o aviso. Envio atrasado não sobrescreve.
+    const trialEndsAt = parseTrialEndsAt(body?.trialEndsAt);
+    if (fresh && result.status === "PROVISIONED" && trialEndsAt !== undefined) {
+      // Aviso informativo: falha aqui não derruba o provision (a próxima
+      // sincronização grava de novo).
+      await prisma.tenant
+        .updateMany({ where: { id: result.tenantId }, data: { trialEndsAt } })
+        .catch(() => undefined);
+    }
+    // Feature-074: a LeadForge já conhece a data do titular (só o booleano,
+    // nunca a data): encerra os lembretes dele. Falha não derruba o provision.
+    if (result.status === "PROVISIONED" && owner.birthDateKnown === true) {
+      await closeBirthDatePromptKnownByEmail(
+        ownerEmail.toLowerCase(),
+        new Date(),
+      ).catch(() => undefined);
     }
     if (fresh && result.status === "PROVISIONED" && modulesBefore) {
       const had = new Set<string>(modulesBefore ?? []);
