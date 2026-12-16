@@ -254,6 +254,21 @@ describe("serviço de IA: escopo e segredo de justiça (Feature-031.7)", () => {
     });
   });
 
+  it("Feature-074: comunicação classificada como SIGILOSO nunca vai para a IA", async () => {
+    findFirst.mockResolvedValue({
+      text: "Processo sigiloso.",
+      category: "SIGILOSO",
+      processNumber: null,
+      process: null,
+    });
+    await expect(
+      resolveIaText(
+        { task: "resumo_publicacao", publicationId: 7 },
+        "tenant-a",
+      ),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
   it("sem vínculo e sem processo sigiloso com aquele CNJ: segue normalmente", async () => {
     findFirst.mockResolvedValue({
       text: "Intime-se.",

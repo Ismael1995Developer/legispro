@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireTenantPermission } from "@/lib/tenant/context";
 import { processScopeWhere } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
-import { fetchPublicacoes } from "@/lib/djen/client";
+import { fetchPublicacoesComEstado } from "@/lib/djen/client";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -22,7 +22,11 @@ export async function GET(req: NextRequest) {
       50,
       Math.max(5, Number(new URL(req.url).searchParams.get("limit")) || 15),
     );
-    const publicacoes = await fetchPublicacoes(tenant.tenantId, limit);
+    // Feature-074.8: o estado distingue "sem resultados" de falha/limite.
+    const { publicacoes, estado } = await fetchPublicacoesComEstado(
+      tenant.tenantId,
+      limit,
+    );
     const numbers = publicacoes
       .map((item) => item.processo.replace(/\D/g, ""))
       .filter(Boolean);
@@ -50,7 +54,7 @@ export async function GET(req: NextRequest) {
     const visible = scopeWhere
       ? publicacoes.filter((item) => item.processId !== null)
       : publicacoes;
-    return NextResponse.json({ publicacoes: visible });
+    return NextResponse.json({ publicacoes: visible, estado });
   } catch (error) {
     return handleApiError(error);
   }

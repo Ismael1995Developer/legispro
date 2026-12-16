@@ -25,10 +25,12 @@ import {
   Search,
   Unlink,
   X,
+  Lock,
 } from "lucide-react";
 import { formatDateBR, formatDateTimeBR } from "@/lib/datas";
 import SijForaDoPlano from "@/components/painel/publicacoes/SijForaDoPlano";
 import { TERMOS } from "@/lib/ui/termos-juridicos";
+import { RESTRICTED_CONTENT_MESSAGE } from "@/lib/publicacoes/text";
 import type { PublicationDTO } from "@/lib/publicacoes/repository";
 import { ProcessIdentity } from "@/components/painel/identificacao/ProcessIdentity";
 import { hearingPrefillHref } from "@/lib/publicacoes/hearing-candidate-link";
@@ -510,6 +512,12 @@ function PublicationItem({
               >
                 Abrir processo
               </Link>
+            </p>
+          )}
+          {publication.restricted && (
+            <p className="mt-1 flex items-start gap-1.5 text-xs text-gray-700">
+              <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+              {RESTRICTED_CONTENT_MESSAGE}
             </p>
           )}
           {publication.text && (

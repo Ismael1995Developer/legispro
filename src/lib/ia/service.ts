@@ -79,6 +79,7 @@ export async function resolveIaText(
     where: { id: request.publicationId, tenantId },
     select: {
       text: true,
+      category: true,
       processNumber: true,
       process: {
         select: {
@@ -109,7 +110,9 @@ export async function resolveIaText(
   // Segredo de justiça: o vínculo (`processId`) pode faltar (CNJ ambíguo ou
   // processo ainda não cadastrado). Sem vínculo, confere pelo NÚMERO se o
   // escritório tem algum processo sigiloso com esse CNJ.
+  // Feature-074: comunicação classificada como sigilosa também não vai.
   const sigiloso =
+    publication.category === "SIGILOSO" ||
     publication.process?.segredoJustica ||
     (!publication.process &&
       publication.processNumber &&

@@ -45,3 +45,15 @@ export function normalizeUpperish(value: string): string {
     ? value.toLocaleUpperCase("pt-BR")
     : value;
 }
+
+/** Feature-074: mensagem única para comunicação sob sigilo. */
+export const RESTRICTED_CONTENT_MESSAGE =
+  "Conteúdo restrito. Consulte o tribunal com seu acesso autorizado.";
+
+const RESTRICTED_TEXT_RE =
+  /processo\s+sigiloso|segredo\s+de\s+justica|(tramita|corre)\s+(em|sob)\s+sigilo|sob\s+sigilo/;
+
+/** Texto que indica sigilo: não se mostra nem se extrai nada dele. */
+export function isRestrictedText(text: string): boolean {
+  return RESTRICTED_TEXT_RE.test(normalizeForMatch(text));
+}
