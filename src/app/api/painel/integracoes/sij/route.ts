@@ -1,10 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireAdmin } from "@/lib/auth";
-import { resolveTenantContext } from "@/lib/tenant/context";
-import {
-  assertResourceEnabled,
-  isResourceEnabled,
-} from "@/lib/modules/entitlements";
+import { isResourceEnabled } from "@/lib/modules/entitlements";
 import { SIJ_RESOURCE } from "@/lib/modules/catalog";
 import { handleApiError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
@@ -23,22 +18,10 @@ import {
   automationSwitchesSchema,
   pipelineRulesSchema,
 } from "@/lib/publicacoes/validation";
-import { recordAudit } from "@/lib/audit";
+import { monitoringAdminTenant as adminTenant } from "@/lib/publicacoes/admin-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/**
- * Admin humano do escritório, com o módulo de Processos no plano e, para
- * alterar algo, o SIJ no plano (Feature-043: Plus/Premium ou extra no Basic).
- */
-async function adminTenant(options: { requireSij: boolean }) {
-  const user = await requireAdmin();
-  const tenant = await resolveTenantContext(user);
-  assertResourceEnabled(tenant.modules, "processes");
-  if (options.requireSij) assertResourceEnabled(tenant.modules, SIJ_RESOURCE);
-  return { user, tenant };
-}
 
 /** GET — estado da integração (o token é da plataforma e nunca é exposto), OAB dos
  * advogados, fluxos com etapas e regras, interruptores e as últimas execuções.
@@ -51,7 +34,15 @@ export async function GET() {
       return NextResponse.json({ entitled: false });
     }
     const tenantId = tenant.tenantId;
-    const [pipelines, switches, runs, configured, oab] = await Promise.all([
+    const [
+      pipelines,
+      switches,
+      runs,
+      configured,
+      oab,
+      newPublications,
+      lastCron,
+    ] = await Promise.all([
       prisma.legalActionPipeline.findMany({
         where: { tenantId, active: true },
         orderBy: [{ sortOrder: "asc" }, { id: "asc" }],
@@ -67,7 +58,14 @@ export async function GET() {
           },
           rules: {
             where: { active: true },
-            select: { category: true, targetStageId: true, mode: true },
+            // A etapa-alvo pode ter sido desativada depois de salva a regra:
+            // a tela precisa do nome e da situação para pedir outra etapa.
+            select: {
+              category: true,
+              targetStageId: true,
+              mode: true,
+              targetStage: { select: { name: true, active: true } },
+            },
           },
         },
       }),
@@ -97,6 +95,14 @@ export async function GET() {
       }),
       isSijConfigured(tenantId),
       getTenantOabSummary(prisma, tenantId),
+      // Publicações recebidas e ainda não triadas (indicador da visão geral).
+      prisma.courtPublication.count({ where: { tenantId, status: "NOVA" } }),
+      // Base da estimativa da próxima atualização automática (ciclo de 12 h).
+      prisma.integrationSyncRun.findFirst({
+        where: { tenantId, provider: "SIJ", trigger: "CRON" },
+        orderBy: { startedAt: "desc" },
+        select: { startedAt: true },
+      }),
     ]);
     return NextResponse.json({
       entitled: true,
@@ -110,6 +116,8 @@ export async function GET() {
       pipelines,
       switches,
       runs,
+      newPublications,
+      lastAutomaticRunAt: lastCron?.startedAt ?? null,
     });
   } catch (error) {
     return handleApiError(error);
@@ -145,10 +153,15 @@ export async function PATCH(req: NextRequest) {
     const { user, tenant } = await adminTenant({ requireSij: true });
     const parsed = automationSwitchesSchema.safeParse(await req.json());
     if (!parsed.success) {
-      return NextResponse.json({ error: "Dados inválidos." }, { status: 400 });
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? "Dados inválidos." },
+        { status: 400 },
+      );
     }
+    // A confirmação só autoriza a ligação; não é um interruptor nem vai à auditoria.
+    const { automationEnabled, syncPaused } = parsed.data;
     const switches = await setAutomationSwitches(
-      parsed.data,
+      { automationEnabled, syncPaused },
       tenant.tenantId,
       user.id,
     );

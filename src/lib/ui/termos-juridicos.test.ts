@@ -39,6 +39,12 @@ const CLIENT_FILES = [
   "src/components/painel/publicacoes/ProcessoPublicacoes.tsx",
   "src/components/painel/publicacoes/SijForaDoPlano.tsx",
   "src/components/painel/publicacoes/SijSettingsCard.tsx",
+  "src/components/painel/publicacoes/monitoramento/VisaoGeral.tsx",
+  "src/components/painel/publicacoes/monitoramento/RegrasAutomacao.tsx",
+  "src/components/painel/publicacoes/monitoramento/Historico.tsx",
+  "src/components/painel/publicacoes/monitoramento/model.ts",
+  "src/components/painel/publicacoes/monitoramento/Simulacao.tsx",
+  "src/components/painel/publicacoes/monitoramento/ForaDoPlano.tsx",
   "src/components/painel/onboarding/MonitoramentoPendenteAviso.tsx",
   "src/app/painel/(protected)/atualizacoes/page.tsx",
   // Etapa 3A: cadastro de processo pelo CNJ.

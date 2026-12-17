@@ -14,7 +14,11 @@ vi.mock("@/lib/prisma", () => ({
   prisma: {
     tenant: { findMany: (...a: unknown[]) => findMany(...a) },
     legalActionPipeline: { findMany: vi.fn(async () => []) },
-    integrationSyncRun: { findMany: vi.fn(async () => []) },
+    integrationSyncRun: {
+      findMany: vi.fn(async () => []),
+      findFirst: vi.fn(async () => null),
+    },
+    courtPublication: { count: vi.fn(async () => 0) },
   },
 }));
 vi.mock("@/lib/publicacoes/sync", () => ({

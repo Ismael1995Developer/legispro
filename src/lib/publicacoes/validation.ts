@@ -40,13 +40,32 @@ export const pipelineRulesSchema = z.object({
     ),
 });
 
-/** PATCH /api/painel/integracoes/sij — interruptores. */
+/** PATCH /api/painel/integracoes/sij — interruptores. Ligar a movimentação
+ * automática exige `confirmAutomation: true` (a tela pede confirmação antes;
+ * o backend não aceita a ligação sem ela). */
 export const automationSwitchesSchema = z
   .object({
     automationEnabled: z.boolean().optional(),
     syncPaused: z.boolean().optional(),
+    confirmAutomation: z.literal(true).optional(),
   })
-  .refine((value) => Object.keys(value).length > 0, "Nada a alterar");
+  .refine(
+    (value) =>
+      value.automationEnabled !== undefined || value.syncPaused !== undefined,
+    "Nada a alterar",
+  )
+  .refine(
+    (value) => value.automationEnabled !== true || value.confirmAutomation,
+    "Confirme a movimentação automática antes de ligá-la.",
+  );
+
+/** GET /api/painel/integracoes/sij/execucoes — histórico paginado. */
+export const syncRunsQuerySchema = z.object({
+  status: z.enum(["OK", "PARTIAL", "FAILED", "RUNNING"]).optional(),
+  trigger: z.enum(["CRON", "MANUAL"]).optional(),
+  page: z.coerce.number().int().positive().max(1000).optional(),
+  pageSize: z.coerce.number().int().positive().max(50).optional(),
+});
 
 export const listPublicationsQuerySchema = z.object({
   status: z

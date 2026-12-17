@@ -36,12 +36,23 @@ export type RuleMode = (typeof RULE_MODES)[number];
 
 const TERMINAL = TERMINAL_ACTION_STAGE_KEYS as readonly string[];
 
+/** Problema de UMA regra, para a tela marcar a linha certa. */
+export interface RuleIssue {
+  category: string;
+  message: string;
+}
+
 export class RulesError extends Error {
+  /** Vai no corpo da resposta (`handleApiError`): `{ error, issues }`. */
+  public payload?: { issues: RuleIssue[] };
+
   constructor(
     message: string,
     public status = 400,
+    issues?: RuleIssue[],
   ) {
     super(message);
+    if (issues?.length) this.payload = { issues };
   }
 }
 
@@ -128,13 +139,17 @@ export async function listPipelineRules(
  * do MESMO pipeline; AUTOMATICO nunca para etapa terminal/de encerramento
  * (encerrar exige confirmação humana).
  */
-export async function savePipelineRules(
+/**
+ * Confere as regras contra o fluxo DO escritório: etapa ativa do MESMO fluxo e
+ * nada de AUTOMATICO para encerramento. Usada por salvar e por simular; recusa
+ * com TODOS os problemas, por categoria. Devolve só as regras com etapa.
+ */
+async function validatePipelineRules(
   pipelineId: number,
   rules: PipelineRuleInput[],
   tenantId: string,
-  actorId: number,
-  db: DbClient = prisma,
-): Promise<PipelineRuleDTO[]> {
+  db: DbClient,
+) {
   const pipeline = await db.legalActionPipeline.findFirst({
     where: { id: pipelineId, tenantId },
     select: { active: true },
@@ -148,25 +163,59 @@ export async function savePipelineRules(
       pipelineId,
       active: true,
     },
-    select: { id: true, key: true, name: true, isClosing: true },
+    select: {
+      id: true,
+      key: true,
+      name: true,
+      isClosing: true,
+      sortOrder: true,
+      active: true,
+    },
   });
   const byId = new Map(stages.map((stage) => [stage.id, stage]));
+  // Confere TODAS as regras antes de recusar: a tela marca cada linha com o
+  // próprio problema (antes parava na primeira, sem dizer qual).
+  const issues: RuleIssue[] = [];
   for (const rule of kept) {
     const stage = byId.get(rule.targetStageId!);
     if (!stage) {
-      throw new RulesError(
-        "Etapa de destino inválida: precisa ser uma etapa ativa deste fluxo.",
-      );
+      issues.push({
+        category: rule.category,
+        message:
+          "Etapa de destino inválida: precisa ser uma etapa ativa deste fluxo.",
+      });
+      continue;
     }
     if (
       rule.mode === "AUTOMATICO" &&
       (TERMINAL.includes(stage.key) || stage.isClosing)
     ) {
-      throw new RulesError(
-        `"${stage.name}" é etapa de encerramento: a regra pode sugerir, mas não mover sozinha.`,
-      );
+      issues.push({
+        category: rule.category,
+        message: `"${stage.name}" é etapa de encerramento: a regra pode sugerir, mas não movimentar automaticamente.`,
+      });
     }
   }
+  if (issues.length > 0) {
+    throw new RulesError(
+      issues.length === 1
+        ? issues[0].message
+        : `${issues.length} regras precisam de ajuste antes de salvar.`,
+      400,
+      issues,
+    );
+  }
+  return { kept, byId };
+}
+
+export async function savePipelineRules(
+  pipelineId: number,
+  rules: PipelineRuleInput[],
+  tenantId: string,
+  actorId: number,
+  db: DbClient = prisma,
+): Promise<PipelineRuleDTO[]> {
+  const { kept } = await validatePipelineRules(pipelineId, rules, tenantId, db);
   await runInTransaction(db, async (tx) => {
     await tx.pipelineRule.deleteMany({
       where: {
@@ -339,6 +388,198 @@ export async function applyRulesForPublication(
     outcome.suggested += created.count;
   }
   return outcome;
+}
+
+/* ------------------------------ simulação --------------------------------- */
+
+export const SIMULATION_DAYS = 30;
+const SIMULATION_MAX_PUBLICATIONS = 50;
+const SIMULATION_MAX_ITEMS = 100;
+
+export type SimulationOutcome =
+  "OBSERVARIA" | "SUGERIRIA" | "MOVERIA" | "SUGERIRIA_BLOQUEADA" | "SEM_EFEITO";
+
+export interface SimulationItem {
+  publicationId: number;
+  availableAt: Date;
+  category: string;
+  processId: number;
+  actionId: number;
+  fromStage: string;
+  toStage: string;
+  outcome: SimulationOutcome;
+  /** Por que não moveria (guarda) ou por que não teria efeito. */
+  reason: string | null;
+}
+
+export interface SimulationResult {
+  days: number;
+  publications: number;
+  automationEnabled: boolean;
+  summary: Record<SimulationOutcome, number>;
+  items: SimulationItem[];
+  /** Mais itens do que os devolvidos (a lista é cortada). */
+  truncated: boolean;
+}
+
+/**
+ * O que as regras ENVIADAS (podem estar só no rascunho) fariam com as
+ * publicações vinculadas dos últimos `SIMULATION_DAYS` dias, nas ações do
+ * fluxo. SOMENTE LEITURA: não cria sugestão, não move, não audita. Mesmas
+ * decisões de `applyRulesForPublication` (mesma `automaticGuard`); só vale
+ * para publicações do monitoramento contratado — a consulta pública por OAB
+ * não é gravada e não passa pelas regras. Não devolve texto de publicação.
+ */
+export async function simulatePipelineRules(
+  pipelineId: number,
+  rules: PipelineRuleInput[],
+  tenantId: string,
+  db: DbClient = prisma,
+  now = new Date(),
+): Promise<SimulationResult> {
+  const { kept, byId } = await validatePipelineRules(
+    pipelineId,
+    rules,
+    tenantId,
+    db,
+  );
+  const summary: Record<SimulationOutcome, number> = {
+    OBSERVARIA: 0,
+    SUGERIRIA: 0,
+    MOVERIA: 0,
+    SUGERIRIA_BLOQUEADA: 0,
+    SEM_EFEITO: 0,
+  };
+  const { automationEnabled } = await getAutomationSwitches(tenantId);
+  const empty = {
+    days: SIMULATION_DAYS,
+    publications: 0,
+    automationEnabled,
+    summary,
+    items: [],
+    truncated: false,
+  };
+  if (!kept.length) return empty;
+  const ruleOf = new Map(kept.map((rule) => [rule.category, rule]));
+
+  const since = new Date(now.getTime() - SIMULATION_DAYS * 86_400_000);
+  const publications = await db.courtPublication.findMany({
+    where: {
+      tenantId,
+      processId: { not: null },
+      availableAt: { gte: since },
+      category: { in: [...ruleOf.keys()] },
+    },
+    orderBy: { availableAt: "desc" },
+    take: SIMULATION_MAX_PUBLICATIONS,
+    select: { id: true, processId: true, category: true, availableAt: true },
+  });
+  if (!publications.length) return empty;
+
+  const actions = await db.legalAction.findMany({
+    where: {
+      tenantId,
+      processId: { in: [...new Set(publications.map((p) => p.processId!))] },
+      stage: { pipelineId, key: { notIn: [...TERMINAL] } },
+    },
+    select: {
+      id: true,
+      processId: true,
+      stageId: true,
+      workflowInstanceId: true,
+      stage: { select: { name: true, sortOrder: true } },
+    },
+  });
+  const actionIds = actions.map((action) => action.id);
+  const existing = actionIds.length
+    ? await db.publicationSuggestion.findMany({
+        where: {
+          tenantId,
+          actionId: { in: actionIds },
+          OR: [
+            { publicationId: { in: publications.map((p) => p.id) } },
+            { status: "PENDENTE" },
+          ],
+        },
+        select: {
+          publicationId: true,
+          actionId: true,
+          toStageId: true,
+          status: true,
+        },
+      })
+    : [];
+  const handled = new Set(
+    existing.map((row) => `${row.publicationId}:${row.actionId}`),
+  );
+  const pendingTo = new Set(
+    existing
+      .filter((row) => row.status === "PENDENTE")
+      .map((row) => `${row.actionId}:${row.toStageId}`),
+  );
+
+  const items: SimulationItem[] = [];
+  let total = 0;
+  for (const publication of publications) {
+    const rule = ruleOf.get(publication.category as PublicationCategory)!;
+    const target = byId.get(rule.targetStageId!)!;
+    for (const action of actions) {
+      if (action.processId !== publication.processId) continue;
+      let outcome: SimulationOutcome;
+      let reason: string | null = null;
+      if (target.id === action.stageId) {
+        outcome = "SEM_EFEITO";
+        reason = "A ação já está nesta etapa.";
+      } else if (handled.has(`${publication.id}:${action.id}`)) {
+        outcome = "SEM_EFEITO";
+        reason = "Esta publicação já foi tratada para esta ação.";
+      } else if (rule.mode === "OBSERVAR") {
+        outcome = "OBSERVARIA";
+      } else {
+        if (rule.mode === "AUTOMATICO") {
+          reason = await automaticGuard({
+            automationEnabled,
+            action,
+            target,
+            availableAt: publication.availableAt,
+            tenantId,
+            db,
+          });
+        }
+        if (rule.mode === "AUTOMATICO" && !reason) {
+          outcome = "MOVERIA";
+        } else if (pendingTo.has(`${action.id}:${target.id}`)) {
+          outcome = "SEM_EFEITO";
+          reason = "Já existe sugestão pendente para esta etapa.";
+        } else {
+          outcome = reason ? "SUGERIRIA_BLOQUEADA" : "SUGERIRIA";
+        }
+      }
+      summary[outcome] += 1;
+      total += 1;
+      if (items.length < SIMULATION_MAX_ITEMS) {
+        items.push({
+          publicationId: publication.id,
+          availableAt: publication.availableAt,
+          category: publication.category,
+          processId: publication.processId!,
+          actionId: action.id,
+          fromStage: action.stage.name,
+          toStage: target.name,
+          outcome,
+          reason,
+        });
+      }
+    }
+  }
+  return {
+    days: SIMULATION_DAYS,
+    publications: publications.length,
+    automationEnabled,
+    summary,
+    items,
+    truncated: total > items.length,
+  };
 }
 
 async function automaticGuard(args: {
