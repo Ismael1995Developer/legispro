@@ -19,6 +19,7 @@ import {
 } from "@/lib/dados/export-queries";
 import { recordExportBatch } from "@/lib/dados/repository";
 import { xlsxResponse } from "@/lib/dados/route-helpers";
+import { isResourceEnabled } from "@/lib/modules/entitlements";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -40,10 +41,18 @@ export async function POST(_req: NextRequest) {
       );
     }
 
+    // Processos e Acordos só entram se o plano tiver o módulo de Processos;
+    // sem ele a planilha sai só com Clientes (a aba vazia continua no arquivo).
+    const withProcesses = isResourceEnabled(tenant.modules, "processes");
+    const withAgreements = isResourceEnabled(tenant.modules, "agreements");
     const [clientIds, processIds, agreementIds] = await Promise.all([
       findClientIdsForExport({}, tenant.tenantId),
-      findProcessIdsForExport({}, tenant.tenantId),
-      findAgreementIdsForExport({}, tenant.tenantId),
+      withProcesses
+        ? findProcessIdsForExport({}, tenant.tenantId)
+        : Promise.resolve([] as number[]),
+      withAgreements
+        ? findAgreementIdsForExport({}, tenant.tenantId)
+        : Promise.resolve([] as number[]),
     ]);
 
     const [clientRecords, processRecords, agreementRecords] = await Promise.all(

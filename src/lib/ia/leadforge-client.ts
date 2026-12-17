@@ -178,6 +178,15 @@ export interface ExtrasView {
     yearlyCents: number | null;
   }[];
   services: { key: string; label: string; amountCents: number }[];
+  /**
+   * Preço de cada plano NA VERSÃO DO ESCRITÓRIO (a mesma que a cobrança usa).
+   * Ausente = LeadForge antiga: a tela cai na oferta pública.
+   */
+  plans?: {
+    code: "free" | "plus" | "premium";
+    monthlyCents: number | null;
+    yearlyCents: number | null;
+  }[];
 }
 
 export function fetchPlanoView(

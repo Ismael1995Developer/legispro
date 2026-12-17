@@ -9,6 +9,10 @@ import {
   type EntityKind,
 } from "./types";
 import { ALLOWED_UPLOAD_MIME } from "./limits";
+import {
+  assertResourceEnabled,
+  type TenantModules,
+} from "@/lib/modules/entitlements";
 
 export { ENTITY_SLUGS };
 
@@ -23,6 +27,34 @@ export function resolveEntityFromSlug(slug: string): EntityKind {
     );
   }
   return SLUG_TO_ENTITY[slug];
+}
+
+/** Recurso de permissão (e de plano) de cada entidade importável. */
+export const ENTITY_RESOURCE: Record<EntityKind, string> = {
+  Client: "clients",
+  Process: "processes",
+  Agreement: "agreements",
+};
+
+/**
+ * O plano do escritório inclui o módulo da entidade? Sem isto, a importação
+ * e a exportação em massa davam acesso a Processos e Acordos a quem só tem o
+ * Essencial. Lança 403 com o nome do módulo.
+ */
+export function assertEntityModule(
+  tenant: { modules: TenantModules },
+  entityType: EntityKind,
+): void {
+  assertResourceEnabled(tenant.modules, ENTITY_RESOURCE[entityType]);
+}
+
+/** A importação completa (Clientes + Processos + Acordos) exige os três. */
+export function assertFullBaseModules(tenant: {
+  modules: TenantModules;
+}): void {
+  for (const entity of Object.keys(ENTITY_RESOURCE) as EntityKind[]) {
+    assertEntityModule(tenant, entity);
+  }
 }
 
 export function xlsxResponse(buffer: Buffer, fileName: string): NextResponse {

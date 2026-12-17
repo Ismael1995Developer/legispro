@@ -7,6 +7,7 @@ import { getImportBatch } from "@/lib/dados/repository";
 import {
   parseBatchId,
   requireBatchForEntity,
+  assertEntityModule,
   resolveEntityFromSlug,
 } from "@/lib/dados/route-helpers";
 import { mapearBodySchema } from "@/lib/dados/validation";
@@ -31,6 +32,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     const tenant = await resolveTenantContext(user);
     const { entidade, batchId: batchIdParam } = await params;
     const entityType = resolveEntityFromSlug(entidade);
+    assertEntityModule(tenant, entityType);
     const batchId = parseBatchId(batchIdParam);
     const batch = await requireBatchForEntity(
       batchId,

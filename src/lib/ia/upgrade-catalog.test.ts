@@ -89,15 +89,105 @@ describe("catálogo de upgrade", () => {
       "Premium",
     ]);
     expect(catalog.upgrades[0]?.href).toContain("plano=plus");
+    // A LeadForge respondeu: valem só os itens da versão do escritório. Os
+    // da oferta pública (outro plano, outro preço) não se somam a eles.
+    expect(catalog.addons).toEqual([]);
+    expect(catalog.services.map((item) => item.key)).toEqual(["treinamento"]);
+    expect(
+      catalog.services.every((item) => item.href?.includes("servico=")),
+    ).toBe(true);
+  });
+
+  it("sem resposta da LeadForge cai na oferta pública inteira do plano", () => {
+    const catalog = composeUpgradeCatalog({
+      offer,
+      extras: null,
+      plano: {
+        subscription: { packageCode: "free", packageLabel: "Essencial" },
+        addons: [],
+      },
+      modules: ["essencial"],
+      planoUrl: "https://lf.test/conta/plano?produto=erp_juridico",
+      checkoutBase: "https://lf.test",
+    });
     expect(catalog.addons.map((item) => item.key)).toEqual(["sij"]);
     expect(catalog.services.map((item) => item.key)).toEqual([
       "treinamento",
       "planilha",
       "migracao",
     ]);
-    expect(
-      catalog.services.every((item) => item.href?.includes("servico=")),
-    ).toBe(true);
+  });
+
+  it("preço do plano e do extra é o da versão do escritório, não o da oferta nova", () => {
+    const catalog = composeUpgradeCatalog({
+      offer,
+      extras: {
+        addons: [
+          {
+            key: "sij",
+            label: "Publicações e intimações",
+            summary: null,
+            monthlyCents: 3900,
+          },
+        ],
+        services: [],
+        plans: [
+          { code: "plus", monthlyCents: 15900, yearlyCents: null },
+          { code: "premium", monthlyCents: 29900, yearlyCents: null },
+        ],
+      },
+      plano: {
+        subscription: { packageCode: "free", packageLabel: "Essencial" },
+        addons: [],
+      },
+      modules: ["essencial"],
+      planoUrl: "https://lf.test/conta/plano",
+      checkoutBase: "https://lf.test",
+    });
+    expect(catalog.upgrades.map((item) => item.priceCents)).toEqual([
+      15900, 29900,
+    ]);
+    expect(catalog.plans.find((p) => p.code === "plus")?.monthlyCents).toBe(
+      15900,
+    );
+    expect(catalog.addons.map((item) => item.priceCents)).toEqual([3900]);
+  });
+
+  it("extra fora de venda ou de outro plano não aparece na oferta pública", () => {
+    const catalog = composeUpgradeCatalog({
+      offer: {
+        ...offer,
+        addons: [
+          ...offer.addons,
+          {
+            key: "monitoramento",
+            label: "Monitoramento avançado",
+            summary: null,
+            packages: ["free"],
+            monthlyCents: 9900,
+            yearlyCents: null,
+            onSale: false,
+          },
+          {
+            key: "premium-extra",
+            label: "Extra do Premium",
+            summary: null,
+            packages: ["premium"],
+            monthlyCents: 1000,
+            yearlyCents: null,
+          },
+        ],
+      },
+      extras: null,
+      plano: {
+        subscription: { packageCode: "free", packageLabel: "Essencial" },
+        addons: [],
+      },
+      modules: ["essencial"],
+      planoUrl: "https://lf.test/conta/plano",
+      checkoutBase: "https://lf.test",
+    });
+    expect(catalog.addons.map((item) => item.key)).toEqual(["sij"]);
   });
 
   it("serviço já contratado no plano fica liberado", () => {

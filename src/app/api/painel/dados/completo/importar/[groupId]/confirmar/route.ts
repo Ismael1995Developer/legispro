@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { requireImportAccess } from "@/lib/auth";
 import { resolveTenantContext } from "@/lib/tenant/context";
+import { assertFullBaseModules } from "@/lib/dados/route-helpers";
 import { handleApiError } from "@/lib/api";
 import { claimGroupForExecution } from "@/lib/dados/repository";
 import { getGroupBatches, runGroupExecution } from "@/lib/dados/full-import";
@@ -23,6 +24,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   try {
     const user = await requireImportAccess();
     const tenant = await resolveTenantContext(user);
+    assertFullBaseModules(tenant);
     const { groupId } = await params;
     const batches = await getGroupBatches(groupId, tenant.tenantId);
     if (batches.length !== 3) {

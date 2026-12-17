@@ -93,7 +93,11 @@ export async function GET() {
         }
       }
     }
-    const catalog = buildMarketplace({ offer, plan });
+    const catalog = buildMarketplace({
+      offer,
+      plan,
+      ownAddons: extras?.addons ?? null,
+    });
     const remote = await fetchPublishedModules();
     const upgrade = composeUpgradeCatalog({
       offer,

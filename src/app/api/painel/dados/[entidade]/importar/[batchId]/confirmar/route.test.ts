@@ -23,6 +23,7 @@ vi.mock("@/lib/dados/repository", () => ({
 vi.mock("@/lib/dados/route-helpers", () => ({
   parseBatchId: (v: string) => Number(v),
   resolveEntityFromSlug: () => "AGREEMENT",
+  assertEntityModule: () => undefined,
   requireBatchForEntity,
 }));
 
