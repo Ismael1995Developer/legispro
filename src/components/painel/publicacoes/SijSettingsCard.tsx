@@ -1,112 +1,152 @@
 "use client";
 
 /**
- * Configurações → Integrações → SIJ. O token é da PLATAFORMA (master); aqui só
- * aparece se a integração está ativa. OAB dos advogados (sem ela não roda),
- * teste de conexão, interruptores (automação geral e pausa da sincronização),
- * regras POR FLUXO (categoria → etapa + modo) e as últimas execuções.
+ * Configurações → Monitoramento jurídico. O acesso ao fornecedor é da
+ * PLATAFORMA (master); aqui o admin do escritório vê a situação, liga/pausa,
+ * configura as regras POR FLUXO (categoria → etapa + modo) e consulta o
+ * histórico. Três áreas: Visão geral, Regras de automação e Histórico.
+ *
+ * Segurança: tudo é revalidado no servidor (admin, tenant, plano, etapa ativa
+ * do fluxo, encerramento). Ligar a movimentação automática exige confirmação
+ * aqui E no backend (`confirmAutomation`). Pausar não apaga nada.
  */
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Inbox, Loader2 } from "lucide-react";
-import { formatDateTimeBR } from "@/lib/datas";
-import SijForaDoPlano from "@/components/painel/publicacoes/SijForaDoPlano";
+import {
+  AlertCircle,
+  CheckCircle2,
+  History,
+  Info,
+  LayoutDashboard,
+  Workflow,
+} from "lucide-react";
+import ForaDoPlanoMonitoramento from "./monitoramento/ForaDoPlano";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { formatTimeBR } from "@/lib/datas";
+import {
+  changedCategories,
+  draftOf,
+  draftProblems,
+  newlyAutomatic,
+  rulesPayload,
+  simulationKey,
+  type Draft,
+  type DraftRule,
+  type SijState,
+  type SimulationResult,
+} from "./monitoramento/model";
+import VisaoGeral from "./monitoramento/VisaoGeral";
+import RegrasAutomacao from "./monitoramento/RegrasAutomacao";
+import Historico from "./monitoramento/Historico";
 
-interface Run {
-  id: number;
-  trigger: string;
-  status: string;
-  startedAt: string;
-  fetched: number;
-  created: number;
-  linked: number;
-  suggested: number;
-  applied: number;
-  errorMessage: string | null;
-  triggeredBy: { name: string } | null;
+type Tab = "visao" | "regras" | "historico";
+type Notice = { tone: "success" | "error" | "info"; text: string };
+type Pending =
+  | { kind: "automation" }
+  | { kind: "save-auto"; labels: string[] }
+  | { kind: "switch-pipeline"; to: string };
+
+const TABS = [
+  {
+    value: "visao" as const,
+    label: "Visão geral",
+    short: "Visão geral",
+    icon: <LayoutDashboard className="h-4 w-4" aria-hidden />,
+  },
+  {
+    value: "regras" as const,
+    label: "Regras de automação",
+    short: "Regras",
+    icon: <Workflow className="h-4 w-4" aria-hidden />,
+  },
+  {
+    value: "historico" as const,
+    label: "Histórico",
+    short: "Histórico",
+    icon: <History className="h-4 w-4" aria-hidden />,
+  },
+];
+
+function scrollToRule(category: string | undefined) {
+  if (!category) return;
+  // `scroll-mt-24` na linha: o cabeçalho azul (sticky, 64 px) não a cobre.
+  document
+    .getElementById(`regra-${category}`)
+    ?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-type Mode = "OBSERVAR" | "SUGERIR" | "AUTOMATICO";
-
-interface PipelineState {
-  id: number;
-  key: string;
-  name: string;
-  stages: Array<{ id: number; key: string; name: string; isClosing: boolean }>;
-  rules: Array<{ category: string; targetStageId: number; mode: Mode }>;
-}
-
-interface SijState {
-  configured: boolean;
-  oab: {
-    count: number;
-    missing: Array<{ kind: "USER" | "LAWYER"; id: number; name: string }>;
-  };
-  categories: Array<{ key: string; label: string }>;
-  pipelines: PipelineState[];
-  switches: { automationEnabled: boolean; syncPaused: boolean };
-  runs: Run[];
-}
-
-type Draft = Record<string, { targetStageId: string; mode: Mode }>;
-
-const RUN_STATUS: Record<string, { label: string; className: string }> = {
-  OK: { label: "OK", className: "text-emerald-700" },
-  PARTIAL: { label: "Parcial", className: "text-amber-700" },
-  FAILED: { label: "Falhou", className: "text-rose-700" },
-  RUNNING: { label: "Em andamento", className: "text-sky-700" },
-};
-
-const MODE_LABELS: Record<Mode, string> = {
-  OBSERVAR: "Só observar",
-  SUGERIR: "Sugerir",
-  AUTOMATICO: "Mover sozinha",
-};
-
-const TERMINAL = ["CONCLUIDA", "CANCELADA"];
-
-function draftOf(pipeline: PipelineState | undefined): Draft {
-  const draft: Draft = {};
-  for (const rule of pipeline?.rules ?? []) {
-    draft[rule.category] = {
-      targetStageId: String(rule.targetStageId),
-      mode: rule.mode,
-    };
-  }
-  return draft;
+function Skeleton() {
+  const bar = "rounded bg-gray-200 motion-safe:animate-pulse";
+  return (
+    <div
+      aria-busy="true"
+      aria-label="Carregando o monitoramento"
+      className="space-y-5"
+    >
+      <div className={`h-10 w-80 max-w-full ${bar}`} />
+      <div className={`h-24 rounded-xl ${bar}`} />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className={`h-24 rounded-xl ${bar}`} />
+        ))}
+      </div>
+      <div className={`h-40 rounded-xl ${bar}`} />
+    </div>
+  );
 }
 
 export default function SijSettingsCard() {
   const [state, setState] = useState<SijState | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // Feature-043: monitoramento fora do plano (Basic sem o extra).
+  const [foraDoPlano, setForaDoPlano] = useState(false);
+  const [tab, setTab] = useState<Tab>("visao");
   const [pipelineId, setPipelineId] = useState("");
   const [draft, setDraft] = useState<Draft>({});
+  const [serverIssues, setServerIssues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(
+  const [busySwitch, setBusySwitch] = useState<"automation" | "pause" | null>(
     null,
   );
-  // Feature-043: SIJ fora do plano (Basic sem o extra).
-  const [foraDoPlano, setForaDoPlano] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const [simulation, setSimulation] = useState<SimulationResult | null>(null);
+  const [simulatedKey, setSimulatedKey] = useState("");
+  const [simulating, setSimulating] = useState(false);
 
   const load = useCallback(async (keepPipeline?: string) => {
-    const res = await fetch("/api/painel/integracoes/sij", {
-      cache: "no-store",
-    });
-    if (!res.ok) return;
-    const raw = (await res.json()) as SijState | { entitled: false };
-    if ("entitled" in raw && raw.entitled === false) {
-      setForaDoPlano(true);
-      return;
+    setLoadError(null);
+    try {
+      const res = await fetch("/api/painel/integracoes/sij", {
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setLoadError(
+          body.error ?? "Não foi possível carregar o monitoramento.",
+        );
+        return;
+      }
+      const raw = (await res.json()) as SijState | { entitled: false };
+      if ("entitled" in raw && raw.entitled === false) {
+        setForaDoPlano(true);
+        return;
+      }
+      const body = raw as SijState;
+      setForaDoPlano(false);
+      setState(body);
+      const chosen =
+        body.pipelines.find((p) => String(p.id) === keepPipeline) ??
+        body.pipelines.find((p) => p.key === "GERAL") ??
+        body.pipelines[0];
+      setPipelineId(chosen ? String(chosen.id) : "");
+      setDraft(draftOf(chosen));
+      setServerIssues({});
+    } catch {
+      setLoadError("Erro de rede ao carregar o monitoramento.");
     }
-    const body = raw as SijState;
-    setForaDoPlano(false);
-    setState(body);
-    const chosen =
-      body.pipelines.find((p) => String(p.id) === keepPipeline) ??
-      body.pipelines.find((p) => p.key === "GERAL") ??
-      body.pipelines[0];
-    setPipelineId(chosen ? String(chosen.id) : "");
-    setDraft(draftOf(chosen));
   }, []);
 
   useEffect(() => {
@@ -117,385 +157,454 @@ export default function SijSettingsCard() {
     () => state?.pipelines.find((p) => String(p.id) === pipelineId),
     [state, pipelineId],
   );
+  const saved = useMemo(() => draftOf(pipeline), [pipeline]);
+  const changed = useMemo(
+    () => changedCategories(draft, saved),
+    [draft, saved],
+  );
+  const problems = useMemo(
+    () => ({
+      ...serverIssues,
+      ...(pipeline ? draftProblems(draft, pipeline) : {}),
+    }),
+    [serverIssues, draft, pipeline],
+  );
+  const dirty = changed.length > 0;
+
+  // Alterações não salvas: o navegador avisa ao fechar/recarregar a página.
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const labelOf = useCallback(
+    (key: string) => state?.categories.find((c) => c.key === key)?.label ?? key,
+    [state],
+  );
 
   async function test() {
     setTesting(true);
-    setMessage(null);
+    setNotice(null);
     try {
       const res = await fetch("/api/painel/integracoes/sij/teste", {
         method: "POST",
       });
-      const body = await res.json();
-      setMessage(
+      const body = await res.json().catch(() => ({}));
+      setNotice(
         body.ok
           ? {
-              ok: true,
-              text: `Conectado${body.officeName ? ` (${body.officeName})` : ""} — ${body.totalLast7Days} publicação(ões) nos últimos 7 dias.`,
+              tone: "success",
+              text: `Conexão funcionando${body.officeName ? ` (${body.officeName})` : ""}: ${body.totalLast7Days ?? 0} publicação(ões) nos últimos 7 dias.`,
             }
           : {
-              ok: false,
-              text: body.message ?? body.error ?? "Falha no teste.",
+              tone: "error",
+              text: body.message ?? body.error ?? "Falha no teste de conexão.",
             },
       );
     } catch {
-      setMessage({ ok: false, text: "Erro de rede no teste de conexão." });
+      setNotice({ tone: "error", text: "Erro de rede no teste de conexão." });
     } finally {
       setTesting(false);
     }
   }
 
-  async function toggle(patch: Partial<SijState["switches"]>) {
-    setMessage(null);
-    const res = await fetch("/api/painel/integracoes/sij", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(patch),
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setMessage({ ok: false, text: body.error ?? "Não foi possível salvar." });
-      return;
-    }
-    setState((current) =>
-      current ? { ...current, switches: body.switches } : current,
-    );
-  }
-
-  async function save() {
-    if (!pipeline) return;
-    setSaving(true);
-    setMessage(null);
+  async function patchSwitches(
+    patch: {
+      automationEnabled?: boolean;
+      syncPaused?: boolean;
+      confirmAutomation?: true;
+    },
+    which: "automation" | "pause",
+    success: string,
+  ) {
+    setBusySwitch(which);
+    setNotice(null);
     try {
-      const rules = Object.entries(draft)
-        .filter(([, rule]) => rule.targetStageId)
-        .map(([category, rule]) => ({
-          category,
-          targetStageId: Number(rule.targetStageId),
-          mode: rule.mode,
-        }));
       const res = await fetch("/api/painel/integracoes/sij", {
-        method: "PUT",
+        method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ pipelineId: pipeline.id, rules }),
+        body: JSON.stringify(patch),
       });
-      const body = await res.json();
+      const body = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setMessage({
-          ok: false,
+        setNotice({
+          tone: "error",
           text: body.error ?? "Não foi possível salvar.",
         });
         return;
       }
-      setMessage({
-        ok: true,
-        text: `Regras de "${pipeline.name}" salvas. Valem para as próximas publicações vinculadas.`,
+      setState((current) =>
+        current ? { ...current, switches: body.switches } : current,
+      );
+      setNotice({ tone: "success", text: success });
+    } catch {
+      setNotice({ tone: "error", text: "Erro de rede. Nada foi alterado." });
+    } finally {
+      setBusySwitch(null);
+    }
+  }
+
+  function toggleAutomation(value: boolean) {
+    if (value) {
+      setPending({ kind: "automation" });
+      return;
+    }
+    void patchSwitches(
+      { automationEnabled: false },
+      "automation",
+      "Movimentação automática desligada: as regras automáticas passam a só sugerir.",
+    );
+  }
+
+  function togglePause(value: boolean) {
+    void patchSwitches(
+      { syncPaused: value },
+      "pause",
+      value
+        ? "Monitoramento pausado. Nada foi apagado: publicações, regras e histórico continuam disponíveis."
+        : "Monitoramento retomado. A próxima atualização automática volta a buscar publicações.",
+    );
+  }
+
+  function changeRule(category: string, rule: DraftRule) {
+    setDraft((current) => ({ ...current, [category]: rule }));
+    setServerIssues((current) => {
+      if (!(category in current)) return current;
+      const next = { ...current };
+      delete next[category];
+      return next;
+    });
+    setNotice((current) => (current?.tone === "success" ? null : current));
+  }
+
+  function selectPipeline(id: string) {
+    if (dirty) {
+      setPending({ kind: "switch-pipeline", to: id });
+      return;
+    }
+    applyPipeline(id);
+  }
+
+  function applyPipeline(id: string) {
+    setPipelineId(id);
+    setDraft(draftOf(state?.pipelines.find((p) => String(p.id) === id)));
+    setServerIssues({});
+    setNotice(null);
+    setSimulation(null);
+  }
+
+  /** Simula o RASCUNHO (salvo ou não) — o servidor só lê, nada é gravado. */
+  async function simulate() {
+    if (!pipeline) return;
+    const local = draftProblems(draft, pipeline);
+    const first = Object.keys(local)[0];
+    if (first) {
+      setNotice({
+        tone: "error",
+        text: "Corrija as regras marcadas antes de simular.",
       });
+      scrollToRule(first);
+      return;
+    }
+    setSimulating(true);
+    setNotice(null);
+    const key = simulationKey(pipelineId, draft);
+    try {
+      const res = await fetch("/api/painel/integracoes/sij/simulacao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pipelineId: pipeline.id,
+          rules: rulesPayload(draft),
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const issues = Array.isArray(body.issues)
+          ? (body.issues as Array<{ category: string; message: string }>)
+          : [];
+        setServerIssues(
+          Object.fromEntries(issues.map((i) => [i.category, i.message])),
+        );
+        setNotice({
+          tone: "error",
+          text: body.error ?? "Não foi possível simular as regras.",
+        });
+        scrollToRule(issues[0]?.category);
+        return;
+      }
+      setSimulation(body as SimulationResult);
+      setSimulatedKey(key);
+      requestAnimationFrame(() =>
+        document
+          .getElementById("simulacao-regras")
+          ?.scrollIntoView({ behavior: "smooth", block: "start" }),
+      );
+    } catch {
+      setNotice({ tone: "error", text: "Erro de rede ao simular as regras." });
+    } finally {
+      setSimulating(false);
+    }
+  }
+
+  function requestSave() {
+    if (!pipeline || !state) return;
+    const local = draftProblems(draft, pipeline);
+    const keys = Object.keys(local);
+    if (keys.length > 0) {
+      setNotice({
+        tone: "error",
+        text:
+          keys.length === 1
+            ? `Ajuste a regra "${labelOf(keys[0])}" antes de salvar.`
+            : `Ajuste ${keys.length} regras marcadas antes de salvar.`,
+      });
+      scrollToRule(keys[0]);
+      return;
+    }
+    const automatic = newlyAutomatic(draft, saved);
+    if (automatic.length > 0 && state.switches.automationEnabled) {
+      setPending({ kind: "save-auto", labels: automatic.map(labelOf) });
+      return;
+    }
+    void save();
+  }
+
+  async function save() {
+    if (!pipeline || !state) return;
+    setSaving(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/painel/integracoes/sij", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          pipelineId: pipeline.id,
+          rules: rulesPayload(draft),
+        }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const issues = Array.isArray(body.issues)
+          ? (body.issues as Array<{ category: string; message: string }>)
+          : [];
+        setServerIssues(
+          Object.fromEntries(issues.map((i) => [i.category, i.message])),
+        );
+        setNotice({
+          tone: "error",
+          text: body.error ?? "Não foi possível salvar as regras.",
+        });
+        scrollToRule(issues[0]?.category);
+        return;
+      }
+      const automatic = newlyAutomatic(draft, saved);
       await load(String(pipeline.id));
+      setNotice({
+        tone: "success",
+        text:
+          `Regras de "${pipeline.name}" salvas às ${formatTimeBR(new Date())}. Valem para as próximas publicações vinculadas.` +
+          (automatic.length > 0 && !state.switches.automationEnabled
+            ? " As regras automáticas ficam como sugestão até a movimentação automática ser ligada."
+            : ""),
+      });
+    } catch {
+      setNotice({
+        tone: "error",
+        text: "Erro de rede. As regras não foram salvas.",
+      });
     } finally {
       setSaving(false);
     }
   }
 
-  if (foraDoPlano) {
-    // Configurações é área só de ADMIN: ele pode contratar.
+  if (foraDoPlano) return <ForaDoPlanoMonitoramento />;
+
+  if (loadError && !state) {
     return (
-      <div className="overflow-hidden rounded-xl border border-amber-100">
-        <SijForaDoPlano podeContratar />
-      </div>
-    );
-  }
-
-  if (!state) {
-    return (
-      <div className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white p-4 text-sm text-gray-400">
-        <Loader2 className="h-4 w-4 animate-spin" /> Carregando…
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-4 rounded-xl border border-gray-200 bg-white p-4">
-      <div className="flex items-start gap-3">
-        <span className="shrink-0 rounded-lg bg-indigo-100 p-2 text-indigo-700">
-          <Inbox className="h-4 w-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="text-sm text-gray-900">
-            <strong className="font-semibold">
-              Monitoramento jurídico: publicações e intimações
-            </strong>
-          </p>
-          <p className="mt-0.5 text-xs text-gray-500">
-            Atualização automática 2x/dia (08h e 14h), com as comunicações
-            entregues em Atualizações processuais. Situação:{" "}
-            {state.configured ? (
-              <span className="text-emerald-700">
-                ativa (gerenciada pela plataforma)
-              </span>
-            ) : (
-              <span className="text-rose-700">
-                não ativada pela plataforma — fale com o suporte
-              </span>
-            )}
-            .
-          </p>
-          {state.oab.count === 0 ? (
-            <p
-              role="alert"
-              className="mt-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800"
-            >
-              O monitoramento <strong>só funciona com a OAB cadastrada</strong>.
-              Informe a OAB (número e UF) de ao menos um advogado em Usuários,
-              ou no cadastro de advogados parceiros.
-            </p>
-          ) : (
-            state.oab.missing.length > 0 && (
-              <p className="mt-2 text-xs text-gray-500">
-                {state.oab.count} OAB cadastrada(s). Sem OAB:{" "}
-                {state.oab.missing.map((person) => person.name).join(", ")} — as
-                publicações deles não serão identificadas.
-              </p>
-            )
-          )}
-          <button
-            type="button"
-            onClick={test}
-            disabled={testing || !state.configured}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-gray-200 px-3 py-1.5 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
-          >
-            {testing && <Loader2 className="h-4 w-4 animate-spin" />}
-            Testar conexão
-          </button>
-        </div>
-      </div>
-
-      <div className="space-y-2 rounded-lg border border-gray-100 bg-gray-50 p-3">
-        <label className="flex items-start gap-2 text-sm text-gray-800">
-          <input
-            type="checkbox"
-            checked={state.switches.automationEnabled}
-            onChange={(event) =>
-              void toggle({ automationEnabled: event.target.checked })
-            }
-            className="mt-0.5"
-          />
-          <span>
-            Permitir que regras marcadas como &quot;Mover sozinha&quot; movam os
-            cards
-            <span className="block text-xs text-gray-500">
-              Desligado: essas regras só sugerem. Ligado: movem na hora, com
-              auditoria e botão &quot;Desfazer&quot; — nunca para etapa de
-              encerramento, nunca para trás e nunca com publicação mais antiga
-              que a última mudança do card.
-            </span>
-          </span>
-        </label>
-        <label className="flex items-start gap-2 text-sm text-gray-800">
-          <input
-            type="checkbox"
-            checked={state.switches.syncPaused}
-            onChange={(event) =>
-              void toggle({ syncPaused: event.target.checked })
-            }
-            className="mt-0.5"
-          />
-          <span>
-            Pausar a atualização do monitoramento
-            <span className="block text-xs text-gray-500">
-              A atualização automática e o botão &quot;Atualizar agora&quot; não
-              buscam nada enquanto estiver pausado. O que já foi recebido
-              continua disponível.
-            </span>
-          </span>
-        </label>
-      </div>
-
-      <div>
-        <p className="text-sm text-gray-900">
-          <strong className="font-semibold">Regras por fluxo</strong>
-        </p>
-        <p className="mt-0.5 text-xs text-gray-500">
-          Para cada categoria de publicação, a etapa de destino das ações DESTE
-          fluxo e o que fazer: só observar (registra o que faria), sugerir
-          (alguém aprova) ou mover sozinha.
-        </p>
-        <label className="mt-2 flex items-center gap-2 text-sm text-gray-600">
-          Fluxo
-          <select
-            value={pipelineId}
-            onChange={(event) => {
-              setPipelineId(event.target.value);
-              setDraft(
-                draftOf(
-                  state.pipelines.find(
-                    (p) => String(p.id) === event.target.value,
-                  ),
-                ),
-              );
-            }}
-            className="rounded-lg border border-gray-200 px-2 py-1.5 text-sm"
-          >
-            {state.pipelines.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {pipeline && (
-          <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-gray-500">
-                <tr>
-                  <th className="py-1 pr-3">Categoria</th>
-                  <th className="py-1 pr-3">Etapa de destino</th>
-                  <th className="py-1 pr-3">Modo</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 text-gray-700">
-                {state.categories.map((category) => {
-                  const rule = draft[category.key] ?? {
-                    targetStageId: "",
-                    mode: "SUGERIR" as Mode,
-                  };
-                  const target = pipeline.stages.find(
-                    (stage) => String(stage.id) === rule.targetStageId,
-                  );
-                  const closing =
-                    !!target &&
-                    (target.isClosing || TERMINAL.includes(target.key));
-                  return (
-                    <tr key={category.key}>
-                      <td className="py-1 pr-3">{category.label}</td>
-                      <td className="py-1 pr-3">
-                        <select
-                          value={rule.targetStageId}
-                          aria-label={`Etapa para ${category.label}`}
-                          onChange={(event) =>
-                            setDraft((current) => ({
-                              ...current,
-                              [category.key]: {
-                                ...rule,
-                                targetStageId: event.target.value,
-                              },
-                            }))
-                          }
-                          className="w-48 rounded-lg border border-gray-200 px-2 py-1 text-xs"
-                        >
-                          <option value="">— sem regra —</option>
-                          {pipeline.stages.map((stage) => (
-                            <option key={stage.id} value={stage.id}>
-                              {stage.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-1 pr-3">
-                        <select
-                          value={rule.mode}
-                          disabled={!rule.targetStageId}
-                          aria-label={`Modo para ${category.label}`}
-                          onChange={(event) =>
-                            setDraft((current) => ({
-                              ...current,
-                              [category.key]: {
-                                ...rule,
-                                mode: event.target.value as Mode,
-                              },
-                            }))
-                          }
-                          className="w-36 rounded-lg border border-gray-200 px-2 py-1 text-xs disabled:opacity-50"
-                        >
-                          {(Object.keys(MODE_LABELS) as Mode[]).map((mode) => (
-                            <option
-                              key={mode}
-                              value={mode}
-                              disabled={mode === "AUTOMATICO" && closing}
-                            >
-                              {MODE_LABELS[mode]}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <div
+        role="alert"
+        className="flex flex-wrap items-center gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+      >
+        <AlertCircle className="h-4 w-4" aria-hidden /> {loadError}
         <button
           type="button"
-          onClick={save}
-          disabled={saving || !pipeline}
-          className="mt-3 rounded-lg bg-primary px-3 py-1.5 text-sm text-white hover:bg-primary-dark disabled:opacity-50"
+          onClick={() => void load()}
+          className="min-h-11 rounded-lg px-3 font-semibold underline underline-offset-2"
         >
-          {saving ? "Salvando…" : "Salvar regras deste fluxo"}
+          Tentar de novo
         </button>
       </div>
+    );
+  }
 
-      {message && (
+  if (!state) return <Skeleton />;
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-sm text-gray-600">
+          Publicações e intimações das OABs do escritório, entregues em
+          Atualizações processuais.
+        </p>
+        {/* Celular: rótulos curtos para as três áreas caberem sem rolagem. */}
+        <SegmentedControl
+          ariaLabel="Áreas do monitoramento jurídico"
+          value={tab}
+          onChange={setTab}
+          options={TABS.map((t) => ({ ...t, label: t.short }))}
+          className="flex self-stretch sm:hidden"
+        />
+        <SegmentedControl
+          ariaLabel="Áreas do monitoramento jurídico"
+          value={tab}
+          onChange={setTab}
+          options={TABS}
+          className="hidden shrink-0 self-start sm:inline-flex"
+        />
+      </div>
+
+      {notice && (
         <p
-          className={`text-xs ${message.ok ? "text-emerald-700" : "text-rose-700"}`}
+          role={notice.tone === "error" ? "alert" : "status"}
+          className={`flex gap-2 rounded-xl border p-3 text-sm ${
+            notice.tone === "success"
+              ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+              : notice.tone === "error"
+                ? "border-rose-200 bg-rose-50 text-rose-800"
+                : "border-sky-200 bg-sky-50 text-sky-900"
+          }`}
         >
-          {message.text}
+          {notice.tone === "success" ? (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          ) : notice.tone === "error" ? (
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          ) : (
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          )}
+          <span>{notice.text}</span>
         </p>
       )}
 
-      <div>
-        <p className="text-sm text-gray-900">
-          <strong className="font-semibold">Últimas atualizações</strong>
+      {dirty && tab !== "regras" && (
+        <p className="flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden />
+          Há alterações não salvas nas regras de &quot;{pipeline?.name}&quot;.
+          <button
+            type="button"
+            onClick={() => setTab("regras")}
+            className="min-h-8 font-semibold underline underline-offset-2"
+          >
+            Voltar às regras
+          </button>
         </p>
-        {state.runs.length === 0 ? (
-          <p className="mt-1 text-xs text-gray-400">Nenhuma execução ainda.</p>
-        ) : (
-          <div className="mt-2 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="text-gray-500">
-                <tr>
-                  <th className="py-1 pr-3">Início</th>
-                  <th className="py-1 pr-3">Origem</th>
-                  <th className="py-1 pr-3">Situação</th>
-                  <th className="py-1 pr-3">Lidas</th>
-                  <th className="py-1 pr-3">Novas</th>
-                  <th className="py-1 pr-3">Vinculadas</th>
-                  <th className="py-1 pr-3">Sugestões</th>
-                  <th className="py-1 pr-3">Movidas</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 text-gray-700">
-                {state.runs.map((run) => {
-                  const status = RUN_STATUS[run.status] ?? {
-                    label: run.status,
-                    className: "text-gray-600",
-                  };
-                  return (
-                    <tr key={run.id} title={run.errorMessage ?? undefined}>
-                      <td className="whitespace-nowrap py-1 pr-3">
-                        {formatDateTimeBR(run.startedAt)}
-                      </td>
-                      <td className="py-1 pr-3">
-                        {run.trigger === "CRON"
-                          ? "Automática"
-                          : `Manual${run.triggeredBy ? ` (${run.triggeredBy.name})` : ""}`}
-                      </td>
-                      <td className={`py-1 pr-3 ${status.className}`}>
-                        {status.label}
-                        {run.errorMessage ? " ⓘ" : ""}
-                      </td>
-                      <td className="py-1 pr-3">{run.fetched}</td>
-                      <td className="py-1 pr-3">{run.created}</td>
-                      <td className="py-1 pr-3">{run.linked}</td>
-                      <td className="py-1 pr-3">{run.suggested}</td>
-                      <td className="py-1 pr-3">{run.applied}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+      )}
+
+      <div role="region" aria-label={TABS.find((t) => t.value === tab)?.label}>
+        {tab === "visao" && (
+          <VisaoGeral
+            state={state}
+            busySwitch={busySwitch}
+            testing={testing}
+            onToggleAutomation={toggleAutomation}
+            onTogglePause={togglePause}
+            onTest={() => void test()}
+            onShowHistory={() => setTab("historico")}
+          />
+        )}
+        {tab === "regras" && (
+          <RegrasAutomacao
+            state={state}
+            pipeline={pipeline}
+            pipelineId={pipelineId}
+            draft={draft}
+            problems={problems}
+            changed={changed}
+            saving={saving}
+            automationEnabled={state.switches.automationEnabled}
+            onPipelineChange={selectPipeline}
+            onRuleChange={changeRule}
+            onDiscard={() => {
+              setDraft(saved);
+              setServerIssues({});
+            }}
+            onSave={requestSave}
+            simulation={simulation}
+            simulationStale={
+              !!simulation && simulationKey(pipelineId, draft) !== simulatedKey
+            }
+            simulating={simulating}
+            onSimulate={() => void simulate()}
+            onCloseSimulation={() => setSimulation(null)}
+          />
+        )}
+        {tab === "historico" && (
+          <Historico refreshKey={state.runs[0]?.id ?? 0} />
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={pending?.kind === "automation"}
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          setPending(null);
+          void patchSwitches(
+            { automationEnabled: true, confirmAutomation: true },
+            "automation",
+            "Movimentação automática ligada. Cada movimento fica na auditoria e pode ser desfeito.",
+          );
+        }}
+        variant="warning"
+        title="Ligar a movimentação automática?"
+        message="As regras em “Movimentar automaticamente” passarão a mover ações sozinhas assim que uma publicação chegar."
+        confirmText="Ligar movimentação automática"
+      >
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+          <li>Nunca move para etapa de encerramento nem para trás.</li>
+          <li>
+            Nunca move com publicação mais antiga que a última mudança da ação.
+          </li>
+          <li>Tarefas de caso (workflow) não são movidas.</li>
+          <li>Todo movimento fica na auditoria e pode ser desfeito.</li>
+        </ul>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        isOpen={pending?.kind === "save-auto"}
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          setPending(null);
+          void save();
+        }}
+        variant="warning"
+        title="Salvar regras com movimentação automática?"
+        message="Com a movimentação automática ligada, estas categorias passarão a mover ações sozinhas:"
+        confirmText="Salvar e ativar"
+      >
+        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-gray-700">
+          {pending?.kind === "save-auto" &&
+            pending.labels.map((label) => <li key={label}>{label}</li>)}
+        </ul>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        isOpen={pending?.kind === "switch-pipeline"}
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          if (pending?.kind === "switch-pipeline") applyPipeline(pending.to);
+          setPending(null);
+        }}
+        variant="warning"
+        title="Descartar alterações não salvas?"
+        message={`As alterações nas regras de "${pipeline?.name ?? ""}" ainda não foram salvas e serão perdidas ao trocar de fluxo.`}
+        confirmText="Descartar e trocar"
+        cancelText="Continuar editando"
+      />
     </div>
   );
 }
