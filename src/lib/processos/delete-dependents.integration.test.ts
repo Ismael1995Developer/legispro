@@ -73,7 +73,7 @@ describe.skipIf(!isSafeTestDatabase(process.env.DATABASE_URL))(
       const c = await newClient();
       const p = await newProcess(c.id);
       await prisma.feeConfiguration.create({
-        data: { processId: p.id, kind: "FIXO" },
+        data: { processId: p.id, kind: "fixo" },
       });
 
       await expect(deleteProcess(p.id, TENANT)).rejects.toMatchObject({
