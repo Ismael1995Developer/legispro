@@ -51,10 +51,10 @@ export function useMoveAction({
       action: LegalActionDTO,
       stageId: number,
       stages: readonly LegalActionStageDTO[],
-    ) => {
+    ): Promise<boolean> => {
       const fromStage = action.stage;
       const stage = stages.find((item) => item.id === stageId);
-      if (!stage || fromStage.id === stageId) return;
+      if (!stage || fromStage.id === stageId) return false;
       onError(null);
       const patch = (target: LegalActionStageDTO, from: number) =>
         setData((current) =>
@@ -100,11 +100,13 @@ export function useMoveAction({
               }
             : current,
         );
+        return true;
       } catch (cause) {
         patch(fromStage, stage.id);
         onError(
           cause instanceof Error ? cause.message : "Falha ao mover a ação",
         );
+        return false;
       }
     },
     [onError, onReload, setData],

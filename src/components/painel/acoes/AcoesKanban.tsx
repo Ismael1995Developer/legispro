@@ -3,6 +3,7 @@
 import { notifyDataChanged } from "@/lib/painel-events";
 import {
   useCallback,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -48,6 +49,20 @@ import {
 import { DeleteStageDialog, StageFormDialog } from "./StageDialogs";
 import { moveItem, parseDragId, stageDragId } from "./kanban-utils";
 import { useMoveAction } from "./use-move-action";
+import { useFulfillDue, useUpdateDue } from "./use-update-due";
+import { shortDateBR } from "./due-actions";
+import { nextStageForFulfillment } from "@/lib/acoes/next-stage";
+import { dateOnlyKey } from "@/lib/datas";
+
+/** Aviso depois de mudar o prazo pelo card, com "Desfazer" (perdão > confirmação). */
+interface DueNotice {
+  id: number;
+  text: string;
+  undo?: () => void;
+}
+
+/** Tempo do aviso na tela; parado enquanto o foco ou o ponteiro está nele. */
+const NOTICE_MS = 8000;
 
 type BoardData = LegalActionListResult;
 
@@ -297,6 +312,82 @@ export default function AcoesKanban({
     [move],
   );
 
+  // ---------- Prazo pelo card (cumprido / prorrogar / outra data) ----------
+
+  const [notice, setNotice] = useState<DueNotice | null>(null);
+  const [noticeHeld, setNoticeHeld] = useState(false);
+  useEffect(() => {
+    if (!notice || noticeHeld) return;
+    const timer = window.setTimeout(() => setNotice(null), NOTICE_MS);
+    return () => window.clearTimeout(timer);
+  }, [notice, noticeHeld]);
+  const show = useCallback((text: string, undo?: () => void) => {
+    setNoticeHeld(false);
+    setNotice({ id: Date.now(), text, undo });
+  }, []);
+
+  const updateDue = useUpdateDue({ setData, onError });
+  const changeDue = useCallback(
+    async (action: LegalActionDTO, dateKey: string) => {
+      const previous = dateOnlyKey(action.dueDate);
+      // O "Desfazer" de antes não pode ficar na tela enquanto esta mudança
+      // está a caminho: desfaria a coisa errada.
+      setNotice(null);
+      if (!(await updateDue(action, dateKey))) return;
+      const verb = previous ? "Prazo alterado" : "Prazo definido";
+      show(`${verb} para ${shortDateBR(dateKey)}.`, () => {
+        const current = dataRef.current.actions.find(
+          (item) => item.id === action.id,
+        );
+        if (!current) return;
+        void updateDue(current, previous).then((ok) => {
+          if (ok) show("Prazo anterior restaurado.");
+        });
+      });
+    },
+    [show, updateDue],
+  );
+  const fulfillDue = useFulfillDue({ setData, onError, onReload });
+  const completeAction = useCallback(
+    async (action: LegalActionDTO) => {
+      const next = nextStageForFulfillment(
+        dataRef.current.stages,
+        action.stage.id,
+      );
+      if (!next) return;
+      setNotice(null);
+      const done = await fulfillDue(action, next);
+      if (!done) return;
+      show(
+        `Prazo cumprido: “${action.title}” avançou para ${next.name}.`,
+        () => {
+          const current = dataRef.current.actions.find(
+            (item) => item.id === action.id,
+          );
+          if (!current) return;
+          void (async () => {
+            const back = await move(
+              current,
+              done.previousStageId,
+              dataRef.current.stages,
+            );
+            if (!back) return;
+            const previousStage =
+              dataRef.current.stages.find(
+                (stage) => stage.id === done.previousStageId,
+              ) ?? current.stage;
+            const restored = await updateDue(
+              { ...current, stage: previousStage },
+              dateOnlyKey(done.previousDueDate),
+            );
+            if (restored) show("Etapa e prazo anteriores restaurados.");
+          })();
+        },
+      );
+    },
+    [fulfillDue, move, show, updateDue],
+  );
+
   // ---------- Arraste ----------
 
   function onDragStart(event: DragStartEvent) {
@@ -402,6 +493,8 @@ export default function AcoesKanban({
                   canManage={canManageStages}
                   handlers={stageHandlers}
                   onMoveTo={moveAction}
+                  onChangeDue={changeDue}
+                  onComplete={completeAction}
                   cardDragging={cardDragging}
                   total={data.stageCounts?.[stage.id] ?? actions.length}
                   compact={compact}
@@ -456,6 +549,47 @@ export default function AcoesKanban({
           ) : null}
         </DragOverlay>
       </DndContext>
+
+      {/* Região viva sempre montada: o leitor de tela anuncia cada aviso. */}
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex justify-center px-4"
+      >
+        {notice && (
+          <div
+            key={notice.id}
+            onMouseEnter={() => setNoticeHeld(true)}
+            onMouseLeave={() => setNoticeHeld(false)}
+            onFocus={() => setNoticeHeld(true)}
+            onBlur={() => setNoticeHeld(false)}
+            className="pointer-events-auto flex max-w-md items-center gap-3 rounded-lg bg-gray-900 py-2 pl-4 pr-2 text-sm text-white shadow-lg"
+          >
+            <span className="min-w-0 text-white">{notice.text}</span>
+            {notice.undo && (
+              <button
+                type="button"
+                onClick={() => {
+                  const undo = notice.undo;
+                  setNotice(null);
+                  undo?.();
+                }}
+                className="min-h-11 shrink-0 rounded px-3 font-semibold text-amber-300 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"
+              >
+                Desfazer
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setNotice(null)}
+              aria-label="Fechar aviso"
+              className="min-h-11 min-w-11 shrink-0 rounded text-gray-300 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              ×
+            </button>
+          </div>
+        )}
+      </div>
 
       {creatingStage && (
         <StageFormDialog
