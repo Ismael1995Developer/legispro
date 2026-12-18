@@ -183,6 +183,8 @@ interface ColumnProps {
   canManage: boolean;
   handlers: StageMenuHandlers;
   onMoveTo: (action: LegalActionDTO, stageId: number) => void;
+  onChangeDue?: (action: LegalActionDTO, dateKey: string) => void;
+  onComplete?: (action: LegalActionDTO) => void;
   /** Um card está sendo arrastado (mostra a coluna como alvo). */
   cardDragging: boolean;
 }
@@ -206,6 +208,8 @@ function KanbanStageColumnImpl({
   canManage,
   handlers,
   onMoveTo,
+  onChangeDue,
+  onComplete,
   cardDragging,
 }: ColumnProps) {
   const {
@@ -258,6 +262,8 @@ function KanbanStageColumnImpl({
             action={action}
             stages={stages}
             onMoveTo={onMoveTo}
+            onChangeDue={onChangeDue}
+            onComplete={onComplete}
             compact={compact}
             canEdit={canEdit}
           />
