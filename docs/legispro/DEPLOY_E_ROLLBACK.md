@@ -27,6 +27,8 @@ Documentado em detalhe em `docs/infra/DEPLOY-CICD.md` (padrão pull-based, motiv
 
 ## 3. Checklist de deploy (formalização do que já é prática nesta base)
 
+Para o login com Google pela LeadForge, conferir também a ordem de ativação e de reversão da ponte e validar a sessão no escritório correto. [Publicação e rollback da 076.9](FEATURE-076-LOGIN-SOCIAL.md#publicação-e-rollback-da-0769)
+
 ```
 [ ] Suíte completa de testes passou localmente (npm test)
 [ ] typecheck/lint/format/build/prisma validate PASS

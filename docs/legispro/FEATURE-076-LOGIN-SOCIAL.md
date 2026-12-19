@@ -77,6 +77,16 @@ na LeadForge: lá, `via` de provedor desligado é ignorado e o login abre normal
   código sem mudança e com testes próprios) não foi exercitada com banco do
   LegisPro. Nenhum login real no Google.
 
+## Evidência da 076.9
+
+Em dois bancos descartáveis, o Google simulado levou dois titulares aos respectivos escritórios pela ponte HTTP. O LegisPro consumiu a entrada, abriu a sessão e encaminhou o primeiro acesso para `/painel/trocar-senha`. A equipe entrou por senha. A verificação de rede detectou tentativa de carregar o script do Umami na LeadForge, bloqueada no teste. A decisão sobre analytics e a homologação com Google real estão pendentes com a FORGE.
+
+## Publicação e rollback da 076.9
+
+O titular deve chegar ao painel com sessão no escritório correto. Para a homologação real, a FORGE usa um escritório fictício, um cliente Google exclusivo da LeadForge de homologação e a ponte entre os dois ambientes de teste. Conferir a entrada do titular, a desistência e o login por senha da equipe. Registrar somente resultados e versões, sem dados pessoais ou credenciais.
+
+A publicação depende dos gates dos dois projetos, da homologação e da autorização da FORGE. Habilitar a entrada no LegisPro somente depois de validar o Google na LeadForge. Para reverter, desligar primeiro `SOCIAL_LOGIN_VIA_LEADFORGE_ENABLED`, depois o Google na LeadForge. Recarregar a configuração e conferir o login por senha. O checklist completo e o comunicado estão na seção 12 do plano Feature-076 da LeadForge.
+
 ## Andamento
 
 | Data                    | Etapa         | Entregue                                                                               | Observação                                                                                                                                                                                                                           |
@@ -84,4 +94,4 @@ na LeadForge: lá, `via` de provedor desligado é ignorado e o login abre normal
 | 2026-12-18              | 076.0         | Este espelho (só documento)                                                            | Branch a partir de `origin/main` (`373caed`)                                                                                                                                                                                         |
 | 2026-12-18              | 076.3         | Nada no LegisPro                                                                       | Na LeadForge, o teste grátis passa a ser um por pessoa (e-mail e contas Google/Microsoft) e fica indisponível até o backfill do registro. Quem já usou recebe "já usado" e pode assinar; o escritório chega pelo mesmo token `owner` |
 | 2026-12-18 a 2026-12-19 | 076.4 a 076.7 | Nada no LegisPro                                                                       | Na LeadForge: login e cadastro com o Google (cadastro só no teste do LegisPro), segurança da conta, botões e origem no funil. Tudo desligado por padrão                                                                              |
-| 2026-12-19              | 076.8         | Botão do Google no login, `via` em lista fechada, flag, tela que rola em vez de cortar | Sem commit (aguarda autorização). Na LeadForge, a ponte aceita `via` e o próprio destino depois do login                                                                                                                             |
+| 2026-12-19              | 076.8         | Botão do Google no login, `via` em lista fechada, flag, tela que rola em vez de cortar | Commit local da 076.8 concluído. Na LeadForge, a ponte aceita `via` e o próprio destino depois do login                                                                                                                              |
