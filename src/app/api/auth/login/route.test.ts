@@ -70,6 +70,22 @@ describe("POST /api/auth/login", () => {
     resetRateLimitForTests();
   });
 
+  it("titular social sem hash recebe a recusa normal no login por senha", async () => {
+    user.findUnique.mockResolvedValueOnce({
+      id: 1,
+      email: "social@exemplo.test",
+      passwordHash: null,
+      role: "ADMIN",
+      status: "ACTIVE",
+      active: true,
+    });
+    const res = await POST(
+      makeRequest({ email: "social@exemplo.test", password: "senha-exemplo" }),
+    );
+    expect(res.status).toBe(401);
+    expect(setSessionCookie).not.toHaveBeenCalled();
+  });
+
   it("BUG-008: usuário INVITED consegue logar (precisa entrar para trocar a senha)", async () => {
     const passwordHash = await hashPassword("senha-temporaria-123");
     user.findUnique.mockResolvedValueOnce({

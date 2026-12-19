@@ -110,6 +110,28 @@ describe("POST /api/platform/tenants/:slug/provision — boas-vindas", () => {
     expect(props).not.toHaveProperty("tempPassword");
   });
 
+  it("titular sem senha recebe acesso pela ponte sem emitir link para definir senha", async () => {
+    mocks.provisionTenant.mockResolvedValue({
+      status: "PROVISIONED",
+      tenantId: "t1",
+      tenantCreated: true,
+      ownerCreated: true,
+      ownerUserId: 42,
+    });
+    expect((await call({ passwordless: true })).status).toBe(200);
+    expect(mocks.provisionTenant.mock.calls[0]![1].owner.passwordless).toBe(
+      true,
+    );
+    expect(mocks.issueSetPasswordLink).not.toHaveBeenCalled();
+    expect(mocks.OwnerWelcomeEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        setPasswordUrl: null,
+        loginUrl: "https://legispro.exemplo.test/painel/login",
+      }),
+    );
+    expect(mocks.sendTemplatedEmail).toHaveBeenCalledOnce();
+  });
+
   it("Feature-049: repassa a declaração de maioridade do titular; inválida ou futura é ignorada", async () => {
     mocks.provisionTenant.mockResolvedValue({
       status: "PROVISIONED",

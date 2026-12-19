@@ -94,6 +94,7 @@ export async function POST(
   const ownerEmail = text(owner.email, 200);
   // Feature-049: momento da declaração de maioridade feita na LeadForge.
   // Inválido ou no futuro é ignorado (o titular declara na primeira entrada).
+  const passwordless = owner.passwordless === true;
   const ownerAdult = parseOwnerAdultDeclaration(owner);
   const modules = normalizeModuleList(body?.modules);
   // Feature-037 (LeadForge): plano e oferta do boas-vindas. Opcional; inválido
@@ -135,7 +136,12 @@ export async function POST(
       slug,
       name,
       modules,
-      owner: { name: ownerName, email: ownerEmail, ...ownerAdult },
+      owner: {
+        name: ownerName,
+        email: ownerEmail,
+        ...(passwordless ? { passwordless } : {}),
+        ...ownerAdult,
+      },
       limits,
       features,
       syncedAt: parseSyncedAt(body?.syncedAt),
@@ -201,7 +207,9 @@ export async function POST(
 
     let ownerEmailSent: boolean | null = null;
     if (result.ownerCreated && result.ownerUserId) {
-      const token = await issueSetPasswordLink(prisma, result.ownerUserId);
+      const token = passwordless
+        ? null
+        : await issueSetPasswordLink(prisma, result.ownerUserId);
       // Token no fragmento: o navegador não o envia ao servidor (nem a logs
       // de proxy); a página o lê e o manda no corpo do POST.
       const sent = await sendTemplatedEmail({
@@ -211,7 +219,10 @@ export async function POST(
           recipientName: ownerName,
           tenantName: name,
           email: ownerEmail.toLowerCase(),
-          setPasswordUrl: `${env.SITE_URL}/painel/definir-senha#t=${token}`,
+          setPasswordUrl: token
+            ? `${env.SITE_URL}/painel/definir-senha#t=${token}`
+            : null,
+          loginUrl: `${env.SITE_URL}/painel/login`,
           recoverUrl: `${env.SITE_URL}/painel/recuperar-senha`,
           linkValidHours: SET_PASSWORD_LINK_TTL_MS / 3_600_000,
           planLabel: plan?.label ?? null,

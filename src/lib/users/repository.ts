@@ -931,7 +931,9 @@ export async function changeOwnPassword(
   if (!user || isAgentKind(user.kind))
     throw new UserRepositoryError("Usuário não encontrado.", 404);
 
-  const ok = await verifyPassword(currentPassword, user.passwordHash);
+  const ok =
+    user.passwordHash !== null &&
+    (await verifyPassword(currentPassword, user.passwordHash));
   if (!ok) throw new UserRepositoryError("Senha atual incorreta.", 401);
 
   if (newPassword.length < 8) {

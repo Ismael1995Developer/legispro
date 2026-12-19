@@ -162,9 +162,9 @@ describe.skipIf(!isLocalDb)(
       ).toEqual({ ok: true });
 
       const user = await prisma.user.findUnique({ where: { id: userId } });
-      expect(await bcrypt.compare("NovaSenha#2026", user!.passwordHash)).toBe(
-        true,
-      );
+      expect(
+        await bcrypt.compare("NovaSenha#2026", user!.passwordHash ?? ""),
+      ).toBe(true);
       expect(user!.mustChangePassword).toBe(false);
       expect(user!.sessionsInvalidatedAt!.getTime()).toBeGreaterThanOrEqual(
         before.getTime() - 5_000,

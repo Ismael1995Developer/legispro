@@ -79,11 +79,13 @@ na LeadForge: lá, `via` de provedor desligado é ignorado e o login abre normal
 
 ## Evidência da 076.9
 
-Em dois bancos descartáveis, o Google simulado levou dois titulares aos respectivos escritórios pela ponte HTTP. O LegisPro consumiu a entrada, abriu a sessão e encaminhou o primeiro acesso para `/painel/trocar-senha`. A equipe entrou por senha. A verificação de rede detectou tentativa de carregar o script do Umami na LeadForge, bloqueada no teste. A decisão sobre analytics e a homologação com Google real estão pendentes com a FORGE.
+O primeiro acesso do titular sem senha na LeadForge cria no LegisPro uma conta com hash nulo e troca de senha desligada. O titular entra pela ponte no próprio `/painel/dashboard` e recebe um e-mail de boas-vindas com o link de entrada. A provisão tradicional e a ressincronização de contas existentes preservam suas regras.
+
+As 25 verificações do navegador passaram com Google simulado, incluindo sessão no dashboard em desktop e celular, isolamento entre escritórios e manutenção do acesso por senha da equipe. A homologação real do Google permanece pendente.
 
 ## Publicação e rollback da 076.9
 
-O titular deve chegar ao painel com sessão no escritório correto. Para a homologação real, a FORGE usa um escritório fictício, um cliente Google exclusivo da LeadForge de homologação e a ponte entre os dois ambientes de teste. Conferir a entrada do titular, a desistência e o login por senha da equipe. Registrar somente resultados e versões, sem dados pessoais ou credenciais.
+O PR #151 integrou a revisão anterior da ponte. Abrir um novo PR do LegisPro para o ajuste de primeiro acesso e a migration, depois atualizar o PR #727 da LeadForge com o novo campo da ponte. Publicar primeiro o novo PR do LegisPro e aplicar `20270105100000_owner_passwordless_076_9` antes da nova LeadForge. Durante rollback, preservar o schema e uma versão que leia hashes nulos enquanto existirem titulares sem senha local. O titular deve chegar ao painel com sessão no escritório correto. Para a homologação real, a FORGE usa um escritório fictício, um cliente Google exclusivo da LeadForge de homologação e a ponte entre os dois ambientes de teste. Conferir a entrada do titular, a desistência e o login por senha da equipe. Registrar somente resultados e versões, sem dados pessoais ou credenciais.
 
 A publicação depende dos gates dos dois projetos, da homologação e da autorização da FORGE. Habilitar a entrada no LegisPro somente depois de validar o Google na LeadForge. Para reverter, desligar primeiro `SOCIAL_LOGIN_VIA_LEADFORGE_ENABLED`, depois o Google na LeadForge. Recarregar a configuração e conferir o login por senha. O checklist completo e o comunicado estão na seção 12 do plano Feature-076 da LeadForge.
 

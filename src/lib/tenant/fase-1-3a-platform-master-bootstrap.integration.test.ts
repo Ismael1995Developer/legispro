@@ -165,7 +165,10 @@ describe.skipIf(!isParaleloDb)(
       // Nunca em texto puro — sempre um hash bcrypt válido.
       expect(user.passwordHash).not.toBe("senha-inicial-do-master-123");
       expect(
-        await bcrypt.compare("senha-inicial-do-master-123", user.passwordHash),
+        await bcrypt.compare(
+          "senha-inicial-do-master-123",
+          user.passwordHash ?? "",
+        ),
       ).toBe(true);
 
       const membership = await prisma.tenantMembership.findFirst({
@@ -196,12 +199,15 @@ describe.skipIf(!isParaleloDb)(
       // MUITO IMPORTANTE: a senha NUNCA é resetada numa segunda execução.
       expect(after.passwordHash).toBe(passwordHashBefore);
       expect(
-        await bcrypt.compare("senha-inicial-do-master-123", after.passwordHash),
+        await bcrypt.compare(
+          "senha-inicial-do-master-123",
+          after.passwordHash ?? "",
+        ),
       ).toBe(true);
       expect(
         await bcrypt.compare(
           "uma-senha-completamente-diferente-456",
-          after.passwordHash,
+          after.passwordHash ?? "",
         ),
       ).toBe(false);
 
