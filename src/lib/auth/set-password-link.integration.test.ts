@@ -94,7 +94,7 @@ describe.skipIf(!isLocalDb)(
         await confirmSetPasswordLink(prisma, { token, newPassword: NEW }),
       ).toEqual({ ok: true });
       const user = await prisma.user.findUnique({ where: { id: userId } });
-      expect(await bcrypt.compare(NEW, user!.passwordHash)).toBe(true);
+      expect(await bcrypt.compare(NEW, user!.passwordHash ?? "")).toBe(true);
       expect(user!.mustChangePassword).toBe(false);
       expect(user!.sessionsInvalidatedAt).not.toBeNull();
       expect(

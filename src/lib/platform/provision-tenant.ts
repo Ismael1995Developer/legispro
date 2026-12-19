@@ -21,7 +21,8 @@ import { membershipRbacData } from "@/lib/permissions/membership-rbac";
  * do titular. Regras de segurança:
  * - o e-mail do titular que já existe em OUTRO escritório (ou sem vínculo com
  *   este) NÃO é anexado a ele — `OWNER_EMAIL_CONFLICT`, nada é alterado;
- * - o titular novo nasce com uma senha aleatória que ninguém conhece (nem esta
+ * - o titular sem senha na LeadForge entra pela ponte com passwordHash nulo.
+ * - no fluxo tradicional, o titular novo nasce com uma senha aleatória que ninguém conhece (nem esta
  *   função a devolve): ele define a própria pelo link de uso único do e-mail de
  *   boas-vindas (`issueSetPasswordLink`). `mustChangePassword` fica ligado até
  *   lá, por garantia.
@@ -32,6 +33,7 @@ export interface ProvisionTenantInput {
   name: string;
   modules: ModuleKey[];
   owner: {
+    passwordless?: boolean;
     name: string;
     email: string;
     /**
@@ -187,7 +189,9 @@ export async function provisionTenant(
   }
 
   const role = await ensureAdminRole(prisma, tenant.id);
-  const passwordHash = await bcrypt.hash(generateUnknownPassword(), 10);
+  const passwordHash = input.owner.passwordless
+    ? null
+    : await bcrypt.hash(generateUnknownPassword(), 10);
   let ownerUserId: number;
   try {
     ownerUserId = await prisma.$transaction(async (tx) => {
@@ -200,7 +204,7 @@ export async function provisionTenant(
           status: "ACTIVE",
           active: true,
           roleId: role.id,
-          mustChangePassword: true,
+          mustChangePassword: passwordHash !== null,
           ...(input.owner.adultDeclaredAt
             ? {
                 adultDeclaredAt: input.owner.adultDeclaredAt,

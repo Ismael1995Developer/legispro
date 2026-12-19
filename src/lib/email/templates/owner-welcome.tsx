@@ -16,7 +16,8 @@ export interface OwnerWelcomeEmailProps {
   tenantName: string;
   email: string;
   /** Link de uso único para definir a senha (token no fragmento `#t=`). */
-  setPasswordUrl: string;
+  setPasswordUrl: string | null;
+  loginUrl?: string;
   /** Página "Esqueci minha senha", para quando o link vencer. */
   recoverUrl: string;
   /** Validade do link, em horas. */
@@ -38,6 +39,7 @@ export function OwnerWelcomeEmail({
   tenantName,
   email,
   setPasswordUrl,
+  loginUrl,
   recoverUrl,
   linkValidHours,
   planLabel,
@@ -114,30 +116,38 @@ export function OwnerWelcomeEmail({
                     index > 0 ? `1px solid ${EMAIL_COLORS.border}` : "none",
                 }}
               >
-                {step}
+                {index === 0 && !setPasswordUrl
+                  ? "Entre pela LeadForge com sua conta Google."
+                  : step}
               </td>
             </tr>
           ))}
         </tbody>
       </table>
 
-      <EmailButton href={setPasswordUrl} label="Definir minha senha" />
+      {setPasswordUrl ? (
+        <EmailButton href={setPasswordUrl} label="Definir minha senha" />
+      ) : loginUrl ? (
+        <EmailButton href={loginUrl} label="Abrir LegisPro" />
+      ) : null}
 
-      <p
-        style={{
-          margin: "16px 0 0",
-          fontSize: 13,
-          lineHeight: "20px",
-          color: EMAIL_COLORS.muted,
-        }}
-      >
-        O link vale por {linkValidHours} horas e funciona uma única vez. Se ele
-        vencer, use{" "}
-        <a href={recoverUrl} style={{ color: EMAIL_COLORS.brand }}>
-          Esqueci minha senha
-        </a>{" "}
-        com este e-mail.
-      </p>
+      {setPasswordUrl && (
+        <p
+          style={{
+            margin: "16px 0 0",
+            fontSize: 13,
+            lineHeight: "20px",
+            color: EMAIL_COLORS.muted,
+          }}
+        >
+          O link vale por {linkValidHours} horas e funciona uma única vez. Se
+          ele vencer, use{" "}
+          <a href={recoverUrl} style={{ color: EMAIL_COLORS.brand }}>
+            Esqueci minha senha
+          </a>{" "}
+          com este e-mail.
+        </p>
+      )}
       <p
         style={{
           margin: "8px 0 0",

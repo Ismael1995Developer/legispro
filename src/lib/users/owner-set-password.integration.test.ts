@@ -79,7 +79,7 @@ describe.skipIf(!isLocalDb)(
 
       const user = await prisma.user.findUniqueOrThrow({ where: { id } });
       expect(user.mustChangePassword).toBe(false);
-      expect(await bcrypt.compare(NEW, user.passwordHash)).toBe(true);
+      expect(await bcrypt.compare(NEW, user.passwordHash ?? "")).toBe(true);
       expect(user.sessionsInvalidatedAt?.getTime()).toBe(at.getTime());
       expect(
         await prisma.passwordResetCode.count({

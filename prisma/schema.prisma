@@ -356,7 +356,7 @@ model User {
   id                   Int                   @id @default(autoincrement())
   name                 String
   email                String                @unique
-  passwordHash         String
+  passwordHash         String?
   /// Entradas de suporte feitas por este usuário (Master da plataforma).
   supportEntries       SupportEntry[]
   /// Entradas do titular pela LeadForge (033.D2).

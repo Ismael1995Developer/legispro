@@ -193,13 +193,15 @@ export async function POST(req: NextRequest) {
     // de troca de senha (BUG-009); só INACTIVE/SUSPENDED bloqueiam aqui.
     // Agente de IA nunca entra por login: mesma resposta e mesmo custo de uma
     // conta inexistente, e nenhum código por e-mail.
+    const passwordHash = user?.passwordHash;
     const usable =
       user &&
+      typeof passwordHash === "string" &&
       !isAgentKind(user.kind) &&
       user.status !== "INACTIVE" &&
       user.status !== "SUSPENDED";
     const ok = usable
-      ? await verifyPassword(String(password), user.passwordHash)
+      ? await verifyPassword(String(password), passwordHash)
       : (await verifyPassword(String(password), await getDummyHash()), false);
 
     if (!ok || !user) {
