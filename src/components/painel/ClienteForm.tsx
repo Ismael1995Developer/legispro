@@ -27,6 +27,7 @@ import { maskCpf, maskCnpj } from "@/lib/clientes/cpf-cnpj";
 import { MARITAL_STATUSES, type ClientDTO } from "@/lib/clientes/types";
 import { applicableCadastroFields } from "@/lib/ia/proposal";
 import { fetchAddressByCep, cepDigits } from "@/lib/cep";
+import { maskCep, maskPhone } from "@/lib/br-masks";
 import { Button } from "@/components/ui/button";
 import { BrDateInput } from "@/components/ui/BrDateInput";
 import { Select } from "@/components/ui/Select";
@@ -161,25 +162,6 @@ function dtoToForm(c: ClientDTO): FormValues {
       c.responsibleLawyerId != null ? String(c.responsibleLawyerId) : "",
     referredBy: s(c.referredBy),
   };
-}
-
-function maskPhone(v: string): string {
-  const d = v.replace(/\D/g, "").slice(0, 11);
-  if (d.length <= 10) {
-    return d
-      .replace(/(\d{2})(\d)/, "($1) $2")
-      .replace(/(\d{4})(\d{1,4})$/, "$1-$2");
-  }
-  return d
-    .replace(/(\d{2})(\d)/, "($1) $2")
-    .replace(/(\d{5})(\d{1,4})$/, "$1-$2");
-}
-
-function maskCep(v: string): string {
-  return v
-    .replace(/\D/g, "")
-    .slice(0, 8)
-    .replace(/(\d{5})(\d{1,3})$/, "$1-$2");
 }
 
 const inputClass =

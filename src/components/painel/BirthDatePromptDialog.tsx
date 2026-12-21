@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { hasOtherOpenModal } from "./panel-shell-behavior";
+import { hasOtherOpenModal, hasPriorityPrompt } from "./panel-shell-behavior";
 import Link from "next/link";
 import { BrDateInput } from "@/components/ui/BrDateInput";
 
@@ -48,11 +48,18 @@ export default function BirthDatePromptDialog() {
   useEffect(() => {
     let cancel = false;
     const timer = window.setTimeout(() => {
-      if (cancel || hasOtherOpenModal(document)) return;
+      // Feature-077: o popup dos dados cadastrais tem prioridade.
+      if (cancel || hasOtherOpenModal(document) || hasPriorityPrompt(document))
+        return;
       post({ op: "reservar" })
         .then((r) => (r.ok ? r.json() : { token: null }))
         .then((b: { token?: string | null }) => {
-          if (!cancel && b.token && !hasOtherOpenModal(document)) {
+          if (
+            !cancel &&
+            b.token &&
+            !hasOtherOpenModal(document) &&
+            !hasPriorityPrompt(document)
+          ) {
             setToken(b.token);
             setOpen(true);
           }

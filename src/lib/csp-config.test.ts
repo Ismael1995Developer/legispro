@@ -39,6 +39,9 @@ describe("CSP do app (next.config)", () => {
       "https://www.googletagmanager.com",
     );
     expect(directive("connect-src")).toContain("https://analytics.google.com");
+    // Feature-077: busca do endereço pelo CEP (cadastro de cliente,
+    // atendimento e dados cadastrais do titular) roda no navegador.
+    expect(directive("connect-src")).toContain("https://viacep.com.br");
     expect(directive("frame-src")).toContain(
       "https://www.googletagmanager.com",
     );

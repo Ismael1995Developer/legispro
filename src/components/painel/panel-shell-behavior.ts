@@ -29,6 +29,17 @@ export function hasOtherOpenModal(
   );
 }
 
+/**
+ * Feature-077: o popup dos dados cadastrais do titular está decidindo ou
+ * aberto (marca `data-registration-prompt`). Lembretes opcionais (data de
+ * nascimento) não abrem junto: um popup por vez, e ele tem prioridade.
+ */
+export function hasPriorityPrompt(
+  root: Pick<ParentNode, "querySelector">,
+): boolean {
+  return root.querySelector("[data-registration-prompt]") !== null;
+}
+
 export function lockBodyScroll(): string {
   if (typeof document === "undefined") return "";
   const previous = document.body.style.overflow;
