@@ -55,7 +55,14 @@ export interface IaRunResult {
 
 export type IaBridgeResult<T> =
   | { ok: true; data: T }
-  | { ok: false; status: number; code: string; error: string };
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      error: string;
+      /** Feature-077: campo → mensagem, quando a LeadForge recusa (400). */
+      fieldErrors?: Record<string, string>;
+    };
 
 const UNREACHABLE = {
   ok: false as const,
@@ -63,6 +70,16 @@ const UNREACHABLE = {
   code: "UNREACHABLE",
   error: "A IA está indisponível agora.",
 };
+
+/** Só pares texto → texto (mensagens por campo); o resto é descartado. */
+function stringRecord(value: unknown): Record<string, string> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const out: Record<string, string> = {};
+  for (const [key, text] of Object.entries(value)) {
+    if (typeof text === "string") out[key] = text.slice(0, 200);
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
 
 async function call<T>(
   config: IaBridgeConfig,
@@ -86,6 +103,7 @@ async function call<T>(
       unknown
     >;
     if (res.ok) return { ok: true, data: body as T };
+    const fieldErrors = stringRecord(body.fieldErrors);
     return {
       ok: false,
       status: res.status,
@@ -94,6 +112,7 @@ async function call<T>(
         typeof body.error === "string"
           ? body.error
           : "Não foi possível usar a IA agora.",
+      ...(fieldErrors ? { fieldErrors } : {}),
     };
   } catch {
     return UNREACHABLE;
@@ -510,6 +529,95 @@ export function postSurveyAnswer(
     `/api/platform/legispro/pesquisa?tenantSlug=${encodeURIComponent(tenantSlug)}`,
     { method: "POST", body: JSON.stringify({ ...answer, sujeito: subject }) },
     8_000,
+    fetchImpl,
+  );
+}
+
+/* ------- Dados cadastrais do titular (Feature-077, teste pelo Google) ------- */
+
+export const REGISTRATION_FIELDS = [
+  "contactName",
+  "personType",
+  "cpfCnpj",
+  "phone",
+  "birthDate",
+  "zipCode",
+  "streetName",
+  "streetNumber",
+  "neighborhood",
+  "city",
+  "state",
+] as const;
+
+export interface RegistrationDataValues {
+  contactName: string | null;
+  personType: "PF" | "PJ" | null;
+  /** Sempre mascarado pela LeadForge. */
+  cpfCnpj: string | null;
+  phone: string | null;
+  birthDate: string | null;
+  zipCode: string | null;
+  streetName: string | null;
+  streetNumber: string | null;
+  complement: string | null;
+  neighborhood: string | null;
+  city: string | null;
+  state: string | null;
+}
+
+export interface RegistrationDataView {
+  signupVia: string | null;
+  intent: string | null;
+  trialEndsAt: string | null;
+  required: boolean;
+  profileComplete: boolean;
+  missingFields: string[];
+  values: RegistrationDataValues;
+  suggestions: { contactName: string | null };
+}
+
+/** Campos que o LegisPro envia; ausente = manter o que está na LeadForge. */
+export interface RegistrationDataInput {
+  contactName?: string;
+  personType?: "PF" | "PJ";
+  cpfCnpj?: string;
+  phone?: string;
+  birthDate?: string;
+  zipCode?: string;
+  streetName?: string;
+  streetNumber?: string;
+  complement?: string;
+  neighborhood?: string;
+  city?: string;
+  state?: string;
+}
+
+/** O titular do escritório na LeadForge; dados pessoais, nunca logados. */
+export function fetchRegistrationData(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<RegistrationDataView>> {
+  return call<RegistrationDataView>(
+    config,
+    `/api/platform/legispro/dados-cadastrais?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "GET" },
+    8_000,
+    fetchImpl,
+  );
+}
+
+export function putRegistrationData(
+  config: IaBridgeConfig,
+  tenantSlug: string,
+  input: RegistrationDataInput,
+  fetchImpl: typeof fetch = fetch,
+): Promise<IaBridgeResult<RegistrationDataView>> {
+  return call<RegistrationDataView>(
+    config,
+    `/api/platform/legispro/dados-cadastrais?tenantSlug=${encodeURIComponent(tenantSlug)}`,
+    { method: "PUT", body: JSON.stringify(input) },
+    15_000,
     fetchImpl,
   );
 }

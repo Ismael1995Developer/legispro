@@ -11,6 +11,9 @@ import PresencePulse from "@/components/painel/PresencePulse";
 import GuideProvider from "@/components/guia/GuideProvider";
 import { EscopoAdiamentoProvider } from "@/components/painel/onboarding/EscopoAdiamento";
 import type { EscopoAdiamento } from "@/lib/onboarding/adiamento";
+import RegistrationDataPromptDialog from "@/components/painel/RegistrationDataPromptDialog";
+import { REGISTRATION_PROMPT_COOKIE } from "@/lib/platform/registration-prompt";
+import { registrationPromptTenant } from "@/lib/platform/registration-prompt-eligibility";
 
 export const dynamic = "force-dynamic";
 
@@ -71,6 +74,15 @@ export default async function PanelLayout({
     disabledResources = [];
   }
 
+  // Feature-077: dados cadastrais do titular do teste pelo Google, nas
+  // últimas 48 h do teste. Aqui só a conta local (titular, fora do suporte,
+  // janela do teste, sem "Preencher depois"); a LeadForge decide se falta
+  // algo quando o componente pergunta. Sem consulta à ponte no layout.
+  const registrationPrompt =
+    !supportTenantName &&
+    !cookieStore.get(REGISTRATION_PROMPT_COOKIE)?.value &&
+    (await registrationPromptTenant(user, new Date())) !== null;
+
   return (
     <EscopoAdiamentoProvider value={onboardingScope}>
       <PanelShell
@@ -85,6 +97,7 @@ export default async function PanelLayout({
         initialSidebarCollapsed={initialSidebarCollapsed}
       >
         <PresencePulse />
+        {registrationPrompt ? <RegistrationDataPromptDialog /> : null}
         {supportTenantName ? (
           <SupportBanner tenantName={supportTenantName} mode={supportMode} />
         ) : null}

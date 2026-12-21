@@ -130,7 +130,7 @@ const nextConfig: NextConfig = {
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
-                "connect-src 'self' https://cloudflareinsights.com https://challenges.cloudflare.com https://connect.facebook.net https://www.facebook.com https://www.googletagmanager.com https://www.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net http://127.0.0.1:7242; " +
+                "connect-src 'self' https://cloudflareinsights.com https://challenges.cloudflare.com https://connect.facebook.net https://www.facebook.com https://www.googletagmanager.com https://www.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net https://viacep.com.br http://127.0.0.1:7242; " +
                 "frame-src 'self' https://calendar.app.google https://challenges.cloudflare.com https://www.googletagmanager.com; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
@@ -143,7 +143,7 @@ const nextConfig: NextConfig = {
                 "style-src 'self' 'unsafe-inline'; " +
                 "img-src 'self' data: https:; " +
                 "font-src 'self' data:; " +
-                "connect-src 'self' https://cloudflareinsights.com https://challenges.cloudflare.com https://connect.facebook.net https://www.facebook.com https://www.googletagmanager.com https://www.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net; " +
+                "connect-src 'self' https://cloudflareinsights.com https://challenges.cloudflare.com https://connect.facebook.net https://www.facebook.com https://www.googletagmanager.com https://www.google-analytics.com https://analytics.google.com https://stats.g.doubleclick.net https://viacep.com.br; " +
                 "frame-src 'self' https://calendar.app.google https://challenges.cloudflare.com https://www.googletagmanager.com; " +
                 "object-src 'none'; " +
                 "base-uri 'self'; " +
