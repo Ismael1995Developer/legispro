@@ -241,9 +241,6 @@ export default function LoginForm({
                 <GoogleMark />
                 {openingGoogle ? "Abrindo o Google…" : "Continuar com o Google"}
               </a>
-              <p className="text-center text-xs leading-tight text-legis-muted">
-                Só para o titular, pela conta LeadForge.
-              </p>
               <div className="flex items-center gap-3" aria-hidden="true">
                 <span className="h-px flex-1 bg-gray-200" />
                 <span className="text-xs text-legis-muted">ou com e-mail</span>

@@ -24,11 +24,12 @@ describe("login do LegisPro com o Google (076.8)", () => {
     }
   });
 
-  it("ligado: link para a ponte com via=google, aviso do titular, sem Microsoft; senha intacta", () => {
+  it("ligado: link para a ponte com via=google, sem aviso de titular, sem Microsoft; senha intacta", () => {
     const html = render(["google"]);
     expect(html).toContain('href="/painel/login/leadforge?via=google"');
     expect(html).toContain("Continuar com o Google");
-    expect(html).toContain("Só para o titular, pela conta LeadForge.");
+    // O Google leva direto ao acesso certo: sem aviso restritivo abaixo do botão.
+    expect(html).not.toContain("Só para o titular");
     expect(html).not.toMatch(/Microsoft/);
     // O botão vem antes do formulário de senha, que continua igual.
     expect(html.indexOf("Continuar com o Google")).toBeLessThan(
