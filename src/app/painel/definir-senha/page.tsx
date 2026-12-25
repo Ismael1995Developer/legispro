@@ -10,6 +10,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { KeyRound, Loader2 } from "lucide-react";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { BRAND } from "@/config/brand";
 
 type Step = "loading" | "form" | "missing" | "done";
@@ -116,30 +117,30 @@ export default function DefinirSenhaPage() {
             </p>
             <label className="block text-sm font-medium text-gray-700">
               Nova senha
-              <div className="relative mt-1">
-                <KeyRound className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-gray-400" />
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className={`${inputClass} pl-9`}
-                />
-              </div>
+              <PasswordInput
+                leadingIcon={
+                  <KeyRound className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-gray-400" />
+                }
+                wrapperClassName="mt-1"
+                autoComplete="new-password"
+                required
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className={`${inputClass} pl-9`}
+              />
               <span className="mt-1 block text-xs font-normal text-gray-500">
                 Mínimo de 8 caracteres.
               </span>
             </label>
             <label className="block text-sm font-medium text-gray-700">
               Confirmar nova senha
-              <input
-                type="password"
+              <PasswordInput
                 autoComplete="new-password"
                 required
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                className={`${inputClass} mt-1`}
+                className={inputClass}
+                wrapperClassName="mt-1"
               />
             </label>
             {error && (
