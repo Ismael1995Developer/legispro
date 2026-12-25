@@ -21,6 +21,7 @@ import {
   Ban,
   Bot,
 } from "lucide-react";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/Select";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -1640,9 +1641,8 @@ export function UserDrawer({
                         (opcional)
                       </span>
                     </label>
-                    <input
+                    <PasswordInput
                       id={fieldId("password")}
-                      type="password"
                       value={form.password}
                       onChange={(e) => set("password", e.target.value)}
                       minLength={8}

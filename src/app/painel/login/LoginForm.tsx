@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PasswordInput } from "@/components/ui/PasswordInput";
 import Switch from "@/components/ui/switch";
 import { BRAND } from "@/config/brand";
 import {
@@ -47,6 +48,9 @@ export default function LoginForm({
   const [error, setError] = useState("");
   // Feature-048.6: contratação pendente ou conta suspensa levam à área de planos.
   const [planoUrl, setPlanoUrl] = useState<string | null>(null);
+  // Login travado depois de tentativas inválidas: o aviso traz o link de
+  // recuperar a senha, não só o texto citando o link do rodapé.
+  const [blocked, setBlocked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [openingGoogle, setOpeningGoogle] = useState(false);
   const turnstileHost = useRef<HTMLDivElement>(null);
@@ -80,6 +84,7 @@ export default function LoginForm({
     if (erro === "humano") {
       setError("Confirme que você é uma pessoa antes de entrar.");
     } else if (erro === "bloqueado") {
+      setBlocked(true);
       setError(
         "Por segurança, o login foi bloqueado depois de várias tentativas. Use “Esqueci minha senha”.",
       );
@@ -127,6 +132,7 @@ export default function LoginForm({
     e.preventDefault();
     setError("");
     setPlanoUrl(null);
+    setBlocked(false);
     setLoading(true);
     try {
       const result = await sendLoginRequest({
@@ -145,7 +151,10 @@ export default function LoginForm({
       }
       const { data } = result;
       if (!result.ok) {
-        if (data.locked === true) setNeedsCode(true);
+        if (data.locked === true) {
+          setNeedsCode(true);
+          setBlocked(true);
+        }
         setError(data.error || "Não foi possível entrar.");
         if (
           typeof data.planoUrl === "string" &&
@@ -181,7 +190,10 @@ export default function LoginForm({
         setError(sendFailureMessage(result));
         return;
       }
-      if (result.data.locked === true) setNeedsCode(true);
+      if (result.data.locked === true) {
+        setNeedsCode(true);
+        setBlocked(true);
+      }
       setError(result.data.error || "Não foi possível reenviar o código.");
     } finally {
       setLoading(false);
@@ -215,8 +227,19 @@ export default function LoginForm({
           </div>
 
           {error && (
-            <div className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            <div
+              role="alert"
+              className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
               {error}
+              {blocked ? (
+                <Link
+                  href="/painel/recuperar-senha"
+                  className="mt-1 flex min-h-11 items-center font-semibold text-red-800 underline underline-offset-2 hover:text-red-900"
+                >
+                  Esqueci minha senha
+                </Link>
+              ) : null}
               {planoUrl ? (
                 <>
                   {" "}
@@ -285,20 +308,19 @@ export default function LoginForm({
               >
                 Senha
               </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
-                <input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-lg border border-gray-300 py-2 pl-10 pr-4 focus:border-transparent focus:ring-2 focus:ring-secondary-dark"
-                  placeholder="••••••••"
-                />
-              </div>
+              <PasswordInput
+                leadingIcon={
+                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                }
+                id="password"
+                name="password"
+                autoComplete="current-password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full rounded-lg border border-gray-300 py-2 pl-10 focus:border-transparent focus:ring-2 focus:ring-secondary-dark"
+                placeholder="••••••••"
+              />
             </div>
 
             {needsCode ? (
