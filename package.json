@@ -139,6 +139,9 @@
     },
     "archiver-utils": {
       "glob": "^14.0.6"
+    },
+    "htmlparser2": {
+      "domutils": "^4.1.2"
     }
   }
 }
