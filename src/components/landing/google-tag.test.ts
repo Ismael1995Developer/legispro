@@ -8,7 +8,11 @@ vi.mock("next/script", () => ({
 }));
 
 import { GoogleTag, GoogleTagNoscript } from "./GoogleTag";
-import { GTM_ID, buildGoogleTagScript } from "@/lib/landing/google-tag";
+import {
+  GTM_ID,
+  buildGoogleTagScript,
+  googleConsent,
+} from "@/lib/landing/google-tag";
 import type { MarketingConsent } from "@/lib/landing/meta-consent";
 
 function markup(consent: MarketingConsent | null) {
@@ -39,6 +43,25 @@ describe("Google Tag da landing", () => {
     );
     expect(out).toContain(`gtm.js?id=${GTM_ID}`);
     expect(out).toContain(`ns.html?id=${GTM_ID}`);
+  });
+
+  it("Consent Mode v2: nega os quatro sinais antes de carregar e atualiza no aceite", () => {
+    const script = buildGoogleTagScript(GTM_ID);
+    const order = [
+      script.indexOf("gtag('consent','default'"),
+      script.indexOf("gtag('consent','update'"),
+      script.indexOf("gtm.js?id="),
+    ];
+    expect(order[0]).toBeGreaterThan(0);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(Object.keys(googleConsent("denied")).sort()).toEqual([
+      "ad_personalization",
+      "ad_storage",
+      "ad_user_data",
+      "analytics_storage",
+    ]);
+    expect(script).toContain('"analytics_storage":"denied"');
+    expect(script).toContain('"analytics_storage":"granted"');
   });
 
   it("recusa um id que não seja de container", () => {

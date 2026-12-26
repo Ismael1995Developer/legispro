@@ -5,29 +5,32 @@ import { DEMO_STEPS, MONITORING } from "./content";
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
 import { EXAMPLE_ANCHOR } from "@/lib/landing/offer";
 
+const LAST_STEP = DEMO_STEPS.length - 1;
+
 /**
  * Demonstração ilustrativa. Não consulta monitoramento nem publicação real.
  * Os títulos ficam no HTML mesmo com o movimento desligado.
  */
 export default function MonitoringDemo() {
   const [step, setStep] = useState(0);
+  // 0 = animação automática. Só conta no funil depois do clique do visitante.
   const [run, setRun] = useState(0);
 
   useEffect(() => {
     const reduce = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
-    if (reduce) return;
-    trackLandingInteraction("landing_demo_start");
+    if (reduce) {
+      setStep(LAST_STEP);
+      return;
+    }
+    let current = 0;
     const timer = window.setInterval(() => {
-      setStep((current) => {
-        if (current >= DEMO_STEPS.length - 1) {
-          window.clearInterval(timer);
-          trackLandingInteraction("landing_demo_complete");
-          return current;
-        }
-        return current + 1;
-      });
+      current += 1;
+      setStep(current);
+      if (current < LAST_STEP) return;
+      window.clearInterval(timer);
+      if (run > 0) trackLandingInteraction("landing_demo_complete");
     }, 1600);
     return () => window.clearInterval(timer);
   }, [run]);
@@ -69,11 +72,13 @@ export default function MonitoringDemo() {
         onClick={() => {
           setStep(0);
           setRun((value) => value + 1);
+          trackLandingInteraction("landing_demo_start");
         }}
-        className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-legis-navy px-4 py-2 text-sm text-neutral-white"
+        className="mt-4 mr-3 inline-flex min-h-11 items-center rounded-xl bg-legis-navy px-4 py-2 text-sm text-neutral-white"
       >
         {MONITORING.repeat}
       </button>
+      <span className="text-xs text-legis-muted">{MONITORING.mockLabel}</span>
     </div>
   );
 }

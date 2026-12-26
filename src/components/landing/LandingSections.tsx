@@ -12,9 +12,11 @@ import WaitlistForm from "./WaitlistForm";
 import type { PublicWaitlist } from "@/lib/landing/waitlist";
 import { BRAND } from "@/config/brand";
 import type { LandingOffer, TrialAnnouncement } from "@/lib/landing/offer";
-import { addonSummary, formatBRL } from "@/lib/landing/offer";
+import { addonSummary, formatBRL, oabAvailability } from "@/lib/landing/offer";
 import MonitoringDemo from "./MonitoringDemo";
-import ModuleShowcase from "./ModuleShowcase";
+import { CampaignLink } from "./CampaignLink";
+import { ModuleShowcaseLazy } from "./ModuleShowcaseLazy";
+import { WhatsAppDemoLink } from "./WhatsAppDemoLink";
 import { MODULE_ICONS } from "./module-icons";
 import {
   LandingTrialBadge,
@@ -27,8 +29,10 @@ import {
   AUDIENCE,
   BENTO,
   COMPARE,
+  COMPANY,
   CONTACT_EMAIL,
   FAQ,
+  FEATURE_LINKS,
   FINAL_CTA,
   HERO,
   HERO_DEMO,
@@ -38,7 +42,6 @@ import {
   OBJECTIONS,
   SERVICES,
   STEPS,
-  SUPPORT,
   TRUST,
   WAITLIST,
 } from "./content";
@@ -46,26 +49,25 @@ import {
 /** Cartão que sobe de leve ao passar o mouse (sem efeito com movimento reduzido). */
 const LIFT = "land-lift land-reveal";
 
-const FOCUS =
+export const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-legis-gold-light";
-const BTN_PRIMARY = `inline-flex min-h-12 items-center justify-center rounded-xl bg-legis-gold px-6 py-3 text-base text-legis-navy-dark transition hover:bg-legis-gold-light ${FOCUS}`;
-const BTN_SECONDARY = `inline-flex min-h-12 items-center justify-center rounded-xl border border-legis-mist/40 px-6 py-3 text-base text-neutral-white transition hover:border-legis-gold-light hover:text-legis-gold-light ${FOCUS}`;
+export const BTN_PRIMARY = `inline-flex min-h-12 shrink-0 whitespace-nowrap items-center justify-center rounded-xl bg-legis-gold px-6 py-3 text-base text-legis-navy-dark transition hover:bg-legis-gold-light ${FOCUS}`;
+export const BTN_SECONDARY = `inline-flex min-h-12 items-center justify-center rounded-xl border border-legis-mist/40 text-center px-6 py-3 text-base text-neutral-white transition hover:border-legis-gold-light hover:text-legis-gold-light ${FOCUS}`;
 const BTN_QUIET = `inline-flex min-h-12 items-center justify-center rounded-xl border border-legis-navy/20 px-6 py-3 text-base text-legis-navy transition hover:border-legis-gold ${FOCUS}`;
+
+const TEXT_LINK = `inline-flex min-h-11 items-center rounded text-sm font-semibold text-legis-navy underline-offset-4 hover:underline ${FOCUS}`;
 
 /** Mesma caixa do botão de cookies: os itens do rodapé ficam na mesma linha. */
 const FOOTER_LINK = `inline-flex min-h-11 items-center rounded px-1 hover:text-legis-gold-light hover:underline ${FOCUS}`;
 
-const SECTION = "scroll-mt-4 px-4 py-16 sm:px-6 sm:py-24";
-const INNER = "mx-auto w-full max-w-6xl";
-const H2 =
+export const SECTION = "scroll-mt-4 px-4 py-16 sm:px-6 sm:py-24";
+export const INNER = "mx-auto w-full max-w-6xl";
+export const H2 =
   "land-reveal [hyphens:manual] text-3xl font-semibold tracking-tight sm:text-4xl";
 
 function HeroDemo() {
   return (
-    <figure
-      className="land-rise land-float rounded-2xl bg-neutral-white p-4 text-legis-ink shadow-2xl ring-1 ring-white/10 sm:p-5"
-      aria-label={MONITORING.mockLabel}
-    >
+    <figure className="land-rise land-float rounded-2xl bg-neutral-white p-4 text-legis-ink shadow-2xl ring-1 ring-white/10 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <span>
           <span className="block text-base font-semibold">
@@ -118,46 +120,69 @@ function HeroDemo() {
   );
 }
 
+/** Barra do topo. `home` é "" na própria home e "/" nas outras páginas. */
+export function LandingTopBar({ home = "" }: { home?: "" | "/" }) {
+  const logo = (
+    <Image
+      src={BRAND.logo}
+      alt="LegisPro"
+      width={BRAND.logoWidth}
+      height={BRAND.logoHeight}
+      className="h-10 w-auto sm:h-12"
+      priority
+    />
+  );
+  return (
+    <div className="sticky top-2 z-20 flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-legis-navy-dark/80 px-3 py-2 backdrop-blur sm:top-3 sm:px-4">
+      {home ? (
+        <CampaignLink
+          href={home}
+          className={`inline-flex rounded-xl bg-neutral-white p-1.5 ${FOCUS}`}
+        >
+          {logo}
+        </CampaignLink>
+      ) : (
+        <span className="inline-flex rounded-xl bg-neutral-white p-1.5">
+          {logo}
+        </span>
+      )}
+      <span className="flex items-center gap-3">
+        <CampaignLink
+          href={`${home}#planos`}
+          className={`hidden min-h-11 items-center rounded-lg px-3 text-sm text-legis-mist hover:text-legis-gold-light sm:inline-flex ${FOCUS}`}
+        >
+          Planos
+        </CampaignLink>
+        <a
+          href="/painel/login"
+          className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-legis-mist underline-offset-4 hover:text-legis-gold-light hover:underline ${FOCUS}`}
+        >
+          Entrar
+        </a>
+      </span>
+    </div>
+  );
+}
+
 export function LandingHero({
   trial = "unknown",
   base = null,
+  offer = null,
 }: {
   trial?: TrialAnnouncement;
   /** Base da LeadForge (Feature-074: destino de "Testar grátis"). */
   base?: string | null;
+  /** Diz em quais planos entra o monitoramento pela OAB. */
+  offer?: LandingOffer | null;
 }) {
+  const oab = oabAvailability(offer);
   return (
     <section
       aria-label="Apresentação do LegisPro"
       className="land-hero relative overflow-hidden bg-legis-navy-dark px-4 pb-10 pt-4 sm:px-6 sm:pb-24 sm:pt-6"
     >
       <div className={`${INNER} relative`}>
-        <div className="sticky top-2 z-20 flex items-center justify-between gap-4 rounded-2xl border border-white/10 bg-legis-navy-dark/80 px-3 py-2 backdrop-blur sm:top-3 sm:px-4">
-          <span className="inline-flex rounded-xl bg-neutral-white p-1.5">
-            <Image
-              src={BRAND.logo}
-              alt="LegisPro"
-              width={BRAND.logoWidth}
-              height={BRAND.logoHeight}
-              className="h-10 w-auto sm:h-12"
-              priority
-            />
-          </span>
-          <span className="flex items-center gap-3">
-            <a
-              href="#planos"
-              className={`hidden min-h-11 items-center rounded-lg px-3 text-sm text-legis-mist hover:text-legis-gold-light sm:inline-flex ${FOCUS}`}
-            >
-              Planos
-            </a>
-            <a
-              href="/painel/login"
-              className={`inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-legis-mist underline-offset-4 hover:text-legis-gold-light hover:underline ${FOCUS}`}
-            >
-              Entrar
-            </a>
-          </span>
-        </div>
+        <LandingTopBar />
 
         <div className="mt-4 grid items-center gap-8 sm:mt-10 sm:gap-10 lg:grid-cols-[1.05fr_0.95fr]">
           <div className="land-rise">
@@ -183,11 +208,15 @@ export function LandingHero({
                 base={base}
                 className={`${BTN_PRIMARY} land-cta font-semibold shadow-lg shadow-legis-gold/20`}
                 describedBy="trial-note"
+                placement="hero"
               />
-              <a href="#em-funcionamento" className={BTN_SECONDARY}>
-                {HERO.secondary}
-              </a>
+              <WhatsAppDemoLink placement="hero" className={BTN_SECONDARY} />
             </div>
+            {oab ? (
+              <p className="mb-0 mt-4 max-w-xl text-sm leading-relaxed text-legis-mist">
+                {oab}
+              </p>
+            ) : null}
             <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm text-legis-mist">
               {HERO.proof.map((item) => (
                 <li key={item} className="inline-flex items-center gap-1.5">
@@ -249,12 +278,27 @@ export function LandingMonitoring() {
           <p className="mt-6 rounded-xl border border-neutral-light bg-neutral-white p-4 text-sm leading-relaxed text-legis-muted">
             {MONITORING.notice}
           </p>
+          <ul className="mt-4 space-y-1">
+            <li>
+              <CampaignLink
+                href="/funcionalidades/monitoramento-publicacoes-oab"
+                className={TEXT_LINK}
+              >
+                Como funciona o monitoramento de publicações pela OAB
+              </CampaignLink>
+            </li>
+            <li>
+              <CampaignLink
+                href="/funcionalidades/controle-de-prazos-juridicos"
+                className={TEXT_LINK}
+              >
+                Como controlar prazos jurídicos sem planilhas
+              </CampaignLink>
+            </li>
+          </ul>
         </div>
         <MonitoringDemo />
       </div>
-      <p className="mx-auto mt-6 max-w-6xl text-center text-xs text-legis-muted">
-        {MONITORING.mockLabel}
-      </p>
     </section>
   );
 }
@@ -274,10 +318,10 @@ export function LandingShowcase() {
           Conheça por dentro a plataforma que organiza sua advocacia.
         </h2>
         <p className="mt-4 max-w-2xl text-lg text-legis-muted">
-          Cada módulo abaixo usa dados de exemplo. Nada aqui é um processo real.
+          Clique em um módulo e veja como ele entra na rotina do escritório.
         </p>
         <div className="land-reveal mt-12">
-          <ModuleShowcase />
+          <ModuleShowcaseLazy />
         </div>
       </div>
     </section>
@@ -426,6 +470,14 @@ export function LandingAudience() {
                   </li>
                 ))}
               </ul>
+              {"href" in item ? (
+                <CampaignLink
+                  href={item.href}
+                  className={`mt-3 inline-flex min-h-11 items-center rounded text-sm font-semibold text-legis-gold-light underline-offset-4 hover:underline ${FOCUS}`}
+                >
+                  {item.link}
+                </CampaignLink>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -611,6 +663,7 @@ export function LandingWaitlist({ list }: { list: PublicWaitlist | null }) {
   );
 }
 
+/** Empresa, suporte e proteção dos dados. O CNPJ só aparece quando cadastrado. */
 export function LandingTrust() {
   return (
     <section
@@ -618,21 +671,43 @@ export function LandingTrust() {
       className={`${SECTION} bg-neutral-white`}
       aria-labelledby="confianca-titulo"
     >
-      <div className={INNER}>
-        <h2 id="confianca-titulo" className={`${H2} text-legis-ink`}>
-          {TRUST.title}
-        </h2>
-        <ul className="mt-8 grid gap-4 md:grid-cols-2">
+      <div
+        id="atendimento"
+        className={`${INNER} grid scroll-mt-4 items-start gap-10 lg:grid-cols-[0.8fr_1.2fr]`}
+      >
+        <div>
+          <h2 id="confianca-titulo" className={`${H2} text-legis-ink`}>
+            {TRUST.title}
+          </h2>
+          <p className="mt-5 text-lg leading-relaxed text-legis-muted">
+            {TRUST.lead}
+          </p>
+          {COMPANY.cnpj ? (
+            <p className="text-sm text-legis-muted">
+              {COMPANY.name} · CNPJ {COMPANY.cnpj}
+            </p>
+          ) : null}
+          <WhatsAppDemoLink
+            placement="trust"
+            className={`${BTN_QUIET} mt-3 text-center`}
+          />
+        </div>
+        <ul className="grid gap-4 sm:grid-cols-2">
           {TRUST.items.map((item) => (
             <li
-              key={item}
-              className={`${LIFT} flex gap-3 rounded-2xl border border-neutral-light bg-legis-canvas p-5 text-base leading-relaxed text-legis-navy`}
+              key={item.title}
+              className={`${LIFT} rounded-2xl border border-neutral-light bg-legis-canvas p-5`}
             >
-              <ShieldCheck
-                className="mt-0.5 h-5 w-5 shrink-0 text-legis-green"
-                aria-hidden="true"
-              />
-              <span>{item}</span>
+              <h3 className="flex items-start gap-2 text-base font-semibold text-legis-ink">
+                <ShieldCheck
+                  className="mt-0.5 h-5 w-5 shrink-0 text-legis-green"
+                  aria-hidden="true"
+                />
+                {item.title}
+              </h3>
+              <span className="mt-1.5 block text-base leading-relaxed text-legis-muted">
+                {item.text}
+              </span>
             </li>
           ))}
         </ul>
@@ -644,55 +719,29 @@ export function LandingTrust() {
 export function LandingObjections() {
   return (
     <section
+      id="objecoes"
       className={`${SECTION} bg-legis-canvas`}
       aria-labelledby="objecoes-titulo"
     >
       <div className={INNER}>
         <h2 id="objecoes-titulo" className={`${H2} text-legis-ink`}>
-          Dúvidas que travam a decisão
+          {OBJECTIONS.title}
         </h2>
-        <ul className="mt-8 grid gap-4 lg:grid-cols-3">
-          {OBJECTIONS.map((item) => (
+        <ul className="mt-8 grid gap-4 md:grid-cols-2">
+          {OBJECTIONS.items.map((item) => (
             <li
               key={item.title}
-              className="rounded-2xl border border-neutral-light bg-neutral-white p-5"
+              className="land-reveal rounded-2xl border border-neutral-light bg-neutral-white p-5"
             >
               <h3 className="text-lg font-semibold text-legis-ink">
                 {item.title}
               </h3>
-              <p className="mt-3 text-base leading-relaxed text-legis-muted">
+              <p className="mb-0 mt-3 text-base leading-relaxed text-legis-muted">
                 {item.text}
               </p>
             </li>
           ))}
         </ul>
-      </div>
-    </section>
-  );
-}
-
-export function LandingSupport() {
-  return (
-    <section
-      id="atendimento"
-      className={`${SECTION} bg-neutral-white`}
-      aria-labelledby="atendimento-titulo"
-    >
-      <div className={`${INNER} max-w-3xl`}>
-        <h2 id="atendimento-titulo" className={`${H2} text-legis-ink`}>
-          {SUPPORT.title}
-        </h2>
-        <p className="mt-5 text-lg leading-relaxed text-legis-muted">
-          {SUPPORT.text}
-        </p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-          <a href="#em-funcionamento" className={BTN_PRIMARY}>
-            {SUPPORT.demo}
-          </a>
-          <a href={`mailto:${CONTACT_EMAIL}`} className={BTN_QUIET}>
-            {SUPPORT.human}
-          </a>
-        </div>
       </div>
     </section>
   );
@@ -763,13 +812,9 @@ export function LandingFinalCta({
             initial={trial}
             base={base}
             className={`${BTN_PRIMARY} land-cta font-semibold`}
+            placement="final"
           />
-          <a
-            href="#atendimento"
-            className={`inline-flex min-h-11 items-center px-3 text-sm text-legis-mist underline-offset-4 hover:underline ${FOCUS}`}
-          >
-            {SUPPORT.human}
-          </a>
+          <WhatsAppDemoLink placement="final" className={BTN_SECONDARY} />
         </div>
       </div>
     </section>
@@ -781,24 +826,43 @@ export function LandingFinalCta({
  * A folga embaixo deixa o botão fixo do WhatsApp fora dos links; a partir de
  * 1640px ele já cabe na margem lateral.
  */
-export function LandingFooter({ legalBase }: { legalBase: string | null }) {
+export function LandingFooter({
+  legalBase,
+  home = "",
+}: {
+  legalBase: string | null;
+  home?: "" | "/";
+}) {
   const year = new Date().getFullYear();
   return (
     <div className="border-t border-legis-mist/20 bg-legis-navy-dark px-4 pb-20 pt-8 sm:px-6 sm:pb-24 min-[1640px]:pb-8">
+      <ul
+        className={`${INNER} mb-4 flex flex-wrap items-center justify-center gap-x-6 border-b border-legis-mist/10 pb-4 text-sm text-legis-mist xl:justify-start`}
+        aria-label="Conheça mais"
+      >
+        {FEATURE_LINKS.map((item) => (
+          <li key={item.href}>
+            <CampaignLink href={item.href} className={FOOTER_LINK}>
+              {item.label}
+            </CampaignLink>
+          </li>
+        ))}
+      </ul>
       <div
         className={`${INNER} flex flex-col items-center justify-between gap-4 text-sm text-legis-mist xl:flex-row`}
       >
         <p className="mb-0 text-center xl:text-left">
-          © {year} LegisPro. Desenvolvido pela LeadForge Digital.
+          © {year} LegisPro. Desenvolvido pela {COMPANY.name}
+          {COMPANY.cnpj ? `, CNPJ ${COMPANY.cnpj}` : ""}.
         </p>
         <ul
           className="flex flex-wrap items-center justify-center gap-x-4 sm:gap-x-6 xl:justify-end"
           aria-label="Mapa da página"
         >
           <li>
-            <a href="#planos" className={FOOTER_LINK}>
+            <CampaignLink href={`${home}#planos`} className={FOOTER_LINK}>
               Planos
-            </a>
+            </CampaignLink>
           </li>
           <li>
             <a href="/painel/login" className={FOOTER_LINK}>

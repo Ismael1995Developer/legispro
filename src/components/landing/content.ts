@@ -4,6 +4,8 @@
  * Preço e limites NÃO ficam aqui: vêm da oferta (`lib/landing/offer`).
  */
 
+import type { PublicPage } from "@/lib/landing/public-pages";
+
 /**
  * Frase canônica do produto (SEO/GEO): a MESMA na meta description, na
  * descrição do JSON-LD e na citação do /llms.txt.
@@ -21,7 +23,6 @@ export const HERO = {
   lead: "Processos, prazos, clientes, documentos e financeiro em um só sistema. As publicações da sua OAB chegam para você conferir, sem começar cada cadastro do zero.",
   subtitle:
     "O monitoramento consulta as fontes oficiais disponíveis para a OAB e a UF informadas. Você confere o que chegou antes de seguir com o caso.",
-  secondary: "Conhecer o sistema",
   proof: [
     "Cadastro sem cobrança",
     "Cancelamento na própria conta",
@@ -51,21 +52,30 @@ export const CONTACT_EMAIL = "contato@leadforgedigital.com.br";
 export const WHATSAPP = {
   number: "5554994480488",
   message: "Olá! Vim pela página do LegisPro e quero conhecer o sistema.",
+  demoMessage:
+    "Olá! Vim pela página do LegisPro e quero agendar uma demonstração rápida de 15 minutos.",
   label: "Falar no WhatsApp",
+  demoLabel: "Agendar demonstração rápida (15 min) no WhatsApp",
+  demoShort: "Agendar demonstração",
 } as const;
 
-export function whatsappUrl(): string {
-  return `https://wa.me/${WHATSAPP.number}?text=${encodeURIComponent(WHATSAPP.message)}`;
+export function whatsappUrl(message: string = WHATSAPP.message): string {
+  return `https://wa.me/${WHATSAPP.number}?text=${encodeURIComponent(message)}`;
+}
+
+/** WhatsApp comercial com o pedido de demonstração já escrito. */
+export function whatsappDemoUrl(): string {
+  return whatsappUrl(WHATSAPP.demoMessage);
 }
 
 const TRIAL_BILLING =
-  "O cadastro não pede cartão e não faz cobrança. A assinatura só é cobrada quando você contrata, e o valor é confirmado pelo servidor. Assinatura ativa pode ser cancelada na conta: o uso segue até o fim do período já pago.";
+  "O cadastro não pede cartão e não gera cobrança. Você só paga se decidir assinar e pode cancelar quando quiser, na própria conta.";
 
 /** Antes da oferta responder. Não afirma dias nem que o teste está desligado. */
-export const TRIAL_NOTE_PENDING = `Se houver período gratuito, a quantidade de dias é a que está ligada na oferta. ${TRIAL_BILLING}`;
+export const TRIAL_NOTE_PENDING = TRIAL_BILLING;
 
 /** A oferta respondeu com o teste desligado. */
-export const TRIAL_NOTE_OFF = `Não há período gratuito nesta oferta. ${TRIAL_BILLING}`;
+export const TRIAL_NOTE_OFF = `Não há período gratuito no momento. ${TRIAL_BILLING}`;
 
 /**
  * Nota do teste. Número = dias que o cadastro novo recebe. `"off"` = política
@@ -84,7 +94,7 @@ export function trialNote(
     return TRIAL_NOTE_PENDING;
   }
   const period = state === 1 ? "1 dia grátis" : `${state} dias grátis`;
-  return `O cadastro novo recebe ${period}, o número ligado agora na oferta. ${TRIAL_BILLING}`;
+  return `Sua conta nova começa com ${period}. ${TRIAL_BILLING}`;
 }
 
 /** Resposta da pergunta sobre o teste, no mesmo critério da nota. */
@@ -92,7 +102,7 @@ export function trialFaqAnswer(
   state: number | "off" | "unknown" | null | undefined,
 ): string {
   if (state === "off") {
-    return "O teste está desligado nesta oferta. A página não anuncia período gratuito e o cadastro não faz cobrança.";
+    return "No momento não há período gratuito. Você pode agendar uma demonstração pelo WhatsApp e conhecer o sistema antes de assinar.";
   }
   if (
     typeof state !== "number" ||
@@ -100,10 +110,10 @@ export function trialFaqAnswer(
     state < 1 ||
     state > 90
   ) {
-    return "Os dias são os que estão ligados na oferta no momento do cadastro. Se o teste estiver desligado, a página não anuncia período gratuito. O cadastro não faz cobrança.";
+    return "Quando o período gratuito está disponível, os dias aparecem no topo desta página. Você cria a conta, configura o escritório e usa o sistema nesse período. O cadastro não pede cartão e não gera cobrança.";
   }
   const period = state === 1 ? "1 dia grátis" : `${state} dias grátis`;
-  return `O cadastro novo recebe ${period}. Esse número é o que está ligado agora na oferta. O cadastro não pede cartão e não faz cobrança.`;
+  return `Você cria a conta e recebe ${period} para usar o sistema com a rotina do seu escritório. O cadastro não pede cartão e não gera cobrança. No fim do período, você decide se quer assinar.`;
 }
 
 /** Texto do teste só com os dias que a oferta publicou. Sem número, não afirma teste. */
@@ -116,9 +126,7 @@ export function trialCta(days: number | null | undefined): string | null {
   ) {
     return null;
   }
-  return days === 1
-    ? "Testar grátis por 1 dia"
-    : `Testar grátis por ${days} dias`;
+  return "Testar grátis sem cartão";
 }
 
 export const HERO_DEMO = {
@@ -156,8 +164,8 @@ export const MONITORING = {
     "O cliente continua sendo escolhido por você. Valor da causa, assunto, polos e comarca não entram prontos no cadastro.",
   notice:
     "A cobertura e a atualização dependem das fontes oficiais disponíveis e do plano contratado, e não substituem a conferência profissional. O advogado continua responsável por verificar as informações e os prazos processuais.",
-  mockLabel: "Demonstração ilustrativa, com dados fictícios",
-  repeat: "Repetir demonstração",
+  mockLabel: "Tela ilustrativa",
+  repeat: "Ver passo a passo",
 } as const;
 
 export const DEMO_STEPS = [
@@ -343,19 +351,19 @@ export const STEPS = {
   items: [
     {
       title: "Crie a conta",
-      text: "O cadastro não pede cartão e não faz cobrança.",
+      text: "O cadastro não pede cartão e não gera cobrança.",
     },
     {
-      title: "Inicie o período de teste",
-      text: "Quando a oferta publicada inclui dias grátis, a conta nova recebe exatamente esses dias.",
+      title: "Conheça o sistema por dentro",
+      text: "Explore os módulos com calma ou peça uma demonstração rápida pelo WhatsApp.",
     },
     {
       title: "Configure o escritório",
       text: "Dados do escritório, usuários e as áreas em que você atua.",
     },
     {
-      title: "Ative o que o plano inclui",
-      text: "O monitoramento pede OAB e UF quando o plano publicado traz o acompanhamento.",
+      title: "Ative as publicações da sua OAB",
+      text: "Com o monitoramento no plano ou contratado à parte, basta informar a OAB e a UF.",
     },
     {
       title: "Organize a rotina",
@@ -367,7 +375,7 @@ export const STEPS = {
 export const PLANS = {
   title: "Escolha o plano do seu escritório",
   subtitle:
-    "Preços e limites atualizados diretamente da nossa gestão de planos.",
+    "Compare equipe, limites e monitoramento de publicações pela OAB, e escolha o que cabe no seu escritório hoje.",
   tagline: {
     free: "Para quem advoga sozinho",
     plus: "Para pequenos escritórios",
@@ -409,8 +417,7 @@ export const WAITLIST = {
 
 export const FINAL_CTA = {
   title: "Sua rotina jurídica merece mais organização.",
-  text: "Processos, prazos, publicações e financeiro no mesmo lugar. Escolha o plano e comece. Se preferir, tire as dúvidas com uma pessoa antes.",
-  primary: "Ver planos",
+  text: "Processos, prazos, publicações e financeiro no mesmo lugar. Comece agora ou tire as dúvidas com uma pessoa antes.",
   /** Feature-074: sem teste confirmado, o destaque é a demonstração. */
   example: "Ver exemplo de publicação",
 } as const;
@@ -422,8 +429,10 @@ export const AUDIENCE = {
   items: [
     {
       title: "Advogado autônomo",
-      text: "Pare de juntar planilha, agenda e e-mail. Processos, prazos e honorários ficam em um painel só, e as publicações chegam para você conferir.",
+      text: "Pare de juntar planilha, agenda e e-mail. Processos, prazos e honorários ficam em um painel só, e o monitoramento pela OAB entra quando você precisar.",
       points: ["Prazos e agenda do dia", "Honorários e contas a receber"],
+      href: "/para-advogados-autonomos",
+      link: "LegisPro para advogados autônomos",
     },
     {
       title: "Pequeno escritório",
@@ -432,7 +441,7 @@ export const AUDIENCE = {
     },
     {
       title: "Escritório em crescimento",
-      text: "Mais usuários, mais processos e mais espaço quando precisar, contratados como extras da oferta, sem trocar de sistema.",
+      text: "Mais usuários, mais processos e mais espaço quando precisar, contratados à parte, sem trocar de sistema.",
       points: ["Extras sob demanda", "Trilha de auditoria das ações"],
     },
   ],
@@ -446,7 +455,7 @@ export const SERVICES = {
 
 /** Formas de pagamento aceitas na assinatura (política de cobrança). */
 export const PAYMENT_NOTE =
-  "Assinatura por cartão de crédito, débito ou Pix. O valor é confirmado pelo servidor na contratação.";
+  "Pague com cartão de crédito, débito ou Pix. Sem fidelidade e sem multa para cancelar.";
 
 export const FAQ = [
   {
@@ -471,73 +480,122 @@ export const FAQ = [
   },
   {
     q: "Preciso informar cartão?",
-    a: "Não. O cadastro não pede cartão. A cobrança só acontece quando você contrata a assinatura, e o valor é confirmado pelo servidor.",
+    a: "Não. O cadastro não pede cartão. A cobrança só acontece se você decidir assinar um plano.",
   },
   {
     q: "Posso cancelar?",
-    a: "Sim. Assinatura ativa pode ser cancelada na conta. O uso segue até o fim do período já pago. Cancelar não devolve o valor proporcional desse período. Nos 7 primeiros dias do primeiro pagamento, o reembolso integral é um direito da política de cobrança.",
+    a: "Sim, quando quiser, na própria conta e sem multa. O uso segue até o fim do período já pago, sem devolução proporcional. Nos 7 primeiros dias do primeiro pagamento, você tem direito ao reembolso integral.",
   },
   {
     q: "Existe suporte humano?",
-    a: "Sim. Use o botão Falar com o atendimento. A demonstração desta página é ilustrativa e usa dados fictícios.",
+    a: "Sim. Você fala com uma pessoa pelo WhatsApp, antes e depois de assinar. Também dá para agendar uma demonstração rápida, de 15 minutos.",
   },
   {
     q: "Como funciona a migração?",
-    a: "Clientes podem ser importados por planilha. A mudança completa de outro sistema é combinada com o atendimento. Esta página não promete migração automática de todo o histórico.",
+    a: "Você importa seus clientes por planilha. Se está saindo de outro sistema, fale com o atendimento: avaliamos com você o que dá para trazer e por onde começar.",
   },
   {
     q: "Posso adicionar usuários?",
-    a: "A oferta publicada mostra quantos usuários entram em cada plano. Usuários adicionais, quando existem, aparecem como recurso extra da mesma oferta. Cada pessoa acessa o que o cargo permite.",
+    a: "Sim. Cada plano já inclui uma quantidade de usuários, e você pode contratar usuários adicionais quando a equipe crescer. Cada pessoa acessa só o que o cargo permite.",
   },
   {
     q: "Como meus dados são protegidos?",
-    a: "Cada escritório trabalha no próprio ambiente de dados. O acesso depende de login e do perfil. As ações ficam em trilha de auditoria. A política de privacidade e os termos de uso são os da LeadForge Digital. Esta página não declara certificação.",
+    a: "Os dados de cada escritório ficam isolados dos demais. O acesso exige login, cada pessoa vê só o que o cargo permite e as ações ficam registradas em trilha de auditoria. O tratamento dos dados segue a política de privacidade da LeadForge Digital e a LGPD.",
   },
   {
     q: "O sistema atende advogados de todo o Brasil?",
     a: "O LegisPro é usado pelo navegador, em qualquer estado. A consulta de publicações depende das fontes disponíveis para a OAB e a UF informadas.",
   },
   {
-    q: "Os preços desta página são fixos?",
-    a: "Não. Nome, preço e limites vêm da oferta publicada na gestão de planos. Sem essa oferta, a página não mostra valor.",
+    q: "Como funciona a cobrança mensal e anual?",
+    a: "Você escolhe pagar por mês ou por ano. O valor de cada ciclo aparece na tabela de planos, com a economia do anual quando houver. Não há fidelidade: você cancela na própria conta e usa até o fim do período já pago.",
   },
 ] as const;
 
-export const OBJECTIONS = [
+/** Páginas de entrada da busca, ligadas no rodapé. */
+export const FEATURE_LINKS: readonly { href: PublicPage; label: string }[] = [
   {
-    title: "Vou ter que cadastrar tudo de novo?",
-    text: "A publicação pode sugerir número, UF, órgão e classe. O cliente não entra sozinho. O que faltar continua no seu cadastro.",
+    href: "/funcionalidades/monitoramento-publicacoes-oab",
+    label: "Publicações pela OAB",
   },
   {
-    title: "A cobertura é a mesma em todo lugar?",
-    text: "A cobertura e a atualização dependem das fontes oficiais disponíveis e do plano contratado.",
+    href: "/funcionalidades/controle-de-prazos-juridicos",
+    label: "Controle de prazos",
   },
-  {
-    title: "E se eu não quiser o monitoramento?",
-    text: "Os módulos de cada plano são os da oferta publicada. O comparativo mostra só o que essa oferta inclui.",
-  },
-] as const;
+  { href: "/para-advogados-autonomos", label: "Para advogados autônomos" },
+];
 
-export const SUPPORT = {
-  title: "Prefere ver com calma ou falar com alguém?",
-  text: "A demonstração da página usa dados fictícios. O atendimento humano é o caminho ao lado.",
-  demo: "Ver demonstração",
-  human: "Falar com o atendimento",
-} as const;
-
-export const TRUST = {
-  title: "Dados do escritório sob controle",
+/** Objeções reais de quem está decidindo. Só o que o produto faz hoje. */
+export const OBJECTIONS = {
+  title: "O que costuma travar a decisão",
   items: [
-    "Cada escritório trabalha no próprio ambiente de dados, sem mistura com outros.",
-    "Cada pessoa vê e altera apenas o que o cargo permite, com trilha de auditoria das ações.",
-    "Funciona direto no navegador, sem instalar nada: é só entrar e trabalhar, do escritório ou de casa.",
-    "O advogado continua responsável por verificar as informações e os prazos processuais.",
+    {
+      title: "“Minha vida está em planilhas.”",
+      text: "Comece importando seus clientes por planilha. Os processos entram aos poucos, e uma publicação já pode sugerir número, UF, órgão e classe do cadastro.",
+    },
+    {
+      title: "“E se eu não me adaptar?”",
+      text: "Você cancela na própria conta, sem fidelidade e sem multa, e usa até o fim do período já pago. Clientes, processos e acordos podem ser exportados em planilha.",
+    },
+    {
+      title: "“Meus clientes confiam dados sigilosos a mim.”",
+      text: "Os dados do seu escritório ficam isolados dos demais. Cada pessoa da equipe vê só o que o cargo permite, e as ações ficam registradas.",
+    },
+    {
+      title: "“Vou ficar sozinho depois de assinar?”",
+      text: "Não. O suporte é feito por pessoas, pelo WhatsApp. Se quiser ver antes, agende uma demonstração de 15 minutos.",
+    },
   ],
 } as const;
 
+/**
+ * Empresa responsável. O CNPJ só aparece na página depois de preenchido aqui
+ * com o número oficial: enquanto for `null`, nada é exibido.
+ */
+export const COMPANY: { name: string; cnpj: string | null } = {
+  name: "LeadForge Digital",
+  cnpj: null,
+};
+
+export const TRUST = {
+  title: "Quem cuida do LegisPro com você",
+  lead: "O LegisPro é desenvolvido e mantido pela LeadForge Digital, empresa brasileira de software. Quando precisar, você fala com uma pessoa da equipe.",
+  items: [
+    {
+      title: "Suporte humano",
+      text: "Atendimento pelo WhatsApp, em português, antes e depois da assinatura.",
+    },
+    {
+      title: "Dados isolados por escritório",
+      text: "Cada escritório trabalha no próprio ambiente, com permissões por cargo e trilha de auditoria.",
+    },
+    {
+      title: "Privacidade e LGPD",
+      text: "Política de privacidade e termos de uso públicos. Os cookies de medição só entram com o seu aceite.",
+    },
+    {
+      title: "Cancelamento sem multa",
+      text: "Sem fidelidade. Você cancela na própria conta e usa até o fim do período já pago.",
+    },
+  ],
+} as const;
+
+export interface Testimonial {
+  name: string;
+  /** Ex.: "Advogada trabalhista, Porto Alegre/RS". */
+  role: string;
+  quote: string;
+}
+
+/**
+ * Depoimentos reais, com autorização escrita da pessoa. Vazio = a seção não
+ * aparece. Nunca preencher com texto de exemplo.
+ */
+export const TESTIMONIALS: readonly Testimonial[] = [];
+
 export const PLAN_MATRIX = {
   title: "Compare os planos",
-  lead: "Limites e módulos de cada plano, como estão publicados na oferta.",
+  lead: "Veja lado a lado os limites e os módulos de cada plano.",
   swipe: "Deslize a tabela para ver todos os planos.",
   limitsGroup: "Limites",
   modulesGroup: "Módulos",
@@ -545,4 +603,5 @@ export const PLAN_MATRIX = {
   included: "Incluído",
   planned: "Em breve",
   absent: "Não incluído",
+  optional: "Opcional",
 } as const;

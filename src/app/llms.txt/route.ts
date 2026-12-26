@@ -1,4 +1,7 @@
-import { CANONICAL_SENTENCE } from "@/components/landing/content";
+import {
+  CANONICAL_SENTENCE,
+  whatsappDemoUrl,
+} from "@/components/landing/content";
 import { env } from "@/config/env";
 
 export const dynamic = "force-static";
@@ -17,16 +20,18 @@ export function GET() {
 
 - [Página inicial](${base}/): o que é o LegisPro, funcionalidades e planos.
 - [Planos](${base}/#planos): planos e preços atuais.
-- [Lista de espera](${base}/#lista-espera): cadastro para promoções e dias grátis.
+- Teste grátis: o cadastro não pede cartão nem gera cobrança. Os dias do período gratuito vigente aparecem na página inicial.
 
 ## Funcionalidades
 
-- Processos, com acompanhamento de publicações do SIJ ligadas ao número CNJ.
-- Agenda e prazos.
+- [Publicações pela OAB](${base}/funcionalidades/monitoramento-publicacoes-oab): publicações, intimações e comunicações judiciais das fontes oficiais disponíveis, ligadas ao processo pelo número CNJ. Incluído em alguns planos ou contratado à parte.
+- [Controle de prazos](${base}/funcionalidades/controle-de-prazos-juridicos): agenda com prazos, audiências, responsáveis e lembretes. O advogado confere e registra cada prazo.
+- [Para advogados autônomos](${base}/para-advogados-autonomos): processos, clientes e honorários de quem advoga sozinho.
 - Clientes, documentos e financeiro do escritório.
 
 ## Contato
 
+- Demonstração pelo WhatsApp: ${whatsappDemoUrl()}
 - Entrar: ${base}/painel/login
 `;
   return new Response(body, {

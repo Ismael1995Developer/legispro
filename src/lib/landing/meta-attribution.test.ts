@@ -7,6 +7,7 @@ import {
   buildViewContentParams,
   META_ATTRIBUTION_COOKIE,
   shouldDelaySubscribeNavigation,
+  withCampaignParams,
 } from "./meta-attribution";
 
 const FBP = "fb.1.1710000000000.AbCdEf123";
@@ -183,5 +184,36 @@ describe("navegação do Assinar", () => {
     expect(shouldDelaySubscribeNavigation({ ...plain, shiftKey: true })).toBe(
       false,
     );
+  });
+});
+
+describe("UTMs nos links de saída", () => {
+  const search =
+    "?utm_source=google&utm_medium=cpc&utm_campaign=oab&utm_content=a1&fbclid=IwAR0abc&email=ana@example.com";
+
+  it("completa /testar e /assinar sem perder os parâmetros do link", () => {
+    const url = new URL(
+      withCampaignParams(
+        "https://lf.test/assinar?produto=erp_juridico&plano=plus&ciclo=monthly",
+        search,
+      ),
+    );
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      produto: "erp_juridico",
+      plano: "plus",
+      ciclo: "monthly",
+      utm_source: "google",
+      utm_medium: "cpc",
+      utm_campaign: "oab",
+      utm_content: "a1",
+    });
+  });
+
+  it("mantém caminho interno com âncora e não mexe no link sem campanha", () => {
+    expect(withCampaignParams("/#planos", "?utm_source=google")).toBe(
+      "/?utm_source=google#planos",
+    );
+    expect(withCampaignParams("/#planos", "?x=1")).toBe("/#planos");
+    expect(withCampaignParams("/", "?utm_source=52998224725")).toBe("/");
   });
 });

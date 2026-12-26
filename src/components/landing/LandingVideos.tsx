@@ -94,8 +94,7 @@ export function LandingVideos() {
           O LegisPro em uso
         </h2>
         <p className="mt-4 max-w-2xl text-lg text-legis-muted">
-          Demonstrações publicadas pela LeadForge. Os dados de tela são
-          fictícios.
+          Demonstrações curtas, gravadas no próprio sistema.
         </p>
         <ul className="mt-10 grid gap-6 lg:grid-cols-3">
           {videos.map((video) => {

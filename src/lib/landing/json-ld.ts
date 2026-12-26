@@ -1,5 +1,69 @@
+import type { FeaturePageContent } from "@/components/landing/feature-pages";
 import type { LandingOffer } from "./offer";
 import { CANONICAL_SENTENCE, FAQ } from "@/components/landing/content";
+
+/** `<`, `>` e `&` escapados: o texto nunca consegue fechar a tag <script>. */
+function escapeJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026");
+}
+
+function faqEntities(faq: readonly { q: string; a: string }[]) {
+  return faq.map((item) => ({
+    "@type": "Question",
+    name: item.q,
+    acceptedAnswer: { "@type": "Answer", text: item.a },
+  }));
+}
+
+/** Dados estruturados de uma página de funcionalidade. Sem preço. */
+export function buildFeatureJsonLd(
+  siteUrl: string,
+  page: FeaturePageContent,
+): string {
+  const url = `${siteUrl}${page.path}`;
+  return escapeJsonLd({
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebPage",
+        "@id": `${url}#webpage`,
+        url,
+        name: page.seoTitle,
+        description: page.description,
+        inLanguage: "pt-BR",
+        isPartOf: { "@type": "WebSite", name: "LegisPro", url: siteUrl },
+        about: {
+          "@type": "SoftwareApplication",
+          "@id": `${siteUrl}/#software`,
+          name: "LegisPro",
+          applicationCategory: "BusinessApplication",
+          operatingSystem: "Web",
+          url: siteUrl,
+        },
+      },
+      {
+        "@type": "BreadcrumbList",
+        itemListElement: [
+          { "@type": "ListItem", position: 1, name: "Início", item: siteUrl },
+          {
+            "@type": "ListItem",
+            position: 2,
+            name: page.breadcrumb,
+            item: url,
+          },
+        ],
+      },
+      {
+        "@type": "FAQPage",
+        "@id": `${url}#faq`,
+        mainEntity: faqEntities(page.faq),
+      },
+    ],
+  });
+}
 
 /**
  * Dados estruturados da landing (schema.org), em um único bloco `@graph`:
@@ -56,17 +120,9 @@ export function buildLandingJsonLd(
       {
         "@type": "FAQPage",
         "@id": `${siteUrl}/#faq`,
-        mainEntity: FAQ.map((item) => ({
-          "@type": "Question",
-          name: item.q,
-          acceptedAnswer: { "@type": "Answer", text: item.a },
-        })),
+        mainEntity: faqEntities(FAQ),
       },
     ],
   };
-  // `<`, `>` e `&` escapados: o texto nunca consegue fechar a tag <script>.
-  return JSON.stringify(data)
-    .replace(/</g, "\\u003c")
-    .replace(/>/g, "\\u003e")
-    .replace(/&/g, "\\u0026");
+  return escapeJsonLd(data);
 }

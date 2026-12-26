@@ -1,5 +1,5 @@
 /**
- * Atribuição do clique em Assinar.
+ * Atribuição dos cliques em Testar grátis e Assinar.
  *
  * O checkout da LeadForge (`GET /assinar?produto=erp_juridico`) descarta a
  * query além de produto, plano, ciclo e cupom. UTMs, fbclid, fbp e fbc reais
@@ -106,6 +106,22 @@ export function attributionSetCookie(
   return `${META_ATTRIBUTION_COOKIE}=${value}; Path=/; SameSite=Lax${domain}${secureAttr}`;
 }
 
+const CAMPAIGN_KEYS = UTM_KEYS.filter((key) => key.startsWith("utm_"));
+
+/**
+ * Repete no link as UTMs do endereço atual, com o mesmo filtro do cookie. Não
+ * grava nada no navegador. Aceita URL absoluta ou caminho interno.
+ */
+export function withCampaignParams(href: string, search: string): string {
+  const record = buildAttributionRecord({ search });
+  const present = CAMPAIGN_KEYS.filter((key) => record[key]);
+  if (present.length === 0) return href;
+  const internal = href.startsWith("/");
+  const url = new URL(href, "https://interno.invalid");
+  for (const key of present) url.searchParams.set(key, record[key]!);
+  return internal ? `${url.pathname}${url.search}${url.hash}` : url.toString();
+}
+
 /** Tempo para o hit sair antes da troca de domínio. Clique modificado não espera. */
 export const SUBSCRIBE_NAVIGATION_DELAY_MS = 300;
 
@@ -162,6 +178,26 @@ export function applySubscribeInterest(
   const eventId = globalThis.crypto.randomUUID();
   ctx.fbq?.("track", "ViewContent", params, { eventID: eventId });
   return { cookie, tracked: true, params, eventId };
+}
+
+/** Guarda a atribuição no clique do teste. Só com o marketing aceito. */
+export function persistLandingAttribution(): void {
+  if (typeof window === "undefined" || readDocumentConsent() !== "granted") {
+    return;
+  }
+  const cookie = attributionSetCookie(
+    buildAttributionRecord({
+      search: window.location.search,
+      fbp: readCookie(document.cookie, "_fbp"),
+      fbc: readCookie(document.cookie, "_fbc"),
+    }),
+    attributionCookieScope(
+      window.location.hostname,
+      process.env.NODE_ENV ?? "production",
+    ),
+    window.location.protocol === "https:",
+  );
+  if (cookie) document.cookie = cookie;
 }
 
 /** Clique em Assinar no navegador. Devolve se o ViewContent saiu. */

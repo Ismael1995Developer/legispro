@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import {
-  CONTACT_EMAIL,
   FINAL_CTA,
-  SUPPORT,
   trialBadge,
   trialCta,
   trialFaqAnswer,
   trialNote,
+  WHATSAPP,
 } from "./content";
+import { WhatsAppDemoLink } from "./WhatsAppDemoLink";
+import { persistLandingAttribution } from "@/lib/landing/meta-attribution";
+import { useCampaignHref } from "@/lib/landing/use-campaign-href";
 import {
   META_CONSENT_EVENT,
   readDocumentConsent,
@@ -67,34 +69,43 @@ export function trialCtaTarget(
 }
 
 /**
- * Com dias publicados, "Testar grátis por N dias" leva ao cadastro de teste
- * da LeadForge; nunca um número fixo. Sem teste confirmado, "Ver exemplo de
+ * Com dias publicados, "Testar grátis sem cartão" leva ao cadastro de teste
+ * da LeadForge; os dias ficam no selo e na nota. Sem teste confirmado, "Ver exemplo de
  * publicação". "Assinar" continua nos planos.
  */
 export function TrialCta({
   className,
   describedBy,
+  placement,
+  exampleHref,
   initial = "unknown",
   base = null,
 }: {
   className: string;
+  /** Onde o botão está, para o relatório do funil. */
+  placement: string;
+  /** Destino sem teste confirmado, fora da home. */
+  exampleHref?: string;
   describedBy?: string;
   initial?: TrialAnnouncement;
   /** Base da LeadForge; nula = não configurada. */
   base?: string | null;
 }) {
   const target = trialCtaTarget(usePublishedTrial(initial), base);
+  const trialHref = useCampaignHref(target.trial ? target.href : null);
 
   return (
     <a
-      href={target.href}
+      href={trialHref ?? exampleHref ?? target.href}
       className={className}
       aria-describedby={describedBy}
-      onClick={() =>
+      onClick={() => {
+        if (target.trial) persistLandingAttribution();
         trackLandingInteraction(
           target.trial ? "start_trial_click" : "landing_example_click",
-        )
-      }
+          { placement },
+        );
+      }}
     >
       <span aria-live="polite">{target.label}</span>
     </a>
@@ -149,9 +160,11 @@ export function LandingTrialFaqAnswer({
 export function LandingMobileBar({
   trial = "unknown",
   base = null,
+  exampleHref,
 }: {
   trial?: TrialAnnouncement;
   base?: string | null;
+  exampleHref?: string;
 }) {
   const [visible, setVisible] = useState(false);
 
@@ -179,7 +192,7 @@ export function LandingMobileBar({
       <div className="h-16 bg-legis-navy-dark sm:hidden" aria-hidden="true" />
       <div
         role="region"
-        aria-label="Continuar para os planos"
+        aria-label="Testar ou agendar demonstração"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-legis-navy px-3 py-2 sm:hidden"
         style={{ paddingBottom: "max(0.5rem, env(safe-area-inset-bottom))" }}
       >
@@ -187,14 +200,15 @@ export function LandingMobileBar({
           <TrialCta
             initial={trial}
             base={base}
+            exampleHref={exampleHref}
+            placement="mobile_bar"
             className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl bg-legis-gold px-3 text-center text-sm leading-tight text-legis-navy-dark"
           />
-          <a
-            href={`mailto:${CONTACT_EMAIL}`}
-            className="inline-flex min-h-11 items-center justify-center rounded-xl border border-white/20 px-3 text-center text-sm leading-tight text-neutral-white"
-          >
-            {SUPPORT.human}
-          </a>
+          <WhatsAppDemoLink
+            placement="mobile_bar"
+            label={WHATSAPP.demoShort}
+            className="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-white/20 px-3 text-center text-sm leading-tight text-neutral-white"
+          />
         </div>
       </div>
     </>

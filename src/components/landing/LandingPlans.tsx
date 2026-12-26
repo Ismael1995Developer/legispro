@@ -10,7 +10,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-import { CheckCircle2, Minus } from "lucide-react";
+import { CheckCircle2, Minus, Plus } from "lucide-react";
 import {
   shouldDelaySubscribeNavigation,
   SUBSCRIBE_NAVIGATION_DELAY_MS,
@@ -20,6 +20,8 @@ import {
   annualSavings,
   formatBRL,
   includesOabMonitoring,
+  oabAddonFor,
+  oabAvailability,
   isProviderModule,
   packageLimits,
   planLimitRows,
@@ -27,10 +29,13 @@ import {
   subscribeUrl,
   trialAnnouncement,
   type BillingCycle,
+  type LandingOffer,
   type LandingPackage,
   type OfferResult,
 } from "@/lib/landing/offer";
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
+import { useCampaignHref } from "@/lib/landing/use-campaign-href";
+import { WhatsAppDemoLink } from "./WhatsAppDemoLink";
 import { PAYMENT_NOTE, PLAN_MATRIX, PLANS, trialNote } from "./content";
 
 const FOCUS =
@@ -75,7 +80,7 @@ export function LandingPlans({ result, base }: Props) {
         </h2>
         {result.status === "ok" ? (
           <PlansGrid
-            packages={result.offer.packages}
+            offer={result.offer}
             base={base}
             trial={trialAnnouncement(result.offer)}
           />
@@ -105,8 +110,7 @@ function Unavailable({
     >
       <p className="text-lg text-legis-ink">{message}</p>
       <p className="mt-2 text-base text-legis-muted">
-        Por segurança, não exibimos valores que não foram confirmados. Tente
-        novamente em instantes.
+        Tente novamente em instantes ou peça os valores pelo WhatsApp.
       </p>
       <button
         type="button"
@@ -121,14 +125,16 @@ function Unavailable({
 }
 
 function PlansGrid({
-  packages,
+  offer,
   base,
   trial,
 }: {
-  packages: LandingPackage[];
+  offer: LandingOffer;
   base: string | null;
   trial: ReturnType<typeof trialAnnouncement>;
 }) {
+  const { packages, addons } = offer;
+  const oab = oabAvailability(offer);
   const [cycle, setCycle] = useState<BillingCycle>("monthly");
   // O anual só é oferecido se algum plano o publica.
   const hasYearly = packages.some((p) => p.yearlyCents !== null);
@@ -138,6 +144,11 @@ function PlansGrid({
       <p className="mt-4 max-w-2xl text-lg text-legis-muted">
         {PLANS.subtitle}
       </p>
+      {oab ? (
+        <p className="mb-0 mt-4 max-w-3xl rounded-xl border border-legis-gold/40 bg-neutral-white p-4 text-base leading-relaxed text-legis-navy">
+          {oab}
+        </p>
+      ) : null}
 
       {hasYearly ? (
         <div
@@ -175,18 +186,30 @@ function PlansGrid({
 
       <ul className="mt-10 grid gap-6 lg:grid-cols-3">
         {packages.map((pkg) => (
-          <PlanCard key={pkg.code} pkg={pkg} cycle={cycle} base={base} />
+          <PlanCard
+            key={pkg.code}
+            pkg={pkg}
+            cycle={cycle}
+            base={base}
+            oabAddon={oabAddonFor(addons, pkg.code)}
+          />
         ))}
       </ul>
       <p className="mt-6 text-center text-sm text-legis-muted">
         {PAYMENT_NOTE}
       </p>
-      <PlanMatrix packages={packages} />
+      <p className="mb-0 text-center">
+        <WhatsAppDemoLink
+          placement="plans"
+          className={`inline-flex min-h-11 items-center rounded px-2 text-base font-semibold text-legis-navy underline underline-offset-4 ${FOCUS}`}
+        />
+      </p>
+      <PlanMatrix packages={packages} addons={addons} />
     </>
   );
 }
 
-const OAB_MONITORING = "Monitoramento de processos pela OAB";
+const OAB_MONITORING = "Monitoramento de publicações pela OAB";
 
 /** Feature-074.9: o módulo do fornecedor nunca aparece pelo nome; o
  * monitoramento entra só quando a oferta o declara. */
@@ -199,7 +222,13 @@ function cardModules(pkg: LandingPackage) {
     : modules;
 }
 
-function PlanMatrix({ packages }: { packages: LandingPackage[] }) {
+function PlanMatrix({
+  packages,
+  addons,
+}: {
+  packages: LandingPackage[];
+  addons: LandingOffer["addons"];
+}) {
   const limitRows = planLimitRows(packages);
   const rows = [
     ...new Set(
@@ -309,7 +338,13 @@ function PlanMatrix({ packages }: { packages: LandingPackage[] }) {
                       key={pkg.code}
                       className={`px-4 py-3.5 text-center ${column(pkg)}`}
                     >
-                      {!found ? (
+                      {!found &&
+                      label === OAB_MONITORING &&
+                      oabAddonFor(addons, pkg.code) ? (
+                        <span className="rounded-full bg-legis-canvas px-2.5 py-1 text-xs text-legis-navy">
+                          {PLAN_MATRIX.optional}
+                        </span>
+                      ) : !found ? (
                         <>
                           <Minus
                             className="mx-auto h-5 w-5 text-legis-muted/60"
@@ -348,15 +383,19 @@ function PlanCard({
   pkg,
   cycle,
   base,
+  oabAddon,
 }: {
   pkg: LandingPackage;
   cycle: BillingCycle;
   base: string | null;
+  oabAddon: LandingOffer["addons"][number] | null;
 }) {
   const featured = pkg.code === "plus";
   const cents = priceFor(pkg, cycle);
   const savings = cycle === "yearly" ? annualSavings(pkg) : null;
-  const url = cents === null ? null : subscribeUrl(base, pkg.code, cycle);
+  const url = useCampaignHref(
+    cents === null ? null : subscribeUrl(base, pkg.code, cycle),
+  );
   const limits = packageLimits(pkg);
   const modules = cardModules(pkg);
 
@@ -415,12 +454,25 @@ function PlanCard({
             {module.planned ? " (em breve)" : ""}
           </Bullet>
         ))}
+        {oabAddon && !includesOabMonitoring(pkg) ? (
+          <li className="flex gap-2 text-base leading-snug text-legis-muted">
+            <Plus className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+            <span>
+              Publicações pela OAB: opcional, {formatBRL(oabAddon.monthlyCents)}
+              /mês por OAB
+            </span>
+          </li>
+        ) : null}
       </ul>
 
       {url ? (
         <a
           href={url}
           onClick={(event) => {
+            trackLandingInteraction("select_plan", {
+              plan_name: pkg.label,
+              cycle,
+            });
             const tracked = trackLandingSubscribe({
               plano: pkg.code === "free" ? "basic" : pkg.code,
               ciclo: cycle,

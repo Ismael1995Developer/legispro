@@ -415,6 +415,54 @@ export function includesOabMonitoring(pkg: LandingPackage): boolean {
   return pkg.modules.some((m) => isProviderModule(m.label) && !m.planned);
 }
 
+type LandingAddon = LandingOffer["addons"][number];
+
+/** Extra de OAB à venda para o plano, ou `null`. O preço é o da oferta. */
+export function oabAddonFor(
+  addons: LandingAddon[],
+  code: LandingPackage["code"],
+): LandingAddon | null {
+  return (
+    addons.find(
+      (addon) =>
+        addon.onSale !== false &&
+        resourceFamily(addon.label) === "oab" &&
+        addon.packages.includes(code),
+    ) ?? null
+  );
+}
+
+function planList(packages: LandingPackage[]): string {
+  const names = new Intl.ListFormat("pt-BR").format(
+    packages.map((pkg) => pkg.label),
+  );
+  return packages.length === 1 ? `no plano ${names}` : `nos planos ${names}`;
+}
+
+/**
+ * Em quais planos entra o monitoramento pela OAB e quanto custa à parte.
+ * Texto único do hero, dos planos e das páginas de funcionalidade, montado só
+ * com a oferta. `null` quando nenhum plano o inclui.
+ */
+export function oabAvailability(offer: LandingOffer | null): string | null {
+  if (!offer) return null;
+  const included = offer.packages.filter(includesOabMonitoring);
+  if (included.length === 0) return null;
+  const parts = [
+    `Monitoramento de publicações pela OAB incluído ${planList(included)}.`,
+  ];
+  for (const pkg of offer.packages) {
+    if (includesOabMonitoring(pkg)) continue;
+    const addon = oabAddonFor(offer.addons, pkg.code);
+    parts.push(
+      addon
+        ? `No ${pkg.label}, é opcional: ${formatBRL(addon.monthlyCents)}/mês por OAB.`
+        : `O ${pkg.label} não inclui esse recurso.`,
+    );
+  }
+  return parts.join(" ");
+}
+
 /** Módulo do fornecedor de monitoramento: a marca não aparece na página. */
 export function isProviderModule(label: string): boolean {
   return /\bsij\b/i.test(label);
