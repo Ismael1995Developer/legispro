@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import Script from "next/script";
-import { buildGoogleTagScript, GTM_ID } from "@/lib/landing/google-tag";
+import {
+  buildGoogleTagScript,
+  googleConsent,
+  GTM_ID,
+} from "@/lib/landing/google-tag";
 import {
   META_CONSENT_EVENT,
   readDocumentConsent,
@@ -19,6 +23,12 @@ export function GoogleTag({ initial }: { initial: MarketingConsent | null }) {
     window.addEventListener(META_CONSENT_EVENT, sync);
     return () => window.removeEventListener(META_CONSENT_EVENT, sync);
   }, []);
+
+  // Mudou a decisão com a tag já carregada: o Google recebe a atualização.
+  useEffect(() => {
+    if (!consent) return;
+    window.gtag?.("consent", "update", googleConsent(consent));
+  }, [consent]);
 
   if (consent !== "granted") return null;
 

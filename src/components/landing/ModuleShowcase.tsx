@@ -35,7 +35,9 @@ export default function ModuleShowcase() {
   const select = (index: number) => {
     setPaused(true);
     setCurrent(index);
-    trackLandingInteraction("landing_module");
+    trackLandingInteraction("landing_module", {
+      module: MODULES[index]!.id,
+    });
   };
 
   return (
@@ -181,7 +183,7 @@ export default function ModuleShowcase() {
                 <div className="mb-4 text-[11px] text-legis-muted">
                   Painel <span aria-hidden="true">/</span> {item.title}{" "}
                   <span className="ml-1 rounded-full bg-legis-gold/15 px-2 py-0.5 text-legis-gold-dark">
-                    dados de exemplo
+                    exemplo
                   </span>
                 </div>
                 <ModuleScreen id={item.id} />

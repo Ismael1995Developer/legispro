@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CANONICAL_SENTENCE, SEO_TITLE } from "@/components/landing/content";
-import { buildLandingJsonLd } from "@/lib/landing/json-ld";
+import { FEATURE_PAGES } from "@/components/landing/feature-pages";
+import { featureMetadata } from "@/components/landing/FeaturePage";
+import { buildFeatureJsonLd, buildLandingJsonLd } from "@/lib/landing/json-ld";
+import { PUBLIC_PAGES } from "@/lib/landing/public-pages";
 import sitemap from "./sitemap";
 import { GET as llms } from "./llms.txt/route";
 
@@ -31,11 +34,46 @@ describe("SEO da landing", () => {
     expect(CANONICAL_SENTENCE.length).toBeLessThanOrEqual(160);
   });
 
-  it("sitemap só com a raiz, sem /login e sem lastmod falso", () => {
+  it("sitemap com as páginas públicas, sem /login e sem lastmod falso", () => {
     const entries = sitemap();
-    expect(entries).toHaveLength(1);
-    expect(new URL(entries[0].url).pathname).toBe("/");
-    expect(entries[0]).not.toHaveProperty("lastModified");
+    expect(entries.map((entry) => new URL(entry.url).pathname)).toEqual([
+      "/",
+      "/funcionalidades/monitoramento-publicacoes-oab",
+      "/funcionalidades/controle-de-prazos-juridicos",
+      "/para-advogados-autonomos",
+    ]);
+    for (const entry of entries)
+      expect(entry).not.toHaveProperty("lastModified");
+  });
+
+  it("páginas de funcionalidade: metadados próprios, canonical e JSON-LD", () => {
+    expect(FEATURE_PAGES.map((page) => page.path)).toEqual(
+      PUBLIC_PAGES.filter((path) => path !== "/"),
+    );
+    for (const page of FEATURE_PAGES) {
+      expect(page.seoTitle.length, page.path).toBeLessThanOrEqual(60);
+      expect(page.description.length, page.path).toBeGreaterThanOrEqual(70);
+      expect(page.description.length, page.path).toBeLessThanOrEqual(160);
+      const meta = featureMetadata(page);
+      expect(meta.alternates?.canonical).toBe(page.path);
+      expect(meta.robots).toEqual({ index: true, follow: true });
+      const json = buildFeatureJsonLd("https://x.test", page);
+      expect(json).not.toMatch(/[<>&]/);
+      const graph = JSON.parse(json)["@graph"];
+      expect(graph.map((n: { "@type": string }) => n["@type"])).toEqual([
+        "WebPage",
+        "BreadcrumbList",
+        "FAQPage",
+      ]);
+      expect(graph[0].url).toBe(`https://x.test${page.path}`);
+    }
+  });
+
+  it("llms.txt não cita a lista de espera fechada e aponta as páginas", async () => {
+    const text = await llms().text();
+    expect(text).not.toMatch(/lista[- ]de[- ]espera|lista-espera|SIJ/i);
+    expect(text).toContain("não pede cartão");
+    for (const page of FEATURE_PAGES) expect(text).toContain(page.path);
   });
 
   it("robots libera os 14 robôs de IA e repete os Disallow do *", () => {

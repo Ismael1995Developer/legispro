@@ -47,6 +47,10 @@ describe("cacheControlFor (Feature-031.6)", () => {
 
   it("a home pública pode ser guardada na Cloudflare", () => {
     expect(cacheControlFor("/")).toBe(PUBLIC_PAGE_CACHE);
+    expect(cacheControlFor("/para-advogados-autonomos")).toBe(
+      PUBLIC_PAGE_CACHE,
+    );
+    expect(cacheControlFor("/funcionalidades/outra")).toContain("no-store");
     expect(PUBLIC_PAGE_CACHE).toBe(
       "public, s-maxage=300, stale-while-revalidate=600",
     );

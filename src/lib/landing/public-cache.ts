@@ -1,3 +1,5 @@
+import { PUBLIC_PAGES } from "./public-pages";
+
 /**
  * Cache compartilhado da home e das páginas de marketing.
  *
@@ -10,7 +12,7 @@ export const PUBLIC_PAGE_REVALIDATE_SECONDS = 300;
 export const PUBLIC_PAGE_CACHE =
   "public, s-maxage=300, stale-while-revalidate=600";
 
-/** Só a home é página de marketing. Login e painel continuam sem cache. */
+/** Home e páginas de funcionalidade. Login e painel continuam sem cache. */
 export function isPublicMarketingPath(pathname: string): boolean {
-  return pathname === "/";
+  return (PUBLIC_PAGES as readonly string[]).includes(pathname);
 }

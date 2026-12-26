@@ -14,6 +14,7 @@ const FILES = [
   "src/components/landing/LandingSections.tsx",
   "src/components/landing/ModuleShowcase.tsx",
   "src/app/page.tsx",
+  "src/components/landing/feature-pages.ts",
 ];
 
 describe("promessas da landing × fonte real", () => {

@@ -20,7 +20,6 @@ import {
   LandingFaq,
   LandingFinalCta,
   LandingObjections,
-  LandingSupport,
   LandingTrust,
   LandingWaitlist,
   LandingFooter,
@@ -29,7 +28,18 @@ import {
   LandingShowcase,
   LandingSteps,
 } from "./LandingSections";
-import { trialBadge, trialCta, trialNote, whatsappUrl } from "./content";
+import ModuleShowcase from "./ModuleShowcase";
+import { LandingTestimonials } from "./LandingTestimonials";
+import {
+  COMPANY,
+  MODULES,
+  STEPS,
+  trialBadge,
+  trialCta,
+  trialNote,
+  whatsappDemoUrl,
+  whatsappUrl,
+} from "./content";
 
 const BASE = "https://lf.test";
 
@@ -99,9 +109,9 @@ const plans = (
 
 describe("Texto do teste gratuito", () => {
   it("usa o número da oferta e não inventa 7 nem cartão", () => {
-    expect(trialCta(7)).toBe("Testar grátis por 7 dias");
-    expect(trialCta(90)).toBe("Testar grátis por 90 dias");
-    expect(trialCta(1)).toBe("Testar grátis por 1 dia");
+    expect(trialCta(7)).toBe("Testar grátis sem cartão");
+    expect(trialCta(90)).toBe("Testar grátis sem cartão");
+    expect(trialCta(1)).toBe("Testar grátis sem cartão");
     expect(trialCta(null)).toBeNull();
     expect(trialCta(0)).toBeNull();
     expect(trialCta(120)).toBeNull();
@@ -223,7 +233,7 @@ describe("Planos (Feature-032.2)", () => {
 
   it("Feature-074.9: sem indicação explícita, Processos não vira monitoramento", () => {
     const out = plans({ status: "ok", offer: OFFER });
-    expect(out).not.toContain("Monitoramento de processos pela OAB");
+    expect(out).not.toContain("Monitoramento de publicações pela OAB");
   });
 
   it("LeadForge antiga: o módulo do fornecedor publicado conta, sem a marca", () => {
@@ -241,7 +251,7 @@ describe("Planos (Feature-032.2)", () => {
     };
     const out = plans({ status: "ok", offer: legado });
     expect(out).not.toContain("SIJ");
-    expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(3);
+    expect(out.match(/Monitoramento de publicações pela OAB/g)).toHaveLength(4);
   });
 
   it("monitoramento pela OAB fica fora do Essencial e não usa a sigla SIJ", () => {
@@ -254,10 +264,56 @@ describe("Planos (Feature-032.2)", () => {
     };
     const out = plans({ status: "ok", offer: explicito });
     expect(out).not.toContain("SIJ");
-    // 2 cartões (Plus e Premium) + 1 linha na comparação.
-    expect(out.match(/Monitoramento de processos pela OAB/g)).toHaveLength(3);
+    // Frase de abertura + 2 cartões (Plus e Premium) + 1 linha na comparação.
+    expect(out.match(/Monitoramento de publicações pela OAB/g)).toHaveLength(4);
+    const basic = out.slice(out.indexOf("<h3"), out.indexOf("Assinar Basic"));
+    expect(basic).not.toContain("Monitoramento de publicações pela OAB");
+  });
+});
+
+describe("Monitoramento pela OAB sem surpresa", () => {
+  const offer: LandingOffer = {
+    ...OFFER,
+    packages: OFFER.packages.map((p) => ({
+      ...p,
+      oabMonitoring: p.code !== "free",
+    })),
+    addons: [
+      {
+        key: "oab_adicional",
+        label: "OAB Adicional",
+        summary: "+1 OAB",
+        packages: ["free", "plus", "premium"],
+        monthlyCents: 3100,
+        yearlyCents: null,
+        onSale: true,
+      },
+    ],
+  };
+
+  it("hero e planos dizem quais planos incluem e o preço do adicional", () => {
+    const hero = html(createElement(LandingHero, { offer }));
+    const out = plans({ status: "ok", offer });
+    for (const text of [hero, out]) {
+      expect(text).toContain("incluído nos planos Plus e Premium.");
+      expect(text).toMatch(/No Basic, é opcional: R\$\s31,00\/mês por OAB\./);
+    }
     const basic = out.slice(0, out.indexOf("Assinar Basic"));
-    expect(basic).not.toContain("Monitoramento de processos pela OAB");
+    expect(basic).toMatch(/Publicações pela OAB: opcional/);
+    expect(out).toContain("Opcional");
+  });
+
+  it("adicional fora de venda ou sem oferta não vira promessa", () => {
+    const semExtra = {
+      ...offer,
+      addons: [{ ...offer.addons[0]!, onSale: false }],
+    };
+    expect(html(createElement(LandingHero, { offer: semExtra }))).toContain(
+      "O Basic não inclui esse recurso.",
+    );
+    expect(html(createElement(LandingHero, { offer: null }))).not.toContain(
+      "incluído n",
+    );
   });
 });
 
@@ -376,7 +432,8 @@ describe("Teste no hero e WhatsApp", () => {
       }),
     );
     expect(com).toContain("10 dias grátis para testar");
-    expect(com).toContain("Testar grátis por 10 dias");
+    expect(com).toContain("Testar grátis sem cartão");
+    expect(com).toContain("Agendar demonstração rápida (15 min) no WhatsApp");
     // Feature-074: vai ao cadastro de teste da LeadForge, não aos planos.
     expect(com).toContain(
       'href="https://leadforge.example/testar?produto=erp_juridico"',
@@ -412,6 +469,9 @@ describe("Teste no hero e WhatsApp", () => {
     expect(url.origin).toBe("https://wa.me");
     expect(url.pathname).toBe("/5554994480488");
     expect(url.searchParams.get("text")).toContain("LegisPro");
+    const demo = new URL(whatsappDemoUrl());
+    expect(demo.pathname).toBe(url.pathname);
+    expect(demo.searchParams.get("text")).toMatch(/demonstração.*15 minutos/);
   });
 });
 
@@ -421,6 +481,7 @@ describe("Página inteira: marca, navegação e promessas", () => {
       createElement(LandingHero, { key: 1 }),
       createElement(LandingMonitoring, { key: 2 }),
       createElement(LandingShowcase, { key: 3 }),
+      createElement(ModuleShowcase, { key: 13 }),
       createElement(LandingBento, { key: 4 }),
       createElement(LandingBeforeAfter, { key: 5 }),
       createElement(LandingSteps, { key: 6 }),
@@ -449,7 +510,6 @@ describe("Página inteira: marca, navegação e promessas", () => {
       }),
       createElement(LandingTrust, { key: 11 }),
       createElement(LandingObjections, { key: 12 }),
-      createElement(LandingSupport, { key: 13 }),
       createElement(LandingFaq, { key: 14 }),
       createElement(LandingFinalCta, { key: 15 }),
       createElement(LandingFooter, { key: 12, legalBase: BASE }),
@@ -475,7 +535,6 @@ describe("Página inteira: marca, navegação e promessas", () => {
 
   it("os botões do hero rolam até as seções que existem", () => {
     expect(page).toContain('href="#planos"');
-    expect(page).toContain('href="#em-funcionamento"');
     expect(page).toContain('id="planos"');
     expect(page).toContain('id="em-funcionamento"');
     // Feature-074: "Ver exemplo de publicação" aponta para a demonstração.
@@ -525,6 +584,34 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(page).toContain("Compare os planos");
   });
 
+  it("não expõe linguagem interna nem defensiva", () => {
+    const visivel = page.replace(/<[^>]+>/g, " ");
+    expect(visivel).not.toMatch(
+      /servidor|gest[aã]o de planos|oferta publicada|nesta oferta|ligad[oa] agora na oferta|[Ee]sta página não|declara certifica/,
+    );
+  });
+
+  it("módulos e passos vão no HTML do servidor", () => {
+    const servidor = html(
+      createElement("div", null, [
+        createElement(LandingShowcase, { key: 1 }),
+        createElement(LandingBento, { key: 2 }),
+        createElement(LandingSteps, { key: 3 }),
+      ]),
+    );
+    for (const item of MODULES) {
+      expect(servidor).toContain(item.text);
+      expect(servidor).toContain(item.points[0]);
+    }
+    for (const step of STEPS.items) expect(servidor).toContain(step.title);
+  });
+
+  it("depoimento só existe quando cadastrado; CNPJ só quando preenchido", () => {
+    expect(html(createElement(LandingTestimonials))).toBe("");
+    if (COMPANY.cnpj === null) expect(page).not.toMatch(/CNPJ/);
+    else expect(COMPANY.cnpj).toMatch(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/);
+  });
+
   it("não promete o que o produto não faz", () => {
     const visivel = page.replace(/<[^>]+>/g, " ");
     expect(visivel).not.toMatch(/tempo real/i);
@@ -537,7 +624,9 @@ describe("Página inteira: marca, navegação e promessas", () => {
     expect(visivel).not.toMatch(/7 dias gr[aá]tis/i);
     // O aviso de responsabilidade do advogado está na seção de monitoramento.
     expect(visivel).toContain("O advogado continua responsável");
-    expect(visivel).toContain("Demonstração ilustrativa");
+    // Uma nota discreta por prévia, sem o aviso repetido de dados fictícios.
+    expect(visivel.match(/Tela ilustrativa/g)).toHaveLength(2);
+    expect(visivel).not.toMatch(/fict[ií]ci/i);
   });
 
   it("login para quem já é cliente, rodapé com Termos e Privacidade", () => {
