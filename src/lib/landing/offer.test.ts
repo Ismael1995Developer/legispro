@@ -4,8 +4,11 @@ import {
   fetchLandingOffer,
   formatBRL,
   hasModule,
+  includesDjenPublications,
+  includesOabMonitoring,
   landingOfferSchema,
   limitText,
+  oabAvailability,
   packageLimits,
   priceFor,
   readLeadforgeBase,
@@ -343,5 +346,48 @@ describe("oferta vencida não faz o visitante esperar (Feature-046.9)", () => {
     await new Promise((r) => setTimeout(r, 0));
     const depois = await fetchLandingOffer(caiu as never, ENV, vencida + 5_000);
     expect(depois.status).toBe("ok");
+  });
+});
+
+describe("publicações pela OAB (DJEN) × monitoramento avançado", () => {
+  const sij = {
+    label: "Publicações SIJ (tribunais)",
+    write: true,
+    planned: false,
+    limits: [],
+  };
+
+  it("o DJEN acompanha Processos e não vira monitoramento avançado", () => {
+    expect(includesDjenPublications(pkg())).toBe(true);
+    expect(includesOabMonitoring(pkg())).toBe(false);
+    expect(includesDjenPublications(pkg({ modules: [] }))).toBe(false);
+  });
+
+  it("texto igual com o campo explícito e com a oferta antiga", () => {
+    const build = (over: Partial<LandingPackage>) =>
+      landingOfferSchema.parse({
+        ...OFFER,
+        packages: [pkg({ code: "free", label: "Essencial" }), pkg(over)],
+      });
+    const expected =
+      "Monitoramento jurídico avançado incluído no plano Plus. O Essencial já inclui publicações e intimações pela OAB (DJEN).";
+    expect(oabAvailability(build({ oabMonitoring: true }))).toBe(expected);
+    expect(oabAvailability(build({ modules: [...pkg().modules, sij] }))).toBe(
+      expected,
+    );
+  });
+
+  it("plano sem Processos não promete o DJEN; sem oferta, nada", () => {
+    const offer = landingOfferSchema.parse({
+      ...OFFER,
+      packages: [
+        pkg({ code: "free", label: "Essencial", modules: [] }),
+        pkg({ oabMonitoring: true }),
+      ],
+    });
+    expect(oabAvailability(offer)).toContain(
+      "O Essencial não inclui esse recurso.",
+    );
+    expect(oabAvailability(null)).toBeNull();
   });
 });

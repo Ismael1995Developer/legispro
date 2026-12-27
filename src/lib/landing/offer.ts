@@ -415,9 +415,22 @@ export function includesOabMonitoring(pkg: LandingPackage): boolean {
   return pkg.modules.some((m) => isProviderModule(m.label) && !m.planned);
 }
 
+/**
+ * O pacote traz a consulta de publicações e intimações pela OAB no DJEN? Ela
+ * vale em todos os planos (1 OAB inclusa), mas depende do módulo "Processos":
+ * sem ele na oferta, a página não promete. Não é o monitoramento avançado.
+ */
+export function includesDjenPublications(pkg: LandingPackage): boolean {
+  return hasModule(pkg, "Processos");
+}
+
 type LandingAddon = LandingOffer["addons"][number];
 
-/** Extra de OAB à venda para o plano, ou `null`. O preço é o da oferta. */
+/**
+ * Extra de OAB à venda para o plano, ou `null`. Nome e preço são os da oferta:
+ * hoje ele soma uma OAB à consulta do DJEN e não libera o monitoramento
+ * avançado, então nunca é apresentado como tal.
+ */
 export function oabAddonFor(
   addons: LandingAddon[],
   code: LandingPackage["code"],
@@ -440,7 +453,8 @@ function planList(packages: LandingPackage[]): string {
 }
 
 /**
- * Em quais planos entra o monitoramento pela OAB e quanto custa à parte.
+ * Em quais planos entra o monitoramento avançado e o que os demais já trazem
+ * (publicações pela OAB no DJEN), com o preço da OAB adicional, se houver.
  * Texto único do hero, dos planos e das páginas de funcionalidade, montado só
  * com a oferta. `null` quando nenhum plano o inclui.
  */
@@ -449,16 +463,21 @@ export function oabAvailability(offer: LandingOffer | null): string | null {
   const included = offer.packages.filter(includesOabMonitoring);
   if (included.length === 0) return null;
   const parts = [
-    `Monitoramento de publicações pela OAB incluído ${planList(included)}.`,
+    `Monitoramento jurídico avançado incluído ${planList(included)}.`,
   ];
   for (const pkg of offer.packages) {
     if (includesOabMonitoring(pkg)) continue;
-    const addon = oabAddonFor(offer.addons, pkg.code);
+    if (!includesDjenPublications(pkg)) {
+      parts.push(`O ${pkg.label} não inclui esse recurso.`);
+      continue;
+    }
     parts.push(
-      addon
-        ? `No ${pkg.label}, é opcional: ${formatBRL(addon.monthlyCents)}/mês por OAB.`
-        : `O ${pkg.label} não inclui esse recurso.`,
+      `O ${pkg.label} já inclui publicações e intimações pela OAB (DJEN).`,
     );
+    const addon = oabAddonFor(offer.addons, pkg.code);
+    if (addon) {
+      parts.push(`${addon.label}: ${formatBRL(addon.monthlyCents)}/mês.`);
+    }
   }
   return parts.join(" ");
 }

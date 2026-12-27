@@ -19,6 +19,7 @@ import {
 import {
   annualSavings,
   formatBRL,
+  includesDjenPublications,
   includesOabMonitoring,
   oabAddonFor,
   oabAvailability,
@@ -36,7 +37,13 @@ import {
 import { trackLandingInteraction } from "@/lib/landing/landing-events";
 import { useCampaignHref } from "@/lib/landing/use-campaign-href";
 import { WhatsAppDemoLink } from "./WhatsAppDemoLink";
-import { PAYMENT_NOTE, PLAN_MATRIX, PLANS, trialNote } from "./content";
+import {
+  OAB_FEATURES,
+  PAYMENT_NOTE,
+  PLAN_MATRIX,
+  PLANS,
+  trialNote,
+} from "./content";
 
 const FOCUS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-legis-gold-dark";
@@ -204,31 +211,30 @@ function PlansGrid({
           className={`inline-flex min-h-11 items-center rounded px-2 text-base font-semibold text-legis-navy underline underline-offset-4 ${FOCUS}`}
         />
       </p>
-      <PlanMatrix packages={packages} addons={addons} />
+      <PlanMatrix packages={packages} />
     </>
   );
 }
 
-const OAB_MONITORING = "Monitoramento de publicações pela OAB";
-
 /** Feature-074.9: o módulo do fornecedor nunca aparece pelo nome; o
- * monitoramento entra só quando a oferta o declara. */
+ * monitoramento avançado entra só quando a oferta o declara. A consulta pela
+ * OAB no DJEN é de todo plano com "Processos". */
 function cardModules(pkg: LandingPackage) {
   const modules = pkg.modules.filter(
     (module) => !isProviderModule(module.label),
   );
-  return includesOabMonitoring(pkg)
-    ? [...modules, { label: OAB_MONITORING, planned: false }]
-    : modules;
+  return [
+    ...modules,
+    ...(includesDjenPublications(pkg)
+      ? [{ label: OAB_FEATURES.djen, planned: false }]
+      : []),
+    ...(includesOabMonitoring(pkg)
+      ? [{ label: OAB_FEATURES.advanced, planned: false }]
+      : []),
+  ];
 }
 
-function PlanMatrix({
-  packages,
-  addons,
-}: {
-  packages: LandingPackage[];
-  addons: LandingOffer["addons"];
-}) {
+function PlanMatrix({ packages }: { packages: LandingPackage[] }) {
   const limitRows = planLimitRows(packages);
   const rows = [
     ...new Set(
@@ -338,13 +344,7 @@ function PlanMatrix({
                       key={pkg.code}
                       className={`px-4 py-3.5 text-center ${column(pkg)}`}
                     >
-                      {!found &&
-                      label === OAB_MONITORING &&
-                      oabAddonFor(addons, pkg.code) ? (
-                        <span className="rounded-full bg-legis-canvas px-2.5 py-1 text-xs text-legis-navy">
-                          {PLAN_MATRIX.optional}
-                        </span>
-                      ) : !found ? (
+                      {!found ? (
                         <>
                           <Minus
                             className="mx-auto h-5 w-5 text-legis-muted/60"
@@ -451,6 +451,7 @@ function PlanCard({
         {modules.map((module) => (
           <Bullet key={module.label} muted={module.planned}>
             {module.label}
+            {module.label === OAB_FEATURES.djen ? ", incluídas" : ""}
             {module.planned ? " (em breve)" : ""}
           </Bullet>
         ))}
@@ -458,8 +459,7 @@ function PlanCard({
           <li className="flex gap-2 text-base leading-snug text-legis-muted">
             <Plus className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
             <span>
-              Publicações pela OAB: opcional, {formatBRL(oabAddon.monthlyCents)}
-              /mês por OAB
+              {oabAddon.label}: opcional, {formatBRL(oabAddon.monthlyCents)}/mês
             </span>
           </li>
         ) : null}

@@ -83,7 +83,7 @@ interface CaixaResponse {
   counts: Record<string, number>;
   lastRun: LastRun | null;
   configured: boolean;
-  /** Feature-043: o SIJ está no plano (Plus/Premium ou extra no Basic). */
+  /** Feature-043: o SIJ está no plano (tenant legado conta como incluído). */
   sijEnabled: boolean;
 }
 
@@ -217,9 +217,9 @@ export default function CaixaPublicacoes({
             <HelpHint guide="monitoramento.processos-identificados" />
           </div>
           <p className="mt-0.5 text-xs text-gray-500">
-            Publicações e intimações recebidas pelo monitoramento contratado.
-            Vincule ao processo, trate ou descarte — sugestões de etapa só valem
-            depois de confirmadas.
+            {data?.sijEnabled === false
+              ? `Aqui ficam as comunicações que o monitoramento já recebeu. As da sua OAB, incluídas no plano, estão em ${TERMOS.publicacoes}, nesta página.`
+              : "Publicações e intimações recebidas pelo monitoramento contratado. Vincule ao processo, trate ou descarte — sugestões de etapa só valem depois de confirmadas."}
           </p>
           {data?.lastRun && (
             <p className="mt-1 text-xs text-gray-400">

@@ -8,11 +8,10 @@ import {
   ExternalLink,
   FileText,
   Loader2,
-  Lock,
 } from "lucide-react";
 import type { DjenQueryState, Publicacao } from "@/lib/djen/client";
+import AvisoConteudoRestrito from "@/components/painel/publicacoes/AvisoConteudoRestrito";
 import { djenStatusText } from "@/lib/djen/status-text";
-import { RESTRICTED_CONTENT_MESSAGE } from "@/lib/publicacoes/text";
 import { FONTE_PUBLICACOES_JUDICIAIS, TERMOS } from "@/lib/ui/termos-juridicos";
 
 const KIND_LABELS: Record<Publicacao["contentKind"], string> = {
@@ -35,6 +34,9 @@ export default function AtualizacoesProcessuais({
   const [publications, setPublications] = useState<Publicacao[] | null>(null);
   // Feature-074.8: estado da consulta; nulo = a própria tela não alcançou a API.
   const [estado, setEstado] = useState<DjenQueryState | null>(null);
+  // Só `false` explícito muda a tela: resposta sem o campo segue como antes.
+  const [semMonitoramento, setSemMonitoramento] = useState(false);
+  const [podeContratar, setPodeContratar] = useState(false);
   const [requestFailed, setRequestFailed] = useState(false);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [visible, setVisible] = useState(compact ? 5 : 15);
@@ -45,6 +47,8 @@ export default function AtualizacoesProcessuais({
       .then((result) => {
         setRequestFailed(!result);
         setEstado(result?.estado ?? null);
+        setSemMonitoramento(result?.sijEnabled === false);
+        setPodeContratar(result?.canManagePlan === true);
         setPublications(result?.publicacoes ?? []);
       })
       .catch(() => {
@@ -77,8 +81,9 @@ export default function AtualizacoesProcessuais({
             {TERMOS.publicacoes}
           </h2>
           <p className="mt-0.5 text-xs text-gray-500">
-            Comunicações encontradas pela consulta por OAB, incluída no seu
-            plano.
+            {semMonitoramento
+              ? "Publicações e intimações da sua OAB, consultadas de graça no diário oficial. Já incluído no seu plano."
+              : "Comunicações encontradas pela consulta por OAB, incluída no seu plano."}
           </p>
           <p className="mt-0.5 text-[11px] text-gray-500">
             Fonte: {FONTE_PUBLICACOES_JUDICIAIS}.
@@ -163,13 +168,10 @@ export default function AtualizacoesProcessuais({
                         : ""}
                     </p>
                     {publication.restricted && (
-                      <p className="mt-1 flex items-start gap-1.5 text-xs text-gray-700">
-                        <Lock
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0"
-                          aria-hidden
-                        />
-                        {RESTRICTED_CONTENT_MESSAGE}
-                      </p>
+                      <AvisoConteudoRestrito
+                        convidar={semMonitoramento}
+                        podeContratar={podeContratar}
+                      />
                     )}
                     {publication.text && (
                       <p

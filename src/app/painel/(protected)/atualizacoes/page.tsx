@@ -28,7 +28,8 @@ export default async function AtualizacoesPage({
         </h1>
         <p className="text-sm text-gray-500">
           Primeiro, as comunicações recebidas pelo monitoramento jurídico, para
-          triagem; abaixo, as publicações judiciais consultadas pela OAB.
+          triagem; abaixo, as publicações e intimações consultadas pela OAB,
+          incluídas em todos os planos.
         </p>
       </div>
       <CaixaPublicacoes isAdmin={isAdmin} initialProcessId={processId} />

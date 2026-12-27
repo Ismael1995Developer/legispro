@@ -3,6 +3,8 @@ import { requireTenantPermission } from "@/lib/tenant/context";
 import { processScopeWhere } from "@/lib/permissions/scope-filters";
 import { handleApiError } from "@/lib/api";
 import { fetchPublicacoesComEstado } from "@/lib/djen/client";
+import { SIJ_RESOURCE } from "@/lib/modules/catalog";
+import { isResourceEnabled } from "@/lib/modules/entitlements";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -14,7 +16,7 @@ export const dynamic = "force-dynamic";
  * o DJEN nem é consultado. */
 export async function GET(req: NextRequest) {
   try {
-    const { tenant, scope, scopeCtx } = await requireTenantPermission(
+    const { user, tenant, scope, scopeCtx } = await requireTenantPermission(
       "processes",
       "VIEW",
     );
@@ -54,7 +56,13 @@ export async function GET(req: NextRequest) {
     const visible = scopeWhere
       ? publicacoes.filter((item) => item.processId !== null)
       : publicacoes;
-    return NextResponse.json({ publicacoes: visible, estado });
+    return NextResponse.json({
+      publicacoes: visible,
+      estado,
+      // Só para a tela explicar o que o plano inclui (a consulta é a mesma).
+      sijEnabled: isResourceEnabled(tenant.modules, SIJ_RESOURCE),
+      canManagePlan: user.role === "ADMIN",
+    });
   } catch (error) {
     return handleApiError(error);
   }
