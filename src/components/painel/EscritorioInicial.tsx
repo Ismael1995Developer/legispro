@@ -428,7 +428,7 @@ export default function EscritorioInicial() {
                       ? "verificando o seu plano…"
                       : commercial.entitled
                         ? "contratado. A ativação é feita em até 24 horas depois de concluir."
-                        : "módulo adicional, não incluído no seu plano."}
+                        : "disponível nos planos com monitoramento avançado."}
                   </dd>
                 </div>
               </dl>

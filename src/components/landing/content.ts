@@ -363,7 +363,7 @@ export const STEPS = {
     },
     {
       title: "Ative as publicações da sua OAB",
-      text: "Com o monitoramento no plano ou contratado à parte, basta informar a OAB e a UF.",
+      text: "A consulta ao DJEN já vem no plano: basta informar a OAB e a UF.",
     },
     {
       title: "Organize a rotina",
@@ -372,10 +372,20 @@ export const STEPS = {
   ],
 } as const;
 
+/**
+ * Os dois níveis de acompanhamento pela OAB. O DJEN é a fonte oficial e
+ * gratuita, em todo plano; o avançado é o módulo pago, sem citar fornecedor.
+ */
+export const OAB_FEATURES = {
+  djen: "Publicações e intimações pela OAB (DJEN)",
+  advanced:
+    "Monitoramento jurídico avançado: processos sigilosos e cobertura ampliada",
+} as const;
+
 export const PLANS = {
   title: "Escolha o plano do seu escritório",
   subtitle:
-    "Compare equipe, limites e monitoramento de publicações pela OAB, e escolha o que cabe no seu escritório hoje.",
+    "Compare equipe, limites e acompanhamento de publicações pela OAB, e escolha o que cabe no seu escritório hoje.",
   tagline: {
     free: "Para quem advoga sozinho",
     plus: "Para pequenos escritórios",
@@ -429,7 +439,7 @@ export const AUDIENCE = {
   items: [
     {
       title: "Advogado autônomo",
-      text: "Pare de juntar planilha, agenda e e-mail. Processos, prazos e honorários ficam em um painel só, e o monitoramento pela OAB entra quando você precisar.",
+      text: "Pare de juntar planilha, agenda e e-mail. Processos, prazos e honorários ficam em um painel só, e as publicações da sua OAB no DJEN já vêm incluídas.",
       points: ["Prazos e agenda do dia", "Honorários e contas a receber"],
       href: "/para-advogados-autonomos",
       link: "LegisPro para advogados autônomos",
@@ -464,7 +474,7 @@ export const FAQ = [
   },
   {
     q: "Como funciona o monitoramento?",
-    a: "Você informa a OAB e a UF. O LegisPro consulta as publicações disponíveis para essa identificação, sugere os campos que elas trazem e reúne publicações, intimações e comunicações judiciais para o escritório conferir.",
+    a: "Você informa a OAB e a UF. O LegisPro consulta as publicações disponíveis para essa identificação, sugere os campos que elas trazem e reúne publicações, intimações e comunicações judiciais para o escritório conferir. Todos os planos já incluem a consulta ao DJEN, o diário oficial do CNJ. Os planos com monitoramento jurídico avançado acrescentam o recebimento automático e os avisos de processos sigilosos, para acompanhamentos mais complexos. O conteúdo sob sigilo continua restrito à consulta no tribunal, com o seu acesso.",
   },
   {
     q: "Quais são as fontes e as limitações?",
@@ -603,5 +613,4 @@ export const PLAN_MATRIX = {
   included: "Incluído",
   planned: "Em breve",
   absent: "Não incluído",
-  optional: "Opcional",
 } as const;

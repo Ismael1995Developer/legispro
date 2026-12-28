@@ -159,7 +159,7 @@ export async function completeMonitoringOnboarding(
         code: "SIJ_NOT_IN_PLAN",
         href: commercial.offer,
         message:
-          "O monitoramento jurídico é um módulo adicional do seu plano. Suas OABs ficam cadastradas e a consulta de publicações judiciais, incluída no plano, já pode ser usada.",
+          "O monitoramento jurídico avançado faz parte de outros planos. Suas OABs ficam cadastradas e a consulta de publicações judiciais, incluída no plano, já pode ser usada.",
       });
     } else {
       for (const id of oabIds) {

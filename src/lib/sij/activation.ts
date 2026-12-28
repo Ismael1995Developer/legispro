@@ -155,7 +155,7 @@ export async function requestSijActivation(
     const state = await commercialState(tx, input.tenantId);
     if (!state.entitled) {
       throw new ActivationError(
-        "O monitoramento jurídico não está no seu plano. Contrate o módulo adicional para ativar.",
+        "O monitoramento jurídico não está no seu plano. Ele faz parte dos planos com monitoramento avançado.",
         403,
         "SIJ_NOT_IN_PLAN",
         { offer: UPGRADE_HREF },

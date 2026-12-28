@@ -24,7 +24,7 @@ export function GET() {
 
 ## Funcionalidades
 
-- [Publicações pela OAB](${base}/funcionalidades/monitoramento-publicacoes-oab): publicações, intimações e comunicações judiciais das fontes oficiais disponíveis, ligadas ao processo pelo número CNJ. Incluído em alguns planos ou contratado à parte.
+- [Publicações pela OAB](${base}/funcionalidades/monitoramento-publicacoes-oab): publicações, intimações e comunicações judiciais das fontes oficiais disponíveis, ligadas ao processo pelo número CNJ. A consulta ao DJEN está incluída em todos os planos; o monitoramento jurídico avançado, em alguns.
 - [Controle de prazos](${base}/funcionalidades/controle-de-prazos-juridicos): agenda com prazos, audiências, responsáveis e lembretes. O advogado confere e registra cada prazo.
 - [Para advogados autônomos](${base}/para-advogados-autonomos): processos, clientes e honorários de quem advoga sozinho.
 - Clientes, documentos e financeiro do escritório.

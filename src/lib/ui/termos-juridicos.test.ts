@@ -38,6 +38,7 @@ const CLIENT_FILES = [
   "src/components/painel/publicacoes/CaixaPublicacoes.tsx",
   "src/components/painel/publicacoes/ProcessoPublicacoes.tsx",
   "src/components/painel/publicacoes/SijForaDoPlano.tsx",
+  "src/components/painel/publicacoes/AvisoConteudoRestrito.tsx",
   "src/components/painel/publicacoes/SijSettingsCard.tsx",
   "src/components/painel/publicacoes/monitoramento/VisaoGeral.tsx",
   "src/components/painel/publicacoes/monitoramento/RegrasAutomacao.tsx",

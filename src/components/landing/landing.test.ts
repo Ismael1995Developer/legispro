@@ -233,7 +233,7 @@ describe("Planos (Feature-032.2)", () => {
 
   it("Feature-074.9: sem indicação explícita, Processos não vira monitoramento", () => {
     const out = plans({ status: "ok", offer: OFFER });
-    expect(out).not.toContain("Monitoramento de publicações pela OAB");
+    expect(out).not.toContain("Monitoramento jurídico avançado");
   });
 
   it("LeadForge antiga: o módulo do fornecedor publicado conta, sem a marca", () => {
@@ -251,7 +251,7 @@ describe("Planos (Feature-032.2)", () => {
     };
     const out = plans({ status: "ok", offer: legado });
     expect(out).not.toContain("SIJ");
-    expect(out.match(/Monitoramento de publicações pela OAB/g)).toHaveLength(4);
+    expect(out.match(/Monitoramento jurídico avançado/g)).toHaveLength(4);
   });
 
   it("monitoramento pela OAB fica fora do Essencial e não usa a sigla SIJ", () => {
@@ -265,9 +265,25 @@ describe("Planos (Feature-032.2)", () => {
     const out = plans({ status: "ok", offer: explicito });
     expect(out).not.toContain("SIJ");
     // Frase de abertura + 2 cartões (Plus e Premium) + 1 linha na comparação.
-    expect(out.match(/Monitoramento de publicações pela OAB/g)).toHaveLength(4);
+    expect(out.match(/Monitoramento jurídico avançado/g)).toHaveLength(4);
     const basic = out.slice(out.indexOf("<h3"), out.indexOf("Assinar Basic"));
-    expect(basic).not.toContain("Monitoramento de publicações pela OAB");
+    expect(basic).not.toContain("Monitoramento jurídico avançado");
+    expect(basic).toContain(
+      "Publicações e intimações pela OAB (DJEN), incluídas",
+    );
+  });
+
+  it("DJEN aparece em todo plano com Processos e some sem o módulo", () => {
+    const out = plans({ status: "ok", offer: OFFER });
+    expect(out.match(/pela OAB \(DJEN\), incluídas/g)).toHaveLength(3);
+    const semProcessos: LandingOffer = {
+      ...OFFER,
+      packages: OFFER.packages.map((p) => ({
+        ...p,
+        modules: p.modules.filter((m) => m.label !== "Processos"),
+      })),
+    };
+    expect(plans({ status: "ok", offer: semProcessos })).not.toContain("DJEN");
   });
 });
 
@@ -291,16 +307,20 @@ describe("Monitoramento pela OAB sem surpresa", () => {
     ],
   };
 
-  it("hero e planos dizem quais planos incluem e o preço do adicional", () => {
+  it("hero e planos separam o avançado, o DJEN incluso e o preço da OAB adicional", () => {
     const hero = html(createElement(LandingHero, { offer }));
     const out = plans({ status: "ok", offer });
     for (const text of [hero, out]) {
       expect(text).toContain("incluído nos planos Plus e Premium.");
-      expect(text).toMatch(/No Basic, é opcional: R\$\s31,00\/mês por OAB\./);
+      expect(text).toContain(
+        "O Basic já inclui publicações e intimações pela OAB (DJEN).",
+      );
+      expect(text).toMatch(/OAB Adicional: R\$\s31,00\/mês\./);
     }
     const basic = out.slice(0, out.indexOf("Assinar Basic"));
-    expect(basic).toMatch(/Publicações pela OAB: opcional/);
-    expect(out).toContain("Opcional");
+    expect(basic).toMatch(/OAB Adicional: opcional, R\$\s31,00\/mês/);
+    // O extra soma OAB no DJEN: nunca é vendido como monitoramento avançado.
+    expect(out).not.toContain("Opcional<");
   });
 
   it("adicional fora de venda ou sem oferta não vira promessa", () => {
@@ -308,9 +328,9 @@ describe("Monitoramento pela OAB sem surpresa", () => {
       ...offer,
       addons: [{ ...offer.addons[0]!, onSale: false }],
     };
-    expect(html(createElement(LandingHero, { offer: semExtra }))).toContain(
-      "O Basic não inclui esse recurso.",
-    );
+    const hero = html(createElement(LandingHero, { offer: semExtra }));
+    expect(hero).toContain("O Basic já inclui publicações e intimações");
+    expect(hero).not.toContain("OAB Adicional");
     expect(html(createElement(LandingHero, { offer: null }))).not.toContain(
       "incluído n",
     );
