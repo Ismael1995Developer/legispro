@@ -12,6 +12,7 @@ import {
   type DashboardPreferences,
   type DashboardView,
 } from "@/lib/dashboard/preferences";
+import { onDataChanged } from "@/lib/painel-events";
 import DashboardBody from "./dashboard/DashboardBody";
 import type { DashboardPeriodValue } from "./dashboard/DashboardPeriodFilter";
 import OnboardingCard from "./onboarding/OnboardingCard";
@@ -128,7 +129,10 @@ export default function DashboardHome({ userName }: { userName: string }) {
     };
     window.addEventListener("focus", refresh);
     window.addEventListener("pageshow", refresh);
+    // Ação movida ou publicação tratada em outra aba.
+    const unsubscribe = onDataChanged(() => void load());
     return () => {
+      unsubscribe();
       window.removeEventListener("focus", refresh);
       window.removeEventListener("pageshow", refresh);
       if (confirmationTimerRef.current)

@@ -24,3 +24,14 @@ export const executivePeriodQuerySchema = z.object({
 });
 
 export type ExecutivePeriodQuery = z.infer<typeof executivePeriodQuerySchema>;
+
+/** "Acompanhamento processual": o período mais a área (slug) opcional. */
+export const processTrackingQuerySchema = executivePeriodQuerySchema.extend({
+  area: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^[a-z_]{2,40}$/)
+      .optional(),
+  ),
+});
