@@ -50,6 +50,7 @@ import OfficeReading from "./OfficeReading";
 import WeatherStrip from "./WeatherStrip";
 import QuarterlyEstimateCard from "./QuarterlyEstimateCard";
 import PublicacoesAccordion from "./PublicacoesAccordion";
+import ProcessTrackingSection from "./ProcessTrackingSection";
 
 const RevenueChart = dynamic(() => import("./RevenueChart"), {
   loading: () => <Skeleton className="h-80 rounded-xl" />,
@@ -327,6 +328,7 @@ export default function DashboardBody({
             modules={modules}
             data={data}
             areas={execData?.areas ?? []}
+            period={period}
           />
         )}
         {activeView === "gestao" && (
@@ -513,10 +515,12 @@ function Juridico({
   modules,
   data,
   areas,
+  period,
 }: {
   modules: DashboardPreferences["modules"];
   data: DashboardData;
   areas: ExecutiveDashboardData["areas"];
+  period: DashboardPeriodValue;
 }) {
   return (
     <>
@@ -607,6 +611,13 @@ function Juridico({
             <HearingsToConfirm pending={data.audienciasAConfirmar} />
           </ListCard>
         </div>
+      )}
+      {modules.processual && (
+        <ProcessTrackingSection
+          period={period}
+          periodLabel={periodLabel(period)}
+          refreshKey={data.meta.generatedAt}
+        />
       )}
       {modules.graficos && <AreaChart data={areas} />}
       <PublicacoesAccordion />

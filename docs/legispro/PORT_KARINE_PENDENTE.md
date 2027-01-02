@@ -25,7 +25,9 @@ escritório). Portar o código como está misturaria dados entre escritórios.
   — **adiado** por decisão do dono.
 - Atualizações da Karine em módulos compartilhados que conflitam com o
   isolamento por tenant (Ações, Agenda/Google, Atendimentos, Usuários, Dados,
-  Permissões) e o painel de acompanhamento processual do Dashboard.
+  Permissões).
+- ~~Painel de acompanhamento processual do Dashboard~~ — **feito em 2027-01-02**
+  ([DASHBOARD_ACOMPANHAMENTO_PROCESSUAL.md](DASHBOARD_ACOMPANHAMENTO_PROCESSUAL.md)).
 
 ## Estado do banco
 
