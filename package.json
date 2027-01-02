@@ -110,7 +110,7 @@
     "autoprefixer": "^10.7.1",
     "esbuild": "^0.25.10",
     "eslint": "^9",
-    "eslint-config-next": "15.5.29",
+    "eslint-config-next": "16.5.3",
     "eslint-config-prettier": "^10.1.9",
     "eslint-plugin-prettier": "^5.5.7",
     "postcss": "^8.5.6",
