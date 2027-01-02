@@ -82,7 +82,7 @@
     "jspdf": "^4.2.1",
     "lucide-react": "^0.544.0",
     "next": "15.5.29",
-    "nodemailer": "^10.6.3",
+    "nodemailer": "^11.1.0",
     "otplib": "13.5.0",
     "p-queue": "9.3.3",
     "p-retry": "9.0.0",
